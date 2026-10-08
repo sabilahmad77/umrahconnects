@@ -1,5 +1,9 @@
 # UMRAH CONNECT — WEB INTEGRATION & FINAL CLOSURE REPORT
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 Loop date 2026-09-18. Local only: nothing pushed, nothing deployed.
 
 ## 1. Workspace / integration state

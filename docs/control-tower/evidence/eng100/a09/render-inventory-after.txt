@@ -1,3 +1,4 @@
+RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8. Historical evidence below, unchanged; current state: docs/control-tower/RENDER_RETIREMENT.md
 # Render reference inventory — AFTER (branch eng100/a09, 2026-09-19T13:02Z)
 # Same command as the before-inventory (render-inventory-before.txt):
 #   git grep -P -n -I "onrender|render\.yaml|RENDER_[A-Z]|\bRender\b" -- . ':!pnpm-lock.yaml'

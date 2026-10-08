@@ -1,5 +1,9 @@
 # eng100 A09 evidence — Render isolation, KVM readiness, backups/restore, uptime monitoring
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 | File | What it proves |
 |---|---|
 | `render-inventory-before.txt` | Every Render reference before the change (115 hits in 48 files, 19 `onrender.com`) |

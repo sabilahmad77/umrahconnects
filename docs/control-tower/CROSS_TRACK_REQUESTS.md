@@ -1,5 +1,9 @@
 # Cross-track requests — Claude core track → Codex web track
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 > **Superseded for XT-R01…R14 by the web integration closure loop (2026-09-18).**
 > The two tracks are now merged on `integration/web-final` and each request below
 > has been actioned or explicitly left open. Current status:

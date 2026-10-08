@@ -1,5 +1,9 @@
 # Uptime monitoring (I08) and scheduled jobs — local verification
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 Implementation (engineering, done): `scripts/uptime-check.sh` (provider-neutral probe), `.github/workflows/uptime.yml`
 (every 5 min, inert until the repository variable `UPTIME_MONITOR=on`; incident issue opened/closed with the built-in
 token), `infrastructure/kvm/scripts/healthcheck.sh` + `alert.sh` + `systemd/umrah-healthcheck.*` / `umrah-alert@`

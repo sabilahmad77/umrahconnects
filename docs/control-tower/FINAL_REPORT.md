@@ -1,5 +1,9 @@
 # CLAUDE CODE — UMRAH CONNECT CORE FINALIZATION REPORT
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 > **Superseded by INTEGRATION_FINAL_REPORT.md (2026-09-18).** This report covers
 > the backend track alone, before the Codex frontend was merged. Its findings
 > stand except where the integration loop re-verified them — see the

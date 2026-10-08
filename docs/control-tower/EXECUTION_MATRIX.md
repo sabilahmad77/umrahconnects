@@ -1,5 +1,9 @@
 # Execution Matrix — Claude core track
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 > **Superseded by INTEGRATION_EXECUTION_MATRIX.md (2026-09-18)**, which scores the
 > merged system over a wider denominator. This matrix remains the record for the
 > backend track's own 90 items.

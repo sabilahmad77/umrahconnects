@@ -1,5 +1,9 @@
 # A12 — mandatory gates, re-run independently
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 Candidate: `engineering/100-loop` @ `2e3857b` ("fix(web): close the three open defects from A10's browser QA").
 Worktree `…/eng100/a12`, branch `eng100/a12` branched from that commit. Dev DB `umrah_eng100_a12`
 (API connects as the non-superuser runtime role `uc_int_app`, RLS live), e2e DB `umrah_eng100_a12_test`.

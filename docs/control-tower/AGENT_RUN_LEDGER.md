@@ -1,5 +1,9 @@
 # Agent run ledger — Engineering 100 loop
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 Actual executions only. A file listing roles is not evidence that an agent ran;
 each row below is a Claude Code subagent that was really launched through the
 Agent tool, with the identifier the tool returned, and its outcome as reported

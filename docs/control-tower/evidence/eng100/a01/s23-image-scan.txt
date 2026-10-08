@@ -1,3 +1,4 @@
+RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8. Historical evidence below, unchanged; current state: docs/control-tower/RENDER_RETIREMENT.md
 == S23.E / Q06: container image builds, and the image contains no secret
 $ docker build -t uc-a01-scan:candidate .   → exit 0
 image: uc-a01-scan:candidate  size: 1.08GB

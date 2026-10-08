@@ -1,3 +1,4 @@
+RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8. Historical evidence below, unchanged; current state: docs/control-tower/RENDER_RETIREMENT.md
 
 $ sed -i 's/^APP_DB_USER=.*/APP_DB_USER=umrah/' .env.production && ./scripts/preflight.sh   # negative: API login = owner
 PASS .env.production is owned by macbook

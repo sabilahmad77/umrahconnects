@@ -1,5 +1,9 @@
 # Workspace Provenance
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 Recorded 2026-09-17 by LOOP00A-R (Claude Code, Opus 5) from this repository. No secret values appear in this document. The Git remote is **public**.
 
 > The previous LOOP00A attempt was interrupted because the wrong folder was selected. It is not an authoritative workspace record.

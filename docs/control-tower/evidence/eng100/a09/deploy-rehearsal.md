@@ -1,5 +1,9 @@
 # deploy.sh rehearsal (build → check-config → backup → migrate → start → health → tag, and rollback)
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 Disposable setup: a bare repository `~/.uc-a09-rehearsal/origin.git` played GitHub (its `main` = this branch, plus
 rehearsal-only commits), and a clone of it played `/opt/umrah-connect`. Compose project `uc-a09-deploy`, Caddy on
 127.0.0.1:18409/18443, throwaway `.env.production` with no Render value, `OFFSITE_REMOTE` set but rclone absent (to

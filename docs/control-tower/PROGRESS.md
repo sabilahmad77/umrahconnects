@@ -1,5 +1,9 @@
 # Progress — core finalization loop (2026-09-17)
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 1. **Workspace gate:** canonical root verified; Codex found in its own worktree; core worktree `claude/core-finalization` created at `65ce3dc`; isolated databases `umrah_connects_core` (clone) and `umrah_connects_test`.
 2. **Audit reconciliation:** 41 AUD findings reviewed; three read-only audit passes over every controller and service produced SEC-001…037 (15 P0, 13 P1).
 3. **Foundation:** Prisma Migrate baseline (proven identical), migrations for the platform role, lockout/session revocation, identities, and payment checkout.

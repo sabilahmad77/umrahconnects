@@ -1,5 +1,9 @@
 # Blueprint checklist — loop sections §0–§38
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 | § | Topic | Status |
 |---|---|---|
 | 0 | Workspace gate | ✅ verified (root + worktree) |

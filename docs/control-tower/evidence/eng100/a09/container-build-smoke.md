@@ -1,5 +1,9 @@
 # API container build and production-style smoke (no Render endpoint or credential)
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 Run 2026-09-19 on the development Mac (Colima Docker 29, arm64) by eng100 A09. Everything ran in disposable
 resources named `uc-a09-*`: compose project `uc-a09-kvm` (the real `infrastructure/kvm` compose files, bundled-proxy
 mode), Caddy published only on `127.0.0.1:18409/18443`, image `uc-a09-api:test`. The throwaway `.env.production`

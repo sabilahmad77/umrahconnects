@@ -1,5 +1,9 @@
 # Parallel work — ownership between tracks
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 | Track | Worktree | Branch | Owns |
 |---|---|---|---|
 | Claude core | `/Users/macbook/Projects/umrah-connects-core-finalization` | `claude/core-finalization` | `platform/api/**`, `prisma`, `infrastructure/**`, `Dockerfile`, `.dockerignore`, `.github/workflows/api-ci.yml`, env templates (except web), `docs/control-tower/**`, `docs/adr/**`, `audit/core_runtime_qa.py`, `render.yaml` |

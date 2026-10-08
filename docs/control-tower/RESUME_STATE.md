@@ -1,5 +1,9 @@
 # Resume state — Engineering 100 loop
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 Updated by the A01 coordinator at every checkpoint. If the session stops, a new
 session resumes from here — nothing below is inferred.
 

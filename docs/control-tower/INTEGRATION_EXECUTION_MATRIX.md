@@ -1,5 +1,9 @@
 # Integration Execution Matrix
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 > **Superseded by the Engineering 100 loop (2026-10-01).** Current scores are in
 > `ENGINEERING_100_SCORECARD.md` and `LAUNCH_READINESS_SCORECARD.md`, derived from
 > `ENGINEERING_100_REGISTER.json`. This file remains the record of the 2026-09-18 state.

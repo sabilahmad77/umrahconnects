@@ -1,5 +1,9 @@
 # Backup integrity and restore rehearsal
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 Disposable resources only: the source database `uc_a09_restore_src` lives in the disposable stack `uc-a09-kvm` and was
 seeded from a `pg_dump -Fc` of my own dev database `umrah_eng100_a09` (read-only dump; 76 tables, 33 users,
 3 migrations). The restore target is a **separate** PostgreSQL 16 container `uc-a09-pg-restore` with no network,

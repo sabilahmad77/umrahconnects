@@ -1,5 +1,9 @@
 # FX2 evidence — R05 (Row-Level Security) in production, F19
 
+> **RETIRED note (2026-10-08): Render is not used. Backend = Hostinger KVM 8.** Render details in this historical
+> record are kept unchanged as evidence; they are not instructions. The owner deletes the Render account (no
+> dependency, no data). Current state: `docs/control-tower/RENDER_RETIREMENT.md`.
+
 Worker FX2, branch `eng100/fx2`. Everything below ran locally on 2026-09-19 in disposable Docker
 resources named `uc-fx2-*` (colima), removed afterwards. Nothing ran against a real server, and no
 provider (Stripe, R2, SMTP, Google) was called.
