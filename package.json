@@ -9,6 +9,8 @@
   },
   "scripts": {
     "dev": "turbo run dev",
+    "dev:all": "pnpm --parallel --filter @umrah-connects/api --filter @umrah-connects/web run dev",
+    "setup:check": "node scripts/setup-check.mjs",
     "build": "turbo run build",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
