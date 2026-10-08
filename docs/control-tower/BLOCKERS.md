@@ -8,9 +8,12 @@ is finished and verified. Updated for the web integration closure loop.
 > the ordered steps with their verification commands are in
 > `PROVIDER_ACTIVATION_CHECKLIST.md`.
 
+> **Render is not used. Backend = Hostinger KVM 8** (2026-10-08). The owner deletes the Render account
+> (no dependency, no data); that one action closes BLK-09 and BLK-13.
+
 | ID | Blocks | Owner | What is needed | Register row |
 |---|---|---|---|---|
-| BLK-09 | **Credential exposure — act first** | Repository owner | Revoke the Render API key exposed in pushed history (still active, 200 on 2026-10-01). The GitHub token from the same file is already invalid (401). | W40.L (and S23) |
+| BLK-09 | **Credential exposure — act first** | Repository owner | Delete the Render account (or at least revoke its API key): the key exposed in pushed history was still active (200) on 2026-10-01. The GitHub token from the same file is already invalid (401). | W40.L (and S23) |
 | BLK-01 | Production API, launch | Platform owner | Hostinger KVM 8 host + SSH, DNS `api.umrahconnect.io`, authorization for a deployment loop | I06, N-DEP-1 |
 | BLK-02 | Durable document/media storage | Platform owner | Cloudflare R2 buckets + scoped token (verified locally against MinIO only) | O03 |
 | BLK-03 | Verification and reset email | Platform owner | SMTP mailbox + SPF/DKIM/DMARC (verified locally through the log driver and Mailpit only) | A13 |
@@ -19,9 +22,9 @@ is finished and verified. Updated for the web integration closure loop.
 | BLK-06 | Off-site backups | Platform owner | Off-site R2 bucket + rclone remote (the contract, validation and a local rehearsal are done) | D06.L |
 | BLK-07 | `www` certificate | Platform owner | Add `www` in Vercel domains (still failing TLS) | I07 |
 | BLK-10 | Monitoring activation | Platform owner | Set `UPTIME_MONITOR=on`, the alert webhook and the external monitor after cutover | I08.L |
-| BLK-11 | Baseline vs live schema | Platform owner | Compare the baseline against the live production database at cutover | D01.L |
+| BLK-11 | Baseline vs production schema | Platform owner | No production database exists yet (Render holds none). After the first KVM deployment, compare the baseline against the KVM database | D01.L |
 | BLK-12 | Approved hero asset | Owner | Supply `apps/web/public/images/hero/makkah-approved.webp` | N-BRD-1 |
-| BLK-13 | Render decommission | Platform owner | Suspend then delete the legacy service after an authorized cutover and a backup | N-OPS-5 |
+| BLK-13 | Render account | Repository owner | Owner deletes the Render account (no dependency, no data). No backup or cutover is needed | N-OPS-5 |
 
 ## Closed by this loop
 

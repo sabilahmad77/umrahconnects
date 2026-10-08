@@ -14,6 +14,7 @@ Clone https://github.com/sabilahmad77/umrahconnects.git on branch engineering/10
 | Repository | **https://github.com/sabilahmad77/umrahconnects** (public) |
 | Branch to use | **`engineering/100-loop`** (the complete, verified codebase) |
 | Do not use | `main` or `develop`. They hold old code, and `main` is what production currently runs. |
+| Hosting | **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render account (no dependency, no data). |
 | Verified | 2026-10-01 by a dry run: a fresh clone of this branch, then install, migrate, runtime role, seeds, API and web up, sign-in in a browser, and the full test gate. All green. |
 
 ---
@@ -200,8 +201,40 @@ Note: the production build refuses to start without `API_PROXY_ORIGIN`. That is 
 ### Step 7 — Report to the owner
 
 Give: the local URLs; the start and stop commands; the test results against the expected numbers;
-anything that needed the owner; and a reminder of owner action **E1** (revoking the exposed Render
-key) if they have not confirmed it is done. Leave the API and web running.
+anything that needed the owner; and a reminder of owner action **E1** (deleting the Render account, which
+also kills the exposed Render key) if they have not confirmed it is done. Leave the API and web running.
+
+### Daily use
+
+After the one-time setup above, two commands from the repository root:
+
+```bash
+pnpm setup:check   # node >= 20, pnpm 9.12, PostgreSQL reachable, the three .env files present
+pnpm dev:all       # starts the API (http://localhost:4000) and the web app (http://localhost:3000) together
+```
+
+- `pnpm setup:check` prints `ok` or `FAIL` per check and exits non-zero on any failure. It reads the env files
+  only to confirm the required settings are set; it never prints a value.
+- `pnpm dev:all` runs both dev servers in one terminal with prefixed output. **Ctrl+C** stops both and frees ports
+  3000 and 4000. To run them in separate terminals instead, use the two commands from Step 5.
+- `.nvmrc` pins Node 22 (`nvm use` / `fnm use` pick it up). Node 20 or later also works.
+- Sign in at http://localhost:3000/login as `admin@alharamain.sa` / `Admin@1234` (local seed only).
+
+### Local = free
+
+Local development uses **no paid or external service**. Everything runs on this Mac:
+
+| Concern | Local setting | What happens |
+|---|---|---|
+| File storage | `STORAGE_DRIVER=local` | Uploads are written to the local disk |
+| Payments | `PAYMENT_PROVIDER=sandbox` | The built-in sandbox settles payments; no card network is contacted |
+| Email | `MAIL_DRIVER=log` | Emails (verification, reset, invitations) are written to the API log, not sent |
+| Database | local PostgreSQL 15 | `umrah_connects_dev` and `umrah_connects_test` on 127.0.0.1 |
+| Events | `KAFKA_ENABLED=false` | No message broker |
+
+No Google, Stripe, R2 or SMTP keys are needed or used locally. Real keys are only needed when going live; they are
+listed in section E (E3–E7) and go into `infrastructure/kvm/.env.production` on the server, never into the
+repository or a chat.
 
 ### Troubleshooting
 
@@ -222,10 +255,10 @@ key) if they have not confirmed it is done. Leave the API and web running.
 | Thing | Where | Notes |
 |---|---|---|
 | **Code** | GitHub, branch `engineering/100-loop` | Also pushed as history labels: `integration/web-final`, `claude/core-finalization` and `codex/web-frontend-finalization`. All three are already contained in `engineering/100-loop`. |
-| **Domain and web hosting** | Vercel, `umrahconnect.io` | Auto-deploys from `main` only. Still serves the **old** code, whose API is the dead Render service. |
-| **API hosting (target)** | Hostinger KVM 8 | Fully prepared in `infrastructure/kvm/`. **Not provisioned or deployed yet.** |
-| **API hosting (legacy)** | Render service `umrah-connect-api` | Retired from the target. Still exists and is unresponsive. Decommission it only after cutover. |
-| **Production database** | **None exists.** | The Render account holds no PostgreSQL (checked through the Render API). There is no production data to migrate. |
+| **Domain and web hosting** | Vercel, `umrahconnect.io` | Auto-deploys from `main` only. Still serves the **old** code, whose API host no longer answers. |
+| **API hosting** | Hostinger KVM 8 | Fully prepared in `infrastructure/kvm/`. **Not provisioned or deployed yet.** |
+| **Render** | Not used | **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render account (no dependency, no data). |
+| **Production database** | **None exists yet.** | It will be PostgreSQL 16 on the KVM, starting empty. Render holds no database (checked through the Render API), so there is no data to migrate. |
 | **Development data** | Local PostgreSQL | Development and QA data only, rebuilt by the seeds. Nothing irreplaceable. |
 | **Secrets** | Never in the repository | Every `.env*` file is gitignored, and local secrets are generated fresh. No Google, Stripe, R2 or SMTP credentials exist yet. |
 
@@ -243,7 +276,7 @@ key.** All worker worktrees and Codex's uncommitted work are already inside `eng
 | Engineering acceptance | **155 / 155 = 100.0** |
 | Ready-to-launch | **155 / 169 = 91.7**. The 14 open rows are all owner actions (section E). |
 | Historical requirements | 117 / 131. The remaining 14 are the same external obligations. |
-| Mandatory gates | G2–G7 PASS · G1 FAIL (the exposed Render key is still live) · G8 BLOCKED (no provider credentials or server yet) |
+| Mandatory gates | G2–G7 PASS · G1 FAIL (the exposed Render key is still live until the owner deletes the Render account) · G8 BLOCKED (no provider credentials or server yet) |
 | Browser QA | 87/87 routes and 3,329 checks in actual Chrome across 18 identities; no P0 or P1 found |
 | Accessibility | axe WCAG 2.2 AA: 0 violations. A real Orca screen-reader session was run. |
 | Defects | 40 fixed in the last loop; 3 open, all minor |
@@ -344,7 +377,7 @@ docs/ui-ux/          Design system and design decisions
 | Google Identity | "Continue with Google" (OIDC + PKCE) | **No OAuth client yet**; verified against a local stub | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` |
 | SMTP provider | Verification, reset and invitation email | **No mailbox yet**; verified with the log driver and Mailpit | `MAIL_DRIVER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` |
 | rclone → R2 | Off-site backups | **Not configured** | `OFFSITE_REMOTE` |
-| Render | Legacy API host | **Retired**; service still exists; its exposed API key is still live | Decommission it; do not use it |
+| Render | Nothing | **Not used.** Backend = Hostinger KVM 8. The account still exists and its exposed API key is still live | The owner deletes the account (no dependency, no data) |
 
 The production stack's other settings are in `infrastructure/kvm/.env.production.example`. Among them:
 - `APP_DB_USER` / `APP_DB_PASSWORD` for the runtime role
@@ -356,7 +389,7 @@ The production stack's other settings are in `infrastructure/kvm/.env.production
 
 | # | Action | Why |
 |---|---|---|
-| E1 | **Revoke the Render API key** beginning `rnd_Dsvl`: Render Dashboard → Account Settings → API Keys. Do not create a replacement. | It is in public git history and still works (checked 2026-10-01). The GitHub token from the same file is already dead. |
+| E1 | **Delete the Render account** (no dependency, no data). This also invalidates the API key beginning `rnd_Dsvl`. | The key is in public git history and still worked on 2026-10-01. Render is not used, so nothing is lost. The GitHub token from the same file is already dead. Verification: `docs/control-tower/CREDENTIAL_REMEDIATION.md`. |
 | E2 | Add `www.umrahconnect.io` in Vercel domains, redirecting to the apex | `www` fails TLS today |
 | E3 | Provide the Hostinger KVM 8 host, SSH access, and a DNS `A` record for `api.umrahconnect.io` | Production API |
 | E4 | Create Cloudflare R2 buckets (documents, public media, backups) and a scoped token | Storage and off-site backups |
@@ -364,7 +397,7 @@ The production stack's other settings are in `infrastructure/kvm/.env.production
 | E6 | Create a Google OAuth Web client with redirect URI `https://umrahconnect.io/proxy-api/auth/google/callback` | "Continue with Google" |
 | E7 | Create Stripe test keys and a webhook endpoint; later, activate live mode | Payments |
 | E8 | Supply the approved Makkah/Kaaba hero image | Landing page |
-| E9 | After the KVM cutover: switch on monitoring, then suspend and delete the Render service | Retire the legacy host |
+| E9 | After the KVM API is live: switch on monitoring (`UPTIME_MONITOR=on`, alert webhook, external monitor) | Uptime alerts |
 
 Verification commands for each one are in `docs/control-tower/PROVIDER_ACTIVATION_CHECKLIST.md`.
 Going live, in order:
@@ -374,7 +407,7 @@ Going live, in order:
 4. Merge `engineering/100-loop` into `main`; this deploys the web.
 5. Verify, then E9.
 
-Server runbook: `infrastructure/kvm/README.md`. Render retirement order: `docs/control-tower/RENDER_RETIREMENT.md`.
+Server runbook: `infrastructure/kvm/README.md`. Render: `docs/control-tower/RENDER_RETIREMENT.md` (account deletion only).
 
 ## F. Rules for every later session
 

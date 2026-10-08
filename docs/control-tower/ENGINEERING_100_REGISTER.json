@@ -19,7 +19,7 @@
  "gates": {
   "G1 no unresolved P0 exposure": {
    "status": "FAIL",
-   "evidence": "The Render API key exposed in pushed git history is still active (GET /v1/owners → 200, re-checked 2026-10-01). The GitHub token from the same file is invalid (401). Only the owner can revoke the Render key: CREDENTIAL_REMEDIATION.md, PROVIDER_ACTIVATION_CHECKLIST.md step 1."
+   "evidence": "The Render API key exposed in pushed git history is still active (GET /v1/owners → 200, re-checked 2026-10-01). The GitHub token from the same file is invalid (401). Render is not used; the owner closes this by deleting the Render account (or revoking the key): CREDENTIAL_REMEDIATION.md, PROVIDER_ACTIVATION_CHECKLIST.md step 1."
   },
   "G2 no unresolved P0/P1 security or critical functional defect": {
    "status": "PASS",
@@ -1452,7 +1452,7 @@
    "kind": "split",
    "parent": "D01",
    "area": "Database",
-   "requirement": "The baseline migration matches the LIVE production database (verifiable only with access to it, at cutover)",
+   "requirement": "The baseline migration matches the production database (verifiable once it exists on the KVM)",
    "origin": "core-90",
    "baseline": {
     "status": "PASS",
@@ -1460,12 +1460,12 @@
    },
    "status": "BLOCKED",
    "evidence": [
-    "The live production database is the legacy Render instance, which is unreachable (the service times out) and is not part of the target architecture"
+    "No production database exists yet: Render holds none (checked 2026-10-01 through the Render API) and the KVM is not provisioned"
    ],
    "files": [],
    "revision": null,
    "verifier": null,
-   "notes": "Owner: at cutover, compare the baseline against the live database before restoring it onto the KVM host (the order is in RENDER_RETIREMENT.md)."
+   "notes": "Owner: after the first KVM deployment, compare the baseline against the KVM database (infrastructure/kvm/README.md §2–§3)."
   },
   {
    "id": "D02",
@@ -3448,7 +3448,7 @@
    "files": [],
    "revision": null,
    "verifier": null,
-   "notes": "Owner: revoke the Render key (dashboard → Account Settings → API Keys); the verification command is in CREDENTIAL_REMEDIATION.md."
+   "notes": "Owner: delete the Render account (or revoke the key under Account Settings → API Keys); the verification command is in CREDENTIAL_REMEDIATION.md."
   },
   {
    "id": "W41",
@@ -4126,17 +4126,17 @@
    "kind": "new",
    "origin": "engineering-100",
    "area": "Operations",
-   "requirement": "Legacy Render service decommissioned after an authorized KVM cutover (backup first)",
+   "requirement": "Owner deletes the Render account (no dependency, no data); Render is not used, backend = Hostinger KVM 8",
    "owner": "Owner",
    "baseline": null,
    "status": "BLOCKED",
    "evidence": [
-    "The legacy Render service still exists and is not suspended; decommissioning requires a backup and an authorized cutover first"
+    "Render is not used and holds no database and no data (checked 2026-10-01 through the Render API); the account still exists until the owner deletes it"
    ],
    "files": [],
    "revision": null,
    "verifier": null,
-   "notes": "Owner: follow the ordered steps in RENDER_RETIREMENT.md (backup → KVM deploy → DNS → Vercel origin → verify → suspend → delete)."
+   "notes": "Owner: delete the Render account. No backup, cutover or waiting period is needed (RENDER_RETIREMENT.md, D-026)."
   },
   {
    "id": "N-BRD-1",

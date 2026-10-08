@@ -45,4 +45,4 @@ If step 5 shows uncommitted or unpushed work, the session leaves it alone and re
 
 ## Deploy and push rule
 
-`main` auto-deploys to production (Vercel web, Render API). No agent pushes to `main` or deploys unless a loop explicitly authorizes it.
+`main` auto-deploys to production (Vercel web; Render is not used, the API goes to the Hostinger KVM 8). No agent pushes to `main` or deploys unless a loop explicitly authorizes it.

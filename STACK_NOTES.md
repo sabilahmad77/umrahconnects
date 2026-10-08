@@ -36,4 +36,4 @@ Prisma 5.22 + PostgreSQL (13 schemas, multiSchema). Committed migrations in `pla
 5. Pilgrim DTO enum ≠ DB enum — deeper than the plan assumed (server itself is self-inconsistent).
 
 ## Deploy loop
-Push to `main` → GitHub → Vercel (web, umrahconnect.io) auto-deploys. The API is deployed to Hostinger KVM 8 from reviewed commits with `infrastructure/kvm/scripts/deploy.sh` (never on push). The legacy Render service may still auto-build pushes until the owner decommissions it (RENDER_RETIREMENT.md, state 3); it is not part of the target. Never run verification against production data.
+Push to `main` → GitHub → Vercel (web, umrahconnect.io) auto-deploys. The API is deployed to Hostinger KVM 8 from reviewed commits with `infrastructure/kvm/scripts/deploy.sh` (never on push). Render is not used; the owner deletes the Render account (no dependency, no data; RENDER_RETIREMENT.md). Never run verification against production data.

@@ -3,7 +3,7 @@
 # proxy path, certificate lifetimes). A failure fails the run (GitHub e-mails the workflow's owner) and
 # opens — or comments on — one "uptime-incident" issue; the first passing run closes it.
 #
-# Inert until the owner turns it on after the KVM cutover (docs/control-tower/RENDER_RETIREMENT.md):
+# Inert until the owner turns it on once the KVM API is live (infrastructure/kvm/README.md §6):
 #   Settings → Secrets and variables → Actions → Variables: UPTIME_MONITOR=on
 #   optional: UPTIME_API_URL, UPTIME_WEB_URL (defaults below)
 # A manual run (Actions → uptime → Run workflow) always probes, enabled or not.

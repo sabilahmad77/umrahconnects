@@ -137,7 +137,7 @@ Evidence keys: **U** unit test · **E** e2e security test (`platform/api/test/*.
 
 | ID | Sev | Final status | Evidence / note |
 |---|---|---|---|
-| AUD-001 | P0 | **BLOCKED (external)** | Render service unresponsive; replacement host prepared (KVM runbook, rehearsal). Needs server access + DNS. |
+| AUD-001 | P0 | **SUPERSEDED** | Render service unresponsive. Render is not used (backend = Hostinger KVM 8); the owner deletes the Render account. Production API availability is tracked as BLK-01 / I06 (KVM host + DNS). |
 | AUD-002 | P0 | VERIFIED CLOSED | = SEC-001 |
 | AUD-003 | P0 | VERIFIED CLOSED | = SEC-008; R live probe 404 |
 | AUD-004 | P1 | VERIFIED CLOSED | 8 system roles; real accounts per role; R `/auth/me` roles |
@@ -208,7 +208,7 @@ HTTP through the `/proxy-api` rewrite before and after the fix.
 | ID | Sev | Finding | Status | Fix / evidence |
 |---|---|---|---|---|
 | INT-001 | **P1** | Sign-out-everywhere (and password change) did not revoke an access token minted in the same wall-clock second. `iat` has one-second resolution and the revocation instant rounded down, so the token stayed valid for its full 15-minute life. Defeats the control an account-recovery flow depends on. | CLOSED | `revocationInstant()` rounds up; `generateTokens` mints `iat` at or after the cut-off. Runtime: 200 → 401 at a 0.0 s gap. Regression test with no sleeps (the existing test's 1.1 s delays are what hid it). |
-| INT-002 | **P0** | Two credential-shaped tokens (a GitHub PAT and a Render API key) are in `.claude/settings.local.json`, which was tracked and is present on `origin/main` and `origin/develop`. | OPEN — external | File untracked and added to `.gitignore`. Only revocation at the providers closes the exposure. BLK-09. |
+| INT-002 | **P0** | Two credential-shaped tokens (a GitHub PAT and a Render API key) are in `.claude/settings.local.json`, which was tracked and is present on `origin/main` and `origin/develop`. | OPEN — external | File untracked and added to `.gitignore`. Only revocation at the providers closes the exposure: GitHub token invalid (401); Render key closed when the owner deletes the Render account. BLK-09. |
 | INT-003 | **P0** | Listing creation sent SAR as cents and the server converted again: every new listing was priced at 100×, and traveler booking totals derive from that figure. | CLOSED | `marketplace-view.tsx` sends major units, matching the edit form and the DTO. |
 | INT-004 | **P0** | Visa and KYC documents could not be opened at all. Files are private objects stored as `private:<key>`; the UI linked that value straight into `href`. | CLOSED | `lib/private-documents.ts` mints a short-lived signed URL. Runtime: signed fetch 200, tampered signature 401, cross-tenant 404. |
 | INT-005 | **P1** | Any account whose email exists in more than one workspace could never sign in: the page read `error.tenants`, but the API nests the list under `error.details.tenants`, so the workspace picker never appeared. | CLOSED | Reproduced with a real two-workspace account, then fixed. |

@@ -44,8 +44,8 @@ Connects” — only the repo slug keeps the s).
 |---|---|
 | GitHub | `https://github.com/sabilahmad77/umrahconnects` (public) — `main` = production |
 | Web | Vercel → **https://umrahconnect.io** (note: `www.` has **no DNS record** yet — needs a CNAME, human/DNS access) |
-| API | Target: Hostinger KVM 8 → **https://api.umrahconnect.io/api/v1** (`infrastructure/kvm/README.md`; not live until the owner's cutover). The legacy Render service `umrah-connect-api` (`srv-d94peplckfvc73adlr9g`) is **RETIRED** from the target and unresponsive — see `docs/control-tower/RENDER_RETIREMENT.md`. |
-| DB (prod) | Target: PostgreSQL 16 on the KVM. Legacy Render Postgres `dpg-d94o1dtckfvc73abpon0-a` is only the one-time cutover data source (runbook §3). |
+| API | Target: Hostinger KVM 8 → **https://api.umrahconnect.io/api/v1** (`infrastructure/kvm/README.md`; not live until the owner's first deployment). **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render account (no dependency, no data) — `docs/control-tower/RENDER_RETIREMENT.md`. |
+| DB (prod) | PostgreSQL 16 on the KVM, starting from an empty database (runbook §3). Render holds no database and no data; there is nothing to migrate. |
 | Deploy | push `main` → Vercel auto-deploys the web. The API is deployed to the KVM from reviewed commits with `infrastructure/kvm/scripts/deploy.sh`. |
 | Cold start | (Historical: the Render free tier slept ≈ 50 s after idle.) The KVM API does not sleep; the web client still retries transient 5xx. |
 
@@ -141,7 +141,7 @@ do it properly anyway; deploy = push `main` (pre-authorized).
 
 **Known human-blocked items:** Cloudinary/S3 keys, payment sandbox keys,
 regulator API credentials, real social/store URLs, `www` CNAME, the KVM
-cutover and Render decommission (`docs/control-tower/RENDER_RETIREMENT.md`).
+deployment, and deleting the Render account (no dependency, no data; `docs/control-tower/RENDER_RETIREMENT.md`).
 
 ## 7. Conventions, gotchas, and the working loop
 

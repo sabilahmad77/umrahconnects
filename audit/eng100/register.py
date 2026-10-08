@@ -90,7 +90,7 @@ NEW_ROWS = [
     ('N-OPS-1', 'Operations', 'Backup directory created and owned by the deploy user (idempotent)', 'engineering', 'A09'),
     ('N-OPS-4', 'Operations', 'Render runtime dependency removed from the target; stack builds and runs with no Render endpoint or credential', 'engineering', 'A09'),
     # launch-only
-    ('N-OPS-5', 'Operations', 'Legacy Render service decommissioned after an authorized KVM cutover (backup first)', 'launch', 'Owner'),
+    ('N-OPS-5', 'Operations', 'Owner deletes the Render account (no dependency, no data); Render is not used, backend = Hostinger KVM 8', 'launch', 'Owner'),
     ('N-BRD-1', 'Brand', 'Approved standalone Makkah/Kaaba hero asset supplied at apps/web/public/images/hero/makkah-approved.webp', 'launch', 'Owner'),
     ('N-PRV-1', 'Payments', 'Stripe live activation: live keys, production webhook endpoint, account activation', 'launch', 'Owner'),
     ('N-DEP-1', 'Deployment', 'Production deployment of the reviewed candidate: Vercel env (API_PROXY_ORIGIN, PROXY_SHARED_SECRET) and KVM API', 'launch', 'Owner'),

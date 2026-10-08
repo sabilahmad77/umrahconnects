@@ -74,7 +74,7 @@ is scored separately from the owner's half. P06 is closed as engineering.
 
 **Appended requirements (34).** Social actions, listings, uploads, per-role
 workflows, forms, browser-matrix coverage, operations. 30 pass; the four that do
-not are owner actions (Render decommission, hero asset, Stripe live activation,
+not are owner actions (deleting the Render account, hero asset, Stripe live activation,
 production deployment).
 
 ## 4. Defects
@@ -127,12 +127,12 @@ refused to sign four claims; all four were fixed and re-verified.
 - **GitHub connection preserved.** The CLI authenticates with its own keyring OAuth
   token; the exposed personal access token is **invalid** (401) and nothing depends
   on it. Repository access verified.
-- **The exposed Render API key is still live** (200 on 2026-10-01). Revoking an
-  account's API key is a change to that account's security settings, which this
-  session does not perform even when authorized; it is the first item in
+- **The exposed Render API key is still live** (200 on 2026-10-01). Changing an
+  account's security settings is the owner's action; it is the first item in
   `PROVIDER_ACTIVATION_CHECKLIST.md`, with the verification command.
-- **Render runtime dependency removed** from the target; the live legacy service
-  still exists and must be decommissioned only after an authorized cutover.
+- **Render is not used. Backend = Hostinger KVM 8.** The runtime dependency is removed;
+  the owner deletes the Render account (no dependency, no data), which also closes the
+  exposed key (updated 2026-10-08, D-026).
 - No P0 or P1 defect remains in the code; three P3 items are recorded.
 
 ## 7. Scores
@@ -144,8 +144,8 @@ refused to sign four claims; all four were fixed and re-verified.
 - **Launch readiness 155/169 = 91.7.** The 14 open rows are the owner's: credential
   revocation, Google, SMTP, Stripe test mode and live activation, R2, off-site
   backups, the KVM host and DNS, the `www` certificate, monitoring activation, the
-  baseline-vs-live schema comparison, the approved hero asset, the Render
-  decommission and the deployment itself.
+  baseline-vs-live schema comparison, the approved hero asset, deleting the
+  Render account and the deployment itself.
 - **Historical 117/131.** All 14 not-passed trace to those same external
   obligations; none is outstanding engineering.
 - Denominator changes are recorded, not silent: D01 was split into its engineering

@@ -13,23 +13,24 @@ that proves it works afterwards.
 
 ## Order
 
-1 → 2 → 3 → 4 → 5 → 6 → 7 → 8, then the Render decommission (9). Steps 1 and 2
-are independent of everything else and can be done now.
+1 → 2 → 3 → 4 → 5 → 6 → 7 → 8. Steps 1 and 2 are independent of everything else and
+can be done now. **Render is not used. Backend = Hostinger KVM 8.**
 
 ---
 
-## 1. Revoke the exposed Render API key (P0, do this first)
+## 1. Delete the Render account (P0, do this first)
 
 The GitHub token that was in public git history is already invalid (verified:
-`401 Bad credentials`). The Render API key from the same file **is still live**.
+`401 Bad credentials`). The Render API key from the same file **was still live** on 2026-10-01.
 
-- Render Dashboard → Account Settings → **API Keys** → revoke the key beginning `rnd_Dsvl`.
-- Do **not** create a replacement: the target architecture no longer uses Render.
-- Verify (prints only a status code; expects `401`):
+- The owner deletes the Render account (no dependency, no data). That invalidates the key
+  beginning `rnd_Dsvl`. (Revoking the key under Account Settings → **API Keys** also closes
+  the exposure, but nothing on Render is needed any more.) Do **not** create a replacement key.
+- Verify from any clone (reads the key from git history; prints only a status code; expects `401`):
   ```bash
-  RN=$(grep -oE 'rnd_[A-Za-z0-9_]{28}' /Users/macbook/Projects/umrah-connects/.claude/settings.local.json | head -1); curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $RN" https://api.render.com/v1/owners; unset RN
+  RN=$(git show 8e4fdb6:.claude/settings.local.json | grep -oE 'rnd_[A-Za-z0-9_]{28}' | head -1); curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $RN" https://api.render.com/v1/owners; unset RN
   ```
-- Then delete the dead allow-list entries from the four local `.claude/settings.local.json` files.
+- Never copy the old Mac's `.claude/settings.local.json` files; they contain the key.
 
 Detail: `CREDENTIAL_REMEDIATION.md`. Register rows: `W40.L`, and `S23` depends on it.
 
@@ -126,11 +127,10 @@ development sandbox — neither is Stripe.
   `apps/web/public/images/hero/makkah-approved.webp` (see `docs/ui-ux/HERO_ASSET.md`);
   the landing page renders the slot only when the file exists.
 
-## 9. Decommission Render (`N-OPS-5`)
+## 9. Render (`N-OPS-5`) — nothing to do beyond step 1
 
-Only after the KVM API is live and verified, and a backup of the Render database
-exists: suspend the service, watch for 24–72 hours, then delete it and revoke
-Render's GitHub app access. Full order in `RENDER_RETIREMENT.md`.
+Render is not used. The owner deletes the Render account (no dependency, no data);
+that is step 1. There is no backup, cutover or waiting period. `RENDER_RETIREMENT.md`.
 
 ---
 

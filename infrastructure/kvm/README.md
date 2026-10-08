@@ -3,7 +3,8 @@
 Status: **prepared, not deployed.** Nothing here has run against a real server. The whole stack (image, both proxy
 modes, TLS through Caddy, migrations, backups, restore drills, health checks) was rehearsed locally in disposable
 containers: `docs/control-tower/evidence/eng100/a09/`; the database-role split (the API as the RLS runtime login, migrations
-as the owner, restores on a new host) in `docs/control-tower/evidence/eng100/fx2/`. Render is retired (`docs/control-tower/RENDER_RETIREMENT.md`).
+as the owner, restores on a new host) in `docs/control-tower/evidence/eng100/fx2/`. **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render account (no dependency, no data;
+`docs/control-tower/RENDER_RETIREMENT.md`).
 
 ## Architecture
 
@@ -106,7 +107,7 @@ single API container; move the throttler storage to Redis before ever running se
 cd /opt/umrah-connect/infrastructure/kvm
 ./scripts/preflight.sh
 docker compose --env-file .env.production up -d uc-postgres
-# Legacy data (§3) must be restored here, BEFORE the first migration.
+# Fresh database: there is no legacy data to restore (§3).
 ./scripts/deploy.sh <reviewed-commit-sha>        # build, check-config, backup, migrate, runtime login, start, health, tag :current
 docker compose --env-file .env.production run --rm -e PLATFORM_ADMIN_EMAIL=… -e PLATFORM_ADMIN_PASSWORD=… uc-api bootstrap-admin
 docker compose --env-file .env.production run --rm uc-api sync-rbac
@@ -119,32 +120,12 @@ The API refuses to start with unsafe production configuration (`src/bootstrap/en
 sandbox payment provider, local storage without a persistent volume, `MAIL_DRIVER=log`, a partial Google
 configuration, `GOOGLE_OIDC_STUB_URL`, any `onrender.com` URL, or a database on `render.com`.
 
-## 3. Moving data off the legacy Render database (one-time, cutover only)
+## 3. Legacy data — none (fresh install)
 
-The legacy database was created with `prisma db push` and has no migration history. Order and owner steps:
-`docs/control-tower/RENDER_RETIREMENT.md`.
-
-1. Freeze writes (maintenance page on the web, or suspend the Render service).
-2. `pg_dump --format=custom --no-owner "$LEGACY_DATABASE_URL" > legacy.dump && sha256sum legacy.dump > legacy.dump.sha256`.
-3. Restore into the KVM database:
-   `docker compose --env-file .env.production exec -T uc-postgres pg_restore -U umrah -d umrah_connects --no-owner --exit-on-error < legacy.dump`.
-4. Prove the restored schema equals the baseline, then record the baseline as applied:
-   ```bash
-   C="docker compose --env-file .env.production"
-   $C exec -T uc-postgres psql -U umrah -d postgres -c 'CREATE DATABASE baseline_check'
-   $C exec -T uc-postgres psql -U umrah -d baseline_check -v ON_ERROR_STOP=1 \
-     < ../../platform/api/prisma/migrations/20260917000000_baseline/migration.sql
-   $C run --rm uc-migrate ./node_modules/.bin/prisma migrate diff \
-     --from-url "postgresql://umrah:$POSTGRES_PASSWORD@uc-postgres:5432/baseline_check" \
-     --to-url   "postgresql://umrah:$POSTGRES_PASSWORD@uc-postgres:5432/umrah_connects" --exit-code   # must exit 0
-   $C exec -T uc-postgres psql -U umrah -d postgres -c 'DROP DATABASE baseline_check'
-   $C run --rm uc-migrate ./node_modules/.bin/prisma migrate resolve --applied 20260917000000_baseline
-   ```
-   Then continue with `scripts/deploy.sh` (it applies the later migrations, including the Row-Level Security one, and
-   creates the API's runtime login) and `sync-rbac` (§2). Migration commands always run in `uc-migrate` (the owner);
-   `uc-api` connects as the runtime login, which cannot change the schema.
-5. Files uploaded to Render's disk are not recoverable (ephemeral, AUD-011). Visa document rows keep their
-   metadata; affected documents must be re-uploaded.
+Render is not used and holds no database and no data (checked 2026-10-01 through the Render API), so there is nothing
+to export, restore or reconcile. The first deployment (§2) starts from an empty database, and `scripts/deploy.sh`
+applies every committed migration from the baseline as the owner (`uc-migrate`), then creates the API's runtime login.
+The former Render-dump import procedure remains in git history (`git show 165b1be:infrastructure/kvm/README.md`).
 
 ## 4. Routine deployment
 
@@ -198,7 +179,7 @@ a local safety backup, stops `uc-api`, creates the runtime roles if missing, res
 re-applies the API's runtime login and grants (`runtime-role.sql`), restarts `uc-api`. Everything written after the
 dump is lost — decide consciously. A failed restore leaves `uc-api` stopped.
 
-**After any other restore** (a `pg_restore` by hand, the legacy import in §3, a restore on another server): run
+**After any other restore** (a `pg_restore` by hand, a restore on another server): run
 `scripts/runtime-role.sh`, then `docker compose --env-file .env.production restart uc-api`. It re-creates the login
 from `APP_DB_USER`/`APP_DB_PASSWORD` and re-applies the grants the API needs; without it the API cannot read the
 restored tables. Never "fix" that by pointing the API at the owner: `/health/ready` refuses to report ready.

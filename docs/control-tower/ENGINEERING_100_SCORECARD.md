@@ -1,6 +1,6 @@
 # Engineering 100 — local engineering acceptance
 
-Derived from `ENGINEERING_100_REGISTER.json` by `audit/eng100/register.py render` at 2026-10-01T01:59:38+00:00. Do not edit by hand.
+Derived from `ENGINEERING_100_REGISTER.json` by `audit/eng100/register.py render` at 2026-10-08T11:10:23+00:00. Do not edit by hand.
 
 **Engineering score: 155 / 155 = 100.0**  ·  historical 117 / 131  ·  new 30 / 34
 

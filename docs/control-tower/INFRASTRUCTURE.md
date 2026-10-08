@@ -2,7 +2,7 @@
 
 Target: **Vercel** (web) → **Hostinger KVM 8** (API + PostgreSQL 16 behind Caddy or the host's shared reverse proxy)
 → **Cloudflare R2** (objects, and a separate bucket for database backups), **Stripe** (payments), SMTP (mail),
-Google (sign-in). **Render is retired from the target** — three separately tracked states in `RENDER_RETIREMENT.md`.
+Google (sign-in). **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render account (no dependency, no data) — `RENDER_RETIREMENT.md`.
 Runbook: `infrastructure/kvm/README.md`. Evidence: `evidence/kvm-rehearsal.md` (2026-09-17) and
 `evidence/eng100/a09/` (Render isolation, shared-host blueprint, backup/restore rehearsal, monitoring).
 
@@ -11,8 +11,8 @@ Runbook: `infrastructure/kvm/README.md`. Evidence: `evidence/kvm-rehearsal.md` (
 | Reference | Where | Classification | Action |
 |---|---|---|---|
 | Vercel web deployment of `main` | Vercel dashboard; README | ACTIVE, REQUIRED | Keep. Set `API_PROXY_ORIGIN=https://api.umrahconnect.io` at cutover (XT-R05). |
-| Render web service `umrah-connect-api` (`srv-d94peplckfvc73adlr9g`) | Render dashboard only (`render.yaml` deleted) | RETIRED from the target; still exists, not suspended, unresponsive | State 1 done in the repository; states 2 (key revocation) and 3 (decommission after cutover) are owner steps — `RENDER_RETIREMENT.md`. |
-| Render Postgres `dpg-d94o1dtckfvc73abpon0-a` | HANDOFF | One-time data source for the cutover | Dump first, restore into KVM (runbook §3), delete only after the KVM data is verified. |
+| Render web service `umrah-connect-api` (`srv-d94peplckfvc73adlr9g`) | Render dashboard only (`render.yaml` deleted) | NOT USED; unresponsive | Runtime dependency removed from the repository. The owner deletes the Render account (no dependency, no data) — `RENDER_RETIREMENT.md`. |
+| Render Postgres `dpg-d94o1dtckfvc73abpon0-a` | old HANDOFF only | DOES NOT EXIST (the Render account holds no database, checked 2026-10-01 through the Render API) | None. The KVM starts from an empty database (runbook §3). |
 | Neon (suggested by the old Render guide) | history only | NEVER USED (no evidence) | None. |
 | Koyeb (alternative in old docs) | history only | NEVER USED | Health-controller comment updated. |
 | `onrender.com` fallback in `apps/web/next.config.mjs` | web | REMOVED | A production build without `API_PROXY_ORIGIN` fails. |

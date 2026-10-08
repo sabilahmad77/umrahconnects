@@ -45,23 +45,23 @@ revocation cannot break anything.
 
 ## Remaining action — Render key (owner)
 
-Revoking an account API key is a change to the provider account's security
-settings. The coordinator did not perform it: the session's safety rules reserve
-security-setting changes for the account owner even when authorized, and Render
-has no API for revoking keys. This is the only step needed:
+**Render is not used. Backend = Hostinger KVM 8.** Changes to a provider account's
+security settings are the account owner's to make. This is the only step needed:
 
-1. Render Dashboard → Account Settings → **API Keys** → revoke the key whose value
-   starts `rnd_Dsvl` (32 characters). Do not create a replacement key — the target
-   architecture no longer uses Render.
-2. Verify (prints only the status code):
+1. The owner deletes the Render account (no dependency, no data). That invalidates
+   the key whose value starts `rnd_Dsvl` (32 characters). Revoking just the key
+   (Account Settings → **API Keys**) also closes the exposure. Do not create a
+   replacement key.
+2. Verify from any clone (the key is read from git history and never printed; the
+   command prints only the status code):
 
    ```bash
-   RN=$(grep -oE 'rnd_[A-Za-z0-9_]{28}' /Users/macbook/Projects/umrah-connects/.claude/settings.local.json | head -1); curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $RN" https://api.render.com/v1/owners; unset RN
+   RN=$(git show 8e4fdb6:.claude/settings.local.json | grep -oE 'rnd_[A-Za-z0-9_]{28}' | head -1); curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $RN" https://api.render.com/v1/owners; unset RN
    ```
 
-   Expected: `401`. The coordinator re-runs this check before the final report.
-3. Afterwards, delete the dead allow-list entries from the four local
-   `.claude/settings.local.json` files (they only ever held these credentials).
+   Expected: `401`.
+3. The old Mac's local `.claude/settings.local.json` files hold the same
+   credentials; never copy them to another machine.
 
 ## History
 

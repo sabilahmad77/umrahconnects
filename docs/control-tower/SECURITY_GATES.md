@@ -24,7 +24,7 @@ independent browser QA worker (A10) — neither wrote the code they checked.
 
 | Gate | Result | Evidence |
 |---|---|---|
-| G1 no unresolved P0 exposure | **FAIL** | The Render API key in pushed history is still active (200 on 2026-10-01). The GitHub token is invalid (401). Owner action: PROVIDER_ACTIVATION_CHECKLIST.md step 1. |
+| G1 no unresolved P0 exposure | **FAIL** | The Render API key in pushed history is still active (200 on 2026-10-01). The GitHub token is invalid (401). Owner action: delete the Render account (Render is not used; no dependency, no data), PROVIDER_ACTIVATION_CHECKLIST.md step 1. |
 | G2 no unresolved P0/P1 defect | **PASS** | 40 defects fixed with regression tests; A12's 31 adversarial API probes and 9 browser probes found none; A10 found none in 3,329 checks. Three P3 items remain, recorded. |
 | G3 authentication and authorization | **PASS** | auth/Google-stub/account e2e; capability guards from `/auth/me`; 1,437/1,437 denied-state checks; capability minting refused in 13 spellings; same-second revocation for logout-all, password change, admin force-logout and lock. |
 | G4 tenant and Super Admin isolation | **PASS** | Service layer plus FORCE RLS as a non-superuser role; A12's read sweep (every GET route × 5 attackers × 30 hostile query shapes) and blind write sweep: 0 leaks, victim fingerprint identical; 47/47 cross-tenant browser probes refused. |
@@ -39,5 +39,5 @@ regardless of the 91.7 score, and engineering acceptance stands on G2–G7.
 These gates are about the code. They do not cover the one open security item that
 is not a code defect: two credential-shaped tokens are present in pushed git
 history (`.claude/settings.local.json`). The file is now untracked and ignored,
-but only revocation at GitHub and Render closes the exposure. See BLOCKERS.md
+but only revocation at the providers closes the exposure (GitHub: done; Render: the owner deletes the account). See BLOCKERS.md
 BLK-09.
