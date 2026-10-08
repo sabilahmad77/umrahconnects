@@ -1,9 +1,9 @@
 # 08 — Migration Verification
 
-> **Status 2026-09-19 — historical snapshot, partly superseded.** Render is **RETIRED** from the target
-> architecture: the API target is Hostinger KVM 8 (`infrastructure/kvm/README.md`), and Render facts below are
-> history, not instructions (`docs/control-tower/RENDER_RETIREMENT.md`). Schemas are managed with committed
-> migrations (`prisma migrate deploy`); any `prisma db push` instruction below is obsolete.
+> **Render is not used. Backend = Hostinger KVM 8** (`infrastructure/kvm/README.md`). This is a dated snapshot
+> (2026-09-12): any Render detail below is history, not an instruction. The owner deletes the Render account
+> (no dependency, no data). Schemas are managed with committed migrations (`prisma migrate deploy`); any
+> `prisma db push` instruction below is obsolete.
 
 Recorded on the old Mac, 2026-09-12.
 
@@ -109,7 +109,7 @@ template uses 5432; the new Mac should check the port before choosing.
 - Files tracked in Git matching env/key patterns → **only the three `.example`
   templates**.
 - **No secret has ever been committed**, and none exists on this Mac to leak.
-  Production secrets live in the Vercel and Render dashboards.
+  Production secrets live in Vercel and, for the API, on the Hostinger KVM 8 (Render is not used).
 
 Private handoff: `~/Desktop/UMRAH_CONNECT_PRIVATE_MIGRATION/`
 (outside the repository, marked do-not-upload, copies are `chmod 600`, originals
@@ -139,7 +139,7 @@ confirmed present on `origin/main` after pushing.
 
 | Risk | Severity | Note |
 |---|---|---|
-| Render API down | Medium | Needs the Render dashboard. Not a code fault; local dev unaffected. |
+| Render API down | Closed | Render is not used; the owner deletes the account (no dependency, no data). |
 | `www` has no DNS record | Low | Apex works. |
 | Uploads on ephemeral local disk | Medium in production | Storage abstraction is ready; needs Cloudinary/S3 keys. |
 | No CI | Low | On the roadmap; `.gitignore` no longer blocks it. |

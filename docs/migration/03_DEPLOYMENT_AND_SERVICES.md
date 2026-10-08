@@ -1,9 +1,9 @@
 # 03 — Deployment and Services
 
-> **Status 2026-09-19 — historical snapshot, partly superseded.** Render is **RETIRED** from the target
-> architecture: the API target is Hostinger KVM 8 (`infrastructure/kvm/README.md`), and Render facts below are
-> history, not instructions (`docs/control-tower/RENDER_RETIREMENT.md`). Schemas are managed with committed
-> migrations (`prisma migrate deploy`); any `prisma db push` instruction below is obsolete.
+> **Render is not used. Backend = Hostinger KVM 8** (`infrastructure/kvm/README.md`). This is a dated snapshot
+> (2026-09-12): any Render detail below is history, not an instruction. The owner deletes the Render account
+> (no dependency, no data). Schemas are managed with committed migrations (`prisma migrate deploy`); any
+> `prisma db push` instruction below is obsolete.
 
 Live checks in this document were run on **2026-09-12** from the old Mac.
 Anything that could not be proven from repository evidence or a live request is
@@ -22,9 +22,9 @@ marked **NOT CONFIRMED** rather than guessed.
 
 ## Backend
 
-**Legacy — RETIRED from the target (2026-09).** The table records the Render service as found on 2026-09-12.
-Target: Hostinger KVM 8 (`infrastructure/kvm/README.md`); owner steps to decommission Render:
-`docs/control-tower/RENDER_RETIREMENT.md`.
+**Render is not used. Backend = Hostinger KVM 8** (`infrastructure/kvm/README.md`). The table below records the
+Render service as found on 2026-09-12 and is history only. The owner deletes the Render account (no dependency,
+no data); see `docs/control-tower/RENDER_RETIREMENT.md`.
 
 | | |
 |---|---|
@@ -50,7 +50,7 @@ This was investigated and **ruled out as a code problem**:
 - the built artifact was booted locally (`node dist/src/main.js`) against that
   upgraded database → healthy in 2 s, with all routes mapped.
 
-**Action required by a human:** open the Render dashboard for
+**No longer applicable** (Render is not used). On 2026-09-12 the note read: open the Render dashboard for
 `srv-d94peplckfvc73adlr9g` and check for a failed deploy, a suspended free
 instance, or exhausted free-tier hours. This is **not** a migration blocker —
 local development does not depend on it.
@@ -73,7 +73,7 @@ local development does not depend on it.
 | ORM | Prisma 5.22, **13-schema multiSchema** |
 | Migration mechanism | **`prisma db push`** — there is deliberately **no** migrations directory |
 | Production instance | Render Postgres `dpg-d94o1dtckfvc73abpon0-a` (from `docs/HANDOFF.md`). `render.yaml` sets `DATABASE_URL` with `sync: false`, i.e. pasted into the dashboard by hand. |
-| Note | `render.yaml`'s comment says the database is on Neon while `HANDOFF.md` names a Render Postgres id. **NOT CONFIRMED** which is current — read the actual `DATABASE_URL` in the Render dashboard. Local development is unaffected. |
+| Note | Superseded: the Render account holds no database and no data (checked 2026-10-01 through the Render API). Production PostgreSQL 16 runs on the Hostinger KVM 8. |
 | Local requirement | Yes — a local PostgreSQL 15 is required for development |
 
 ## Integrations
@@ -124,6 +124,6 @@ Deployment on 2026-09-12 was: push to `main` → Vercel and Render auto-deploy. 
 |---|---|
 | GitHub | `sabilahmad77` — authenticated via `gh` (keyring), scopes `gist, read:org, repo, workflow` |
 | Vercel | **NOT CONFIRMED** from the repository — sign in to the dashboard |
-| Render | **NOT CONFIRMED** from the repository — sign in to the dashboard |
+| Render | Not used. The owner deletes the account (no dependency, no data). |
 
 No passwords, tokens or secret values appear anywhere in this repository.

@@ -2,12 +2,12 @@
 
 > **SUPERSEDED — do not paste this prompt as-is (2026-09-19).** It predates committed migrations and the
 > KVM target. Use `README.md` → Quick start (`prisma migrate deploy`, never `db push`) and
-> `infrastructure/kvm/README.md`. Render is retired (`docs/control-tower/RENDER_RETIREMENT.md`).
+> `infrastructure/kvm/README.md`. Current setup: `NEW_MAC_HANDOFF.md`.
 
-> **Status 2026-09-19 — hosting facts.** Render is **RETIRED** from the target
-> architecture: the API target is Hostinger KVM 8 (`infrastructure/kvm/README.md`), and Render facts below are
-> history, not instructions (`docs/control-tower/RENDER_RETIREMENT.md`). Schemas are managed with committed
-> migrations (`prisma migrate deploy`); any `prisma db push` instruction below is obsolete.
+> **Render is not used. Backend = Hostinger KVM 8** (`infrastructure/kvm/README.md`). This is a dated snapshot
+> (2026-09-12): any Render detail below is history, not an instruction. The owner deletes the Render account
+> (no dependency, no data). Schemas are managed with committed migrations (`prisma migrate deploy`); any
+> `prisma db push` instruction below is obsolete.
 
 Paste everything inside the fence below into Claude Code on the new Mac.
 It is self-contained and does not depend on any earlier conversation.
@@ -41,7 +41,7 @@ Local path:      ~/Projects/umrah-connects
 Live web:        https://umrahconnect.io          (Vercel, auto-deploys from main)
 API target:      https://api.umrahconnect.io/api/v1  (Hostinger KVM 8, deployed with
                  infrastructure/kvm/scripts/deploy.sh; live only after the owner's cutover).
-                 The legacy Render API is RETIRED — never use it.
+                 Render is not used. Backend = Hostinger KVM 8.
 
 Monorepo: pnpm workspaces + Turborepo.
   apps/web        @umrah-connects/web     Next.js 14 App Router   port 3000
@@ -225,7 +225,7 @@ KNOWN STATE — do not treat these as your bugs
  - The legacy Render API (umrah-connect-api.onrender.com, RETIRED) has been DOWN since
    2026-08-22, returning nothing. Proven not to be a code fault: the exact
    production start path was replayed locally and came up healthy in 2s. It
-   is retired; the owner decommissions it after the KVM cutover
+   is not used; the owner deletes the Render account (no dependency, no data)
    (docs/control-tower/RENDER_RETIREMENT.md).
    Local development does not depend on it.
  - www.umrahconnect.io has no DNS record; the apex umrahconnect.io works.

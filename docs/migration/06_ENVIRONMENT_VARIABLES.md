@@ -1,9 +1,9 @@
 # 06 — Environment Variables
 
-> **Status 2026-09-19 — historical snapshot, partly superseded.** Render is **RETIRED** from the target
-> architecture: the API target is Hostinger KVM 8 (`infrastructure/kvm/README.md`), and Render facts below are
-> history, not instructions (`docs/control-tower/RENDER_RETIREMENT.md`). Schemas are managed with committed
-> migrations (`prisma migrate deploy`); any `prisma db push` instruction below is obsolete.
+> **Render is not used. Backend = Hostinger KVM 8** (`infrastructure/kvm/README.md`). This is a dated snapshot
+> (2026-09-12): any Render detail below is history, not an instruction. The owner deletes the Render account
+> (no dependency, no data). Schemas are managed with committed migrations (`prisma migrate deploy`); any
+> `prisma db push` instruction below is obsolete.
 
 **No secret values appear in this document.** Names, purposes and sources only.
 
@@ -91,8 +91,8 @@ host or tunnel with no rebuild. Replacing it with an absolute URL breaks that.
 
 Production values are held in the **Vercel** dashboard (web) and, for the API, in
 `infrastructure/kvm/.env.production` on the KVM server (mode 600, never committed; every name is listed in
-`infrastructure/kvm/.env.production.example`). They are not present in this repository. The former Render
-dashboard values (and `render.yaml`, now removed) are retired — do not copy Render values into the KVM file.
+`infrastructure/kvm/.env.production.example`). They are not present in this repository. Render is not used: never copy a
+Render value into the KVM file.
 
 ## About the root `.env.example`
 
