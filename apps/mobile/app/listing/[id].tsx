@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Card, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
@@ -40,17 +40,25 @@ function ListingDetail() {
   const isTraveler = !!profile && workspaceKind(profile) === 'traveler';
   const bookable = !!l && BOOKABLE.has(l.pricingModel) && Number(l.priceCents) > 0 && !l.isOwner;
 
+  // A second tap before the first answer must not send a second request; a retry of the
+  // same request reuses its key so the server answers it once.
+  const inFlight = useRef(false);
+  const attempt = useRef<{ body: string; key: string } | null>(null);
+
   const submit = async () => {
+    if (inFlight.current) return;
     const size = Number(partySize);
     if (!Number.isInteger(size) || size < 1) return Alert.alert('Party size', 'Enter how many people (1 or more).');
     if (startDate && !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return Alert.alert('Date', 'Use the format YYYY-MM-DD.');
+    const vars = { listingId: l.id, partySize: size, startDate: startDate || undefined, notes: notes.trim() || undefined };
+    const body = JSON.stringify(vars);
+    if (attempt.current?.body !== body) {
+      attempt.current = { body, key: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}` };
+    }
+    inFlight.current = true;
     try {
-      const booking = await request.mutateAsync({
-        listingId: l.id,
-        partySize: size,
-        startDate: startDate || undefined,
-        notes: notes.trim() || undefined,
-      });
+      const booking = await request.mutateAsync({ ...vars, idempotencyKey: attempt.current.key });
+      attempt.current = null;
       // Show exactly what the server recorded.
       Alert.alert(
         'Booking requested',
@@ -59,6 +67,8 @@ function ListingDetail() {
       );
     } catch (err) {
       Alert.alert('Could not request this booking', describeApiError(err).message);
+    } finally {
+      inFlight.current = false;
     }
   };
 

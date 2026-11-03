@@ -11,6 +11,8 @@ import {
   exchangeTicketOnce,
   forgetTicketExchange,
   isMobileHandoff,
+  MOBILE_HANDOFF_OFF_TEXT,
+  mobileHandoffEnabled,
   mobileHandoffUrl,
   takeCallbackFragment,
   type CallbackFragment,
@@ -102,6 +104,11 @@ export default function AuthCallbackPage() {
     started.current = true;
     fragment.current = takeCallbackFragment();
     if (isMobileHandoff(fragment.current)) {
+      // The ticket is neither forwarded nor spent while the handoff is switched off.
+      if (!mobileHandoffEnabled()) {
+        setState({ kind: 'error', failure: 'unknown', message: MOBILE_HANDOFF_OFF_TEXT });
+        return;
+      }
       // Sign-in started in the mobile app: hand the unspent ticket to the app, which exchanges it.
       const url = mobileHandoffUrl(fragment.current);
       if (!url) {

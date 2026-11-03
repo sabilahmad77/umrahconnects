@@ -4,6 +4,7 @@ declare const process: {
   env: {
     readonly EXPO_PUBLIC_API_URL?: string;
     readonly EXPO_PUBLIC_WEB_URL?: string;
+    readonly EXPO_PUBLIC_GOOGLE_MOBILE_HANDOFF?: string;
     readonly [key: string]: string | undefined;
   };
 };

@@ -627,9 +627,10 @@ export function useMyListingBookings(enabled = true) {
 export function useRequestListingBooking() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (vars: { listingId: string; startDate?: string; endDate?: string; partySize?: number; notes?: string }) => {
-      const { listingId, ...body } = vars;
-      return (await apiClient.post(`/marketplace/listings/${listingId}/bookings`, body)).data?.data;
+    mutationFn: async (vars: { listingId: string; idempotencyKey: string; startDate?: string; endDate?: string; partySize?: number; notes?: string }) => {
+      const { listingId, idempotencyKey, ...body } = vars;
+      // The API settles a create carrying Idempotency-Key once: a retry or double tap replays the first answer.
+      return (await apiClient.post(`/marketplace/listings/${listingId}/bookings`, body, { headers: { 'Idempotency-Key': idempotencyKey } })).data?.data;
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['marketplace', 'bookings'] }); },
   });

@@ -173,6 +173,7 @@ export default function LoginScreen() {
                 <Text style={s.googleTxt}>{googleStub ? 'Continue with Google (local test stub)' : 'Continue with Google'}</Text>
               </Pressable>
               {google?.kind === 'disabled' ? <Text style={s.hint}>Google sign-in isn&apos;t available on this server.</Text> : null}
+              {google?.kind === 'web-only' ? <Text style={s.hint}>Google sign-in isn&apos;t available in the app yet. Use your email and password here, or sign in with Google on the website.</Text> : null}
               {google?.kind === 'unknown' ? <Text style={s.hint}>Couldn&apos;t check whether Google sign-in is available. Check your connection.</Text> : null}
               {googleStub ? <Text style={s.hint}>This server uses a local stand-in for Google. It is not a real Google login.</Text> : null}
 

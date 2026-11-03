@@ -133,6 +133,20 @@ export function parseCallbackFragment(hash: string): CallbackFragment {
 export const MOBILE_RETURN_TO = '/auth/mobile';
 export const MOBILE_APP_REDIRECT = 'umrahconnect://auth/google';
 
+/**
+ * Forwarding a ticket to the custom `umrahconnect://` scheme hands it to whichever app
+ * registered that scheme, including for a sign-in an attacker started by sending the
+ * victim a `google/start?returnTo=/auth/mobile` link (red-team N1). It stays off until
+ * the app returns through verified App Links / Universal Links; set
+ * NEXT_PUBLIC_MOBILE_GOOGLE_HANDOFF=enabled only to test locally.
+ */
+export function mobileHandoffEnabled(value: string | undefined = process.env.NEXT_PUBLIC_MOBILE_GOOGLE_HANDOFF): boolean {
+  return value === 'enabled';
+}
+
+export const MOBILE_HANDOFF_OFF_TEXT =
+  "Google sign-in isn't available in the Umrah Connect app yet. Sign in with your email and password in the app, or continue on the website.";
+
 export function isMobileHandoff(fragment: CallbackFragment): boolean {
   return fragment.returnTo === MOBILE_RETURN_TO;
 }

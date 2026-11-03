@@ -7,7 +7,8 @@ import { tokensFromResponse, type Tokens } from './session';
 export async function fetchGoogleAvailability(): Promise<GoogleAvailability> {
   try {
     const res = await apiClient.get('/auth/google/status', { timeout: 8_000 });
-    return googleAvailability(res.data?.data);
+    // Written out literally: Expo only inlines static `process.env.EXPO_PUBLIC_*` references.
+    return googleAvailability(res.data?.data, process.env.EXPO_PUBLIC_GOOGLE_MOBILE_HANDOFF === 'enabled');
   } catch {
     return { kind: 'unknown' };
   }

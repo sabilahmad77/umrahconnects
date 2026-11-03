@@ -10,6 +10,7 @@ import {
   googleLinkUrl,
   googleStartUrl,
   isMobileHandoff,
+  mobileHandoffEnabled,
   mobileHandoffUrl,
   parseCallbackFragment,
   resetTicketExchanges,
@@ -141,6 +142,21 @@ describe('mobile app handoff', () => {
     expect(isMobileHandoff(parseCallbackFragment(`#ticket=${TICKET}&returnTo=%2Fmarketplace`))).toBe(false);
     expect(isMobileHandoff(parseCallbackFragment(`#ticket=${TICKET}`))).toBe(false);
     expect(isMobileHandoff(parseCallbackFragment(`#ticket=${TICKET}&returnTo=%2Fauth%2Fmobile%2Fx`))).toBe(false);
+  });
+
+  it('the handoff is off unless explicitly enabled', () => {
+    expect(mobileHandoffEnabled(undefined)).toBe(false);
+    expect(mobileHandoffEnabled('')).toBe(false);
+    expect(mobileHandoffEnabled('true')).toBe(false);
+    expect(mobileHandoffEnabled('enabled')).toBe(true);
+  });
+
+  it('with the handoff off, the page neither forwards nor spends a mobile ticket', () => {
+    const page = readFileSync(join(__dirname, '..', 'app', 'auth', 'callback', 'page.tsx'), 'utf8');
+    const branch = page.slice(page.indexOf('if (isMobileHandoff('));
+    expect(branch.indexOf('if (!mobileHandoffEnabled())')).toBeGreaterThan(-1);
+    expect(branch.indexOf('if (!mobileHandoffEnabled())')).toBeLessThan(branch.indexOf('window.location.replace(url)'));
+    expect(branch.indexOf('if (!mobileHandoffEnabled())')).toBeLessThan(branch.indexOf('void complete()'));
   });
 
   it('the callback page hands off before exchanging, so the web never spends a mobile ticket', () => {

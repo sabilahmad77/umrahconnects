@@ -37,12 +37,21 @@ export function parseMobileCallback(url: string): { ticket: string | null; outco
 export type GoogleAvailability =
   | { kind: 'available'; stub: boolean }
   | { kind: 'disabled' }
+  | { kind: 'web-only' }
   | { kind: 'unknown' };
 
-/** Interprets `GET /auth/google/status` (`{ enabled, mode }`). */
-export function googleAvailability(status: unknown): GoogleAvailability {
+/**
+ * Interprets `GET /auth/google/status` (`{ enabled, mode }`).
+ *
+ * `handoffEnabled` is the build-time opt-in (EXPO_PUBLIC_GOOGLE_MOBILE_HANDOFF=enabled).
+ * The ticket travels through the custom `umrahconnect://` scheme, which any app can
+ * register, so app sign-in with Google stays off until it returns through verified
+ * App Links / Universal Links (red-team N1). The web callback has the matching switch.
+ */
+export function googleAvailability(status: unknown, handoffEnabled: boolean): GoogleAvailability {
   const s = status as { enabled?: unknown; mode?: unknown } | null;
   if (!s || typeof s !== 'object' || typeof s.enabled !== 'boolean') return { kind: 'unknown' };
   if (!s.enabled) return { kind: 'disabled' };
+  if (!handoffEnabled) return { kind: 'web-only' };
   return { kind: 'available', stub: s.mode === 'local-stub' };
 }

@@ -23,8 +23,14 @@ test('rejects other schemes, malformed tickets and unknown outcomes', () => {
 });
 
 test('google status: disabled, stub and real', () => {
-  assert.deepEqual(googleAvailability({ enabled: false, mode: 'google' }), { kind: 'disabled' });
-  assert.deepEqual(googleAvailability({ enabled: true, mode: 'local-stub' }), { kind: 'available', stub: true });
-  assert.deepEqual(googleAvailability({ enabled: true, mode: 'google' }), { kind: 'available', stub: false });
-  assert.deepEqual(googleAvailability(undefined), { kind: 'unknown' });
+  assert.deepEqual(googleAvailability({ enabled: false, mode: 'google' }, true), { kind: 'disabled' });
+  assert.deepEqual(googleAvailability({ enabled: true, mode: 'local-stub' }, true), { kind: 'available', stub: true });
+  assert.deepEqual(googleAvailability({ enabled: true, mode: 'google' }, true), { kind: 'available', stub: false });
+  assert.deepEqual(googleAvailability(undefined, true), { kind: 'unknown' });
+});
+
+test('google status: app sign-in stays off without the handoff opt-in', () => {
+  assert.deepEqual(googleAvailability({ enabled: true, mode: 'google' }, false), { kind: 'web-only' });
+  assert.deepEqual(googleAvailability({ enabled: true, mode: 'local-stub' }, false), { kind: 'web-only' });
+  assert.deepEqual(googleAvailability({ enabled: false, mode: 'google' }, false), { kind: 'disabled' });
 });
