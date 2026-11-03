@@ -54,7 +54,8 @@
           "imageWidth": 180
         }
       ],
-      "./plugins/with-pod-deployment-target"
+      "./plugins/with-pod-deployment-target",
+      "./plugins/with-ios-scene-lifecycle"
     ],
     "experiments": {
       "typedRoutes": true

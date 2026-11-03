@@ -20,6 +20,9 @@ export default function ForgotPasswordScreen() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Opened from a link there is no history to go back to; fall back to the sign-in screen.
+  const toSignIn = () => (router.canGoBack() ? router.back() : router.replace('/login'));
+
   const submit = async () => {
     setError(null);
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
@@ -42,7 +45,7 @@ export default function ForgotPasswordScreen() {
     <SafeAreaView style={s.container} edges={['top', 'bottom']}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
-          <Pressable onPress={() => router.back()} hitSlop={10} style={s.back} accessibilityRole="button" accessibilityLabel="Back">
+          <Pressable onPress={toSignIn} hitSlop={10} style={s.back} accessibilityRole="button" accessibilityLabel="Back">
             <ChevronLeft color={colors.gray700} size={22} />
             <Text style={s.backText}>Sign in</Text>
           </Pressable>
@@ -77,7 +80,7 @@ export default function ForgotPasswordScreen() {
               <PrimaryButton title="Send reset link" loading={busy} onPress={submit} />
             </>
           )}
-          {sent ? <PrimaryButton title="Back to sign in" onPress={() => router.back()} /> : null}
+          {sent ? <PrimaryButton title="Back to sign in" onPress={toSignIn} /> : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
