@@ -93,6 +93,7 @@ single API container; move the throttler storage to Redis before ever running se
 6. `cd /opt/umrah-connect/infrastructure/kvm && cp .env.production.example .env.production` and fill it in:
    - proxy mode (above); `POSTGRES_PASSWORD`, `APP_DB_PASSWORD` (a different value), `JWT_SECRET`,
      `PROXY_SHARED_SECRET`: `openssl rand -hex 32`; keep `APP_DB_USER=uc_app` unless the name is taken;
+     keep `AUTH_REFRESH_TOKEN_IN_BODY=false` so production refresh tokens remain in the secure httpOnly cookie;
    - R2, Stripe, SMTP, Google values from their consoles (§10); `OFFSITE_REMOTE` (§5); `ALERT_WEBHOOK_URL` (§6).
 7. `sudo scripts/host-setup.sh` — creates `/var/backups/umrah-connect{,/daily,/weekly}` (deploy, 0700) and
    `/var/lib/umrah-connect` (deploy, 0750), sets `.env.production` to deploy/0600, installs the systemd units.

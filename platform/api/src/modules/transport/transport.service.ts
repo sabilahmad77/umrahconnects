@@ -232,7 +232,8 @@ export class TransportService {
   async unassignDriver(tenantId: string, vehicleId: string, driverId: string) {
     const vehicle = await this.findVehicleById(tenantId, vehicleId);
     requireId(driverId, 'Driver');
-    await this.prisma.vehicleDriver.deleteMany({ where: { vehicleId: vehicle.id, driverId } });
+    const removed = await this.prisma.vehicleDriver.deleteMany({ where: { vehicleId: vehicle.id, driverId } });
+    if (!removed.count) throw new NotFoundException('Driver is not assigned to this vehicle');
     return { success: true };
   }
 

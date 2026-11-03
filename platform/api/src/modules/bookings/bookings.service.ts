@@ -449,7 +449,9 @@ export class BookingsService {
 
   async removePilgrim(tenantId: string, bookingId: string, pilgrimId: string) {
     await this.findOne(tenantId, bookingId);
-    await this.prisma.bookingPilgrim.deleteMany({ where: { bookingId, pilgrimId } });
+    requireId(pilgrimId, 'Pilgrim');
+    const removed = await this.prisma.bookingPilgrim.deleteMany({ where: { bookingId, pilgrimId } });
+    if (!removed.count) throw new NotFoundException('Pilgrim is not attached to this booking');
     return { success: true };
   }
 

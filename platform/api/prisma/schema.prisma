@@ -2531,17 +2531,20 @@ model PaymentCustomer {
 }
 
 model PaymentWebhookEvent {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  provider    String    @db.VarChar(40)
-  eventId     String    @map("event_id") @db.VarChar(200)
-  type        String    @db.VarChar(80)
-  paymentId   String?   @map("payment_id") @db.Uuid
-  tenantId    String?   @map("tenant_id") @db.Uuid
-  signature   String?   @db.VarChar(400)
-  payload     Json?     @db.JsonB
-  processedAt DateTime? @map("processed_at") @db.Timestamptz
-  result      String?   @db.VarChar(200)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider            String    @db.VarChar(40)
+  eventId             String    @map("event_id") @db.VarChar(200)
+  type                String    @db.VarChar(80)
+  paymentId           String?   @map("payment_id") @db.Uuid
+  tenantId            String?   @map("tenant_id") @db.Uuid
+  signature           String?   @db.VarChar(400)
+  payload             Json?     @db.JsonB
+  processedAt         DateTime? @map("processed_at") @db.Timestamptz
+  result              String?   @db.VarChar(200)
+  processingToken     String?   @map("processing_token") @db.VarChar(64)
+  processingExpiresAt DateTime? @map("processing_expires_at") @db.Timestamptz
+  attemptCount        Int       @default(0) @map("attempt_count")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   @@unique([provider, eventId])
   @@index([paymentId])

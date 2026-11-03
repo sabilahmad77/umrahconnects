@@ -1,14 +1,20 @@
-# Umrah Connect — Complete Project Handoff
+# HISTORICAL — SUPERSEDED: Umrah Connect project handoff
 
-> Purpose: let a fresh machine (and a fresh Claude Code session) pick this
-> project up with zero prior context. Read fully before changing code.
+> **Do not use the operational instructions below.** This document describes the July 24, 2026 state at
+> commit `9b6d12e` and is retained only for historical traceability. It conflicts with the current migration,
+> authentication, infrastructure and launch architecture. For current setup use
+> [`../NEW_MAC_HANDOFF.md`](../NEW_MAC_HANDOFF.md). For current release status use the canonical reports and
+> scorecards in [`control-tower/`](control-tower/CONTROL_TOWER.md). The committed Prisma migrations must be
+> applied with `prisma migrate deploy`; never substitute the obsolete `prisma db push` workflow below.
+
+> Historical purpose: this once let a fresh machine pick up the project. It is no longer authoritative.
 > Last updated: 2026-07-24, commit `9b6d12e` on `main`.
 
 ---
 
 ## 1. What this is
 
-Umrah Connect is a production-deployed, multi-tenant, role-based platform for
+At that historical point, Umrah Connect was described as a production-deployed, multi-tenant, role-based platform for
 the Umrah ecosystem. Seven roles: **Pilgrim, Umrah Operator/Agency, Hotel,
 Transport Company, Visa Agency, Finance Manager, Super Admin**. Each tenant has
 a private CRM workspace; Marketplace, Social Hub, Connections, Groups,
@@ -26,7 +32,8 @@ Connects” — only the repo slug keeps the s).
   with absolute URLs.
 - **`platform/api`** — NestJS 10 + Prisma 5.22 + PostgreSQL, **13-schema
   multiSchema** Prisma setup (`schema.prisma` is the single source of truth for
-  enums/models). No migrations directory — **`prisma db push`** workflow.
+  enums/models). **Superseded statement:** the repository now has committed Prisma migrations and current
+  setup/deployment uses `prisma migrate deploy`; `prisma db push` is not an approved workflow.
 - **Auth:** JWT (15-min access + 7-day refresh) in localStorage. A **coalesced
   refresh singleton** in `lib/api.ts` is shared with
   `components/providers/auth-provider.tsx` — never add a second refresh path.

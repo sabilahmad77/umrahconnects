@@ -17,6 +17,11 @@
  */
 import { PrismaClient, TenantType } from '@prisma/client';
 
+if (process.env.NODE_ENV === 'production') {
+  console.error('seed-marketplace refuses to run in production because it creates demo marketplace data');
+  process.exit(1);
+}
+
 const prisma = new PrismaClient();
 
 const LEGACY_OWNER_SLUG = 'al-haramain-ksa';

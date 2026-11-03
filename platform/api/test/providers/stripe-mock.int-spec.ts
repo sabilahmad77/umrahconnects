@@ -47,6 +47,10 @@ describe.skipIf(!url)('StripeProvider against stripe-mock (official Stripe API m
   it('reports configuration and test mode honestly', () => {
     expect(provider.isConfigured()).toBe(true);
     expect(provider.testMode).toBe(true);
-    expect(new StripeProvider({}).missingConfig()).toEqual(['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']);
+    expect(new StripeProvider({}).missingConfig()).toEqual([
+      'STRIPE_SECRET_KEY',
+      'STRIPE_WEBHOOK_SECRET',
+      'STRIPE_PUBLISHABLE_KEY',
+    ]);
   });
 });

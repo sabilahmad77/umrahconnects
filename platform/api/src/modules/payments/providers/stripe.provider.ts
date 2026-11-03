@@ -42,6 +42,7 @@ export class StripeProvider implements PaymentProvider {
     const missing: string[] = [];
     if (!this.cfg.secretKey) missing.push('STRIPE_SECRET_KEY');
     if (!this.cfg.webhookSecret) missing.push('STRIPE_WEBHOOK_SECRET');
+    if (!this.cfg.publishableKey) missing.push('STRIPE_PUBLISHABLE_KEY');
     return missing;
   }
 

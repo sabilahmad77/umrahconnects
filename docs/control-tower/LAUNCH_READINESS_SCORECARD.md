@@ -1,4 +1,6 @@
-# Engineering 100 — ready-to-launch
+# Engineering 100 — historical score; current release blocked
+
+> **Production-closure update (2026-11-04):** the generated 155/169 score below is retained as historical evidence and has not been artificially re-awarded. Its G2 PASS is no longer current: two mobile P1s are confirmed (real seeded-administrator login path; incompatible/unsafe refresh-origin contract). G1, G8 and the launch-only rows also remain open. Current authority is `PRODUCTION_CLOSURE_REPORT.md`, `SECURITY_FINAL_REPORT.md`, `OWNER_ACTIONS.md` and `CLAUDE_INTERFACE_FINDINGS.md`. Current classification: **BLOCKED**.
 
 Derived from `ENGINEERING_100_REGISTER.json` by `audit/eng100/register.py render` at 2026-10-08T11:10:23+00:00. Do not edit by hand.
 

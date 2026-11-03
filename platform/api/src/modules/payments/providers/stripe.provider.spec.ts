@@ -74,7 +74,7 @@ describe('StripeProvider.verifyWebhook (no network)', () => {
     expect(provider().verifyWebhook(succeeded, 't=1,v1=abc').valid).toBe(false);
     const unconfigured = new StripeProvider({ secretKey: 'sk_test_123' });
     expect(unconfigured.isConfigured()).toBe(false);
-    expect(unconfigured.missingConfig()).toEqual(['STRIPE_WEBHOOK_SECRET']);
+    expect(unconfigured.missingConfig()).toEqual(['STRIPE_WEBHOOK_SECRET', 'STRIPE_PUBLISHABLE_KEY']);
     expect(unconfigured.verifyWebhook(succeeded, header(succeeded)).valid).toBe(false);
   });
 });

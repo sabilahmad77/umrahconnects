@@ -52,7 +52,7 @@ case "$MODE_FILE" in
 esac
 
 # 3. Required values and their shape (names only in the output).
-required="POSTGRES_PASSWORD APP_DB_USER APP_DB_PASSWORD JWT_SECRET API_DOMAIN WEB_URL CORS_ORIGINS OFFSITE_REMOTE"
+required="POSTGRES_PASSWORD APP_DB_USER APP_DB_PASSWORD JWT_SECRET API_DOMAIN WEB_URL CORS_ORIGINS OFFSITE_REMOTE AUTH_REFRESH_TOKEN_IN_BODY"
 [ "$MODE" = bundled ] && required="$required ACME_EMAIL"
 for k in $required; do
   check "$k is set" [ -n "$(env_get "$k")" ]
@@ -69,6 +69,8 @@ check "JWT_SECRET is at least 32 characters" eval '[ "$(env_get JWT_SECRET | wc 
 check "no template placeholder (<…>) is left in a value" eval '! grep -E "^[A-Z0-9_]+=.*<[a-z-]+>" "$ENV_FILE" >/dev/null'
 check "no setting points at Render (onrender.com / render.com) — Render is retired" \
   eval '! grep -Ei "^[A-Z0-9_]+=.*(onrender\.com|[./@]render\.com)" "$ENV_FILE" >/dev/null'
+check "AUTH_REFRESH_TOKEN_IN_BODY is false (refresh tokens stay in the httpOnly cookie)" \
+  [ "$(env_get AUTH_REFRESH_TOKEN_IN_BODY)" = false ]
 
 # 4. Off-site backups: the contract, then a real round trip.
 OFFSITE="$(env_get OFFSITE_REMOTE)"
