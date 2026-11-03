@@ -1,21 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
-  Pressable, StyleSheet, Text, TextInput, View,
+  Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { MessageSquare, Plus, Send, X } from 'lucide-react-native';
 import { GreenHeader } from '@/components/brand';
-import { EmptyState } from '@/components/UI';
+import { ErrorState, ListState, RequireModule, useRefresh } from '@/components/States';
 import {
   useConversations, useDiscoverPeople, useMessages, useOpenConversation, useSendMessage,
 } from '@/hooks/use-api';
-import { useAuthStore } from '@/lib/auth-store';
+import { describeApiError } from '@/lib/api';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 
 const initial = (n?: string) => (n ?? 'C').trim().slice(0, 2).toUpperCase();
 
-export default function MessagesScreen() {
+export default function MessagesRoute() {
+  return <RequireModule module="messages"><MessagesScreen /></RequireModule>;
+}
+
+function MessagesScreen() {
+  const router = useRouter();
   const convs = useConversations();
+  const { refreshing, onRefresh } = useRefresh(convs);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [composeOpen, setComposeOpen] = useState(false);
   const items: any[] = convs.data?.items ?? [];
@@ -29,6 +36,7 @@ export default function MessagesScreen() {
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
       <GreenHeader
         title="Messages"
+        onBack={router.canGoBack() ? () => router.back() : undefined}
         right={<Pressable onPress={() => setComposeOpen(true)} hitSlop={8}><Plus color={colors.white} size={22} /></Pressable>}
       />
       <FlatList
@@ -48,10 +56,10 @@ export default function MessagesScreen() {
           </Pressable>
         )}
         ListEmptyComponent={
-          convs.isLoading
-            ? <ActivityIndicator color={colors.brand500} style={{ marginTop: 40 }} />
-            : <EmptyState icon={<MessageSquare color={colors.gray300} size={40} />} title="No conversations" subtitle="Tap + to start a direct message." />
+          <ListState query={convs} skeletonHeight={64}
+            empty={{ icon: <MessageSquare color={colors.gray300} size={40} />, title: 'No conversations', subtitle: 'Tap + to start a direct message.' }} />
         }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
       {composeOpen && (
         <NewMessage onClose={() => setComposeOpen(false)} onOpened={(id) => { setComposeOpen(false); setActiveId(id); }} />
@@ -63,7 +71,6 @@ export default function MessagesScreen() {
 function Thread({ conversationId, title, onBack }: { conversationId: string; title: string; onBack: () => void }) {
   const msgs = useMessages(conversationId);
   const send = useSendMessage();
-  const me = useAuthStore((st) => st.user);
   const [text, setText] = useState('');
   const listRef = useRef<FlatList>(null);
   const items: any[] = (Array.isArray(msgs.data) ? msgs.data : msgs.data?.items) ?? [];
@@ -73,7 +80,7 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
   const submit = async () => {
     if (!text.trim()) return;
     try { await send.mutateAsync({ conversationId, body: text.trim() }); setText(''); }
-    catch (e: any) { Alert.alert('Send failed', String(e?.response?.data?.error?.message ?? e?.message ?? e)); }
+    catch (e) { Alert.alert('Send failed', describeApiError(e).message); }
   };
 
   return (
@@ -85,7 +92,8 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
         data={items}
         keyExtractor={(m, i) => String(m.id ?? i)}
         renderItem={({ item }) => {
-          const mine = item.senderUserId === me?.id || item.senderId === me?.id;
+          // The server marks the caller's own messages (sender is a social account, not the user id).
+          const mine = item.isMine === true;
           return (
             <View style={[s.bubbleWrap, mine && { alignItems: 'flex-end' }]}>
               <View style={[s.bubble, mine ? s.bubbleMine : s.bubbleTheirs]}>
@@ -95,7 +103,7 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
             </View>
           );
         }}
-        ListEmptyComponent={msgs.isLoading ? <ActivityIndicator color={colors.brand500} /> : (
+        ListEmptyComponent={msgs.isLoading ? <ActivityIndicator color={colors.brand500} /> : msgs.isError ? <ErrorState error={msgs.error} onRetry={() => void msgs.refetch()} compact /> : (
           <Text style={{ textAlign: 'center', color: colors.gray400, fontFamily: font.body, marginTop: 30 }}>No messages yet — say salaam 👋</Text>
         )}
       />
@@ -121,8 +129,8 @@ function NewMessage({ onClose, onOpened }: { onClose: () => void; onOpened: (id:
     try {
       const conv = await open.mutateAsync(p.userId ?? p.id);
       if (conv?.id) onOpened(conv.id);
-    } catch (e: any) {
-      Alert.alert('Could not open conversation', String(e?.response?.data?.error?.message ?? e?.message ?? e));
+    } catch (e) {
+      Alert.alert('Could not open conversation', describeApiError(e).message);
     }
   };
 

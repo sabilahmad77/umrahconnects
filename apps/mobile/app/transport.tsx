@@ -4,19 +4,28 @@ import {
   Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { Bus, MapPin, Plus, UserCircle, X } from 'lucide-react-native';
-import { Card, EmptyState, Skeleton, StatusBadge } from '@/components/UI';
+import { Card, StatusBadge } from '@/components/UI';
+import { ListState, num, RequireModule, useRefresh } from '@/components/States';
+import { useAuthStore } from '@/lib/auth-store';
+import { hasCapability } from '@/lib/pure/access';
 import {
   useCreateDriver, useCreateRoute, useCreateVehicle,
   useTransportDrivers, useTransportRoutes, useTransportStats, useTransportVehicles,
 } from '@/hooks/use-api';
+import { describeApiError } from '@/lib/api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
 type Tab = 'vehicles' | 'drivers' | 'routes';
 
-export default function TransportScreen() {
+export default function TransportRoute() {
+  return <RequireModule module="transport"><TransportScreen /></RequireModule>;
+}
+
+function TransportScreen() {
+  const profile = useAuthStore((st) => st.profile);
+  const canManage = hasCapability(profile, 'transport:vehicle:manage');
   const [tab, setTab] = useState<Tab>('vehicles');
   const [open, setOpen] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
 
   const vehicles = useTransportVehicles();
   const drivers = useTransportDrivers();
@@ -24,7 +33,8 @@ export default function TransportScreen() {
   const stats = useTransportStats();
 
   const data: any = tab === 'vehicles' ? vehicles : tab === 'drivers' ? drivers : routes;
-  const items: any[] = data.data?.items ?? data.data ?? [];
+  const items: any[] = Array.isArray(data.data?.items) ? data.data.items : Array.isArray(data.data) ? data.data : [];
+  const { refreshing, onRefresh } = useRefresh(data, stats);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
@@ -37,15 +47,15 @@ export default function TransportScreen() {
             <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
               <Card style={{ flex: 1 }}>
                 <Text style={s.statLabel}>Vehicles</Text>
-                <Text style={s.statValue}>{stats.data?.vehicles ?? vehicles.data?.items?.length ?? 0}</Text>
+                <Text style={s.statValue}>{num(stats.data?.vehicles?.total)}</Text>
               </Card>
               <Card style={{ flex: 1 }}>
                 <Text style={s.statLabel}>Drivers</Text>
-                <Text style={s.statValue}>{stats.data?.drivers ?? drivers.data?.items?.length ?? 0}</Text>
+                <Text style={s.statValue}>{num(stats.data?.drivers?.total)}</Text>
               </Card>
               <Card style={{ flex: 1 }}>
                 <Text style={s.statLabel}>Routes</Text>
-                <Text style={s.statValue}>{stats.data?.routes ?? routes.data?.items?.length ?? 0}</Text>
+                <Text style={s.statValue}>{num(stats.data?.routes?.total)}</Text>
               </Card>
             </View>
             <View style={s.tabRow}>
@@ -68,26 +78,16 @@ export default function TransportScreen() {
                                <RouteCard item={item} />
         }
         ListEmptyComponent={
-          data.isLoading
-            ? <View style={{ gap: spacing.sm }}>{[0,1,2].map(i => <Skeleton key={i} h={80} style={{ borderRadius: radius.xl }} />)}</View>
-            : <EmptyState
-                icon={<Bus color={colors.gray300} size={40} />}
-                title={`No ${tab}`}
-                subtitle={`Tap + to add your first ${tab.slice(0, -1)}.`}
-              />
+          <ListState query={data} empty={{ icon: <Bus color={colors.gray300} size={40} />, title: `No ${tab} yet`, subtitle: canManage ? `Tap + to add a ${tab.slice(0, -1)}.` : undefined }} />
         }
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={async () => {
-            setRefreshing(true);
-            await Promise.allSettled([data.refetch(), stats.refetch()]);
-            setRefreshing(false);
-          }} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
 
-      <Pressable style={s.fab} onPress={() => setOpen(true)}>
-        <Plus color={colors.white} size={24} />
-      </Pressable>
+      {canManage ? (
+        <Pressable style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`Add ${tab.slice(0, -1)}`}>
+          <Plus color={colors.white} size={24} />
+        </Pressable>
+      ) : null}
 
       {open && tab === 'vehicles' && <AddVehicleModal onClose={() => setOpen(false)} />}
       {open && tab === 'drivers' && <AddDriverModal onClose={() => setOpen(false)} />}
@@ -104,10 +104,10 @@ function VehicleCard({ item }: { item: any }) {
           <Bus color={colors.purple600} size={24} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={s.name}>{item.make ?? '—'} {item.model ?? ''}</Text>
-          <Text style={s.meta}>{item.plateNumber ?? item.licensePlate ?? '—'} · {item.capacity ?? 0} seats</Text>
+          <Text style={s.name}>{item.name || [item.brand ?? item.make, item.model].filter(Boolean).join(' ') || String(item.type ?? 'Vehicle').replace(/_/g, ' ')}</Text>
+          <Text style={s.meta}>{item.plateNumber ?? item.licensePlate ?? '—'} · {num(item.capacity)} seats</Text>
         </View>
-        <StatusBadge label={item.status ?? 'Ready'} tone="green" />
+        <StatusBadge label={item.status ? String(item.status).replace(/_/g, ' ') : '—'} tone={item.status === 'AVAILABLE' ? 'green' : 'gray'} />
       </View>
     </Card>
   );
@@ -123,7 +123,7 @@ function DriverCard({ item }: { item: any }) {
           <Text style={s.name}>{item.firstName} {item.lastName}</Text>
           <Text style={s.meta}>{item.licenseNumber ?? '—'} · {item.phone ?? ''}</Text>
         </View>
-        <StatusBadge label={item.status ?? 'Active'} tone="blue" />
+        <StatusBadge label={item.status ? String(item.status).replace(/_/g, ' ') : '—'} tone="blue" />
       </View>
     </Card>
   );
@@ -164,8 +164,8 @@ function AddVehicleModal({ onClose }: { onClose: () => void }) {
       });
       onClose();
       Alert.alert('Vehicle added');
-    } catch (e: any) {
-      Alert.alert('Could not create vehicle', String(e?.response?.data?.error?.message ?? e?.message ?? e));
+    } catch (e) {
+      Alert.alert('Could not create vehicle', describeApiError(e).message);
     }
   };
 
@@ -202,8 +202,8 @@ function AddDriverModal({ onClose }: { onClose: () => void }) {
       });
       onClose();
       Alert.alert('Driver added');
-    } catch (e: any) {
-      Alert.alert('Could not create driver', String(e?.response?.data?.error?.message ?? e?.message ?? e));
+    } catch (e) {
+      Alert.alert('Could not create driver', describeApiError(e).message);
     }
   };
 
@@ -240,8 +240,8 @@ function AddRouteModal({ onClose }: { onClose: () => void }) {
       });
       onClose();
       Alert.alert('Route added');
-    } catch (e: any) {
-      Alert.alert('Could not create route', String(e?.response?.data?.error?.message ?? e?.message ?? e));
+    } catch (e) {
+      Alert.alert('Could not create route', describeApiError(e).message);
     }
   };
 

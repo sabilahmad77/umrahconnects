@@ -1,22 +1,29 @@
 import { useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookOpen } from 'lucide-react-native';
-import { Card, EmptyState, ScreenTitle, Skeleton, StatusBadge } from '@/components/UI';
-import { useBookings, useBookingStats } from '@/hooks/use-api';
+import { Card, ScreenTitle, StatusBadge } from '@/components/UI';
+import { ListState, RequireModule, useRefresh } from '@/components/States';
+import { useBookings } from '@/hooks/use-api';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
 
-const STATUS_TONE: Record<string, any> = {
-  PENDING: 'yellow', DRAFT: 'gray', QUOTED: 'blue',
-  CONFIRMED: 'green', IN_PROGRESS: 'brand', COMPLETED: 'purple', CANCELLED: 'red',
+// The API's booking statuses (platform/api BookingStatus).
+export const BOOKING_STATUS_TONE: Record<string, any> = {
+  DRAFT: 'gray', CONFIRMED: 'green', PARTIALLY_PAID: 'yellow', FULLY_PAID: 'green',
+  VISA_PROCESSING: 'blue', TRAVELING: 'brand', COMPLETED: 'purple', CANCELLED: 'red', REFUNDED: 'gray',
 };
-const FILTERS = ['ALL', 'CONFIRMED', 'PENDING', 'IN_PROGRESS', 'COMPLETED'];
+const FILTERS = ['ALL', 'DRAFT', 'CONFIRMED', 'PARTIALLY_PAID', 'FULLY_PAID', 'TRAVELING', 'COMPLETED', 'CANCELLED'];
 
-export default function BookingsScreen() {
+export default function BookingsRoute() {
+  return <RequireModule module="bookings"><BookingsScreen /></RequireModule>;
+}
+
+function BookingsScreen() {
+  const router = useRouter();
   const [filter, setFilter] = useState('ALL');
-  const [refreshing, setRefreshing] = useState(false);
   const list = useBookings({ page: 1, limit: 50, status: filter !== 'ALL' ? filter : undefined });
-  const stats = useBookingStats();
+  const { refreshing, onRefresh } = useRefresh(list);
   const items: any[] = list.data?.items ?? [];
 
   return (
@@ -27,9 +34,9 @@ export default function BookingsScreen() {
         keyExtractor={(it) => it.id}
         ListHeaderComponent={
           <View style={{ gap: spacing.md }}>
-            <ScreenTitle title="Bookings" subtitle={`${list.data?.total ?? 0} total bookings`} />
+            <ScreenTitle title="Bookings" subtitle={list.data ? `${list.data.total} bookings` : undefined} />
             {/* Filters */}
-            <View style={s.filterRow}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterRow}>
               {FILTERS.map(f => (
                 <TouchableOpacity
                   key={f}
@@ -39,12 +46,12 @@ export default function BookingsScreen() {
                   <Text style={[s.filterText, filter === f && s.filterTextActive]}>{f.replace(/_/g, ' ')}</Text>
                 </TouchableOpacity>
               ))}
-            </View>
+            </ScrollView>
           </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
         renderItem={({ item }) => (
-          <TouchableOpacity activeOpacity={0.7}>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => router.push({ pathname: '/booking/[id]', params: { id: item.id } } as any)} accessibilityRole="button">
             <Card>
               <View style={s.bookingHead}>
                 <View style={{ flex: 1 }}>
@@ -52,45 +59,31 @@ export default function BookingsScreen() {
                     {item.bookingRef ?? item.id?.slice(0, 8)}
                   </Text>
                   <Text style={s.bookingMeta} numberOfLines={1}>
-                    {item.pilgrim
-                      ? `${item.pilgrim.firstNameEn ?? ''} ${item.pilgrim.lastNameEn ?? ''}`.trim() || '—'
-                      : item.clientName ?? '—'}
+                    {item.package?.name ?? item.package?.title ?? 'No package'}
+                    {item.departureDate ? ` · departs ${new Date(item.departureDate).toLocaleDateString()}` : ''}
                   </Text>
                 </View>
-                <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={STATUS_TONE[item.status] ?? 'gray'} />
+                <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={BOOKING_STATUS_TONE[item.status] ?? 'gray'} />
               </View>
               <View style={s.bookingFoot}>
-                <Text style={s.bookingAmount}>{fmtSAR(item.totalAmountCents ?? item.totalCents)}</Text>
-                <Text style={s.bookingDate}>
-                  {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '—'}
-                </Text>
+                <Text style={s.bookingAmount}>{fmtSAR(item.totalAmountCents)}</Text>
+                <Text style={s.bookingDate}>Paid {fmtSAR(item.paidAmountCents)}</Text>
               </View>
             </Card>
           </TouchableOpacity>
         )}
         ListEmptyComponent={
-          list.isLoading ? (
-            <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
-              {[0,1,2,3].map(i => <Skeleton key={i} h={90} style={{ borderRadius: radius.xl }} />)}
-            </View>
-          ) : (
-            <EmptyState icon={<BookOpen color={colors.gray300} size={40} />} title="No bookings" subtitle="Create bookings from your web workspace." />
-          )
+          <ListState query={list} skeletonHeight={90} skeletons={4}
+            empty={{ icon: <BookOpen color={colors.gray300} size={40} />, title: filter === 'ALL' ? 'No bookings yet' : 'No bookings with this status', subtitle: 'New bookings are created from the web workspace.' }} />
         }
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={async () => {
-            setRefreshing(true);
-            await Promise.allSettled([list.refetch(), stats.refetch()]);
-            setRefreshing(false);
-          }} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
-  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  filterRow: { flexDirection: 'row', gap: 6, paddingBottom: spacing.sm },
   filterChip: {
     paddingHorizontal: spacing.md, paddingVertical: 6,
     borderRadius: radius.full, borderWidth: 1, borderColor: colors.gray200,

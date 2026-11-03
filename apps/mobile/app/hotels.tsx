@@ -4,17 +4,27 @@ import {
   Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { Building2, MapPin, Plus, Star, X } from 'lucide-react-native';
-import { Card, EmptyState, Skeleton, StatusBadge } from '@/components/UI';
+import { Card, StatusBadge } from '@/components/UI';
+import { ListState, num, RequireModule, useRefresh } from '@/components/States';
+import { describeApiError } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
+import { hasCapability } from '@/lib/pure/access';
+
 import { useCreateHotel, useHotels, useHotelStats } from '@/hooks/use-api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
-export default function HotelsScreen() {
-  const [refreshing, setRefreshing] = useState(false);
+export default function HotelsRoute() {
+  return <RequireModule module="hotels"><HotelsScreen /></RequireModule>;
+}
+
+function HotelsScreen() {
+  const canManage = hasCapability(useAuthStore((st) => st.profile), 'hotel:allotment:manage');
   const [open, setOpen] = useState(false);
 
   const list = useHotels({ page: 1, limit: 50 });
   const stats = useHotelStats();
   const items: any[] = list.data?.items ?? [];
+  const { refreshing, onRefresh } = useRefresh(list, stats);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
@@ -26,13 +36,11 @@ export default function HotelsScreen() {
           <View style={{ flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md }}>
             <Card style={{ flex: 1 }}>
               <Text style={s.statLabel}>Total properties</Text>
-              <Text style={s.statValue}>{stats.data?.total ?? items.length}</Text>
+              <Text style={s.statValue}>{num(stats.data?.hotels?.total)}</Text>
             </Card>
             <Card style={{ flex: 1 }}>
-              <Text style={s.statLabel}>Active partners</Text>
-              <Text style={[s.statValue, { color: colors.green600 }]}>
-                {stats.data?.active ?? items.filter((i: any) => i.isActive).length}
-              </Text>
+              <Text style={s.statLabel}>Rooms available</Text>
+              <Text style={[s.statValue, { color: colors.green600 }]}>{num(stats.data?.rooms?.available)}</Text>
             </Card>
           </View>
         }
@@ -58,31 +66,25 @@ export default function HotelsScreen() {
                   <MapPin color={colors.gray400} size={12} />
                   <Text style={s.meta}>{item.city ?? '—'}</Text>
                 </View>
-                {item.distanceToHaramMeters != null && (
-                  <Text style={s.distance}>{item.distanceToHaramMeters}m from Haram</Text>
+                {item.distanceToHaram != null && (
+                  <Text style={s.distance}>{item.distanceToHaram}m from Haram · {num(item.availableRooms)} of {num(item.totalRooms)} rooms free</Text>
                 )}
               </View>
-              {item.isActive ? <StatusBadge label="Active" tone="green" /> : <StatusBadge label="Inactive" tone="gray" />}
+              <StatusBadge label={item.status ? String(item.status).replace(/_/g, ' ') : '—'} tone={item.status === 'ACTIVE' ? 'green' : 'gray'} />
             </View>
           </Card>
         )}
         ListEmptyComponent={
-          list.isLoading
-            ? <View style={{ gap: spacing.sm }}>{[0,1,2].map(i => <Skeleton key={i} h={92} style={{ borderRadius: radius.xl }} />)}</View>
-            : <EmptyState icon={<Building2 color={colors.gray300} size={40} />} title="No hotels" subtitle="Tap + to add your first hotel." />
+          <ListState query={list} empty={{ icon: <Building2 color={colors.gray300} size={40} />, title: 'No hotels yet', subtitle: canManage ? 'Tap + to add your first hotel.' : undefined }} />
         }
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={async () => {
-            setRefreshing(true);
-            await Promise.allSettled([list.refetch(), stats.refetch()]);
-            setRefreshing(false);
-          }} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
 
-      <Pressable style={s.fab} onPress={() => setOpen(true)}>
-        <Plus color={colors.white} size={24} />
-      </Pressable>
+      {canManage ? (
+        <Pressable style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Add hotel">
+          <Plus color={colors.white} size={24} />
+        </Pressable>
+      ) : null}
 
       <AddHotelModal open={open} onClose={() => setOpen(false)} />
     </View>
@@ -126,8 +128,8 @@ function AddHotelModal({ open, onClose }: { open: boolean; onClose: () => void }
       setContactPerson(''); setPhone(''); setEmail(''); setDistance('');
       onClose();
       Alert.alert('Hotel added', 'Your hotel is now visible across the platform.');
-    } catch (e: any) {
-      Alert.alert('Could not create hotel', String(e?.response?.data?.error?.message ?? e?.message ?? e));
+    } catch (e) {
+      Alert.alert('Could not create hotel', describeApiError(e).message);
     }
   };
 

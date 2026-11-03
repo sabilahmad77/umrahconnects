@@ -1,87 +1,134 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import Constants from 'expo-constants';
-import { getRefreshToken, getToken, logout, setToken } from './auth';
+import { API_URL } from './config';
+import { singleFlight } from './pure/single-flight';
+import { currentAccessToken, loadTokens, saveTokens, tokensFromResponse } from './session';
 
-const API_URL =
-  process.env.EXPO_PUBLIC_API_URL ??
-  (Constants.expoConfig?.extra?.apiUrl as string | undefined) ??
-  'https://printing-knowledgestorm-belt-galaxy.trycloudflare.com/api/v1';
-
-export const apiBaseURL = API_URL;
-
-// ── Runtime API URL override ───────────────────────────────────────────────────
-// Tunnel URLs rotate on every restart; a baked URL would orphan the APK.
-// The override (set from the login screen) persists and survives rebuilds.
-const API_OVERRIDE_KEY = 'uc.apiBaseUrl';
-
-export async function getApiOverride(): Promise<string | null> {
-  try { return await AsyncStorage.getItem(API_OVERRIDE_KEY); } catch { return null; }
-}
-
-export async function setApiOverride(url: string | null): Promise<void> {
-  const clean = (url ?? '').trim().replace(/\/+$/, '');
-  if (!clean) {
-    await AsyncStorage.removeItem(API_OVERRIDE_KEY);
-    apiClient.defaults.baseURL = API_URL;
-    return;
-  }
-  const base = clean.endsWith('/api/v1') ? clean : `${clean}/api/v1`;
-  await AsyncStorage.setItem(API_OVERRIDE_KEY, base);
-  apiClient.defaults.baseURL = base;
-}
-
-/** Apply any persisted override — call once at app start. */
-export async function initApiBaseURL(): Promise<string> {
-  const o = await getApiOverride();
-  if (o) apiClient.defaults.baseURL = o;
-  return apiClient.defaults.baseURL ?? API_URL;
-}
-
+/**
+ * Every API call goes through `apiClient`. Its base URL is the one resolved in
+ * lib/config.ts; refresh and logout use a second, interceptor-free client on the
+ * SAME base URL, so a session is never refreshed against a different server.
+ */
 export const apiClient = axios.create({
   baseURL: API_URL,
-  timeout: 30_000,
+  timeout: 20_000,
   headers: { 'Content-Type': 'application/json' },
 });
 
-apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
-  const token = await getToken();
-  if (token) {
-    config.headers = config.headers ?? ({} as any);
-    (config.headers as any).Authorization = `Bearer ${token}`;
+const authClient = axios.create({
+  baseURL: API_URL,
+  timeout: 20_000,
+  headers: { 'Content-Type': 'application/json' },
+});
+
+/** Endpoints whose 401 means "wrong input", not "expired session". */
+const NO_REFRESH = ['/auth/login', '/auth/refresh', '/auth/logout', '/auth/register', '/auth/google/exchange', '/auth/forgot-password'];
+
+let onSessionExpired: (() => void) | null = null;
+/** The auth store registers how to end the session when it can no longer be refreshed. */
+export function setSessionExpiredHandler(handler: (() => void) | null) {
+  onSessionExpired = handler;
+}
+
+class RefreshRejected extends Error {}
+
+/** One refresh at a time: refresh tokens rotate, so parallel refreshes would revoke each other. */
+const refreshAccessToken = singleFlight(async (): Promise<string> => {
+  const tokens = await loadTokens();
+  if (!tokens?.refreshToken) throw new RefreshRejected('no refresh token');
+  try {
+    const res = await authClient.post('/auth/refresh', { refreshToken: tokens.refreshToken });
+    const next = tokensFromResponse(res.data);
+    if (!next) throw new RefreshRejected('incomplete refresh response');
+    await saveTokens({ accessToken: next.accessToken, refreshToken: next.refreshToken ?? tokens.refreshToken });
+    return next.accessToken;
+  } catch (err) {
+    const status = (err as AxiosError)?.response?.status;
+    // The server answered "no": the session is over. A network failure is not a rejection.
+    if (err instanceof RefreshRejected || status === 400 || status === 401 || status === 403) {
+      throw new RefreshRejected('refresh rejected');
+    }
+    throw err;
   }
+});
+
+apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  const token = currentAccessToken();
+  if (token) config.headers.set('Authorization', `Bearer ${token}`);
   return config;
 });
 
 apiClient.interceptors.response.use(
-  (r) => r,
+  (response) => response,
   async (error: AxiosError) => {
-    const original = error.config as any;
-    if (!original) return Promise.reject(error);
-
-    const token = await getToken();
-    // Demo tokens never refresh — silently bubble 401s
-    if (token?.startsWith('demo.')) return Promise.reject(error);
-
-    if (error.response?.status === 401 && !original._retry) {
-      original._retry = true;
-      try {
-        const refresh = await getRefreshToken();
-        if (!refresh) throw new Error('No refresh token');
-        const { data } = await axios.post(`${API_URL}/auth/refresh`, { refreshToken: refresh });
-        const accessToken = data?.data?.accessToken;
-        if (!accessToken) throw new Error('No access token returned');
-        await setToken(accessToken);
-        original.headers = original.headers ?? {};
-        original.headers.Authorization = `Bearer ${accessToken}`;
-        return apiClient(original);
-      } catch {
-        await logout();
-      }
+    const original = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined;
+    const path = original?.url ?? '';
+    if (
+      !original ||
+      error.response?.status !== 401 ||
+      original._retried ||
+      NO_REFRESH.some((p) => path.startsWith(p)) ||
+      !currentAccessToken()
+    ) {
+      return Promise.reject(error);
     }
-    return Promise.reject(error);
+    original._retried = true;
+    try {
+      const accessToken = await refreshAccessToken();
+      original.headers.set('Authorization', `Bearer ${accessToken}`);
+      return apiClient(original);
+    } catch (refreshError) {
+      if (refreshError instanceof RefreshRejected) onSessionExpired?.();
+      return Promise.reject(error);
+    }
   },
 );
+
+/**
+ * `POST /auth/logout`, with the refresh token in the body when this device holds one
+ * (servers with AUTH_REFRESH_TOKEN_IN_BODY=false never hand one out). Best effort:
+ * local sign-out happens regardless.
+ */
+export async function revokeRefreshToken(refreshToken: string | null): Promise<void> {
+  try {
+    await authClient.post('/auth/logout', refreshToken ? { refreshToken } : {}, { timeout: 8_000 });
+  } catch {
+    // Offline or already revoked; the token is deleted from the device either way.
+  }
+}
+
+export type ApiErrorKind = 'network' | 'forbidden' | 'unauthorized' | 'notFound' | 'validation' | 'unavailable' | 'server' | 'unknown';
+
+export interface ApiErrorInfo {
+  kind: ApiErrorKind;
+  status?: number;
+  code?: string;
+  message: string;
+  details?: unknown;
+}
+
+/** A user-facing description of a failed request. */
+export function describeApiError(error: unknown): ApiErrorInfo {
+  const e = error as AxiosError<{ error?: { code?: string; message?: string | string[]; details?: unknown } }>;
+  const response = e?.response;
+  if (!response) {
+    if (e?.request || e?.code === 'ECONNABORTED' || e?.message === 'Network Error') {
+      return { kind: 'network', message: 'Could not reach the Umrah Connect server. Check your connection and try again.' };
+    }
+    return { kind: 'unknown', message: 'Something went wrong. Please try again.' };
+  }
+  const body = response.data?.error;
+  const raw = Array.isArray(body?.message) ? body?.message.join('\n') : body?.message;
+  const status = response.status;
+  const base = { status, code: body?.code, details: body?.details };
+  if (status === 403) return { ...base, kind: 'forbidden', message: raw || 'Your account does not have access to this.' };
+  if (status === 401) return { ...base, kind: 'unauthorized', message: raw || 'Please sign in again.' };
+  if (status === 404) return { ...base, kind: 'notFound', message: raw || 'This item no longer exists.' };
+  if (status === 400 || status === 409 || status === 422) return { ...base, kind: 'validation', message: raw || 'Please check the details and try again.' };
+  if (status === 429) return { ...base, kind: 'validation', message: raw || 'Too many attempts. Wait a moment and try again.' };
+  if (status === 503) return { ...base, kind: 'unavailable', message: raw || 'This service is temporarily unavailable.' };
+  if (status >= 500) return { ...base, kind: 'server', message: 'The server could not complete this request. Try again shortly.' };
+  return { ...base, kind: 'unknown', message: raw || 'Something went wrong. Please try again.' };
+}
 
 export type ApiResponse<T> =
   | { success: true; data: T }

@@ -1,11 +1,16 @@
 import { useState } from 'react';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
-  Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Search, UserCircle2, Users, X } from 'lucide-react-native';
-import { Card, EmptyState, ScreenTitle, Skeleton, StatusBadge } from '@/components/UI';
+import { Card, ScreenTitle, StatusBadge } from '@/components/UI';
+import { ListState, num, RequireModule, useRefresh } from '@/components/States';
+import { describeApiError } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
+import { hasCapability } from '@/lib/pure/access';
+
 import { useCreatePilgrim, usePilgrims, usePilgrimStats } from '@/hooks/use-api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
@@ -17,14 +22,19 @@ const STATUS_TONE: Record<string, any> = {
   CANCELLED: 'red',
 };
 
-export default function PilgrimsScreen() {
+export default function PilgrimsRoute() {
+  return <RequireModule module="pilgrims"><PilgrimsScreen /></RequireModule>;
+}
+
+function PilgrimsScreen() {
+  const canCreate = hasCapability(useAuthStore((st) => st.profile), 'crm:pilgrim:create');
   const [search, setSearch] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
   const [open, setOpen] = useState(false);
   const list = usePilgrims({ page: 1, limit: 50, search: search || undefined });
   const stats = usePilgrimStats();
 
   const items: any[] = list.data?.items ?? [];
+  const { refreshing, onRefresh } = useRefresh(list, stats);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.gray50 }} edges={['top']}>
@@ -34,16 +44,16 @@ export default function PilgrimsScreen() {
         keyExtractor={(it) => it.id}
         ListHeaderComponent={
           <View style={{ gap: spacing.md }}>
-            <ScreenTitle title="Pilgrims" subtitle={`${list.data?.total ?? 0} records · CRM`} />
+            <ScreenTitle title="Pilgrims" subtitle={list.data ? `${list.data.total} records · CRM` : 'CRM'} />
             {/* stat cards */}
             <View style={{ flexDirection: 'row', gap: spacing.md }}>
               <Card style={{ flex: 1 }}>
                 <Text style={s.statLabel}>Total</Text>
-                <Text style={s.statValue}>{stats.data?.total ?? '—'}</Text>
+                <Text style={s.statValue}>{num(stats.data?.total)}</Text>
               </Card>
               <Card style={{ flex: 1 }}>
-                <Text style={s.statLabel}>In KSA</Text>
-                <Text style={[s.statValue, { color: colors.green600 }]}>{stats.data?.byStatus?.IN_KSA ?? 0}</Text>
+                <Text style={s.statLabel}>In the Kingdom</Text>
+                <Text style={[s.statValue, { color: colors.green600 }]}>{num(stats.data?.byStatus?.IN_KINGDOM)}</Text>
               </Card>
             </View>
             {/* search */}
@@ -64,7 +74,7 @@ export default function PilgrimsScreen() {
         renderItem={({ item }) => {
           const name = [item.firstNameEn, item.lastNameEn].filter(Boolean).join(' ') || item.firstNameAr || 'Unnamed';
           return (
-            <TouchableOpacity activeOpacity={0.7}>
+            <View>
               <Card style={s.pilgrimRow}>
                 <View style={s.pilgrimAvatar}>
                   <UserCircle2 color={colors.brand600} size={26} />
@@ -72,35 +82,25 @@ export default function PilgrimsScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={s.pilgrimName} numberOfLines={1}>{name}</Text>
                   <Text style={s.pilgrimMeta} numberOfLines={1}>
-                    {item.passportNo ?? '—'} · {item.nationality ?? '—'}
+                    {item.passportNumber ?? item.phone ?? '—'} · {item.nationality ?? '—'}
                   </Text>
                 </View>
                 <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={STATUS_TONE[item.status] ?? 'gray'} />
               </Card>
-            </TouchableOpacity>
+            </View>
           );
         }}
         ListEmptyComponent={
-          list.isLoading ? (
-            <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
-              {[0,1,2,3,4].map(i => <Skeleton key={i} h={72} style={{ borderRadius: radius.xl }} />)}
-            </View>
-          ) : (
-            <EmptyState icon={<Users color={colors.gray300} size={40} />} title="No pilgrims yet" subtitle="Add pilgrims from your web workspace." />
-          )
+          <ListState query={list} empty={{ icon: <Users color={colors.gray300} size={40} />, title: search ? 'No pilgrims match your search' : 'No pilgrims yet' }} />
         }
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={async () => {
-            setRefreshing(true);
-            await Promise.allSettled([list.refetch(), stats.refetch()]);
-            setRefreshing(false);
-          }} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
 
-      <Pressable style={s.fab} onPress={() => setOpen(true)}>
-        <Plus color={colors.white} size={24} />
-      </Pressable>
+      {canCreate ? (
+        <Pressable style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Add pilgrim">
+          <Plus color={colors.white} size={24} />
+        </Pressable>
+      ) : null}
 
       {open && <AddPilgrimModal onClose={() => setOpen(false)} />}
     </SafeAreaView>
@@ -131,8 +131,8 @@ function AddPilgrimModal({ onClose }: { onClose: () => void }) {
       });
       onClose();
       Alert.alert('Pilgrim added');
-    } catch (e: any) {
-      Alert.alert('Could not create pilgrim', String(e?.response?.data?.error?.message ?? e?.message ?? e));
+    } catch (e) {
+      Alert.alert('Could not create pilgrim', describeApiError(e).message);
     }
   };
 

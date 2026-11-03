@@ -1,0 +1,48 @@
+/**
+ * Google Sign-In on mobile, the parts that need no React Native.
+ *
+ * Flow: the app opens `${api}/auth/google/start?returnTo=/auth/mobile` in an auth
+ * session browser. The API runs the OIDC flow and redirects to the web
+ * `/auth/callback#ticket=…&returnTo=/auth/mobile`. For that returnTo the web page
+ * does not spend the ticket; it forwards the fragment to
+ * `umrahconnect://auth/google#ticket=…`, which closes the auth session. The app
+ * then posts the ticket to `/auth/google/exchange`.
+ */
+export const MOBILE_RETURN_TO = '/auth/mobile';
+export const MOBILE_REDIRECT_URI = 'umrahconnect://auth/google';
+
+export type GoogleOutcome = 'created' | 'linked' | 'linked_password_removed';
+
+export function googleStartUrl(apiUrl: string): string {
+  return `${apiUrl.replace(/\/+$/, '')}/auth/google/start?returnTo=${encodeURIComponent(MOBILE_RETURN_TO)}`;
+}
+
+/** Reads `ticket` and `outcome` from the redirect URL (fragment preferred, query accepted). Malformed values are dropped. */
+export function parseMobileCallback(url: string): { ticket: string | null; outcome: GoogleOutcome | null; error: string | null } {
+  if (typeof url !== 'string' || !url.startsWith(MOBILE_REDIRECT_URI)) return { ticket: null, outcome: null, error: null };
+  const hashIndex = url.indexOf('#');
+  const queryIndex = url.indexOf('?');
+  const raw = hashIndex >= 0 ? url.slice(hashIndex + 1) : queryIndex >= 0 ? url.slice(queryIndex + 1) : '';
+  const params = new URLSearchParams(raw);
+  const ticket = params.get('ticket');
+  const outcome = params.get('outcome');
+  const error = params.get('error');
+  return {
+    ticket: ticket && /^[\w-]{20,200}$/.test(ticket) ? ticket : null,
+    outcome: outcome === 'created' || outcome === 'linked' || outcome === 'linked_password_removed' ? outcome : null,
+    error: error && /^[a-z_]{1,64}$/.test(error) ? error : null,
+  };
+}
+
+export type GoogleAvailability =
+  | { kind: 'available'; stub: boolean }
+  | { kind: 'disabled' }
+  | { kind: 'unknown' };
+
+/** Interprets `GET /auth/google/status` (`{ enabled, mode }`). */
+export function googleAvailability(status: unknown): GoogleAvailability {
+  const s = status as { enabled?: unknown; mode?: unknown } | null;
+  if (!s || typeof s !== 'object' || typeof s.enabled !== 'boolean') return { kind: 'unknown' };
+  if (!s.enabled) return { kind: 'disabled' };
+  return { kind: 'available', stub: s.mode === 'local-stub' };
+}

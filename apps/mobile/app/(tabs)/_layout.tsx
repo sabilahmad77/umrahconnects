@@ -2,27 +2,28 @@ import { Tabs, useRouter } from 'expo-router';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { Bell, Home, Plus, ShoppingBag, User } from 'lucide-react-native';
 import { useAuthStore } from '@/lib/auth-store';
+import { canOpen, hasCapability } from '@/lib/pure/access';
 import { colors, shadow } from '@/lib/theme';
 
-// Center "+" action button — opens a quick-create sheet routed to existing flows
+// Center "+" action button — quick actions, limited to what the server profile allows.
 function CenterButton() {
   const router = useRouter();
-  const user = useAuthStore((s) => s.user);
-  const onPress = () => {
-    const isTraveler = user?.dashboardType === 'pilgrim';
-    const options: { text: string; onPress?: () => void; style?: any }[] = [
-      { text: 'Share a post', onPress: () => router.push('/social' as any) },
-      { text: 'Post a marketplace request', onPress: () => router.push('/(tabs)/market' as any) },
-    ];
-    if (!isTraveler) {
-      options.push({ text: 'New booking', onPress: () => router.push('/bookings' as any) });
-    }
-    options.push({ text: 'Cancel', style: 'cancel' });
-    Alert.alert('Create', 'What would you like to do?', options as any);
-  };
+  const profile = useAuthStore((s) => s.profile);
+  const options: { text: string; onPress?: () => void; style?: any }[] = [];
+  if (hasCapability(profile, 'social:post:create') && canOpen(profile, 'social')) {
+    options.push({ text: 'Share a post', onPress: () => router.push('/social' as any) });
+  }
+  if (canOpen(profile, 'marketplace')) {
+    options.push({ text: 'Browse the marketplace', onPress: () => router.push('/(tabs)/market' as any) });
+  }
+  if (canOpen(profile, 'messages')) {
+    options.push({ text: 'Messages', onPress: () => router.push('/messages' as any) });
+  }
+  if (options.length === 0) return <View style={{ flex: 1 }} />;
+  const onPress = () => Alert.alert('Quick actions', undefined, [...options, { text: 'Cancel', style: 'cancel' }] as any);
   return (
     <View style={s.centerWrap} pointerEvents="box-none">
-      <Pressable style={s.center} onPress={onPress}>
+      <Pressable style={s.center} onPress={onPress} accessibilityRole="button" accessibilityLabel="Quick actions">
         <Plus color={colors.white} size={26} />
       </Pressable>
     </View>
@@ -30,6 +31,7 @@ function CenterButton() {
 }
 
 export default function TabsLayout() {
+  const profile = useAuthStore((st) => st.profile);
   return (
     <Tabs
       screenOptions={{
@@ -52,7 +54,7 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="market"
-        options={{ title: 'Marketplace', tabBarIcon: ({ color, size }) => <ShoppingBag color={color} size={size} /> }}
+        options={{ href: canOpen(profile, 'marketplace') ? undefined : null, title: 'Marketplace', tabBarIcon: ({ color, size }) => <ShoppingBag color={color} size={size} /> }}
       />
       <Tabs.Screen
         name="create"

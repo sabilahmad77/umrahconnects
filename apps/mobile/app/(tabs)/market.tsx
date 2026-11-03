@@ -4,10 +4,11 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
-  Bed, Bus, FileCheck2, Home, Package, Search, ShoppingBag, Star, UtensilsCrossed, Compass,
+  Bed, Bus, FileCheck2, Home, Package, Search, ShoppingBag, Star,
 } from 'lucide-react-native';
 import { GreenHeader, CategoryTile, MediaPanel, SectionHeader, CATEGORY_PHOTO } from '@/components/brand';
 import { useMarketplaceListings } from '@/hooks/use-api';
+import { ListState, RequireModule, useRefresh } from '@/components/States';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 
 type Cat = 'all' | 'hotels' | 'transport' | 'visa' | 'packages';
@@ -30,33 +31,37 @@ function catIcon(cat: Exclude<Cat, 'all'>, color: string, size = 28) {
   return <Package color={color} size={size} />;
 }
 const fmtSar = (cents?: number | null) =>
-  cents != null ? `SAR ${Math.round(Number(cents) / 100).toLocaleString()}` : 'Contact';
+  cents != null && Number(cents) > 0 ? `SAR ${Math.round(Number(cents) / 100).toLocaleString()}` : 'On request';
+const UNIT: Record<string, string> = { PER_PERSON: '/person', PER_NIGHT: '/night', PER_TRIP: '/trip', PER_GROUP: '/group' };
 
-export default function MarketScreen() {
+export default function MarketRoute() {
+  return <RequireModule module="marketplace"><MarketScreen /></RequireModule>;
+}
+
+function MarketScreen() {
   const router = useRouter();
   const [cat, setCat] = useState<Cat>('all');
   const [q, setQ] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
 
   // SAME endpoint the web marketplace uses → identical listings on both platforms
   const listings = useMarketplaceListings({ page: 1, limit: 50 });
-  const items: any[] = listings.data?.items ?? [];
+  const items: any[] = useMemo(() => listings.data?.items ?? [], [listings.data]);
+  const { refreshing, onRefresh } = useRefresh(listings);
 
   const services = useMemo(() => {
     const mapped = items.map((l: any) => {
       const c = listingCat(l.type ?? l.category);
-      const priceCents = l.pricePerNightCents ?? l.priceCents ?? l.priceFromCents;
-      const unit = l.pricePerNightCents != null ? '/night' : (c === 'transport' ? '/trip' : '');
+      const priceCents = l.priceCents;
+      const unit = Number(priceCents) > 0 ? UNIT[l.pricingModel] ?? '' : '';
       return {
         id: l.id,
-        title: l.title ?? l.name ?? 'Listing',
+        title: l.name ?? 'Listing',
         sub: `${l.attributes?.city ?? l.city ?? 'Saudi Arabia'}${l.starRating ? ` · ${l.starRating}★` : ''}`,
         price: fmtSar(priceCents), unit,
-        rating: l.rating ?? l.ratingAvg,
-        reviews: l.reviewCount ?? 0,
+        rating: l.vendor?.rating ?? null,
         cat: c, tone: CAT_TONE[c],
-        verified: !!l.verified,
-        image: l.imageUrl ?? l.coverUrl ?? (Array.isArray(l.images) ? l.images[0] : undefined),
+
+        image: Array.isArray(l.imageUrls) ? l.imageUrls[0] : undefined,
         raw: l,
       };
     });
@@ -65,11 +70,9 @@ export default function MarketScreen() {
     return ql ? byCat.filter((s) => s.title.toLowerCase().includes(ql)) : byCat;
   }, [items, cat, q]);
 
+  // Only the id travels in the route; the detail screen reads the listing (and its price) from the server.
   const openService = (svc: any) => {
-    router.push({
-      pathname: '/booking-confirm',
-      params: { id: svc.id, title: svc.title, sub: svc.sub, price: svc.price, unit: svc.unit, cat: svc.cat, tone: svc.tone },
-    } as any);
+    router.push({ pathname: '/listing/[id]', params: { id: svc.id } } as any);
   };
 
   return (
@@ -121,17 +124,10 @@ export default function MarketScreen() {
             </View>
           </Pressable>
         )}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={async () => {
-            setRefreshing(true); await listings.refetch(); setRefreshing(false);
-          }} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
-          <View style={{ alignItems: 'center', padding: spacing['3xl'] }}>
-            <ShoppingBag color={colors.gray300} size={40} />
-            <Text style={{ marginTop: 12, color: colors.gray500, fontFamily: font.body }}>
-              {listings.isLoading ? 'Loading services…' : 'No services found'}
-            </Text>
+          <View style={{ paddingHorizontal: spacing.lg }}>
+            <ListState query={listings} empty={{ icon: <ShoppingBag color={colors.gray300} size={40} />, title: q || cat !== 'all' ? 'No matching services' : 'No services listed yet' }} />
           </View>
         }
       />

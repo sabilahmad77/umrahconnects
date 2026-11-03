@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { cloneElement, useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, Text as RNText, TextInput as RNTextInput, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ActivityIndicator, StyleSheet, Text, Text as RNText, TextInput as RNTextInput, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import 'react-native-url-polyfill/auto';
 import {
   useFonts,
@@ -13,9 +13,9 @@ import {
   Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold,
 } from '@expo-google-fonts/inter';
 import { IBMPlexSansArabic_400Regular } from '@expo-google-fonts/ibm-plex-sans-arabic';
-import { useAuthStore } from '@/lib/auth-store';
-import { getDashboardPath } from '@/lib/auth';
-import { colors } from '@/lib/theme';
+import { onSignOut, useAuthStore } from '@/lib/auth-store';
+import { apiConfig } from '@/lib/config';
+import { colors, font, fontSize, spacing } from '@/lib/theme';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 // ── Global brand typography ──────────────────────────────────────────────────
@@ -52,7 +52,12 @@ installGlobalFont(RNTextInput);
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
+      // A 401/403 will not succeed on retry; one retry covers a flaky network.
+      retry: (failureCount, error: any) => {
+        const status = error?.response?.status;
+        if (status === 401 || status === 403 || status === 404) return false;
+        return failureCount < 1;
+      },
       // Keep data fresh for 60s so navigating between tabs doesn't re-fetch
       staleTime: 60_000,
       // Don't auto-refetch on window focus — phones get backgrounded often
@@ -60,47 +65,84 @@ const queryClient = new QueryClient({
       // Don't auto-refetch when the network reconnects mid-session — the user
       // can pull-to-refresh if they want fresh data.
       refetchOnReconnect: false,
-      // Show cached data while refetching in the background instead of resetting
-      placeholderData: (prev: any) => prev,
     },
     mutations: { retry: 0 },
   },
 });
 
-import { initApiBaseURL } from '@/lib/api';
+// Nothing fetched for one account may be shown to the next one.
+onSignOut(() => queryClient.clear());
 
-function AuthGate({ children }: { children: React.ReactNode }) {
-  const segments = useSegments();
-  const router = useRouter();
-  const isReady = useAuthStore((s) => s.isReady);
-  const user = useAuthStore((s) => s.user);
-  const token = useAuthStore((s) => s.token);
-  const hydrate = useAuthStore((s) => s.hydrate);
+function Splash() {
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white }}>
+      <ActivityIndicator color={colors.brand500} />
+    </View>
+  );
+}
 
-  useEffect(() => { initApiBaseURL().finally(() => hydrate()); }, [hydrate]);
-
-  const signedIn = !!user && !!token;
-
-  useEffect(() => {
-    if (!isReady) return;
-    const inAuthGroup = segments[0] === '(auth)';
-    if (!signedIn && !inAuthGroup) {
-      router.replace('/(auth)/login');
-    } else if (signedIn && inAuthGroup && user) {
-      // Route to the user's role-appropriate landing instead of always /(tabs)
-      const path = getDashboardPath(user.dashboardType);
-      router.replace(path as any);
-    }
-  }, [isReady, signedIn, segments, router, user]);
-
-  if (!isReady) {
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white }}>
-        <ActivityIndicator color={colors.brand500} />
+/** Release builds with an unusable API URL stop here instead of talking to the wrong server. */
+function ConfigErrorScreen({ reason }: { reason: string }) {
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.white }}>
+      <View style={{ flex: 1, padding: spacing.xl, justifyContent: 'center', gap: spacing.md }} accessibilityRole="alert">
+        <Text style={{ fontFamily: font.heading, fontSize: fontSize.xl, color: colors.gray900 }}>App configuration error</Text>
+        <Text style={{ fontFamily: font.body, fontSize: fontSize.base, color: colors.gray700, lineHeight: 22 }}>
+          This build of Umrah Connect does not have a valid server address, so it cannot sign you in safely.
+        </Text>
+        <Text style={{ fontFamily: font.body, fontSize: fontSize.sm, color: colors.gray500, lineHeight: 20 }}>{reason}</Text>
+        <Text style={{ fontFamily: font.body, fontSize: fontSize.sm, color: colors.gray500, lineHeight: 20 }}>
+          Please install the latest version from the App Store or Google Play, or contact support.
+        </Text>
       </View>
-    );
-  }
-  return <>{children}</>;
+    </SafeAreaView>
+  );
+}
+
+function RootNavigator() {
+  const status = useAuthStore((st) => st.status);
+  const hydrate = useAuthStore((st) => st.hydrate);
+
+  useEffect(() => { void hydrate(); }, [hydrate]);
+
+  if (status === 'loading') return <Splash />;
+  const signedIn = status === 'signedIn';
+
+  return (
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.brand500 },
+        headerTintColor: colors.white,
+        headerTitleStyle: { fontFamily: 'Manrope_700Bold', color: colors.white },
+        headerShadowVisible: false,
+        // Without this iOS labels the back button with the route group name, e.g. "(tabs)".
+        headerBackTitle: 'Back',
+      }}
+    >
+      {/* Signed-out only. */}
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+      </Stack.Protected>
+
+      {/* Signed-in only: when the session ends these leave the history, so Back cannot reopen them. */}
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        {/* Screens that render their own GreenHeader — hide the stack header */}
+        <Stack.Screen name="social" options={{ headerShown: false }} />
+        <Stack.Screen name="messages" options={{ headerShown: false }} />
+        {/* Screens using the default green stack header */}
+        <Stack.Screen name="hotels" options={{ title: 'Hotels' }} />
+        <Stack.Screen name="transport" options={{ title: 'Transport' }} />
+        <Stack.Screen name="groups" options={{ title: 'Trip Groups' }} />
+        <Stack.Screen name="compliance" options={{ title: 'Visa & Compliance' }} />
+        <Stack.Screen name="reports" options={{ title: 'Reports & Analytics' }} />
+        <Stack.Screen name="settings" options={{ title: 'Profile & Settings' }} />
+        <Stack.Screen name="booking/[id]" options={{ title: 'Booking' }} />
+        <Stack.Screen name="listing/[id]" options={{ title: 'Service' }} />
+        <Stack.Screen name="my-bookings" options={{ title: 'My bookings' }} />
+      </Stack.Protected>
+    </Stack>
+  );
 }
 
 export default function RootLayout() {
@@ -118,36 +160,20 @@ export default function RootLayout() {
     );
   }
 
+  if (!apiConfig.ok) {
+    return (
+      <SafeAreaProvider>
+        <ConfigErrorScreen reason={apiConfig.reason} />
+      </SafeAreaProvider>
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
           <StatusBar style="dark" />
-          <AuthGate>
-            <Stack
-            screenOptions={{
-              headerStyle: { backgroundColor: colors.brand500 },
-              headerTintColor: colors.white,
-              headerTitleStyle: { fontFamily: 'Manrope_700Bold', color: colors.white },
-              headerShadowVisible: false,
-            }}
-          >
-              <Stack.Screen name="(auth)"          options={{ headerShown: false }} />
-              <Stack.Screen name="(tabs)"          options={{ headerShown: false }} />
-              {/* Screens that render their own GreenHeader — hide the stack header */}
-              <Stack.Screen name="social"          options={{ headerShown: false }} />
-              <Stack.Screen name="messages"        options={{ headerShown: false }} />
-              <Stack.Screen name="booking-confirm" options={{ headerShown: false }} />
-              <Stack.Screen name="booking-success" options={{ headerShown: false }} />
-              {/* Screens using the default green stack header */}
-              <Stack.Screen name="hotels"      options={{ title: 'Hotels' }} />
-              <Stack.Screen name="transport"   options={{ title: 'Transport' }} />
-              <Stack.Screen name="groups"      options={{ title: 'Trip Groups' }} />
-              <Stack.Screen name="compliance"  options={{ title: 'Visa & Compliance' }} />
-              <Stack.Screen name="reports"     options={{ title: 'Reports & Analytics' }} />
-              <Stack.Screen name="settings"    options={{ title: 'Settings' }} />
-            </Stack>
-          </AuthGate>
+          <RootNavigator />
         </QueryClientProvider>
       </ErrorBoundary>
     </SafeAreaProvider>

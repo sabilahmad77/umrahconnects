@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import {
-  BadgeCheck, Bell, CheckCircle2, FileCheck2, Heart, MessageCircle, Tag, UserPlus,
+  BadgeCheck, Bell, CheckCheck, CheckCircle2, FileCheck2, Heart, MessageCircle, Tag, UserPlus,
 } from 'lucide-react-native';
 import { GreenHeader, ChipTabs } from '@/components/brand';
-import { useMarkAllRead, useNotifications } from '@/hooks/use-api';
+import { useMarkAllRead, useMarkNotificationsRead, useNotifications } from '@/hooks/use-api';
+import { ListState, useRefresh } from '@/components/States';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 
 type Group = 'all' | 'bookings' | 'payments' | 'offers';
@@ -13,16 +14,6 @@ type Note = {
   id: string; group: Exclude<Group, 'all'> | 'social'; title: string; body: string;
   time: string; read?: boolean; kind: 'success' | 'payment' | 'doc' | 'offer' | 'like' | 'comment' | 'connect';
 };
-
-// Reference-style sample notifications (used when backend has none yet)
-const SAMPLE: Note[] = [
-  { id: 'n1', group: 'bookings', kind: 'success', title: 'Booking Confirmed',  body: 'Your hotel booking has been confirmed.',        time: '15m ago' },
-  { id: 'n2', group: 'payments', kind: 'payment', title: 'Payment Successful',  body: 'Your payment of SAR 2,450 was received.',       time: '2h ago' },
-  { id: 'n3', group: 'bookings', kind: 'doc',     title: 'Document Approved',   body: 'Your visa application has been approved.',      time: '3h ago' },
-  { id: 'n4', group: 'offers',   kind: 'offer',   title: 'New Offer',           body: 'Special discount on Makkah hotels.',           time: '5h ago', read: true },
-  { id: 'n5', group: 'social',   kind: 'like',    title: 'Yousuf liked your post', body: 'Your post received a new reaction.',       time: '6h ago', read: true },
-  { id: 'n6', group: 'social',   kind: 'connect', title: 'New connection request', body: 'Aisha Rahman wants to connect.',           time: '1d ago', read: true },
-];
 
 const ICONS: Record<Note['kind'], { Icon: any; bg: string; fg: string }> = {
   success: { Icon: CheckCircle2, bg: '#E6F4EC', fg: colors.green500 },
@@ -36,9 +27,11 @@ const ICONS: Record<Note['kind'], { Icon: any; bg: string; fg: string }> = {
 
 export default function AlertsScreen() {
   const [tab, setTab] = useState<Group>('all');
-  const [refreshing, setRefreshing] = useState(false);
   const notifs = useNotifications();
   const markAll = useMarkAllRead();
+  const markOne = useMarkNotificationsRead();
+  const { refreshing, onRefresh } = useRefresh(notifs);
+  const unread: number | undefined = notifs.data?.unread;
 
   // Map backend notifications → Note shape (REAL data only; no fake samples)
   const kindOf = (type?: string): Note['kind'] => {
@@ -59,13 +52,14 @@ export default function AlertsScreen() {
     return 'social';
   };
   const items = useMemo<Note[]>(() => {
-    const real: Note[] = (notifs.data?.items ?? notifs.data ?? []).map((n: any, i: number) => ({
+    const raw = Array.isArray(notifs.data?.items) ? notifs.data.items : [];
+    const real: Note[] = raw.map((n: any, i: number) => ({
       id: n.id ?? `r${i}`,
       group: groupOf(n.type),
       kind: kindOf(n.type),
       title: n.title ?? n.type ?? 'Notification',
       body: n.body ?? n.message ?? '',
-      time: n.createdAt ? new Date(n.createdAt).toLocaleDateString() : '',
+      time: n.createdAt ? new Date(n.createdAt).toLocaleString() : '',
       read: !!n.readAt,
     }));
     return tab === 'all' ? real : real.filter((n) => n.group === tab);
@@ -75,10 +69,13 @@ export default function AlertsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
       <GreenHeader
         title="Notifications"
+        subtitle={typeof unread === 'number' ? `${unread} unread` : undefined}
         right={
-          <Pressable onPress={() => markAll.mutate()} hitSlop={8}>
-            <Bell color={colors.white} size={20} />
-          </Pressable>
+          unread ? (
+            <Pressable onPress={() => markAll.mutate()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mark all as read">
+              <CheckCheck color={colors.white} size={20} />
+            </Pressable>
+          ) : null
         }
       />
       <ChipTabs
@@ -99,7 +96,12 @@ export default function AlertsScreen() {
         renderItem={({ item }) => {
           const cfg = ICONS[item.kind];
           return (
-            <View style={[s.row, !item.read && s.unread]}>
+            <Pressable
+              style={[s.row, !item.read && s.unread]}
+              onPress={() => { if (!item.read) markOne.mutate([item.id]); }}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.title}${item.read ? '' : ', unread'}`}
+            >
               <View style={[s.icon, { backgroundColor: cfg.bg }]}>
                 <cfg.Icon color={cfg.fg} size={20} />
               </View>
@@ -111,19 +113,13 @@ export default function AlertsScreen() {
                 <Text style={s.time}>{item.time}</Text>
                 {!item.read && <View style={s.dot} />}
               </View>
-            </View>
+            </Pressable>
           );
         }}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={async () => {
-            setRefreshing(true); await notifs.refetch?.(); setRefreshing(false);
-          }} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
-          <View style={{ alignItems: 'center', padding: spacing['3xl'] }}>
-            <Bell color={colors.gray300} size={40} />
-            <Text style={{ marginTop: 12, color: colors.gray500, fontFamily: font.body }}>You're all caught up</Text>
-          </View>
+          <ListState query={notifs} skeletonHeight={64} skeletons={5}
+            empty={{ icon: <Bell color={colors.gray300} size={40} />, title: tab === 'all' ? "You're all caught up" : 'Nothing in this category' }} />
         }
       />
     </View>

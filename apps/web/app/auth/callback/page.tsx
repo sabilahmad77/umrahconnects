@@ -10,6 +10,8 @@ import {
   classifyExchangeFailure,
   exchangeTicketOnce,
   forgetTicketExchange,
+  isMobileHandoff,
+  mobileHandoffUrl,
   takeCallbackFragment,
   type CallbackFragment,
   type ExchangeFailure,
@@ -23,6 +25,7 @@ import { Alert, Button, LoadingState } from '@/components/ui/system';
 type State =
   | { kind: 'working' }
   | { kind: 'welcome'; outcome: GoogleOutcome; user: StoredUser; destination: string }
+  | { kind: 'mobile'; url: string }
   | { kind: 'error'; failure: ExchangeFailure | 'missing'; message: string };
 
 const FAILURE_TEXT: Record<ExchangeFailure | 'missing', string> = {
@@ -98,6 +101,17 @@ export default function AuthCallbackPage() {
     if (started.current) return;
     started.current = true;
     fragment.current = takeCallbackFragment();
+    if (isMobileHandoff(fragment.current)) {
+      // Sign-in started in the mobile app: hand the unspent ticket to the app, which exchanges it.
+      const url = mobileHandoffUrl(fragment.current);
+      if (!url) {
+        setState({ kind: 'error', failure: 'missing', message: FAILURE_TEXT.missing });
+        return;
+      }
+      setState({ kind: 'mobile', url });
+      window.location.replace(url);
+      return;
+    }
     void complete();
   }, [complete]);
 
@@ -113,6 +127,22 @@ export default function AuthCallbackPage() {
               Completing sign-in
             </h1>
             <LoadingState label="Completing Google sign-in…" />
+          </>
+        )}
+
+        {state.kind === 'mobile' && (
+          <>
+            <h1 id="callback-title" className="text-2xl font-bold text-brand-600">
+              Returning to the app
+            </h1>
+            <p className="text-sm leading-6 text-gray-700">
+              You signed in with Google. If the Umrah Connect app did not open automatically, use the button below. The link works once and expires in two minutes.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <a href={state.url} className="uc-button uc-button-primary">
+                Open the Umrah Connect app
+              </a>
+            </div>
           </>
         )}
 

@@ -1,76 +1,131 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  BookOpen, Building2, Bus, DollarSign, FileCheck2, Newspaper,
-  ShoppingBag, TrendingUp, Users, UsersRound,
+  BookOpen, Building2, Bus, DollarSign, FileCheck2, Globe, Newspaper, ShoppingBag, TrendingUp, Users, UsersRound, Wallet,
 } from 'lucide-react-native';
 import { Card, KpiCard, ScreenTitle, SectionTitle, Skeleton } from '@/components/UI';
-import {
-  useBookings, useFinanceStats, useHotelStats, usePilgrimStats,
-  useReportsOverview, useTransportStats, useVisaStats,
-} from '@/hooks/use-api';
+import { ErrorState, num, useRefresh } from '@/components/States';
+import { useApiGet } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
+import { canOpen, DASHBOARD_LABEL, displayName, hasCapability, isPendingOrganization, type ModuleKey } from '@/lib/pure/access';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
-
-type DType = 'operator' | 'hotel' | 'transport' | 'compliance' | 'finance' | 'admin' | 'pilgrim';
-
-const ALL_LINKS = {
-  hotels:      { href: '/hotels',     label: 'Hotels',      Icon: Building2,  tint: 'blue'   as const },
-  transport:   { href: '/transport',  label: 'Transport',   Icon: Bus,        tint: 'purple' as const },
-  groups:      { href: '/groups',     label: 'Groups',      Icon: UsersRound, tint: 'green'  as const },
-  compliance:  { href: '/compliance', label: 'Visa',        Icon: FileCheck2, tint: 'yellow' as const },
-  marketplace: { href: '/(tabs)/market',label: 'Marketplace', Icon: ShoppingBag,tint: 'brand'  as const },
-  reports:     { href: '/reports',    label: 'Reports',     Icon: TrendingUp, tint: 'red'    as const },
-  social:      { href: '/social',     label: 'Social',      Icon: Newspaper,  tint: 'blue'   as const },
-};
-
-const ROLE_QUICK_LINKS: Record<DType, (keyof typeof ALL_LINKS)[]> = {
-  operator:   ['hotels', 'transport', 'groups', 'compliance', 'marketplace', 'reports', 'social'],
-  hotel:      ['hotels', 'marketplace', 'social', 'reports'],
-  transport:  ['transport', 'marketplace', 'social', 'reports'],
-  compliance: ['compliance', 'marketplace', 'social', 'reports'],
-  finance:    ['reports', 'marketplace', 'social'],
-  admin:      ['hotels', 'transport', 'groups', 'compliance', 'marketplace', 'reports', 'social'],
-  pilgrim:    ['marketplace', 'social', 'groups'],
-};
-
-// Lazy import — only loaded when needed
 import SocialScreen from '../social';
 
-export default function HomeTab() {
-  const user = useAuthStore((s) => s.user);
+type Tint = 'brand' | 'green' | 'blue' | 'purple' | 'yellow' | 'red';
+type Kpi = { label: string; value: string; icon: ReactNode; tint: Tint };
 
-  // Pilgrim/traveler home is the Social Hub — not an operator KPI grid.
-  if (user?.dashboardType === 'pilgrim') {
-    return <SocialScreen />;
-  }
+const LINKS: { key: ModuleKey; href: string; label: string; Icon: any; tint: Tint }[] = [
+  { key: 'pilgrims', href: '/(tabs)/pilgrims', label: 'Pilgrims', Icon: Users, tint: 'blue' },
+  { key: 'bookings', href: '/(tabs)/bookings', label: 'Bookings', Icon: BookOpen, tint: 'green' },
+  { key: 'groups', href: '/groups', label: 'Groups', Icon: UsersRound, tint: 'green' },
+  { key: 'hotels', href: '/hotels', label: 'Hotels', Icon: Building2, tint: 'blue' },
+  { key: 'transport', href: '/transport', label: 'Transport', Icon: Bus, tint: 'purple' },
+  { key: 'compliance', href: '/compliance', label: 'Visa', Icon: FileCheck2, tint: 'yellow' },
+  { key: 'finance', href: '/(tabs)/finance', label: 'Finance', Icon: DollarSign, tint: 'brand' },
+  { key: 'reports', href: '/reports', label: 'Reports', Icon: TrendingUp, tint: 'red' },
+  { key: 'marketplace', href: '/(tabs)/market', label: 'Marketplace', Icon: ShoppingBag, tint: 'brand' },
+  { key: 'myBookings', href: '/my-bookings', label: 'My bookings', Icon: Wallet, tint: 'green' },
+  { key: 'social', href: '/social', label: 'Social', Icon: Newspaper, tint: 'blue' },
+];
+
+const TINT_BG: Record<Tint, string> = {
+  brand: colors.brand50, green: colors.green50, blue: colors.blue50, purple: colors.purple50, yellow: colors.yellow50, red: colors.red50,
+};
+const TINT_FG: Record<Tint, string> = {
+  brand: colors.brand600, green: colors.green600, blue: colors.blue600, purple: colors.purple600, yellow: colors.yellow600, red: colors.red600,
+};
+
+const pct = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? `${v.toFixed(0)}%` : '—');
+
+export default function HomeTab() {
+  const dashboard = useAuthStore((s) => s.dashboard);
+  // A traveler's home is the community feed (their own bookings are one tap away in Profile).
+  if (dashboard === 'pilgrim') return <SocialScreen />;
   return <Dashboard />;
 }
 
 function Dashboard() {
   const router = useRouter();
-  const user = useAuthStore((s) => s.user);
-  const overview = useReportsOverview();
-  const pilgrimStats = usePilgrimStats();
-  const bookingStats = useBookings({ page: 1, limit: 5 });
-  const financeStats = useFinanceStats();
-  const hotelStats = useHotelStats();
-  const transportStats = useTransportStats();
-  const visaStats = useVisaStats();
-  const [refreshing, setRefreshing] = useState(false);
+  const profile = useAuthStore((s) => s.profile);
+  const dashboard = useAuthStore((s) => s.dashboard) ?? 'operator';
+  const has = (c: string) => hasCapability(profile, c);
+  const pending = isPendingOrganization(profile);
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await Promise.allSettled([
-      overview.refetch(), pilgrimStats.refetch(), bookingStats.refetch(),
-      financeStats.refetch(), hotelStats.refetch(), transportStats.refetch(), visaStats.refetch(),
-    ]);
-    setRefreshing(false);
-  };
+  // Only the figures this account may read are requested (no doomed 403s).
+  const overview = useApiGet('/reports/overview', undefined, !pending && dashboard === 'operator' && has('reporting:report:read'));
+  const visaReport = useApiGet('/reports/visa', undefined, !pending && dashboard === 'operator' && has('reporting:report:read'));
+  const hotel = useApiGet('/hotels/stats', undefined, !pending && dashboard === 'hotel' && has('hotel:allotment:read'));
+  const transport = useApiGet('/transport/stats', undefined, !pending && dashboard === 'transport' && has('transport:vehicle:read'));
+  const visas = useApiGet('/compliance/visas/stats', undefined, !pending && dashboard === 'compliance' && has('visa:application:read'));
+  const finance = useApiGet('/finance/stats', undefined, !pending && (dashboard === 'finance' || dashboard === 'hotel' || dashboard === 'transport') && has('finance:report:read'));
+  const admin = useApiGet('/admin/stats', undefined, dashboard === 'admin');
 
-  const loading = overview.isLoading;
+  const active = [overview, visaReport, hotel, transport, visas, finance, admin].filter((q) => q.fetchStatus !== 'idle' || q.data !== undefined);
+  const { refreshing, onRefresh } = useRefresh(...active);
+  const primary = { operator: overview, hotel, transport, compliance: visas, finance, admin, pilgrim: overview }[dashboard];
+
+  let kpis: Kpi[] = [];
+  if (dashboard === 'operator') {
+    const o = overview.data;
+    kpis = [
+      { label: 'Pilgrims', value: num(o?.totalPilgrims), icon: <Users />, tint: 'blue' },
+      { label: 'Confirmed bookings', value: num(o?.confirmedBookings), icon: <BookOpen />, tint: 'green' },
+      { label: 'Open visa cases', value: num(o?.openVisaCases), icon: <FileCheck2 />, tint: 'yellow' },
+      { label: 'Visa approval rate', value: pct(visaReport.data?.successRate), icon: <TrendingUp />, tint: 'purple' },
+    ];
+    if (o?.financeIncluded) {
+      kpis.push({ label: 'Revenue collected', value: fmtSAR(o?.revenuePaidCents), icon: <DollarSign />, tint: 'brand' });
+      kpis.push({ label: 'Outstanding', value: fmtSAR(o?.revenueOutstandingCents), icon: <Wallet />, tint: 'red' });
+    }
+  } else if (dashboard === 'hotel') {
+    const h = hotel.data;
+    kpis = [
+      { label: 'Hotels', value: num(h?.hotels?.total), icon: <Building2 />, tint: 'blue' },
+      { label: 'Rooms available', value: num(h?.rooms?.available), icon: <BookOpen />, tint: 'green' },
+      { label: 'Occupancy', value: pct(h?.occupancyRate), icon: <TrendingUp />, tint: 'purple' },
+      { label: 'Pending bookings', value: num(h?.bookings?.pending), icon: <FileCheck2 />, tint: 'yellow' },
+    ];
+  } else if (dashboard === 'transport') {
+    const t = transport.data;
+    kpis = [
+      { label: 'Vehicles', value: num(t?.vehicles?.total), icon: <Bus />, tint: 'purple' },
+      { label: 'Available now', value: num(t?.vehicles?.available), icon: <Bus />, tint: 'green' },
+      { label: 'Drivers', value: num(t?.drivers?.total), icon: <Users />, tint: 'blue' },
+      { label: 'Scheduled trips', value: num(t?.assignments?.scheduled), icon: <BookOpen />, tint: 'yellow' },
+    ];
+  } else if (dashboard === 'compliance') {
+    const v = visas.data;
+    const inProgress = v?.byStatus ? (v.byStatus.SUBMITTED ?? 0) + (v.byStatus.UNDER_REVIEW ?? 0) : undefined;
+    kpis = [
+      { label: 'Applications', value: num(v?.total), icon: <FileCheck2 />, tint: 'yellow' },
+      { label: 'In review', value: num(inProgress), icon: <TrendingUp />, tint: 'blue' },
+      { label: 'Approved', value: num(v?.byStatus?.APPROVED), icon: <FileCheck2 />, tint: 'green' },
+      // compliance/visas/stats returns a 0–1 ratio.
+      { label: 'Approval rate', value: typeof v?.successRate === 'number' ? pct(v.successRate * 100) : '—', icon: <TrendingUp />, tint: 'purple' },
+    ];
+  } else if (dashboard === 'admin') {
+    const a = admin.data;
+    kpis = [
+      { label: 'Organizations', value: num(a?.tenants?.total), icon: <Globe />, tint: 'blue' },
+      { label: 'Users', value: num(a?.users), icon: <Users />, tint: 'green' },
+      { label: 'KYC pending', value: num(a?.kyc?.pending), icon: <FileCheck2 />, tint: 'yellow' },
+      { label: 'Active listings', value: num(a?.marketplace?.activeListings), icon: <ShoppingBag />, tint: 'purple' },
+    ];
+  }
+  if (finance.data && dashboard !== 'operator') {
+    const f = finance.data;
+    kpis.push(
+      { label: `Collected (${f.paid?.count ?? '—'} invoices)`, value: fmtSAR(f.paid?.amountCents), icon: <DollarSign />, tint: 'brand' },
+      { label: `Outstanding (${f.outstanding?.count ?? '—'})`, value: fmtSAR(f.outstanding?.amountCents), icon: <Wallet />, tint: 'red' },
+    );
+    if (dashboard === 'finance') kpis.push({ label: `Drafts (${f.draft?.count ?? '—'})`, value: fmtSAR(f.draft?.amountCents), icon: <FileCheck2 />, tint: 'yellow' });
+  }
+
+  const links = LINKS.filter((l) => canOpen(profile, l.key));
+  const loading = primary?.isLoading;
+  const failed = primary?.isError ? primary : active.find((q) => q.isError);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.gray50 }} edges={['top']}>
@@ -78,145 +133,59 @@ function Dashboard() {
         contentContainerStyle={s.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand500} />}
       >
-        {/* Greeting */}
         <View style={s.greetRow}>
-          <View style={s.avatar}>
-            <Text style={s.avatarText}>{(user?.email?.[0] ?? 'A').toUpperCase()}</Text>
-          </View>
+          <View style={s.avatar}><Text style={s.avatarText}>{displayName(profile).charAt(0).toUpperCase()}</Text></View>
           <View style={{ flex: 1 }}>
-            <Text style={s.greetSmall}>Welcome back</Text>
-            <Text style={s.greetName} numberOfLines={1}>{user?.tenantName ?? 'Operator workspace'}</Text>
+            <Text style={s.greetSmall}>Welcome back, {displayName(profile)}</Text>
+            <Text style={s.greetName} numberOfLines={1}>{profile?.tenant?.name ?? ''}</Text>
           </View>
         </View>
 
-        <ScreenTitle title="Dashboard" subtitle="Today's operations at a glance" />
+        <ScreenTitle title="Dashboard" subtitle={DASHBOARD_LABEL[dashboard]} />
 
-        {/* KPIs */}
-        <View style={s.kpiGrid}>
-          {loading ? (
-            [0,1,2,3].map(i => (
-              <View key={i} style={s.kpiCell}>
-                <Skeleton h={120} style={{ borderRadius: radius.xl }} />
-              </View>
-            ))
-          ) : (
-            <>
-              <View style={s.kpiCell}>
-                <KpiCard
-                  label="Total Pilgrims"
-                  value={overview.data?.totalPilgrims?.toLocaleString() ?? '—'}
-                  icon={<Users />}
-                  tint="blue"
-                  trend="+12% vs last period"
-                />
-              </View>
-              <View style={s.kpiCell}>
-                <KpiCard
-                  label="Confirmed Bookings"
-                  value={overview.data?.confirmedBookings?.toLocaleString() ?? '—'}
-                  icon={<BookOpen />}
-                  tint="green"
-                  trend="+8% vs last period"
-                />
-              </View>
-              <View style={s.kpiCell}>
-                <KpiCard
-                  label="Revenue Paid"
-                  value={fmtSAR(overview.data?.revenuePaidCents)}
-                  icon={<DollarSign />}
-                  tint="brand"
-                  trend="+18% vs last period"
-                />
-              </View>
-              <View style={s.kpiCell}>
-                <KpiCard
-                  label="Visa Approval"
-                  value={visaStats.data?.successRate != null ? `${Number(visaStats.data.successRate).toFixed(1)}%` : '—'}
-                  icon={<FileCheck2 />}
-                  tint="purple"
-                />
-              </View>
-            </>
-          )}
-        </View>
+        {pending ? (
+          <Card>
+            <Text style={s.notice}>
+              Your organization is still being verified. Complete verification on the Umrah Connect website; your workspace opens here once it is approved.
+            </Text>
+          </Card>
+        ) : null}
 
-        {/* Quick links - role-specific */}
-        <SectionTitle>Quick access</SectionTitle>
-        <Card style={{ padding: spacing.md }}>
-          <View style={s.linkGrid}>
-            {(ROLE_QUICK_LINKS[(user?.dashboardType ?? 'operator') as DType] ?? ROLE_QUICK_LINKS.operator)
-              .map(k => ALL_LINKS[k])
-              .map(({ href, label, Icon, tint }) => {
-              const tintBg = {
-                brand: colors.brand50, green: colors.green50, blue: colors.blue50,
-                purple: colors.purple50, yellow: colors.yellow50, red: colors.red50,
-              }[tint];
-              const tintFg = {
-                brand: colors.brand600, green: colors.green600, blue: colors.blue600,
-                purple: colors.purple600, yellow: colors.yellow600, red: colors.red600,
-              }[tint];
-              return (
-                <TouchableOpacity key={href} style={s.linkTile} onPress={() => router.push(href as any)} activeOpacity={0.7}>
-                  <View style={[s.linkIcon, { backgroundColor: tintBg }]}>
-                    <Icon color={tintFg} size={20} />
-                  </View>
-                  <Text style={s.linkLabel}>{label}</Text>
-                </TouchableOpacity>
-              );
-            })}
+        {dashboard === 'admin' ? (
+          <Card>
+            <Text style={s.notice}>Platform administration (organizations, KYC, roles, moderation) is done on the web. These figures are read-only.</Text>
+          </Card>
+        ) : null}
+
+        {failed ? <ErrorState error={failed.error} onRetry={() => void failed.refetch()} compact /> : null}
+
+        {kpis.length > 0 || loading ? (
+          <View style={s.kpiGrid}>
+            {loading
+              ? [0, 1, 2, 3].map((i) => <View key={i} style={s.kpiCell}><Skeleton h={120} style={{ borderRadius: radius.xl }} /></View>)
+              : kpis.map((k) => (
+                <View key={k.label} style={s.kpiCell}>
+                  <KpiCard label={k.label} value={k.value} icon={k.icon} tint={k.tint} />
+                </View>
+              ))}
           </View>
-        </Card>
+        ) : null}
 
-        {/* Quick stats */}
-        <SectionTitle style={{ marginTop: spacing.xl }}>Supply chain</SectionTitle>
-        <View style={{ gap: spacing.md }}>
-          <Card style={s.statRow}>
-            <View style={s.statLeft}>
-              <View style={[s.statIcon, { backgroundColor: colors.blue50 }]}>
-                <Building2 color={colors.blue600} size={20} />
+        {links.length > 0 ? (
+          <>
+            <SectionTitle>Your workspace</SectionTitle>
+            <Card style={{ padding: spacing.md }}>
+              <View style={s.linkGrid}>
+                {links.map(({ href, label, Icon, tint }) => (
+                  <TouchableOpacity key={href} style={s.linkTile} onPress={() => router.push(href as any)} activeOpacity={0.7} accessibilityRole="button">
+                    <View style={[s.linkIcon, { backgroundColor: TINT_BG[tint] }]}><Icon color={TINT_FG[tint]} size={20} /></View>
+                    <Text style={s.linkLabel}>{label}</Text>
+                  </TouchableOpacity>
+                ))}
               </View>
-              <View>
-                <Text style={s.statLabel}>Hotels</Text>
-                <Text style={s.statValue}>{hotelStats.data?.total ?? hotelStats.data?.count ?? '—'} properties</Text>
-              </View>
-            </View>
-            <TouchableOpacity onPress={() => router.push('/hotels' as any)}>
-              <Text style={s.viewLink}>View →</Text>
-            </TouchableOpacity>
-          </Card>
-
-          <Card style={s.statRow}>
-            <View style={s.statLeft}>
-              <View style={[s.statIcon, { backgroundColor: colors.purple50 }]}>
-                <Bus color={colors.purple600} size={20} />
-              </View>
-              <View>
-                <Text style={s.statLabel}>Transport</Text>
-                <Text style={s.statValue}>
-                  {transportStats.data?.vehicleCount ?? '—'} vehicles · {transportStats.data?.driverCount ?? '—'} drivers
-                </Text>
-              </View>
-            </View>
-            <TouchableOpacity onPress={() => router.push('/transport' as any)}>
-              <Text style={s.viewLink}>View →</Text>
-            </TouchableOpacity>
-          </Card>
-
-          <Card style={s.statRow}>
-            <View style={s.statLeft}>
-              <View style={[s.statIcon, { backgroundColor: colors.brand50 }]}>
-                <DollarSign color={colors.brand600} size={20} />
-              </View>
-              <View>
-                <Text style={s.statLabel}>Outstanding</Text>
-                <Text style={s.statValue}>{fmtSAR(financeStats.data?.outstanding?.amountCents)}</Text>
-              </View>
-            </View>
-            <TouchableOpacity onPress={() => router.push('/(tabs)/finance' as any)}>
-              <Text style={s.viewLink}>View →</Text>
-            </TouchableOpacity>
-          </Card>
-        </View>
+            </Card>
+          </>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -229,16 +198,11 @@ const s = StyleSheet.create({
   avatarText: { color: colors.white, fontSize: fontSize.lg, fontWeight: '700' },
   greetSmall: { fontSize: fontSize.xs, color: colors.gray500 },
   greetName: { fontSize: fontSize.base, fontWeight: '600', color: colors.gray800 },
+  notice: { fontSize: fontSize.sm, color: colors.gray600, lineHeight: 20 },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -spacing.sm / 2, marginBottom: spacing.md },
   kpiCell: { width: '50%', paddingHorizontal: spacing.sm / 2, marginBottom: spacing.md },
   linkGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   linkTile: { width: '25%', alignItems: 'center', paddingVertical: spacing.md, gap: 6 },
   linkIcon: { width: 44, height: 44, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
-  linkLabel: { fontSize: 11, color: colors.gray700, fontWeight: '500' },
-  statRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  statLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  statIcon: { width: 38, height: 38, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
-  statLabel: { fontSize: fontSize.xs, color: colors.gray500 },
-  statValue: { fontSize: fontSize.base, fontWeight: '600', color: colors.gray800, marginTop: 2 },
-  viewLink: { color: colors.brand600, fontSize: fontSize.sm, fontWeight: '600' },
+  linkLabel: { fontSize: 11, color: colors.gray700, fontWeight: '500', textAlign: 'center' },
 });

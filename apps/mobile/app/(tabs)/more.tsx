@@ -1,139 +1,99 @@
 import { useRouter } from 'expo-router';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Constants from 'expo-constants';
 import {
-  BookOpen, Bus, Building2, ChevronRight, DollarSign, FileCheck2, HelpCircle,
-  LogOut, MapPin, Newspaper, Settings as SettingsIcon, Shield, ShoppingBag, Star,
+  BookOpen, Bus, Building2, ChevronRight, DollarSign, FileCheck2,
+  LogOut, MapPin, MessageCircle, Newspaper, Settings as SettingsIcon,
   TrendingUp, Users, UsersRound, Wallet,
 } from 'lucide-react-native';
-import { DashboardType } from '@/lib/auth';
 import { useSignOut } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
+import { canOpen, DASHBOARD_LABEL, displayName, type ModuleKey } from '@/lib/pure/access';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 
-type Row = { label: string; Icon: any; tint: string; onPress?: () => void };
+type Row = { label: string; Icon: any; href: string; module: ModuleKey };
 
-const ROLE_LABEL: Record<DashboardType, string> = {
-  operator: 'Operator / Agency', hotel: 'Hotel Owner', transport: 'Transport Company',
-  compliance: 'Visa Agency', finance: 'Finance Manager', admin: 'Super Admin', pilgrim: 'Traveler',
-};
+// Every row is shown only when the server profile opens that module.
+const ACCOUNT_ROWS: Row[] = [
+  { label: 'Profile & settings', Icon: SettingsIcon, href: '/settings', module: 'settings' },
+  { label: 'Messages', Icon: MessageCircle, href: '/messages', module: 'messages' },
+  { label: 'My bookings', Icon: Wallet, href: '/my-bookings', module: 'myBookings' },
+  { label: 'Social Hub', Icon: Newspaper, href: '/social', module: 'social' },
+];
 
-// Role-specific business modules (shown below the standard profile rows)
-const ROLE_MODULES: Record<DashboardType, Row[]> = {
-  operator:   [m('Pilgrims & CRM', Users, '/(tabs)/pilgrims'), m('Bookings', BookOpen, '/bookings'), m('Trip Groups', UsersRound, '/groups'), m('Hotels', Building2, '/hotels'), m('Transport', Bus, '/transport'), m('Visa & Compliance', FileCheck2, '/compliance'), m('Finance', DollarSign, '/(tabs)/finance'), m('Reports', TrendingUp, '/reports')],
-  hotel:      [m('Hotel Inventory', Building2, '/hotels'), m('Bookings', BookOpen, '/bookings'), m('Finance', DollarSign, '/(tabs)/finance'), m('Reports', TrendingUp, '/reports')],
-  transport:  [m('Fleet & Routes', Bus, '/transport'), m('Assignments', BookOpen, '/bookings'), m('Reports', TrendingUp, '/reports')],
-  compliance: [m('Visa Pipeline', FileCheck2, '/compliance'), m('Pilgrims', Users, '/(tabs)/pilgrims'), m('Reports', TrendingUp, '/reports')],
-  finance:    [m('Invoices', DollarSign, '/(tabs)/finance'), m('Reports', TrendingUp, '/reports')],
-  admin:      [m('Pilgrims & CRM', Users, '/(tabs)/pilgrims'), m('Bookings', BookOpen, '/bookings'), m('Hotels', Building2, '/hotels'), m('Transport', Bus, '/transport'), m('Visa & Compliance', FileCheck2, '/compliance'), m('Finance', DollarSign, '/(tabs)/finance'), m('Reports', TrendingUp, '/reports')],
-  pilgrim:    [m('Social Hub', Newspaper, '/social'), m('Discover Packages', ShoppingBag, '/(tabs)/market')],
-};
-function m(label: string, Icon: any, href: string): Row { return { label, Icon, tint: colors.brand500, _href: href } as any; }
+const WORKSPACE_ROWS: Row[] = [
+  { label: 'Pilgrims & CRM', Icon: Users, href: '/(tabs)/pilgrims', module: 'pilgrims' },
+  { label: 'Bookings', Icon: BookOpen, href: '/(tabs)/bookings', module: 'bookings' },
+  { label: 'Trip Groups', Icon: UsersRound, href: '/groups', module: 'groups' },
+  { label: 'Hotels', Icon: Building2, href: '/hotels', module: 'hotels' },
+  { label: 'Transport', Icon: Bus, href: '/transport', module: 'transport' },
+  { label: 'Visa & Compliance', Icon: FileCheck2, href: '/compliance', module: 'compliance' },
+  { label: 'Finance', Icon: DollarSign, href: '/(tabs)/finance', module: 'finance' },
+  { label: 'Reports', Icon: TrendingUp, href: '/reports', module: 'reports' },
+];
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const user = useAuthStore((s) => s.user);
-  const setActiveDashboard = useAuthStore((s) => s.setActiveDashboard);
+  const profile = useAuthStore((s) => s.profile);
+  const dashboard = useAuthStore((s) => s.dashboard);
   const signOut = useSignOut();
-  if (!user) return null;
+  if (!profile) return null;
 
-  const role = user.dashboardType;
-  const modules = ROLE_MODULES[role] ?? ROLE_MODULES.operator;
-
-  // Standard profile rows (reference: My Bookings / Wallet / Documents / Reviews / Settings / Help)
-  const STANDARD: Row[] = [
-    { label: 'Messages',     Icon: Newspaper,    tint: colors.blue600,  onPress: () => router.push('/messages' as any) },
-    { label: 'My Bookings',  Icon: BookOpen,     tint: colors.brand500, onPress: () => router.push('/bookings' as any) },
-    { label: 'My Wallet',    Icon: Wallet,       tint: colors.gold600,  onPress: () => router.push('/(tabs)/finance' as any) },
-    { label: 'My Documents', Icon: FileCheck2,   tint: colors.emerald,  onPress: () => router.push('/compliance' as any) },
-    { label: 'My Reviews',   Icon: Star,         tint: colors.gold600,  onPress: () => router.push('/social' as any) },
-    { label: 'Settings',     Icon: SettingsIcon, tint: colors.gray600,  onPress: () => router.push('/settings' as any) },
-    { label: 'Help & Support', Icon: HelpCircle, tint: colors.blue600,  onPress: () => Alert.alert('Help & Support', 'Contact support@umrahconnect.com') },
-  ];
-
-  const availableRoles: DashboardType[] = Array.from(new Set([
-    role,
-    ...(user.roles ?? []).map(r => r.toUpperCase()).map(r => {
-      if (r.includes('SUPER_ADMIN') || r.includes('PLATFORM_ADMIN')) return 'admin' as const;
-      if (r.includes('HOTEL')) return 'hotel' as const;
-      if (r.includes('TRANSPORT')) return 'transport' as const;
-      if (r.includes('COMPLIANCE') || r.includes('VISA')) return 'compliance' as const;
-      if (r.includes('FINANCE') || r.includes('ACCOUNTANT')) return 'finance' as const;
-      if (r.includes('PILGRIM')) return 'pilgrim' as const;
-      return 'operator' as const;
-    }),
-  ]));
+  const account = ACCOUNT_ROWS.filter((r) => canOpen(profile, r.module));
+  const modules = WORKSPACE_ROWS.filter((r) => canOpen(profile, r.module));
 
   const handleSignOut = () => Alert.alert('Sign out', 'Are you sure you want to sign out?', [
     { text: 'Cancel', style: 'cancel' },
-    { text: 'Sign out', style: 'destructive', onPress: async () => { await signOut.mutateAsync(); router.replace('/(auth)/login'); } },
+    // The root navigator removes every signed-in screen from history once the session is cleared.
+    { text: 'Sign out', style: 'destructive', onPress: () => signOut.mutate() },
   ]);
+
+  const renderRows = (rows: Row[], tinted: boolean) => (
+    <View style={s.cardList}>
+      {rows.map((r, i) => (
+        <Pressable key={r.label} onPress={() => router.push(r.href as any)} style={[s.row, i !== rows.length - 1 && s.rowDivider]} accessibilityRole="button">
+          <View style={[s.rowIcon, { backgroundColor: tinted ? colors.brand50 : colors.gray100 }]}><r.Icon color={colors.brand500} size={19} /></View>
+          <Text style={s.rowLabel}>{r.label}</Text>
+          <ChevronRight color={colors.gray300} size={18} />
+        </Pressable>
+      ))}
+    </View>
+  );
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.gray50 }} edges={[]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
-        {/* Branded profile header */}
         <SafeAreaView edges={['top']} style={{ backgroundColor: colors.brand500 }}>
           <View style={s.header}>
             <View style={s.avatar}>
-              <Text style={s.avatarTxt}>{(user.displayName ?? user.email ?? 'U').trim().charAt(0).toUpperCase()}</Text>
+              <Text style={s.avatarTxt}>{displayName(profile).trim().charAt(0).toUpperCase()}</Text>
             </View>
-            <Text style={s.name}>{user.displayName ?? user.email}</Text>
-            <View style={s.roleBadge}><Text style={s.roleBadgeTxt}>{ROLE_LABEL[role]}</Text></View>
-            <View style={s.loc}>
-              <MapPin color="rgba(255,255,255,0.7)" size={13} />
-              <Text style={s.locTxt}>{user.tenantName ?? 'Saudi Arabia'}</Text>
-            </View>
+            <Text style={s.name}>{displayName(profile)}</Text>
+            {dashboard ? <View style={s.roleBadge}><Text style={s.roleBadgeTxt}>{DASHBOARD_LABEL[dashboard]}</Text></View> : null}
+            {profile.tenant?.name ? (
+              <View style={s.loc}>
+                <MapPin color="rgba(255,255,255,0.7)" size={13} />
+                <Text style={s.locTxt}>{profile.tenant.name}</Text>
+              </View>
+            ) : null}
           </View>
         </SafeAreaView>
 
         <View style={{ padding: spacing.lg, gap: spacing.lg, marginTop: -spacing.sm }}>
-          {/* Role switcher */}
-          {availableRoles.length > 1 && (
+          {renderRows(account, false)}
+
+          {modules.length > 0 ? (
             <View>
-              <Text style={s.section}>Switch active role</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                {availableRoles.map(dt => {
-                  const sel = dt === role;
-                  return (
-                    <Pressable key={dt} onPress={() => setActiveDashboard(dt)} style={[s.chip, sel && s.chipActive]}>
-                      <Text style={[s.chipTxt, sel && s.chipTxtActive]}>{ROLE_LABEL[dt]}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <Text style={s.section}>Workspace</Text>
+              {renderRows(modules, true)}
             </View>
-          )}
+          ) : null}
 
-          {/* Standard account rows */}
-          <View style={s.cardList}>
-            {STANDARD.map((r, i) => (
-              <Pressable key={r.label} onPress={r.onPress} style={[s.row, i !== STANDARD.length - 1 && s.rowDivider]}>
-                <View style={[s.rowIcon, { backgroundColor: colors.gray100 }]}><r.Icon color={r.tint} size={19} /></View>
-                <Text style={s.rowLabel}>{r.label}</Text>
-                <ChevronRight color={colors.gray300} size={18} />
-              </Pressable>
-            ))}
-          </View>
-
-          {/* Role workspace modules */}
-          <View>
-            <Text style={s.section}>Workspace</Text>
-            <View style={s.cardList}>
-              {modules.map((r: any, i: number) => (
-                <Pressable key={r.label} onPress={() => router.push(r._href)} style={[s.row, i !== modules.length - 1 && s.rowDivider]}>
-                  <View style={[s.rowIcon, { backgroundColor: colors.brand50 }]}><r.Icon color={colors.brand500} size={19} /></View>
-                  <Text style={s.rowLabel}>{r.label}</Text>
-                  <ChevronRight color={colors.gray300} size={18} />
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          <Pressable onPress={handleSignOut} style={s.logout}>
-            <LogOut color={colors.red600} size={18} /><Text style={s.logoutTxt}>Sign out</Text>
+          <Pressable onPress={handleSignOut} style={s.logout} disabled={signOut.isPending} accessibilityRole="button">
+            <LogOut color={colors.red600} size={18} /><Text style={s.logoutTxt}>{signOut.isPending ? 'Signing out…' : 'Sign out'}</Text>
           </Pressable>
-          <Text style={s.version}>Umrah Connect · v0.1.0</Text>
+          <Text style={s.version}>Umrah Connect · v{Constants.expoConfig?.version ?? ''}</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -157,10 +117,6 @@ const s = StyleSheet.create({
   rowIcon: { width: 36, height: 36, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   rowLabel: { flex: 1, fontSize: fontSize.base, color: colors.gray800, fontFamily: font.bodyMedium },
 
-  chip: { paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: radius.full, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray200 },
-  chipActive: { backgroundColor: colors.brand500, borderColor: colors.brand500 },
-  chipTxt: { fontSize: 12, color: colors.gray600, fontFamily: font.bodySemi },
-  chipTxtActive: { color: colors.white },
 
   logout: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.sm, padding: spacing.lg, backgroundColor: colors.red50, borderRadius: radius.xl },
   logoutTxt: { color: colors.red600, fontFamily: font.bodySemi, fontSize: fontSize.base },

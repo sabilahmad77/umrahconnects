@@ -4,7 +4,12 @@ import {
   Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { CalendarDays, Plus, UsersRound, X } from 'lucide-react-native';
-import { Card, EmptyState, Skeleton, StatusBadge } from '@/components/UI';
+import { Card, StatusBadge } from '@/components/UI';
+import { ListState, num, RequireModule, useRefresh } from '@/components/States';
+import { describeApiError } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
+import { hasCapability } from '@/lib/pure/access';
+
 import { useCreateGroup, useGroups, useGroupStats } from '@/hooks/use-api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
@@ -12,12 +17,17 @@ const STATUS_TONE: Record<string, any> = {
   PLANNING: 'gray', CONFIRMED: 'green', IN_PROGRESS: 'brand', COMPLETED: 'purple', CANCELLED: 'red',
 };
 
-export default function GroupsScreen() {
-  const [refreshing, setRefreshing] = useState(false);
+export default function GroupsRoute() {
+  return <RequireModule module="groups"><GroupsScreen /></RequireModule>;
+}
+
+function GroupsScreen() {
+  const canManage = hasCapability(useAuthStore((st) => st.profile), 'crm:pilgrim:update');
   const [open, setOpen] = useState(false);
   const list = useGroups({ page: 1, limit: 50 });
   const stats = useGroupStats();
   const items: any[] = list.data?.items ?? [];
+  const { refreshing, onRefresh } = useRefresh(list, stats);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
@@ -28,22 +38,23 @@ export default function GroupsScreen() {
         ListHeaderComponent={
           <View style={{ flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md }}>
             <Card style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={s.statValue}>{stats.data?.total ?? items.length}</Text>
+              <Text style={s.statValue}>{num(stats.data?.total)}</Text>
               <Text style={s.statLabel}>Total</Text>
             </Card>
             <Card style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={[s.statValue, { color: colors.green600 }]}>{stats.data?.active ?? 0}</Text>
+              <Text style={[s.statValue, { color: colors.green600 }]}>{num(stats.data?.active)}</Text>
               <Text style={s.statLabel}>Active</Text>
             </Card>
             <Card style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={[s.statValue, { color: colors.purple600 }]}>{stats.data?.completed ?? 0}</Text>
+              <Text style={[s.statValue, { color: colors.purple600 }]}>{num(stats.data?.completed)}</Text>
               <Text style={s.statLabel}>Done</Text>
             </Card>
           </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
         renderItem={({ item }) => {
-          const pct = item.capacity ? Math.round(((item.bookedCount ?? 0) / item.capacity) * 100) : 0;
+          const enrolled = typeof item.enrolledCount === 'number' ? item.enrolledCount : null;
+          const pct = item.capacity && enrolled != null ? Math.min(100, Math.round((enrolled / item.capacity) * 100)) : 0;
           return (
             <Card>
               <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' }}>
@@ -62,7 +73,7 @@ export default function GroupsScreen() {
               <View style={{ marginTop: spacing.md }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                   <Text style={s.meta}>Capacity</Text>
-                  <Text style={s.metaBold}>{item.bookedCount ?? 0} / {item.capacity ?? 0}</Text>
+                  <Text style={s.metaBold}>{num(enrolled)} / {num(item.capacity)}</Text>
                 </View>
                 <View style={s.bar}>
                   <View style={[s.barFill, { width: `${pct}%` }]} />
@@ -72,22 +83,16 @@ export default function GroupsScreen() {
           );
         }}
         ListEmptyComponent={
-          list.isLoading
-            ? <View style={{ gap: spacing.sm }}>{[0,1,2].map(i => <Skeleton key={i} h={120} style={{ borderRadius: radius.xl }} />)}</View>
-            : <EmptyState icon={<UsersRound color={colors.gray300} size={40} />} title="No groups yet" subtitle="Tap + to create your first group." />
+          <ListState query={list} empty={{ icon: <UsersRound color={colors.gray300} size={40} />, title: 'No groups yet', subtitle: canManage ? 'Tap + to create your first group.' : undefined }} />
         }
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={async () => {
-            setRefreshing(true);
-            await Promise.allSettled([list.refetch(), stats.refetch()]);
-            setRefreshing(false);
-          }} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
 
-      <Pressable style={s.fab} onPress={() => setOpen(true)}>
-        <Plus color={colors.white} size={24} />
-      </Pressable>
+      {canManage ? (
+        <Pressable style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Create group">
+          <Plus color={colors.white} size={24} />
+        </Pressable>
+      ) : null}
 
       {open && <AddGroupModal onClose={() => setOpen(false)} />}
     </View>
@@ -116,8 +121,8 @@ function AddGroupModal({ onClose }: { onClose: () => void }) {
       });
       onClose();
       Alert.alert('Group created');
-    } catch (e: any) {
-      Alert.alert('Could not create group', String(e?.response?.data?.error?.message ?? e?.message ?? e));
+    } catch (e) {
+      Alert.alert('Could not create group', describeApiError(e).message);
     }
   };
 

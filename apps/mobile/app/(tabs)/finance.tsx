@@ -5,21 +5,42 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CheckCircle2, Clock, FileText, Plus, X } from 'lucide-react-native';
-import { Card, EmptyState, ScreenTitle, Skeleton, StatusBadge } from '@/components/UI';
-import { useCreateInvoice, useFinanceInvoices, useFinanceStats } from '@/hooks/use-api';
+import { Card, ScreenTitle, StatusBadge } from '@/components/UI';
+import { ErrorState, ListState, num, RequireModule, useRefresh } from '@/components/States';
+import { useApiGet, useCreateInvoice, useFinanceInvoices, useFinancePayments } from '@/hooks/use-api';
+import { describeApiError } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
+import { canOpen, hasCapability } from '@/lib/pure/access';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
 
 const STATUS_TONE: Record<string, any> = {
-  DRAFT: 'gray', ISSUED: 'blue', SENT: 'blue',
-  PARTIALLY_PAID: 'yellow', PAID: 'green', OVERDUE: 'red', VOID: 'gray',
+  DRAFT: 'gray', ISSUED: 'blue', SENT: 'blue', PARTIALLY_PAID: 'yellow', PAID: 'green', OVERDUE: 'red', CANCELLED: 'gray', VOID: 'gray',
+};
+const PAYMENT_TONE: Record<string, any> = {
+  PENDING: 'yellow', PROCESSING: 'blue', AUTHORIZED: 'blue', COMPLETED: 'green', FAILED: 'red', REFUNDED: 'gray', PARTIALLY_REFUNDED: 'gray', DISPUTED: 'red',
 };
 
-export default function FinanceScreen() {
-  const stats = useFinanceStats();
+export default function FinanceRoute() {
+  return <RequireModule module="finance"><FinanceScreen /></RequireModule>;
+}
+
+/**
+ * Invoices and payments exactly as the server reports them (read-only status).
+ * "Paid" appears only when the invoice or payment status from the API says so.
+ */
+function FinanceScreen() {
+  const profile = useAuthStore((st) => st.profile);
+  const canStats = hasCapability(profile, 'finance:report:read');
+  const canPayments = canOpen(profile, 'payments');
+  const canCreate = hasCapability(profile, 'finance:invoice:create');
+  const [tab, setTab] = useState<'invoices' | 'payments'>('invoices');
+  const stats = useApiGet('/finance/stats', undefined, canStats);
   const list = useFinanceInvoices({ page: 1, limit: 50 });
-  const [refreshing, setRefreshing] = useState(false);
+  const payments = useFinancePayments({ page: 1, limit: 50 }, canPayments && tab === 'payments');
+  const { refreshing, onRefresh } = useRefresh(list, ...(canStats ? [stats] : []), ...(canPayments && tab === 'payments' ? [payments] : []));
   const [open, setOpen] = useState(false);
-  const items: any[] = list.data?.items ?? [];
+  const active = tab === 'invoices' ? list : payments;
+  const items: any[] = active.data?.items ?? [];
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.gray50 }} edges={['top']}>
@@ -28,88 +49,113 @@ export default function FinanceScreen() {
         data={items}
         keyExtractor={(it) => it.id}
         ListHeaderComponent={
-          <View style={{ gap: spacing.md }}>
-            <ScreenTitle title="Finance" subtitle="Invoices, payments, revenue" />
+          <View style={{ gap: spacing.md, marginBottom: spacing.md }}>
+            <ScreenTitle title="Finance" subtitle="Invoices and payments" />
 
-            {/* Hero stat */}
-            <View style={s.heroCard}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                <CheckCircle2 color={colors.white} size={18} />
-                <Text style={s.heroLabel}>Revenue Collected</Text>
+            {canStats ? (
+              stats.isError ? <ErrorState error={stats.error} onRetry={() => void stats.refetch()} compact /> : (
+                <>
+                  <View style={s.heroCard}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                      <CheckCircle2 color={colors.white} size={18} />
+                      <Text style={s.heroLabel}>Collected ({stats.data?.currency ?? 'SAR'})</Text>
+                    </View>
+                    <Text style={s.heroValue}>{stats.isLoading ? '…' : fmtSAR(stats.data?.paid?.amountCents)}</Text>
+                    <Text style={s.heroSub}>{num(stats.data?.paid?.count)} invoices paid</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: spacing.md }}>
+                    <Card style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Clock color={colors.yellow600} size={16} />
+                        <Text style={s.statLabel}>Outstanding</Text>
+                      </View>
+                      <Text style={s.statValue}>{fmtSAR(stats.data?.outstanding?.amountCents)}</Text>
+                      <Text style={s.statSub}>{num(stats.data?.outstanding?.count)} invoices</Text>
+                    </Card>
+                    <Card style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <FileText color={colors.gray500} size={16} />
+                        <Text style={s.statLabel}>Draft</Text>
+                      </View>
+                      <Text style={s.statValue}>{fmtSAR(stats.data?.draft?.amountCents)}</Text>
+                      <Text style={s.statSub}>{num(stats.data?.draft?.count)} drafts</Text>
+                    </Card>
+                  </View>
+                </>
+              )
+            ) : null}
+
+            {canPayments ? (
+              <View style={s.segment}>
+                {(['invoices', 'payments'] as const).map((k) => (
+                  <Pressable key={k} onPress={() => setTab(k)} style={[s.segBtn, tab === k && s.segBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
+                    <Text style={[s.segText, tab === k && s.segTextActive]}>{k === 'invoices' ? 'Invoices' : 'Payments'}</Text>
+                  </Pressable>
+                ))}
               </View>
-              <Text style={s.heroValue}>{fmtSAR(stats.data?.paid?.amountCents)}</Text>
-              <Text style={s.heroSub}>{stats.data?.paid?.count ?? 0} invoices paid</Text>
-            </View>
-
-            <View style={{ flexDirection: 'row', gap: spacing.md }}>
-              <Card style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Clock color={colors.yellow600} size={16} />
-                  <Text style={s.statLabel}>Outstanding</Text>
-                </View>
-                <Text style={s.statValue}>{fmtSAR(stats.data?.outstanding?.amountCents)}</Text>
-                <Text style={s.statSub}>{stats.data?.outstanding?.count ?? 0} pending</Text>
-              </Card>
-              <Card style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <FileText color={colors.gray500} size={16} />
-                  <Text style={s.statLabel}>Draft</Text>
-                </View>
-                <Text style={s.statValue}>{fmtSAR(stats.data?.draft?.amountCents)}</Text>
-                <Text style={s.statSub}>{stats.data?.draft?.count ?? 0} drafts</Text>
-              </Card>
-            </View>
+            ) : null}
           </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
-        renderItem={({ item }) => {
-          const isOverdue = item.status === 'OVERDUE';
-          const name = item.pilgrim
-            ? `${item.pilgrim.firstNameEn ?? ''} ${item.pilgrim.lastNameEn ?? ''}`.trim() || '—'
-            : item.issuedToName ?? item.clientName ?? '—';
-          return (
-            <Card>
-              <View style={s.invHead}>
-                <View style={[s.invIcon, { backgroundColor: isOverdue ? colors.red50 : colors.brand50 }]}>
-                  <FileText color={isOverdue ? colors.red600 : colors.brand600} size={18} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.invRef}>{item.invoiceRef ?? item.id?.slice(0, 8)}</Text>
-                  <Text style={s.invMeta}>{name}</Text>
-                </View>
-                <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={STATUS_TONE[item.status] ?? 'gray'} />
-              </View>
-              <View style={s.invFoot}>
-                <Text style={[s.invAmount, isOverdue && { color: colors.red600 }]}>{fmtSAR(item.totalCents)}</Text>
-                <Text style={s.invDate}>
-                  Due: {(item.dueAt ?? item.dueDate) ? new Date(item.dueAt ?? item.dueDate).toLocaleDateString() : '—'}
-                </Text>
-              </View>
-            </Card>
-          );
-        }}
+        renderItem={({ item }) => tab === 'invoices' ? <InvoiceRow item={item} /> : <PaymentRow item={item} />}
         ListEmptyComponent={
-          list.isLoading ? (
-            <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
-              {[0,1,2,3].map(i => <Skeleton key={i} h={90} style={{ borderRadius: radius.xl }} />)}
-            </View>
-          ) : <EmptyState icon={<FileText color={colors.gray300} size={40} />} title="No invoices" />
+          <ListState query={active} skeletonHeight={90} skeletons={4}
+            empty={{ icon: <FileText color={colors.gray300} size={40} />, title: tab === 'invoices' ? 'No invoices yet' : 'No payments recorded' }} />
         }
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={async () => {
-            setRefreshing(true);
-            await Promise.allSettled([list.refetch(), stats.refetch()]);
-            setRefreshing(false);
-          }} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
 
-      <Pressable style={s.fab} onPress={() => setOpen(true)}>
-        <Plus color={colors.white} size={24} />
-      </Pressable>
+      {canCreate && tab === 'invoices' ? (
+        <Pressable style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="New draft invoice">
+          <Plus color={colors.white} size={24} />
+        </Pressable>
+      ) : null}
 
       {open && <AddInvoiceModal onClose={() => setOpen(false)} />}
     </SafeAreaView>
+  );
+}
+
+function InvoiceRow({ item }: { item: any }) {
+  const isOverdue = item.status === 'OVERDUE';
+  return (
+    <Card>
+      <View style={s.invHead}>
+        <View style={[s.invIcon, { backgroundColor: isOverdue ? colors.red50 : colors.brand50 }]}>
+          <FileText color={isOverdue ? colors.red600 : colors.brand600} size={18} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.invRef}>{item.invoiceRef ?? item.id?.slice(0, 8)}</Text>
+          <Text style={s.invMeta} numberOfLines={1}>{item.issuedToName ?? '—'}</Text>
+        </View>
+        <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={STATUS_TONE[item.status] ?? 'gray'} />
+      </View>
+      <View style={s.invFoot}>
+        <View>
+          <Text style={[s.invAmount, isOverdue && { color: colors.red600 }]}>{fmtSAR(item.totalCents)}</Text>
+          <Text style={s.invDate}>Paid {fmtSAR(item.paidCents)}</Text>
+        </View>
+        <Text style={s.invDate}>Due {item.dueAt ? new Date(item.dueAt).toLocaleDateString() : '—'}</Text>
+      </View>
+    </Card>
+  );
+}
+
+function PaymentRow({ item }: { item: any }) {
+  return (
+    <Card>
+      <View style={s.invHead}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.invRef}>{fmtSAR(item.amountCents)} <Text style={s.invMeta}>{item.currency}</Text></Text>
+          <Text style={s.invMeta}>{item.gateway ?? '—'}{item.gatewayRef ? ` · ${item.gatewayRef}` : ''}</Text>
+        </View>
+        <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={PAYMENT_TONE[item.status] ?? 'gray'} />
+      </View>
+      <View style={s.invFoot}>
+        <Text style={s.invDate}>{item.paidAt ? `Paid ${new Date(item.paidAt).toLocaleDateString()}` : item.failureReason ?? 'Not completed'}</Text>
+        {item.refundedCents ? <Text style={s.invDate}>Refunded {fmtSAR(item.refundedCents)}</Text> : null}
+      </View>
+    </Card>
   );
 }
 
@@ -134,9 +180,9 @@ function AddInvoiceModal({ onClose }: { onClose: () => void }) {
         ],
       });
       onClose();
-      Alert.alert('Invoice created');
-    } catch (e: any) {
-      Alert.alert('Could not create invoice', String(e?.response?.data?.error?.message ?? e?.message ?? e));
+      Alert.alert('Draft invoice saved', 'It stays a draft until it is issued from the web workspace.');
+    } catch (e) {
+      Alert.alert('Could not create invoice', describeApiError(e).message);
     }
   };
 
@@ -195,6 +241,11 @@ const s = StyleSheet.create({
   invFoot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.md, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.gray100 },
   invAmount: { fontSize: fontSize.lg, fontWeight: '700', color: colors.gray800 },
   invDate: { fontSize: fontSize.xs, color: colors.gray500 },
+  segment: { flexDirection: 'row', backgroundColor: colors.gray100, borderRadius: radius.lg, padding: 3 },
+  segBtn: { flex: 1, paddingVertical: 8, borderRadius: radius.md, alignItems: 'center' },
+  segBtnActive: { backgroundColor: colors.white },
+  segText: { fontSize: fontSize.sm, color: colors.gray500, fontWeight: '600' },
+  segTextActive: { color: colors.brand600 },
 
   fab: {
     position: 'absolute', bottom: 100, right: 24,

@@ -6,7 +6,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Eye, EyeOff, Lock, Mail, Phone, User } from 'lucide-react-native';
-import { apiClient } from '@/lib/api';
+import { apiClient, describeApiError } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
+import { tokensFromResponse } from '@/lib/session';
 import { PrimaryButton } from '@/components/brand';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 
@@ -22,24 +24,23 @@ export default function SignupScreen() {
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
-    if (!fullName.trim() || !email.trim() || !password) {
-      return Alert.alert('Required', 'Name, email and password are required.');
+    const [firstName, ...rest] = fullName.trim().split(/\s+/);
+    const lastName = rest.join(' ');
+    if (!firstName || !lastName || !email.trim() || !password) {
+      return Alert.alert('Required', 'Enter your first and last name, email and password.');
     }
     setBusy(true);
     try {
-      // Attempt self-serve traveler registration (backend endpoint: POST /auth/register)
-      await apiClient.post('/auth/register', {
-        email: email.trim(), password, phone: phone.trim() || undefined,
-        displayName: fullName.trim(), accountType: 'TRAVELER',
+      // Creates a Traveler account in the community organization and returns a session.
+      const res = await apiClient.post('/auth/register', {
+        email: email.trim(), password, firstName, lastName,
+        phone: phone.replace(/[\s-]/g, '') || undefined,
       });
-      Alert.alert('Account created', 'You can now sign in.', [{ text: 'OK', onPress: () => router.replace('/(auth)/login' as any) }]);
-    } catch (e: any) {
-      // Frontend-first: registration backend may require tenant onboarding — guide the user
-      Alert.alert(
-        'Sign up',
-        'Self-serve sign-up will be enabled with the onboarding backend. For now, use “Explore a role” on the login screen to try the platform.',
-        [{ text: 'Back to login', onPress: () => router.replace('/(auth)/login' as any) }],
-      );
+      const tokens = tokensFromResponse(res.data);
+      if (!tokens) throw new Error('The sign-up response was incomplete.');
+      await useAuthStore.getState().establish(tokens);
+    } catch (e) {
+      Alert.alert('Could not create your account', describeApiError(e).message);
     } finally { setBusy(false); }
   };
 
@@ -56,7 +57,7 @@ export default function SignupScreen() {
           <View style={{ gap: spacing.md }}>
             <Field label="Full name" icon={<User color={colors.gray400} size={18} />} value={fullName} onChangeText={setFullName} placeholder="Ahmad Khan" />
             <Field label="Email" icon={<Mail color={colors.gray400} size={18} />} value={email} onChangeText={setEmail} placeholder="you@email.com" autoCapitalize="none" keyboardType="email-address" />
-            <Field label="Phone (optional)" icon={<Phone color={colors.gray400} size={18} />} value={phone} onChangeText={setPhone} placeholder="+966 5x xxx xxxx" keyboardType="phone-pad" />
+            <Field label="Phone (optional)" icon={<Phone color={colors.gray400} size={18} />} value={phone} onChangeText={setPhone} placeholder="+9665xxxxxxxx (international format)" keyboardType="phone-pad" />
             <View>
               <Text style={s.label}>Password</Text>
               <View style={s.inputWrap}>

@@ -21,7 +21,6 @@ export class ErrorBoundary extends React.Component<Props, State> {
   componentDidCatch(error: Error, info: any) {
     // Log to JS console so it shows up in `adb logcat | grep ReactNativeJS`
     // and Metro terminal during dev.
-    // eslint-disable-next-line no-console
     console.error('[ErrorBoundary] caught render error:', error, info);
   }
 

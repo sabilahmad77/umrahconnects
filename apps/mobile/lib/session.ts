@@ -1,0 +1,105 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
+import { parseProfile, type Profile } from './pure/access';
+
+/**
+ * The only place session data is stored.
+ *  - Access and refresh tokens: expo-secure-store (iOS Keychain / Android Keystore),
+ *    readable only after the first unlock and never migrated to another device.
+ *  - The `/auth/me` profile: AsyncStorage, as a non-secret cache so a relaunch can
+ *    render immediately. It is refreshed from the server on every start and cleared on logout.
+ * Token values are never logged.
+ */
+const ACCESS_KEY = 'uc.session.accessToken';
+const REFRESH_KEY = 'uc.session.refreshToken';
+const PROFILE_KEY = 'uc.session.profile';
+
+/** Keys written by earlier builds (tokens in plain AsyncStorage, a client-side persona, an API override). */
+const LEGACY_ASYNC_KEYS = ['umrah.accessToken', 'umrah.refreshToken', 'umrah.currentUser', 'uc.apiBaseUrl'];
+
+const SECURE_OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+};
+
+export interface Tokens {
+  accessToken: string;
+  refreshToken: string | null;
+}
+
+let memory: Tokens | null = null;
+let loaded = false;
+
+/**
+ * Removes whatever earlier builds left in AsyncStorage. Old tokens are not carried over:
+ * they were stored unprotected, and the old app could hold a persona the server never
+ * granted, so the person signs in once more after the upgrade.
+ */
+export async function purgeLegacyStorage(): Promise<void> {
+  try {
+    await AsyncStorage.multiRemove(LEGACY_ASYNC_KEYS);
+  } catch {
+    // Nothing to remove, or storage unavailable; neither blocks start-up.
+  }
+}
+
+export async function loadTokens(): Promise<Tokens | null> {
+  if (loaded) return memory;
+  try {
+    const [accessToken, refreshToken] = await Promise.all([
+      SecureStore.getItemAsync(ACCESS_KEY, SECURE_OPTIONS),
+      SecureStore.getItemAsync(REFRESH_KEY, SECURE_OPTIONS),
+    ]);
+    memory = accessToken ? { accessToken, refreshToken } : null;
+  } catch {
+    memory = null;
+  }
+  loaded = true;
+  return memory;
+}
+
+export function currentAccessToken(): string | null {
+  return memory?.accessToken ?? null;
+}
+
+export async function saveTokens(tokens: Tokens): Promise<void> {
+  memory = tokens;
+  loaded = true;
+  await SecureStore.setItemAsync(ACCESS_KEY, tokens.accessToken, SECURE_OPTIONS);
+  if (tokens.refreshToken) await SecureStore.setItemAsync(REFRESH_KEY, tokens.refreshToken, SECURE_OPTIONS);
+  else await SecureStore.deleteItemAsync(REFRESH_KEY, SECURE_OPTIONS);
+}
+
+export async function loadCachedProfile(): Promise<Profile | null> {
+  try {
+    const raw = await AsyncStorage.getItem(PROFILE_KEY);
+    return raw ? parseProfile(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveCachedProfile(profile: Profile): Promise<void> {
+  try {
+    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  } catch {
+    // A cache miss only means the next start waits for the server.
+  }
+}
+
+/** Deletes every secret and cached profile. Safe to call repeatedly. */
+export async function clearSession(): Promise<void> {
+  memory = null;
+  loaded = true;
+  await Promise.allSettled([
+    SecureStore.deleteItemAsync(ACCESS_KEY, SECURE_OPTIONS),
+    SecureStore.deleteItemAsync(REFRESH_KEY, SECURE_OPTIONS),
+    AsyncStorage.multiRemove([PROFILE_KEY, ...LEGACY_ASYNC_KEYS]),
+  ]);
+}
+
+/** Reads `{ accessToken, refreshToken }` from an auth response envelope; null when incomplete. */
+export function tokensFromResponse(body: unknown): Tokens | null {
+  const data = (body as { data?: { accessToken?: unknown; refreshToken?: unknown } } | null)?.data;
+  if (!data || typeof data.accessToken !== 'string' || !data.accessToken) return null;
+  return { accessToken: data.accessToken, refreshToken: typeof data.refreshToken === 'string' ? data.refreshToken : null };
+}

@@ -1,29 +1,33 @@
-import { useState } from 'react';
+import { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BookOpen, DollarSign, FileCheck2, TrendingUp, Users } from 'lucide-react-native';
 import { Card, KpiCard, Skeleton } from '@/components/UI';
-import {
-  useReportsBookings, useReportsFinance, useReportsOverview, useReportsPilgrims, useReportsVisa,
-} from '@/hooks/use-api';
+import { useApiGet } from '@/hooks/use-api';
+import { ErrorState, num, RequireModule, useRefresh } from '@/components/States';
+import { useAuthStore } from '@/lib/auth-store';
+import { hasCapability } from '@/lib/pure/access';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
 
-export default function ReportsScreen() {
-  const [refreshing, setRefreshing] = useState(false);
-  const overview = useReportsOverview();
-  const pilgrims = useReportsPilgrims();
-  const bookings = useReportsBookings();
-  const finance = useReportsFinance();
-  const visa = useReportsVisa();
+export default function ReportsRoute() {
+  return <RequireModule module="reports"><ReportsScreen /></RequireModule>;
+}
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await Promise.allSettled([overview.refetch(), pilgrims.refetch(), bookings.refetch(), finance.refetch(), visa.refetch()]);
-    setRefreshing(false);
-  };
+function ReportsScreen() {
+  const canFinance = hasCapability(useAuthStore((st) => st.profile), 'finance:report:read');
+  const overview = useApiGet('/reports/overview');
+  const pilgrims = useApiGet('/reports/pilgrims');
+  const bookings = useApiGet('/reports/bookings');
+  const visa = useApiGet('/reports/visa');
+  // Only /reports/finance needs finance:report:read; the other reports are open on reporting:report:read.
+  const finance = useApiGet('/reports/finance', undefined, canFinance);
+  const { refreshing, onRefresh } = useRefresh(overview, pilgrims, bookings, visa, ...(canFinance ? [finance] : []));
+  const section = (q: { isLoading: boolean; isError: boolean; error: unknown; refetch: () => Promise<unknown> }, body: () => ReactNode) =>
+    q.isLoading ? <Skeleton h={120} /> : q.isError ? <ErrorState error={q.error} onRetry={() => void q.refetch()} compact /> : body();
 
   const renderBars = (data: Record<string, number> | undefined, palette: string[]) => {
     if (!data) return null;
     const entries = Object.entries(data);
+    if (entries.every(([, v]) => !Number(v))) return <Text style={s.none}>No records yet</Text>;
     const max = Math.max(...entries.map(([, v]) => Number(v)), 1);
     return (
       <View style={{ gap: 10 }}>
@@ -50,13 +54,13 @@ export default function ReportsScreen() {
     >
       {/* KPI grid */}
       <View style={s.kpiGrid}>
-        {overview.isLoading ? (
+        {overview.isError ? <View style={{ width: '100%' }}><ErrorState error={overview.error} onRetry={() => void overview.refetch()} compact /></View> : overview.isLoading ? (
           [0,1,2,3].map(i => <View key={i} style={s.kpiCell}><Skeleton h={120} style={{ borderRadius: radius.xl }} /></View>)
         ) : (
           <>
-            <View style={s.kpiCell}><KpiCard label="Total Pilgrims" value={overview.data?.totalPilgrims ?? '—'} icon={<Users />} tint="blue" /></View>
-            <View style={s.kpiCell}><KpiCard label="Confirmed" value={overview.data?.confirmedBookings ?? '—'} icon={<BookOpen />} tint="green" /></View>
-            <View style={s.kpiCell}><KpiCard label="Revenue Paid" value={fmtSAR(overview.data?.revenuePaidCents)} icon={<DollarSign />} tint="brand" /></View>
+            <View style={s.kpiCell}><KpiCard label="Total Pilgrims" value={num(overview.data?.totalPilgrims)} icon={<Users />} tint="blue" /></View>
+            <View style={s.kpiCell}><KpiCard label="Confirmed" value={num(overview.data?.confirmedBookings)} icon={<BookOpen />} tint="green" /></View>
+            {overview.data?.financeIncluded ? <View style={s.kpiCell}><KpiCard label="Revenue collected" value={fmtSAR(overview.data?.revenuePaidCents)} icon={<DollarSign />} tint="brand" /></View> : null}
             <View style={s.kpiCell}>
               <KpiCard
                 label="Visa Approval"
@@ -74,7 +78,7 @@ export default function ReportsScreen() {
           <Users color={colors.blue600} size={18} />
           <Text style={s.title}>Pilgrim status</Text>
         </View>
-        {pilgrims.isLoading ? <Skeleton h={120} /> : renderBars(pilgrims.data?.byStatus, [colors.brand500, colors.green500, colors.blue500, colors.purple500, colors.yellow500, colors.red500])}
+        {section(pilgrims, () => renderBars(pilgrims.data?.byStatus, [colors.brand500, colors.green500, colors.blue500, colors.purple500, colors.yellow500, colors.red500]))}
       </Card>
 
       <Card>
@@ -82,7 +86,7 @@ export default function ReportsScreen() {
           <BookOpen color={colors.green600} size={18} />
           <Text style={s.title}>Bookings by status</Text>
         </View>
-        {bookings.isLoading ? <Skeleton h={120} /> : renderBars(bookings.data?.byStatus, [colors.green500, colors.brand500, colors.purple500, colors.blue500, colors.yellow500, colors.red500])}
+        {section(bookings, () => renderBars(bookings.data?.byStatus, [colors.green500, colors.brand500, colors.purple500, colors.blue500, colors.yellow500, colors.red500]))}
       </Card>
 
       <Card>
@@ -90,15 +94,15 @@ export default function ReportsScreen() {
           <FileCheck2 color={colors.yellow600} size={18} />
           <Text style={s.title}>Visa pipeline</Text>
         </View>
-        {visa.isLoading ? <Skeleton h={120} /> : renderBars(visa.data?.byStatus, [colors.yellow500, colors.green500, colors.brand500, colors.blue500, colors.red500, colors.purple500])}
+        {section(visa, () => renderBars(visa.data?.byStatus, [colors.yellow500, colors.green500, colors.brand500, colors.blue500, colors.red500, colors.purple500]))}
       </Card>
 
-      <Card>
+      {canFinance ? <Card>
         <View style={s.titleRow}>
           <DollarSign color={colors.brand600} size={18} />
           <Text style={s.title}>Revenue breakdown (SAR)</Text>
         </View>
-        {finance.isLoading ? <Skeleton h={120} /> : (
+        {section(finance, () => (
           <View style={{ gap: spacing.sm }}>
             {[
               { label: 'Paid',        cents: finance.data?.paid?.amountCents,        color: colors.brand500 },
@@ -113,36 +117,37 @@ export default function ReportsScreen() {
               </View>
             ))}
           </View>
-        )}
-      </Card>
+        ))}
+      </Card> : null}
 
       <Card>
         <View style={s.titleRow}>
           <TrendingUp color={colors.red600} size={18} />
           <Text style={s.title}>Monthly booking trend</Text>
         </View>
-        {bookings.isLoading ? <Skeleton h={120} /> : (
+        {section(bookings, () => (
           <View style={{ gap: spacing.xs }}>
-            {(bookings.data?.monthlyTrend ?? []).slice(-6).map((t: any) => (
+            {(bookings.data?.monthlyTrend ?? []).slice(-6).map((t: any, _i: number, arr: any[]) => { const trendMax = Math.max(1, ...arr.map((x: any) => Number(x.count) || 0)); return (
               <View key={t.month} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                 <Text style={[s.barLabel, { width: 70 }]}>{t.month}</Text>
                 <View style={[s.barTrack, { flex: 1 }]}>
-                  <View style={[s.barFill, { width: `${Math.min(100, (t.count ?? 0) * 25)}%`, backgroundColor: colors.brand500 }]} />
+                  <View style={[s.barFill, { width: `${(Number(t.count) / trendMax) * 100}%`, backgroundColor: colors.brand500 }]} />
                 </View>
                 <Text style={s.barValue}>{t.count}</Text>
               </View>
-            ))}
+            ); })}
             {(!bookings.data?.monthlyTrend || bookings.data.monthlyTrend.length === 0) && (
               <Text style={{ color: colors.gray400, fontSize: fontSize.xs, textAlign: 'center', padding: spacing.md }}>No trend data</Text>
             )}
           </View>
-        )}
+        ))}
       </Card>
     </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
+  none: { fontSize: fontSize.xs, color: colors.gray400, textAlign: 'center', padding: spacing.md },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -spacing.sm / 2 },
   kpiCell: { width: '50%', paddingHorizontal: spacing.sm / 2, marginBottom: spacing.md },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.md },

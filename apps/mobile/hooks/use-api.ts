@@ -1,205 +1,33 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
-import {
-  DashboardType, inferDashboardType, setRefreshToken, StoredUser,
-} from '@/lib/auth';
 import { useAuthStore } from '@/lib/auth-store';
-
-// ─── JWT decoder (no external dep) ───────────────────────────────────────────
-function b64UrlDecode(input: string): string {
-  const pad = input + '='.repeat((4 - (input.length % 4)) % 4);
-  const b64 = pad.replace(/-/g, '+').replace(/_/g, '/');
-  if (typeof atob !== 'undefined') return atob(b64);
-  // @ts-ignore — Buffer is sometimes available in dev
-  if (typeof Buffer !== 'undefined') return Buffer.from(b64, 'base64').toString('utf-8');
-  throw new Error('No base64 decoder');
-}
-function decodeJwt(token: string): any | null {
-  try {
-    const [, payload] = token.split('.');
-    return JSON.parse(b64UrlDecode(payload));
-  } catch { return null; }
-}
-
-// ─── Demo users (mirror apps/web) ────────────────────────────────────────────
-const DEMO_USERS: Record<DashboardType, StoredUser> = {
-  operator: {
-    id: 'demo-operator', email: 'admin@alharamain.sa',
-    tenantId: 'demo-tenant', tenantName: 'Al Haramain Tours', tenantSlug: 'al-haramain-ksa',
-    tenantType: 'OPERATOR', roles: ['OPERATOR_ADMIN'], dashboardType: 'operator',
-    displayName: 'Ahmad Operator',
-  },
-  hotel: {
-    id: 'demo-hotel', email: 'hotel@alharamain.sa',
-    tenantId: 'demo-tenant', tenantName: 'Al Haramain Tours', tenantSlug: 'al-haramain-ksa',
-    tenantType: 'HOTEL', roles: ['HOTEL_OWNER'], dashboardType: 'hotel',
-    displayName: 'Fatima Hotel Mgr',
-  },
-  transport: {
-    id: 'demo-transport', email: 'transport@alharamain.sa',
-    tenantId: 'demo-tenant', tenantName: 'Al Haramain Tours', tenantSlug: 'al-haramain-ksa',
-    tenantType: 'TRANSPORT', roles: ['TRANSPORT_MANAGER'], dashboardType: 'transport',
-    displayName: 'Omar Transport Mgr',
-  },
-  compliance: {
-    id: 'demo-compliance', email: 'visa@alharamain.sa',
-    tenantId: 'demo-tenant', tenantName: 'Al Haramain Tours', tenantSlug: 'al-haramain-ksa',
-    tenantType: 'COMPLIANCE', roles: ['COMPLIANCE_OFFICER'], dashboardType: 'compliance',
-    displayName: 'Sara Visa Officer',
-  },
-  finance: {
-    id: 'demo-finance', email: 'finance@alharamain.sa',
-    tenantId: 'demo-tenant', tenantName: 'Al Haramain Tours', tenantSlug: 'al-haramain-ksa',
-    tenantType: 'FINANCE', roles: ['FINANCE_MANAGER'], dashboardType: 'finance',
-    displayName: 'Khalid Finance Mgr',
-  },
-  admin: {
-    id: 'demo-admin', email: 'superadmin@umrahconnects.io',
-    tenantId: 'demo-tenant', tenantName: 'Umrah Connects HQ', tenantSlug: 'al-haramain-ksa',
-    tenantType: 'OPERATOR', roles: ['SUPER_ADMIN'], dashboardType: 'admin',
-    displayName: 'Super Admin',
-  },
-  pilgrim: {
-    id: 'demo-pilgrim', email: 'pilgrim@example.com',
-    tenantId: 'demo-tenant', tenantName: 'Pilgrim Community', tenantSlug: 'al-haramain-ksa',
-    tenantType: 'PILGRIM', roles: ['PILGRIM'], dashboardType: 'pilgrim',
-    displayName: 'Nur Pilgrim',
-  },
-};
-
-// Build a base64 string from a JSON-string. RN Hermes ships atob/btoa.
-function fakeJwtFor(user: StoredUser): string {
-  const payload = JSON.stringify({
-    sub: user.id, exp: Math.floor(Date.now() / 1000) + 86400, roles: user.roles ?? [],
-  });
-  const b64 = typeof btoa !== 'undefined' ? btoa(payload) : (
-    // @ts-ignore
-    typeof Buffer !== 'undefined' ? Buffer.from(payload, 'utf-8').toString('base64') : payload
-  );
-  return `demo.${b64}.sig`;
-}
+import { tokensFromResponse } from '@/lib/session';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Auth
+// Auth — the server decides who the user is (GET /auth/me after every sign-in).
 // ─────────────────────────────────────────────────────────────────────────────
-
-export function useTenantBySlug(slug?: string) {
-  return useQuery({
-    queryKey: ['tenant', 'slug', slug],
-    enabled: !!slug,
-    queryFn: async () => {
-      const { data } = await apiClient.get(`/tenants/slug/${slug}`);
-      return data.data ?? data;
-    },
-  });
-}
 
 export function useLogin() {
-  const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (vars: {
-      tenantSlug: string; email: string; password: string;
-      preferredDashboard?: DashboardType;
-    }): Promise<StoredUser> => {
-      const tenantRes = await apiClient.get(`/tenants/slug/${vars.tenantSlug}`);
-      const t = tenantRes.data?.data ?? tenantRes.data;
-      const tenantId = t?.id;
-      if (!tenantId) throw new Error('Workspace not found');
-
-      const loginRes = await apiClient.post('/auth/login', {
-        tenantId, email: vars.email, password: vars.password,
+    mutationFn: async (vars: { email: string; password: string; tenantId?: string }) => {
+      const res = await apiClient.post('/auth/login', {
+        email: vars.email, password: vars.password, ...(vars.tenantId ? { tenantId: vars.tenantId } : {}),
       });
-      const payload = loginRes.data?.data ?? loginRes.data;
-      const { accessToken, refreshToken } = payload;
-      if (!accessToken) throw new Error('No access token returned');
-
-      const claims = decodeJwt(accessToken) ?? {};
-      const roles: string[] = claims.roles ?? [];
-      const dashboardType = vars.preferredDashboard ?? inferDashboardType(roles);
-      const user: StoredUser = {
-        id: claims.sub ?? '',
-        email: vars.email,
-        tenantId,
-        tenantName: t?.name,
-        tenantSlug: t?.slug ?? vars.tenantSlug,
-        tenantType: claims.tenantType ?? 'OPERATOR',
-        roles,
-        dashboardType,
-        displayName: vars.email.split('@')[0],
-      };
-
-      if (refreshToken) await setRefreshToken(refreshToken);
-      await useAuthStore.getState().setSession(accessToken, user);
-      return user;
+      const tokens = tokensFromResponse(res.data);
+      if (!tokens) throw new Error('The sign-in response was incomplete.');
+      return useAuthStore.getState().establish(tokens);
     },
-    onSuccess: () => { qc.invalidateQueries(); },
-  });
-}
-
-/**
- * Demo login — logs in as the seeded admin against the real backend, but
- * overrides the visible persona to the role the user picked. This way every
- * API call works (real JWT) while the UI still looks role-specific.
- */
-export function useLoginAsDemo() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (dt: DashboardType): Promise<StoredUser> => {
-      const persona = DEMO_USERS[dt];
-
-      // 1) Real API login as seeded admin
-      const tenantSlug = 'al-haramain-ksa';
-      const tenantRes = await apiClient.get(`/tenants/slug/${tenantSlug}`);
-      const t = tenantRes.data?.data ?? tenantRes.data;
-      const tenantId = t?.id;
-      if (!tenantId) throw new Error('Demo workspace not found');
-
-      const loginRes = await apiClient.post('/auth/login', {
-        tenantId,
-        email: 'admin@alharamain.sa',
-        password: 'Admin@1234',
-      });
-      const payload = loginRes.data?.data ?? loginRes.data;
-      const { accessToken, refreshToken } = payload;
-      if (!accessToken) throw new Error('Demo login failed');
-
-      if (refreshToken) await setRefreshToken(refreshToken);
-
-      // 2) Build the visible user with the persona but real tenant/id
-      const claims = decodeJwt(accessToken) ?? {};
-      const user: StoredUser = {
-        ...persona,
-        id: claims.sub ?? persona.id,
-        tenantId,
-        tenantSlug: t?.slug ?? tenantSlug,
-        tenantName: t?.name ?? persona.tenantName,
-        tenantType: claims.tenantType ?? persona.tenantType,
-        dashboardType: dt,
-        displayName: persona.displayName,
-        email: persona.email,
-        roles: persona.roles,
-      };
-
-      // 3) Persist real session — Zustand store + AsyncStorage
-      await useAuthStore.getState().setSession(accessToken, user);
-      return user;
-    },
-    onSuccess: () => { qc.invalidateQueries(); },
   });
 }
 
 export function useSignOut() {
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
+      // Clears SecureStore + cached profile, empties the query cache (onSignOut listener), revokes the refresh token.
       await useAuthStore.getState().signOut();
-      qc.clear();
     },
   });
 }
-
-// Alias for backward compatibility
-export const useLogout = useSignOut;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Pilgrims
@@ -741,5 +569,85 @@ export function useReportsVisa() {
   return useQuery({
     queryKey: ['reports', 'visa'],
     queryFn: async () => (await apiClient.get('/reports/visa')).data?.data,
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Detail + read-only status screens
+// ─────────────────────────────────────────────────────────────────────────────
+export function useBooking(id?: string) {
+  return useQuery({
+    queryKey: ['bookings', 'detail', id],
+    enabled: !!id,
+    queryFn: async () => (await apiClient.get(`/bookings/${id}`)).data?.data,
+  });
+}
+
+export function useInvoice(id?: string) {
+  return useQuery({
+    queryKey: ['finance', 'invoice', id],
+    enabled: !!id,
+    queryFn: async () => (await apiClient.get(`/finance/invoices/${id}`)).data?.data,
+  });
+}
+
+export function useFinancePayments(params: any = {}, enabled = true) {
+  return useQuery({
+    queryKey: ['finance', 'payments', params],
+    enabled,
+    queryFn: async () => (await apiClient.get('/finance/payments', { params })).data?.data,
+  });
+}
+
+export function useVisaRequests(params: any = {}, enabled = true) {
+  return useQuery({
+    queryKey: ['visa-requests', params],
+    enabled,
+    queryFn: async () => (await apiClient.get('/visa-requests', { params })).data?.data,
+  });
+}
+
+export function useListing(id?: string) {
+  return useQuery({
+    queryKey: ['marketplace', 'listing', id],
+    enabled: !!id,
+    queryFn: async () => (await apiClient.get(`/marketplace/listings/${id}`)).data?.data,
+  });
+}
+
+/** Bookings the signed-in person placed as a customer (traveler). */
+export function useMyListingBookings(enabled = true) {
+  return useQuery({
+    queryKey: ['marketplace', 'bookings', 'mine'],
+    enabled,
+    queryFn: async () => (await apiClient.get('/marketplace/bookings/mine')).data?.data,
+  });
+}
+
+export function useRequestListingBooking() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { listingId: string; startDate?: string; endDate?: string; partySize?: number; notes?: string }) => {
+      const { listingId, ...body } = vars;
+      return (await apiClient.post(`/marketplace/listings/${listingId}/bookings`, body)).data?.data;
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['marketplace', 'bookings'] }); },
+  });
+}
+
+export function useMarkNotificationsRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (ids: string[]) => (await apiClient.patch('/notifications/read', { ids })).data?.data,
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['notifications'] }); },
+  });
+}
+
+/** A GET whose result is `response.data.data`; `enabled: false` when the account lacks the capability (no doomed 403s). */
+export function useApiGet<T = any>(path: string, params?: Record<string, unknown>, enabled = true) {
+  return useQuery<T>({
+    queryKey: ['get', path, params ?? null],
+    enabled,
+    queryFn: async () => (await apiClient.get(path, { params })).data?.data,
   });
 }

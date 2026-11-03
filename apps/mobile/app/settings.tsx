@@ -1,28 +1,39 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import Constants from 'expo-constants';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Globe, Save, ServerCog, UserRound } from 'lucide-react-native';
-import { apiClient, getApiOverride } from '@/lib/api';
+import { Globe, Save, UserRound } from 'lucide-react-native';
+import { apiClient, describeApiError } from '@/lib/api';
+import { API_URL } from '@/lib/config';
+import { canOpen, DASHBOARD_LABEL, displayName as displayNameOf } from '@/lib/pure/access';
+import { ErrorState, useRefresh } from '@/components/States';
 import { useAuthStore } from '@/lib/auth-store';
 import { PrimaryButton } from '@/components/brand';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 
-/** Functional settings: edit social profile — persisted via PUT /social/accounts/me. */
+/**
+ * Account (read-only, from GET /auth/me) and the public profile (GET/PUT /social/accounts/me).
+ * Password, Google linking and organization settings are managed on the web.
+ */
 export default function SettingsScreen() {
-  const user = useAuthStore((s) => s.user);
+  const profile = useAuthStore((st) => st.profile);
+  const dashboard = useAuthStore((st) => st.dashboard);
+  const refreshProfile = useAuthStore((st) => st.refreshProfile);
+  const canSocial = canOpen(profile, 'social');
   const qc = useQueryClient();
 
   const account = useQuery({
     queryKey: ['social', 'account', 'me'],
+    enabled: canSocial,
     queryFn: async () => (await apiClient.get('/social/accounts/me')).data?.data,
   });
+  const { refreshing, onRefresh } = useRefresh({ refetch: refreshProfile }, ...(canSocial ? [account] : []));
 
   const [displayName, setDisplayName] = useState('');
   const [headline, setHeadline] = useState('');
   const [bio, setBio] = useState('');
-  const [apiUrl, setApiUrl] = useState('(built-in)');
 
   useEffect(() => {
     if (account.data) {
@@ -31,7 +42,6 @@ export default function SettingsScreen() {
       setBio(account.data.bio ?? '');
     }
   }, [account.data]);
-  useEffect(() => { getApiOverride().then((v) => setApiUrl(v ?? '(built-in)')); }, []);
 
   const save = useMutation({
     mutationFn: async () =>
@@ -42,48 +52,52 @@ export default function SettingsScreen() {
       })).data?.data,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['social'] });
-      Alert.alert('Saved', 'Your profile has been updated.');
+      Alert.alert('Saved', 'Your public profile has been updated.');
     },
-    onError: (e: any) => Alert.alert('Save failed', String(e?.response?.data?.error?.message ?? e?.message ?? e)),
+    onError: (e) => Alert.alert('Save failed', describeApiError(e).message),
   });
 
   return (
-    <ScrollView style={{ backgroundColor: colors.gray50 }} contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: 60 }}>
-      {/* Profile */}
-      <View style={s.card}>
-        <View style={s.cardHead}>
-          <UserRound color={colors.brand500} size={18} />
-          <Text style={s.cardTitle}>Public profile</Text>
-        </View>
-        <Field label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="Your name" />
-        <Field label="Headline" value={headline} onChangeText={setHeadline} placeholder="e.g. Umrah operator · Makkah" />
-        <Field label="Bio" value={bio} onChangeText={setBio} placeholder="Tell the community about yourself" multiline numberOfLines={3} style={{ minHeight: 80, textAlignVertical: 'top' }} />
-        <PrimaryButton title="Save profile" loading={save.isPending} onPress={() => save.mutate()} left={<Save color={colors.white} size={16} />} />
-      </View>
-
-      {/* Account */}
+    <ScrollView
+      style={{ backgroundColor: colors.gray50 }}
+      contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: 60 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+    >
       <View style={s.card}>
         <View style={s.cardHead}>
           <Globe color={colors.brand500} size={18} />
           <Text style={s.cardTitle}>Account</Text>
         </View>
-        <Row label="Email" value={user?.email ?? '—'} />
-        <Row label="Workspace" value={user?.tenantName ?? user?.tenantSlug ?? '—'} />
-        <Row label="Role" value={(user?.roles ?? []).join(', ') || '—'} />
+        <Row label="Name" value={displayNameOf(profile) || '—'} />
+        <Row label="Email" value={profile?.email ?? '—'} />
+        <Row label="Email verified" value={profile?.emailVerified ? 'Yes' : 'No'} />
+        <Row label="Organization" value={profile?.tenant?.name ?? '—'} />
+        <Row label="Workspace" value={dashboard ? DASHBOARD_LABEL[dashboard] : '—'} />
+        <Row label="Roles" value={Array.from(new Set(profile?.roles ?? [])).join(', ') || '—'} />
+        <Text style={s.hint}>Change your password, link Google or manage your organization on the Umrah Connect website.</Text>
       </View>
 
-      {/* Server (runtime API override) */}
-      <View style={s.card}>
-        <View style={s.cardHead}>
-          <ServerCog color={colors.brand500} size={18} />
-          <Text style={s.cardTitle}>API server</Text>
+      {canSocial ? (
+        <View style={s.card}>
+          <View style={s.cardHead}>
+            <UserRound color={colors.brand500} size={18} />
+            <Text style={s.cardTitle}>Public profile</Text>
+          </View>
+          {account.isLoading ? <ActivityIndicator color={colors.brand500} /> : account.isError ? (
+            <ErrorState error={account.error} onRetry={() => void account.refetch()} compact />
+          ) : (
+            <>
+              <Field label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="Your name" />
+              <Field label="Headline" value={headline} onChangeText={setHeadline} placeholder="e.g. Umrah operator · Makkah" />
+              <Field label="Bio" value={bio} onChangeText={setBio} placeholder="Tell the community about yourself" multiline numberOfLines={3} style={{ minHeight: 80, textAlignVertical: 'top' }} />
+              <PrimaryButton title="Save profile" loading={save.isPending} onPress={() => save.mutate()} left={<Save color={colors.white} size={16} />} />
+            </>
+          )}
         </View>
-        <Row label="Override" value={apiUrl} />
-        <Text style={s.hint}>Change the server from the login screen ("Server" link) — no reinstall needed when the backend URL changes.</Text>
-      </View>
+      ) : null}
 
-      {account.isLoading && <ActivityIndicator color={colors.brand500} />}
-      <Text style={s.version}>Umrah Connect · v0.1.0</Text>
+      {__DEV__ ? <Text style={s.hint}>Development API: {API_URL}</Text> : null}
+      <Text style={s.version}>Umrah Connect · v{Constants.expoConfig?.version ?? ''}</Text>
     </ScrollView>
   );
 }

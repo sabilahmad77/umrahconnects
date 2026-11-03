@@ -9,6 +9,8 @@ import {
   googleErrorMessage,
   googleLinkUrl,
   googleStartUrl,
+  isMobileHandoff,
+  mobileHandoffUrl,
   parseCallbackFragment,
   resetTicketExchanges,
   takeCallbackFragment,
@@ -124,5 +126,28 @@ describe('Google error codes', () => {
     expect(googleStartUrl('https://evil.test')).toBe('/proxy-api/auth/google/start');
     expect(googleStartUrl(null)).toBe('/proxy-api/auth/google/start');
     expect(googleLinkUrl('abc/def')).toBe('/proxy-api/auth/google/start?intent=abc%2Fdef');
+  });
+});
+
+describe('mobile app handoff', () => {
+  it('forwards the unspent ticket to the app for returnTo=/auth/mobile', () => {
+    const fragment = parseCallbackFragment(`#ticket=${TICKET}&returnTo=%2Fauth%2Fmobile&outcome=linked`);
+    expect(isMobileHandoff(fragment)).toBe(true);
+    expect(mobileHandoffUrl(fragment)).toBe(`umrahconnect://auth/google#ticket=${TICKET}&outcome=linked`);
+  });
+
+  it('does not hand over without a valid ticket, and never for other destinations', () => {
+    expect(mobileHandoffUrl(parseCallbackFragment('#ticket=short&returnTo=%2Fauth%2Fmobile'))).toBeNull();
+    expect(isMobileHandoff(parseCallbackFragment(`#ticket=${TICKET}&returnTo=%2Fmarketplace`))).toBe(false);
+    expect(isMobileHandoff(parseCallbackFragment(`#ticket=${TICKET}`))).toBe(false);
+    expect(isMobileHandoff(parseCallbackFragment(`#ticket=${TICKET}&returnTo=%2Fauth%2Fmobile%2Fx`))).toBe(false);
+  });
+
+  it('the callback page hands off before exchanging, so the web never spends a mobile ticket', () => {
+    const page = readFileSync(join(__dirname, '..', 'app', 'auth', 'callback', 'page.tsx'), 'utf8');
+    const effect = page.slice(page.indexOf('fragment.current = takeCallbackFragment()'));
+    expect(effect.indexOf('isMobileHandoff(')).toBeGreaterThan(-1);
+    expect(effect.indexOf('window.location.replace(url)')).toBeLessThan(effect.indexOf('void complete()'));
+    expect(page).toContain('Open the Umrah Connect app');
   });
 });

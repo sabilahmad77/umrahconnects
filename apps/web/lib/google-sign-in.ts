@@ -125,6 +125,27 @@ export function parseCallbackFragment(hash: string): CallbackFragment {
 }
 
 /**
+ * The mobile app starts Google Sign-In with `returnTo=/auth/mobile`. For that
+ * destination this page must NOT spend the single-use ticket: it forwards it to
+ * the app's redirect URI, where the app exchanges it itself. Every other
+ * returnTo keeps the normal web behaviour.
+ */
+export const MOBILE_RETURN_TO = '/auth/mobile';
+export const MOBILE_APP_REDIRECT = 'umrahconnect://auth/google';
+
+export function isMobileHandoff(fragment: CallbackFragment): boolean {
+  return fragment.returnTo === MOBILE_RETURN_TO;
+}
+
+/** `umrahconnect://auth/google#ticket=…&outcome=…`, or null when there is no valid ticket to hand over. */
+export function mobileHandoffUrl(fragment: CallbackFragment): string | null {
+  if (!fragment.ticket) return null;
+  const params = new URLSearchParams({ ticket: fragment.ticket });
+  if (fragment.outcome) params.set('outcome', fragment.outcome);
+  return `${MOBILE_APP_REDIRECT}#${params.toString()}`;
+}
+
+/**
  * Reads the fragment and immediately removes it from the address bar and
  * history, so the one-time ticket cannot be bookmarked, shared, synced or
  * replayed from history. Next's history state is kept so its router keeps working.

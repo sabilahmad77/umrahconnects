@@ -1,16 +1,21 @@
 import { useState } from 'react';
+import { useRouter } from 'expo-router';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
   Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import {
-  Bookmark, Heart, MessageCircle, MoreHorizontal, Newspaper, Plus, Search, Send, Share2, X,
+  Bookmark, Heart, MessageCircle, MoreHorizontal, Newspaper, Plus, Send, Share2, X,
 } from 'lucide-react-native';
 import { GreenHeader, SegmentedTabs, MediaPanel } from '@/components/brand';
-import { EmptyState, Skeleton } from '@/components/UI';
+import { EmptyState } from '@/components/UI';
 import {
   useAddComment, useCreatePost, usePostComments, useReactToPost, useSavePost, useSocialFeed,
 } from '@/hooks/use-api';
+import { ListState, RequireModule, useRefresh } from '@/components/States';
+import { useAuthStore } from '@/lib/auth-store';
+import { hasCapability } from '@/lib/pure/access';
+import { describeApiError } from '@/lib/api';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 
 type Tab = 'foryou' | 'following' | 'groups';
@@ -18,14 +23,20 @@ const initial = (n?: string | null) => (n ?? '').trim()[0]?.toUpperCase() ?? 'U'
 const fmtDate = (iso?: string | null) => { try { const d = new Date(iso ?? ''); return isNaN(d.getTime()) ? '' : d.toLocaleDateString(); } catch { return ''; } };
 const POST_TONES = ['green', 'emerald', 'sand', 'navy', 'gold'] as const;
 
-export default function SocialScreen() {
+export default function SocialRoute() {
+  return <RequireModule module="social"><SocialScreen /></RequireModule>;
+}
+
+function SocialScreen() {
+  const router = useRouter();
+  const canPost = hasCapability(useAuthStore((st) => st.profile), 'social:post:create');
   const [tab, setTab] = useState<Tab>('foryou');
-  const [refreshing, setRefreshing] = useState(false);
   const [composer, setComposer] = useState(false);
   const [commentsId, setCommentsId] = useState<string | null>(null);
 
   const feed = useSocialFeed({ page: 1, limit: 20 });
   const items: any[] = feed.data?.items ?? [];
+  const { refreshing, onRefresh } = useRefresh(feed);
   const react = useReactToPost();
   const save = useSavePost();
 
@@ -35,7 +46,7 @@ export default function SocialScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
-      <GreenHeader title="Social Hub" right={<Search color={colors.white} size={20} />} />
+      <GreenHeader title="Social Hub" onBack={router.canGoBack() ? () => router.back() : undefined} />
       <SegmentedTabs
         value={tab}
         onChange={setTab}
@@ -95,14 +106,13 @@ export default function SocialScreen() {
           );
         }}
         ListEmptyComponent={
-          feed.isLoading
-            ? <View style={{ gap: spacing.sm }}>{[0, 1, 2].map(i => <Skeleton key={i} h={200} style={{ borderRadius: radius.xl }} />)}</View>
-            : <EmptyState icon={<Newspaper color={colors.gray300} size={40} />} title="No posts yet" subtitle="Tap + to share your journey." />
+          <ListState query={feed} skeletonHeight={200}
+            empty={{ icon: <Newspaper color={colors.gray300} size={40} />, title: 'No posts yet', subtitle: canPost ? 'Tap + to share your journey.' : undefined }} />
         }
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await feed.refetch(); } catch {} setRefreshing(false); }} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
 
-      <Pressable style={s.fab} onPress={() => setComposer(true)}><Plus color={colors.white} size={24} /></Pressable>
+      {canPost ? <Pressable style={s.fab} onPress={() => setComposer(true)} accessibilityRole="button" accessibilityLabel="New post"><Plus color={colors.white} size={24} /></Pressable> : null}
       <Composer open={composer} onClose={() => setComposer(false)} />
       <Comments postId={commentsId} onClose={() => setCommentsId(null)} />
     </View>
@@ -115,7 +125,7 @@ function Composer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const submit = async () => {
     if (!text.trim()) return;
     try { await createM.mutateAsync({ content: text.trim(), visibility: 'PUBLIC' }); setText(''); onClose(); }
-    catch (e: any) { Alert.alert('Post failed', String(e?.response?.data?.error?.message ?? e?.message ?? e)); }
+    catch (e) { Alert.alert('Post failed', describeApiError(e).message); }
   };
   return (
     <Modal visible={open} animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
@@ -143,7 +153,7 @@ function Comments({ postId, onClose }: { postId: string | null; onClose: () => v
   const submit = async () => {
     if (!postId || !text.trim()) return;
     try { await addM.mutateAsync({ postId, body: text.trim() }); setText(''); }
-    catch (e: any) { Alert.alert('Comment failed', String(e?.response?.data?.error?.message ?? e?.message ?? e)); }
+    catch (e) { Alert.alert('Comment failed', describeApiError(e).message); }
   };
   return (
     <Modal visible={!!postId} animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>

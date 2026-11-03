@@ -15,14 +15,16 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.umrahconnects.mobile"
+      "bundleIdentifier": "com.umrahconnects.mobile",
+      "buildNumber": "1"
     },
     "android": {
       "package": "com.umrahconnects.mobile",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0F3D37"
-      }
+      },
+      "versionCode": 1
     },
     "web": {
       "bundler": "metro",

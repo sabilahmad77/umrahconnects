@@ -1,47 +1,105 @@
 import { create } from 'zustand';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getStoredUser, getToken, StoredUser, DashboardType } from './auth';
+import { apiClient, describeApiError, revokeRefreshToken, setSessionExpiredHandler } from './api';
+import { dashboardFor, parseProfile, type DashboardType, type Profile } from './pure/access';
+import {
+  clearSession, loadCachedProfile, loadTokens, purgeLegacyStorage, saveCachedProfile, saveTokens, type Tokens,
+} from './session';
+
+type Status = 'loading' | 'signedOut' | 'signedIn';
 
 type AuthState = {
-  user: StoredUser | null;
-  token: string | null;
-  isReady: boolean;
+  status: Status;
+  /** The server profile (`GET /auth/me`): the only authority for role, organization and capabilities. */
+  profile: Profile | null;
+  dashboard: DashboardType | null;
+  /** Shown once on the sign-in screen (for example "Your session has expired"). */
+  notice: string | null;
   hydrate: () => Promise<void>;
-  setSession: (token: string, user: StoredUser) => Promise<void>;
-  setActiveDashboard: (dt: DashboardType) => Promise<void>;
-  signOut: () => Promise<void>;
+  /** Stores new tokens, loads the server profile and signs in; throws (and stores nothing) if the profile cannot be read. */
+  establish: (tokens: Tokens) => Promise<Profile>;
+  refreshProfile: () => Promise<void>;
+  signOut: (notice?: string | null) => Promise<void>;
+  clearNotice: () => void;
 };
 
-const KEY_TOKEN = 'umrah.accessToken';
-const KEY_REFRESH = 'umrah.refreshToken';
-const KEY_USER = 'umrah.currentUser';
+/** Callbacks run on every sign-out (the query cache registers itself here). */
+const signOutListeners = new Set<() => void>();
+export function onSignOut(listener: () => void) {
+  signOutListeners.add(listener);
+  return () => signOutListeners.delete(listener);
+}
+
+async function fetchProfile(): Promise<Profile> {
+  const res = await apiClient.get('/auth/me');
+  const profile = parseProfile(res.data?.data);
+  if (!profile) throw new Error('The server returned an incomplete profile.');
+  return profile;
+}
 
 export const useAuthStore = create<AuthState>((set, get) => ({
-  user: null,
-  token: null,
-  isReady: false,
+  status: 'loading',
+  profile: null,
+  dashboard: null,
+  notice: null,
 
   hydrate: async () => {
-    const [token, user] = await Promise.all([getToken(), getStoredUser()]);
-    set({ token, user, isReady: true });
+    await purgeLegacyStorage();
+    const tokens = await loadTokens();
+    if (!tokens) {
+      set({ status: 'signedOut', profile: null, dashboard: null });
+      return;
+    }
+    const cached = await loadCachedProfile();
+    if (cached) set({ status: 'signedIn', profile: cached, dashboard: dashboardFor(cached) });
+    try {
+      const profile = await fetchProfile();
+      await saveCachedProfile(profile);
+      set({ status: 'signedIn', profile, dashboard: dashboardFor(profile) });
+    } catch (err) {
+      const info = describeApiError(err);
+      if (info.kind === 'unauthorized' || info.kind === 'forbidden') {
+        // The refresh interceptor already tried; the session is not valid any more.
+        await get().signOut('Your session has expired. Please sign in again.');
+      } else if (!cached) {
+        // No server and nothing cached: we cannot know what this account may open.
+        set({ status: 'signedOut', profile: null, dashboard: null, notice: info.message });
+      }
+      // Otherwise keep the cached profile; the server still checks every request.
+    }
   },
 
-  setSession: async (token, user) => {
-    await AsyncStorage.setItem(KEY_TOKEN, token);
-    await AsyncStorage.setItem(KEY_USER, JSON.stringify(user));
-    set({ token, user });
+  establish: async (tokens) => {
+    await saveTokens(tokens);
+    try {
+      const profile = await fetchProfile();
+      await saveCachedProfile(profile);
+      set({ status: 'signedIn', profile, dashboard: dashboardFor(profile), notice: null });
+      return profile;
+    } catch (err) {
+      await clearSession();
+      throw err;
+    }
   },
 
-  setActiveDashboard: async (dt) => {
-    const user = get().user;
-    if (!user) return;
-    const next: StoredUser = { ...user, dashboardType: dt };
-    await AsyncStorage.setItem(KEY_USER, JSON.stringify(next));
-    set({ user: next });
+  refreshProfile: async () => {
+    const profile = await fetchProfile();
+    await saveCachedProfile(profile);
+    set({ profile, dashboard: dashboardFor(profile) });
   },
 
-  signOut: async () => {
-    try { await AsyncStorage.multiRemove([KEY_TOKEN, KEY_REFRESH, KEY_USER]); } catch {}
-    set({ token: null, user: null });
+  signOut: async (notice = null) => {
+    const tokens = await loadTokens();
+    await clearSession();
+    signOutListeners.forEach((listener) => listener());
+    set({ status: 'signedOut', profile: null, dashboard: null, notice });
+    if (tokens) await revokeRefreshToken(tokens.refreshToken);
   },
+
+  clearNotice: () => set({ notice: null }),
 }));
+
+setSessionExpiredHandler(() => {
+  if (useAuthStore.getState().status === 'signedIn') {
+    void useAuthStore.getState().signOut('Your session has expired. Please sign in again.');
+  }
+});
