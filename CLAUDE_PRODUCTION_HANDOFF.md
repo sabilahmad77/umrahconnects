@@ -83,9 +83,9 @@ The red-team regression pass at `0013a46` confirmed M1–M5 and M7–M10 fixed, 
 | iOS | Release build for the simulator (Xcode 27.2, iOS 27.2 SDK, unsigned) **succeeded and launches**, after two Xcode 27 fixes in config plugins. Cold and warm `umrahconnect://` deep links verified. Device archive not attempted: no Apple signing identity on this Mac. |
 
 **Artifacts** (outside git) in `~/Projects/umrah-connects-artifacts/mobile-2026-11-04/`:
-- `umrah-connect-0.1.0-1-debugsigned.aab`, SHA-256 `978c617f…01606ad`
-- `umrah-connect-0.1.0-1-debugsigned.apk`, SHA-256 `860cfa1f…a614fa60`
-- `umrah-connect-0.1.0-1-ios-simulator-release.app.zip`
+- `umrah-connect-0.1.0-1-debugsigned.aab`: built from `1087c56`, SHA-256 `f68a95832a153672a963cd89f75a1eb9d885e23260e858b3bfefd85f560d92c1`
+- `umrah-connect-0.1.0-1-debugsigned.apk`: built from `1087c56`, SHA-256 `f49beac56820ea43a770f86f6d4afbe73f56e6020a889eb6c7d02c45fa4d7d6e`
+- `umrah-connect-0.1.0-1-ios-simulator-release.app.zip`: built from `f674ad2` plus the forgot-password fix, so without the N1 gate and N3 guard; rebuild before relying on it
 
 **Rebuild:** the `ios/` and `android/` folders are generated and git-ignored:
 
