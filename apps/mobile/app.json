@@ -53,7 +53,8 @@
           "image": "./assets/splash.png",
           "imageWidth": 180
         }
-      ]
+      ],
+      "./plugins/with-pod-deployment-target"
     ],
     "experiments": {
       "typedRoutes": true
