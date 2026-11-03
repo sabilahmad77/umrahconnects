@@ -22,12 +22,17 @@
  *  - it is forgotten after WINDOW_MS, so deliberately doing the same thing again
  *    a minute later — posting the same message, adding a second identical room —
  *    is a new attempt and really does create a second record.
+ *
+ * The storage entry is named after a HASH of the path and body, never the body
+ * itself: request bodies carry passport numbers and other personal data, and
+ * localStorage outlives the session. Every entry is also dropped when a session
+ * ends (`clearIdempotencyKeys`, called from `clearAuth`).
  */
 
 /** How long one submit attempt stays joinable across tabs. */
 const WINDOW_MS = 30_000;
 const PREFIX = 'uc:idem:';
-/** Bodies longer than this are not worth a localStorage entry; the key is per-call. */
+/** Attempts longer than this are not worth remembering; the key is per-call. */
 const MAX_SLOT_LENGTH = 4_000;
 
 /** Paths that settle duplicates themselves — money and sessions (the API agrees). */
@@ -47,6 +52,17 @@ function uuid(): string {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/**
+ * A key for one money attempt the shared client exempts (refunds). The API does
+ * not settle refund keys yet (backend item B1); sending one per attempt costs
+ * nothing today and lets a repeated or retried refund be refused once it does.
+ * The key rides on the request config, so the retry after a token refresh
+ * replays the same attempt.
+ */
+export function refundAttemptKey(): string {
+  return uuid();
 }
 
 /** The request body as a comparable string, or `null` when it cannot be compared. */
@@ -76,6 +92,42 @@ function store(): Storage | null {
   }
 }
 
+/**
+ * A 106-bit, non-cryptographic digest (two seeded 53-bit cyrb53 passes) of an
+ * attempt. It only has to tell attempts apart inside a 30-second window, and it
+ * must be synchronous because the key is computed inside the request call.
+ */
+function digest(text: string): string {
+  const pass = (seed: number) => {
+    let h1 = 0xdeadbeef ^ seed;
+    let h2 = 0x41c6ce57 ^ seed;
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  };
+  return `${pass(1)}.${pass(2)}`;
+}
+
+/** Forgets every remembered attempt — called when a session ends, so nothing of it lingers on the device. */
+export function clearIdempotencyKeys() {
+  memory.clear();
+  const ls = store();
+  if (!ls) return;
+  try {
+    for (let i = ls.length - 1; i >= 0; i -= 1) {
+      const name = ls.key(i);
+      if (name?.startsWith(PREFIX)) ls.removeItem(name);
+    }
+  } catch {
+    /* site data blocked: nothing was stored either */
+  }
+}
+
 /** Drops entries of attempts that are over, so the shared slot list stays short. */
 function prune(ls: Storage, now: number) {
   for (let i = ls.length - 1; i >= 0; i -= 1) {
@@ -102,8 +154,9 @@ export function idempotencyKeyFor(method: string, url: string, data?: unknown): 
   if (body === null) return undefined;
 
   const now = Date.now();
-  const slot = `${PREFIX}${path} ${body}`;
-  if (slot.length > MAX_SLOT_LENGTH) return uuid();
+  const attempt = `${path} ${body}`;
+  if (PREFIX.length + attempt.length > MAX_SLOT_LENGTH) return uuid();
+  const slot = `${PREFIX}${digest(attempt)}`;
 
   const ls = store();
   if (!ls) {

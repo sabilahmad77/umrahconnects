@@ -46,6 +46,7 @@ export function VisaDocumentPanel({ visaId, locked = false }: { visaId: string; 
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const [openVersions, setOpenVersions] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ id: string; percent: number } | null>(null);
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const run = async (id: string, fn: () => Promise<unknown>, okMsg: string) => {
@@ -71,7 +72,16 @@ export function VisaDocumentPanel({ visaId, locked = false }: { visaId: string; 
     if (!file) return;
     if (file.size > MAX_BYTES) { toast.error(`${file.name} is larger than 15 MB.`); return; }
     if (!ACCEPTED_EXT.test(file.name)) { toast.error('Upload a PDF or an image (JPEG, PNG, WebP, HEIC, TIFF).'); return; }
-    await run(doc.id, () => upload.mutateAsync({ visaId, docId: doc.id, file }), `Uploaded ${file.name} as version ${doc.version + 1}`);
+    setProgress({ id: doc.id, percent: 0 });
+    try {
+      await run(
+        doc.id,
+        () => upload.mutateAsync({ visaId, docId: doc.id, file, onProgress: (percent) => setProgress({ id: doc.id, percent }) }),
+        `Uploaded ${file.name} as version ${doc.version + 1}`,
+      );
+    } finally {
+      setProgress(null);
+    }
     const input = fileInputs.current[doc.id];
     if (input) input.value = '';
   };
@@ -134,6 +144,11 @@ export function VisaDocumentPanel({ visaId, locked = false }: { visaId: string; 
                           <Button variant="secondary" type="button" busy={busy && upload.isPending} disabled={busy} onClick={() => fileInputs.current[d.id]?.click()} className="text-xs px-2.5 py-1.5 min-h-0" aria-label={`${d.url ? 'Replace' : 'Upload'} file for ${d.name}`}>
                             <Upload className="h-3.5 w-3.5" /> {d.url ? 'Replace' : 'Upload'}
                           </Button>
+                          {progress && progress.id === d.id && (
+                            <span role="status" className="text-xs tabular-nums text-gray-600">
+                              Uploading… {progress.percent}%
+                            </span>
+                          )}
                         </>
                       )}
                       {d.url && (

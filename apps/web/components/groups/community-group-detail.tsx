@@ -13,6 +13,7 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { useGroup, useJoinGroup, useLeaveGroup, useRespondGroupInvite } from '@/hooks/use-groups';
 import { GroupDiscussion } from './group-discussion';
 import { GroupPolls } from './group-polls';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 const VISIBILITY = {
   PUBLIC: { label: 'Public', Icon: Globe },
@@ -27,6 +28,7 @@ const VISIBILITY = {
  * management tools live on /groups/[id].
  */
 export function CommunityGroupDetail({ id }: { id: string }) {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const router = useRouter();
   const { can } = useCapabilities();
   const group = useGroup(id);
@@ -72,6 +74,8 @@ export function CommunityGroupDetail({ id }: { id: string }) {
   };
 
   return (
+    <>
+    {confirmDialog}
     <div className="space-y-5 pb-10">
       <BackLink />
       <div className="rounded-xl border border-gray-200 bg-white p-5">
@@ -115,7 +119,7 @@ export function CommunityGroupDetail({ id }: { id: string }) {
                 variant="secondary"
                 busy={leave.isPending}
                 onClick={async () => {
-                  if (!window.confirm(`Leave ${g.name}? You will no longer see its discussion.`)) return;
+                  if (!(await ask({ title: 'Leave group', body: `Leave ${g.name}? You will no longer see its discussion.`, cta: 'Leave group' }))) return;
                   try {
                     await leave.mutateAsync(g.id);
                     toast.success(`You left ${g.name}`);
@@ -200,6 +204,7 @@ export function CommunityGroupDetail({ id }: { id: string }) {
         )
       )}
     </div>
+    </>
   );
 }
 

@@ -9,6 +9,7 @@
     "lint": "eslint app components hooks lib",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "crawl": "node scripts/route-crawl.mjs",
     "clean": "rm -rf .next"
   },
   "dependencies": {

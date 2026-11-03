@@ -328,6 +328,9 @@ function NewBookingModal({
 }) {
   const packages = usePackages();
   const pilgrims = usePilgrims({ limit: 100 });
+  // A deposit marks money as received, so only accounts that may record payments enter one (B2).
+  const { can } = useCapabilities();
+  const canRecordDeposit = can('finance:payment:process');
 
   const pkgList: any[] = Array.isArray(packages.data) ? packages.data : (packages.data as any)?.items ?? [];
   const pilgrimList: any[] = pilgrims.data?.items ?? [];
@@ -358,7 +361,7 @@ function NewBookingModal({
     if (!packageId || !leadPilgrimId) return setError('Choose a package and a lead pilgrim.');
     if (!/^\d+$/.test(travellers) || Number(travellers) < 1 || Number(travellers) > 500) return setError('Enter the number of travellers (1–500).');
     if (totalCents === null || totalCents <= 0) return setError('The total must be an amount greater than zero, such as 25000 or 25000.50.');
-    const depositCents = depositAmount.trim() ? parseMajorToCents(depositAmount) : 0;
+    const depositCents = canRecordDeposit && depositAmount.trim() ? parseMajorToCents(depositAmount) : 0;
     if (depositCents === null) return setError('Enter the deposit as an amount such as 5000 or 5000.50.');
     if (depositCents > totalCents) return setError('The deposit cannot be more than the total.');
     setError(null);
@@ -433,7 +436,7 @@ function NewBookingModal({
               Package price: {pkg ? formatAmount(pkg.basePriceCents, currency) : '—'} × {count} ={' '}
               <span className="font-semibold text-gray-900">{formatAmount(estimateCents, currency)}</span> (calculated by the server)
             </p>
-            <div className="grid grid-cols-2 gap-3">
+            <div className={canRecordDeposit ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'grid grid-cols-1 gap-3'}>
               <label className="block">
                 <span className="block text-xs font-semibold text-gray-600 mb-1">Negotiated total ({currency}, optional)</span>
                 <Input
@@ -444,10 +447,12 @@ function NewBookingModal({
                   className="w-full text-sm px-3 py-2.5 border border-gray-200 rounded-lg outline-none"
                 />
               </label>
-              <label className="block">
-                <span className="block text-xs font-semibold text-gray-600 mb-1">Deposit received ({currency})</span>
-                <Input inputMode="decimal" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} placeholder="0.00" className="w-full text-sm px-3 py-2.5 border border-gray-500 rounded-lg outline-none" />
-              </label>
+              {canRecordDeposit && (
+                <label className="block">
+                  <span className="block text-xs font-semibold text-gray-600 mb-1">Deposit received ({currency})</span>
+                  <Input inputMode="decimal" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} placeholder="0.00" className="w-full text-sm px-3 py-2.5 border border-gray-500 rounded-lg outline-none" />
+                </label>
+              )}
             </div>
             <label className="block">
               <span className="block text-xs font-semibold text-gray-600 mb-1">Status</span>
@@ -457,7 +462,11 @@ function NewBookingModal({
                 <option value="VISA_PROCESSING">Visa processing</option>
               </Select>
             </label>
-            <p className="text-xs text-gray-600">A deposit moves the booking to partially or fully paid automatically; later payments are taken on the booking&apos;s invoice.</p>
+            <p className="text-xs text-gray-600">
+              {canRecordDeposit
+                ? 'A deposit moves the booking to partially or fully paid automatically; later payments are taken on the booking’s invoice.'
+                : 'Payments are recorded on the booking’s invoice by a team member who may take payments.'}
+            </p>
             <label className="block">
               <span className="block text-xs font-semibold text-gray-600 mb-1">Notes</span>
               <Textarea

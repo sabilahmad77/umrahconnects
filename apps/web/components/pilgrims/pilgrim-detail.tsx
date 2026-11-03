@@ -21,6 +21,7 @@ import {
 import { PILGRIM_STATUSES } from '@/lib/statuses';
 import { PilgrimAccountAccess } from './pilgrim-account-access';
 import { useCapabilities } from '@/hooks/use-capabilities';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 type TabKey = 'overview' | 'documents' | 'bookings' | 'access' | 'edit';
 const TAB_LABELS: Record<TabKey, string> = { overview: 'Overview', documents: 'Documents', bookings: 'Bookings', access: 'Traveler access', edit: 'Edit' };
@@ -30,6 +31,7 @@ const TAB_LABELS: Record<TabKey, string> = { overview: 'Overview', documents: 'D
 const DOC_TYPES = ['PASSPORT', 'VISA', 'VACCINATION', 'MEDICAL', 'PHOTO', 'MAHRAM_CERT', 'NISNOMORCARD', 'OTHER'];
 
 export function PilgrimDetail({ id }: { id: string }) {
+  const { ask, dialog: confirmDialog } = useConfirm();
   // Archiving is a soft delete and the API requires crm:pilgrim:delete (A10 DEF-005).
   const { can } = useCapabilities();
   const router = useRouter();
@@ -59,6 +61,8 @@ export function PilgrimDetail({ id }: { id: string }) {
 
 
   return (
+    <>
+    {confirmDialog}
     <div className="space-y-5 pb-10">
       <div className="flex items-center gap-3 flex-wrap">
         <Button variant="quiet" type="button" aria-label="Go back" onClick={() => router.push('/pilgrims')} className="p-2 rounded-xl border border-gray-200 hover:bg-gray-50">
@@ -79,7 +83,7 @@ export function PilgrimDetail({ id }: { id: string }) {
         )}>{p.status?.replace(/_/g, ' ')}</span>
         {can('crm:pilgrim:delete') && <Button busy={remove.isPending} variant="quiet" type="button"
           onClick={async () => {
-            if (!confirm(`Archive ${fullName}? This is a soft delete and can be restored.`)) return;
+            if (!(await ask({ title: 'Archive pilgrim', body: `Archive ${fullName}? The record is kept and can be restored.`, cta: 'Archive' }))) return;
             try {
               await remove.mutateAsync(p.id);
               toast.success('Pilgrim archived');
@@ -115,6 +119,7 @@ export function PilgrimDetail({ id }: { id: string }) {
       {tab === 'access' && <PilgrimAccountAccess pilgrim={p} />}
       {tab === 'edit' && <EditTab p={p} refetch={refetch} />}
     </div>
+    </>
   );
 }
 

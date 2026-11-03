@@ -22,6 +22,7 @@ import { CommunityGroupDetail } from './community-group-detail';
 import { GroupDiscussion } from './group-discussion';
 import { GroupPolls } from './group-polls';
 import { GROUP_STATUS, GroupsLoading } from './groups-list';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 type TabKey = 'overview' | 'members' | 'discussion' | 'polls' | 'notes' | 'documents' | 'incidents' | 'related' | 'settings';
 
@@ -205,6 +206,7 @@ const INVITE_STATUS: Record<string, string> = {
 };
 
 function MembersTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolean }) {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const members = useGroupMembers(groupId);
   const invites = useGroupInvites(groupId);
   const createInvite = useCreateGroupInvite();
@@ -231,6 +233,8 @@ function MembersTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolea
   };
 
   return (
+    <>
+    {confirmDialog}
     <div className="space-y-4">
       {canUpdate && (
         <div className="rounded-xl border border-gray-200 bg-white p-4">
@@ -283,7 +287,7 @@ function MembersTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolea
                         aria-label={`Remove ${name} from the group`}
                         busy={removeMember.isPending && removeMember.variables?.userId === m.userId}
                         onClick={async () => {
-                          if (!window.confirm(`Remove ${name} from this group?`)) return;
+                          if (!(await ask({ title: 'Remove member', body: `Remove ${name} from this group?`, cta: 'Remove' }))) return;
                           try {
                             await removeMember.mutateAsync({ groupId, userId: m.userId });
                             toast.success('Member removed');
@@ -353,12 +357,14 @@ function MembersTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolea
         )}
       </div>
     </div>
+    </>
   );
 }
 
 // ─── Planning notes ─────────────────────────────────────────────────────
 
 function NotesTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolean }) {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const notes = useGroupNotes(groupId);
   const createNote = useCreateGroupNote();
   const updateNote = useUpdateGroupNote();
@@ -380,6 +386,8 @@ function NotesTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolean 
   };
 
   return (
+    <>
+    {confirmDialog}
     <div className="space-y-4">
       {canUpdate && (
         <div className="rounded-xl border border-gray-200 bg-white p-4">
@@ -446,7 +454,7 @@ function NotesTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolean 
                       aria-label="Delete note"
                       busy={deleteNote.isPending && deleteNote.variables === n.id}
                       onClick={async () => {
-                        if (!window.confirm('Delete this note?')) return;
+                        if (!(await ask({ title: 'Delete note', body: 'The note will be deleted.', cta: 'Delete note' }))) return;
                         try {
                           await deleteNote.mutateAsync(n.id);
                           toast.success('Note deleted');
@@ -467,12 +475,14 @@ function NotesTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolean 
         </ul>
       )}
     </div>
+    </>
   );
 }
 
 // ─── Documents (shared links) ───────────────────────────────────────────
 
 function DocumentsTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolean }) {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const docs = useGroupDocuments(groupId);
   const add = useAddGroupDocument();
   const del = useDeleteGroupDocument();
@@ -495,6 +505,8 @@ function DocumentsTab({ groupId, canUpdate }: { groupId: string; canUpdate: bool
   };
 
   return (
+    <>
+    {confirmDialog}
     <div className="space-y-4">
       {canUpdate && (
         <div className="rounded-xl border border-gray-200 bg-white p-4">
@@ -553,7 +565,7 @@ function DocumentsTab({ groupId, canUpdate }: { groupId: string; canUpdate: bool
                         aria-label={`Delete ${d.name}`}
                         busy={del.isPending && del.variables === d.id}
                         onClick={async () => {
-                          if (!window.confirm('Delete this document link?')) return;
+                          if (!(await ask({ title: 'Delete document link', body: 'The link will be removed from this group.', cta: 'Delete link' }))) return;
                           try {
                             await del.mutateAsync(d.id);
                             toast.success('Link removed');
@@ -574,6 +586,7 @@ function DocumentsTab({ groupId, canUpdate }: { groupId: string; canUpdate: bool
         )}
       </div>
     </div>
+    </>
   );
 }
 
@@ -765,6 +778,7 @@ function RelatedTab({ groupId }: { groupId: string }) {
 // ─── Settings ───────────────────────────────────────────────────────────
 
 function SettingsTab({ group }: { group: any }) {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const router = useRouter();
   const update = useUpdateGroup();
   const remove = useDeleteGroup();
@@ -800,7 +814,7 @@ function SettingsTab({ group }: { group: any }) {
   };
 
   const handleDelete = async () => {
-    if (!window.confirm('Delete this group permanently? Members, posts, polls, notes and document links will be removed.')) return;
+    if (!(await ask({ title: 'Delete group', body: 'Delete this group permanently? Members, posts, polls, notes and document links will be removed.', cta: 'Delete group' }))) return;
     try {
       await remove.mutateAsync(group.id);
       toast.success('Group deleted');
@@ -812,6 +826,8 @@ function SettingsTab({ group }: { group: any }) {
   };
 
   return (
+    <>
+    {confirmDialog}
     <div className="max-w-2xl space-y-4">
       <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-5">
         <h2 className="inline-flex items-center gap-2 text-sm font-bold text-gray-900">
@@ -875,6 +891,7 @@ function SettingsTab({ group }: { group: any }) {
         </Button>
       </div>
     </div>
+    </>
   );
 }
 

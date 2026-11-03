@@ -16,6 +16,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { PILGRIM_STATUSES } from '@/lib/statuses';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; dot: string; icon: any }> = {
   LEAD:                { label: 'Lead',          color: 'bg-gray-100 text-gray-600',    dot: 'bg-gray-400',   icon: Clock },
@@ -39,6 +40,7 @@ const FLAG: Record<string, string> = {
 const FILTERS = ['ALL', 'DOCUMENTS_PENDING', 'VISA_PENDING', 'VISA_APPROVED', 'TRAVELING', 'IN_KINGDOM', 'RETURNED'];
 
 export function PilgrimList() {
+  const { ask, dialog: confirmDialog } = useConfirm();
   // Archiving is a soft delete: the API requires crm:pilgrim:delete, which operator
   // staff do not hold, so the action is not offered to them (A10 DEF-005).
   const { can } = useCapabilities();
@@ -67,6 +69,8 @@ export function PilgrimList() {
 
   if (error || pilgrimStatsError) return <QueryFailure error={error || pilgrimStatsError} onRetry={() => { refetch(); retryPilgrimStats(); }} />;
   return (
+    <>
+    {confirmDialog}
     <div className="space-y-5 pb-6">
       {/* Header — wraps at narrow widths so the actions never push the page (W30). */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -255,7 +259,7 @@ export function PilgrimList() {
                           {canArchive && <Button busy={deletePilgrim.isPending} variant="quiet" type="button"
                             onClick={async (e) => {
                               e.stopPropagation();
-                              if (!confirm(`Archive ${pilgrim.firstNameEn ?? 'this pilgrim'}? This is a soft delete and can be restored later.`)) return;
+                              if (!(await ask({ title: 'Archive pilgrim', body: `Archive ${pilgrim.firstNameEn ?? 'this pilgrim'}? The record is kept and can be restored later.`, cta: 'Archive' }))) return;
                               try {
                                 await deletePilgrim.mutateAsync(pilgrim.id);
                                 toast.success('Pilgrim archived');
@@ -334,6 +338,7 @@ export function PilgrimList() {
         />
       )}
     </div>
+    </>
   );
 }
 

@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
+import { refundAttemptKey } from '@/lib/idempotency-key';
 
 // ── Invoice detail ──
 export function useInvoice(id?: string) {
@@ -150,7 +151,11 @@ export function useRefundPayment() {
       amount?: number;
       reason?: string;
     }) => {
-      const { data } = await apiClient.post(`/finance/payments/${id}/refund`, { amount, reason });
+      const { data } = await apiClient.post(
+        `/finance/payments/${id}/refund`,
+        { amount, reason },
+        { headers: { 'Idempotency-Key': refundAttemptKey() } },
+      );
       return data.data;
     },
     onSuccess: () => {

@@ -2,7 +2,7 @@
 import { Button } from '@/components/ui/system';
 
 import { ModalSurface, Input, Textarea, Alert } from './system';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { AlertTriangle, Loader2, X } from 'lucide-react';
 import { apiErrorMessage } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
@@ -138,4 +138,36 @@ export function ConfirmDialog({ spec, onClose }: { spec: ConfirmSpec; onClose: (
       </div>
     </ModalSurface>
   );
+}
+
+/** A confirmation question without an action of its own (see `useConfirm`). */
+export type ConfirmQuestion = Pick<ConfirmSpec, 'title' | 'body' | 'cta' | 'tone'>;
+
+/**
+ * The app's replacement for `window.confirm`: `await ask({...})` opens the
+ * ConfirmDialog and resolves `true` when the person confirms, `false` when they
+ * cancel or dismiss it. The caller keeps running (and reporting) its own action,
+ * so swapping a native confirm for this changes nothing else. Render `dialog`
+ * once in the component; focus returns to the control that opened it.
+ */
+export function useConfirm() {
+  const [pending, setPending] = useState<{ question: ConfirmQuestion; resolve: (ok: boolean) => void } | null>(null);
+  const ask = useCallback(
+    (question: ConfirmQuestion) =>
+      new Promise<boolean>((resolve) => {
+        setPending({ question, resolve });
+      }),
+    [],
+  );
+  const dialog = pending ? (
+    <ConfirmDialog
+      spec={{ tone: 'danger', ...pending.question, onConfirm: () => pending.resolve(true) }}
+      onClose={() => {
+        // After a confirm the promise is already settled, so this resolve is a no-op.
+        pending.resolve(false);
+        setPending(null);
+      }}
+    />
+  ) : null;
+  return { ask, dialog };
 }

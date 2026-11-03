@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useAddComment, useDeleteComment, useEditComment, usePostComments, type SocialComment } from '@/hooks/use-social';
 import { dedupeById, formatTimeAgo, initialsOf, MAX_COMMENT_LENGTH, plural } from './social-utils';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 /**
  * A post's comments: newest top-level comments first with "View more", one
@@ -113,6 +114,7 @@ function CommentComposer({
 }
 
 function CommentItem({ comment, postId, canWrite, isReply = false }: { comment: SocialComment; postId: string; canWrite: boolean; isReply?: boolean }) {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(comment.body);
   const [replying, setReplying] = useState(false);
@@ -135,7 +137,7 @@ function CommentItem({ comment, postId, canWrite, isReply = false }: { comment: 
   };
   const destroy = async () => {
     const warning = !isReply && replyCount > 0 ? ` Its ${plural(replyCount, 'reply', 'replies')} will be removed too.` : '';
-    if (!window.confirm(`Delete this comment?${warning}`)) return;
+    if (!(await ask({ title: 'Delete comment', body: `The comment will be deleted.${warning}`, cta: 'Delete comment' }))) return;
     try {
       await remove.mutateAsync({ postId, commentId: comment.id });
       toast.success('Comment deleted');
@@ -145,6 +147,8 @@ function CommentItem({ comment, postId, canWrite, isReply = false }: { comment: 
   };
 
   return (
+    <>
+    {confirmDialog}
     <li className="flex items-start gap-2.5" data-comment-id={comment.id}>
       <div
         aria-hidden="true"
@@ -242,6 +246,7 @@ function CommentItem({ comment, postId, canWrite, isReply = false }: { comment: 
         )}
       </div>
     </li>
+    </>
   );
 }
 

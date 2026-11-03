@@ -16,6 +16,8 @@ import { safeReturnPath } from '@/lib/safe-return-path';
 import { googleErrorMessage, googleStartUrl, type GoogleMessage } from '@/lib/google-sign-in';
 import { signInNotice } from '@/lib/session';
 
+const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 interface Workspace {
   id: string;
   name: string;
@@ -39,6 +41,11 @@ export default function LoginPage() {
   const [resetBusy, setResetBusy] = useState(false);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [tenantId, setTenantId] = useState('');
+  // Field messages appear once a sign-in was attempted, then follow the input.
+  const [attempted, setAttempted] = useState(false);
+  const emailError = attempted && !EMAIL_PATTERN.test(email.trim()) ? 'Enter a valid email address.' : '';
+  const passwordError = attempted && !password ? 'Enter your password.' : '';
+  const workspaceError = attempted && workspaces.length > 0 && !tenantId ? 'Choose the workspace to sign in to.' : '';
 
   // Query parameters are read after mount: this page is statically rendered.
   useEffect(() => {
@@ -53,6 +60,12 @@ export default function LoginPage() {
     if (isLoading) return;
     setError('');
     setResetMessage('');
+    setAttempted(true);
+    const invalid = !EMAIL_PATTERN.test(email.trim()) ? 'signin-email' : !password ? 'signin-password' : workspaces.length > 0 && !tenantId ? 'signin-workspace' : null;
+    if (invalid) {
+      document.getElementById(invalid)?.focus();
+      return;
+    }
     try {
       const user = await login(email.trim(), password, tenantId || undefined);
       setUser(user);
@@ -63,6 +76,7 @@ export default function LoginPage() {
       if (detail?.code === 'TENANT_REQUIRED' && Array.isArray(choices)) {
         // Not a failure: the same email and password exist in several workspaces.
         setWorkspaces(choices);
+        setAttempted(false);
         return;
       }
       setError(apiErrorMessage(e, 'Sign-in failed. Check your details and try again.'));
@@ -73,7 +87,7 @@ export default function LoginPage() {
     if (resetBusy) return;
     setError('');
     setResetMessage('');
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    if (!EMAIL_PATTERN.test(email.trim())) {
       setError('Enter your account email address first.');
       return;
     }
@@ -132,7 +146,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          <form method="post" onSubmit={signIn} className={google.data?.enabled ? 'space-y-5' : 'mt-7 space-y-5'}>
+          <form method="post" noValidate onSubmit={signIn} className={google.data?.enabled ? 'space-y-5' : 'mt-7 space-y-5'}>
             <div>
               <label htmlFor="signin-email" className="mb-2 block text-sm font-medium">
                 Email address
@@ -143,6 +157,8 @@ export default function LoginPage() {
                 name="email"
                 autoComplete="username"
                 required
+                aria-invalid={emailError ? true : undefined}
+                aria-describedby={emailError ? 'signin-email-error' : undefined}
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
@@ -150,6 +166,11 @@ export default function LoginPage() {
                   setTenantId('');
                 }}
               />
+              {emailError && (
+                <p id="signin-email-error" className="mt-1 text-xs text-red-700">
+                  {emailError}
+                </p>
+              )}
             </div>
             <div>
               <label htmlFor="signin-password" className="mb-2 block text-sm font-medium">
@@ -162,6 +183,8 @@ export default function LoginPage() {
                   name="password"
                   autoComplete="current-password"
                   required
+                  aria-invalid={passwordError ? true : undefined}
+                  aria-describedby={passwordError ? 'signin-password-error' : undefined}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="pr-14"
@@ -176,6 +199,11 @@ export default function LoginPage() {
                   {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </Button>
               </div>
+              {passwordError && (
+                <p id="signin-password-error" className="mt-1 text-xs text-red-700">
+                  {passwordError}
+                </p>
+              )}
               <Button variant="quiet" disabled={resetBusy} busy={resetBusy} onClick={forgot} className="mt-1 px-0 text-brand-700">
                 Forgot password?
               </Button>
@@ -190,7 +218,14 @@ export default function LoginPage() {
                   <label htmlFor="signin-workspace" className="mb-2 block text-sm font-medium">
                     Workspace
                   </label>
-                  <Select id="signin-workspace" value={tenantId} required onChange={(e) => setTenantId(e.target.value)}>
+                  <Select
+                    id="signin-workspace"
+                    value={tenantId}
+                    required
+                    aria-invalid={workspaceError ? true : undefined}
+                    aria-describedby={workspaceError ? 'signin-workspace-error' : undefined}
+                    onChange={(e) => setTenantId(e.target.value)}
+                  >
                     <option value="">Choose workspace</option>
                     {workspaces.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -198,6 +233,11 @@ export default function LoginPage() {
                       </option>
                     ))}
                   </Select>
+                  {workspaceError && (
+                    <p id="signin-workspace-error" className="mt-1 text-xs text-red-700">
+                      {workspaceError}
+                    </p>
+                  )}
                 </div>
               </div>
             )}

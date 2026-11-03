@@ -8,6 +8,7 @@ import { Button, Input, Pagination, QueryFailure } from '@/components/ui/system'
 import { apiErrorMessage } from '@/lib/api-error';
 import { useJoinGroup, useLeaveGroup, useMyGroupInvites, useMyGroups, usePublicGroups, useRespondGroupInvite } from '@/hooks/use-groups';
 import { plural } from '@/components/social/social-utils';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 /**
  * Groups from a member's point of view (travelers included): invitations to
@@ -90,9 +91,12 @@ function Invitations() {
 }
 
 function MyGroups() {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const mine = useMyGroups();
   const leave = useLeaveGroup();
   return (
+    <>
+    {confirmDialog}
     <Section id="mine-title" title="My groups" icon={Users2}>
       {mine.error ? (
         <QueryFailure error={mine.error} onRetry={() => mine.refetch()} />
@@ -116,7 +120,7 @@ function MyGroups() {
                   variant="quiet"
                   busy={leave.isPending && leave.variables === g.id}
                   onClick={async () => {
-                    if (!window.confirm(`Leave ${g.name}?`)) return;
+                    if (!(await ask({ title: 'Leave group', body: `Leave ${g.name}? You will no longer see its discussion.`, cta: 'Leave group' }))) return;
                     try {
                       await leave.mutateAsync(g.id);
                       toast.success(`You left ${g.name}`);
@@ -134,6 +138,7 @@ function MyGroups() {
         </ul>
       )}
     </Section>
+    </>
   );
 }
 

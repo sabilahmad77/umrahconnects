@@ -46,6 +46,7 @@ import {
 } from '@/components/ui/system';
 import { formatAmount } from '@/components/finance/money';
 import { tablistKeys } from '@/components/ui/tablist';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 type TabKey = 'overview' | 'pilgrims' | 'assignments' | 'payment' | 'notes';
 
@@ -324,6 +325,7 @@ function PilgrimsTab({
   canUpdate: boolean;
   refetch: () => void;
 }) {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const {
     data: pilgrimsData,
     error: pilgrimsError,
@@ -341,6 +343,8 @@ function PilgrimsTab({
   if (pilgrimsError)
     return <QueryFailure error={pilgrimsError} onRetry={() => void retryPilgrims()} />;
   return (
+    <>
+    {confirmDialog}
     <div className="space-y-4">
       {canUpdate && (
         <div className="rounded-xl border border-gray-200 bg-white p-5">
@@ -420,7 +424,7 @@ function PilgrimsTab({
                       busy={remove.isPending}
                       aria-label={`Remove ${name} from the booking`}
                       onClick={async () => {
-                        if (!confirm(`Remove ${name} from this booking?`)) return;
+                        if (!(await ask({ title: 'Remove pilgrim', body: `Remove ${name} from this booking?`, cta: 'Remove' }))) return;
                         try {
                           await remove.mutateAsync({ bookingId: b.id, pilgrimId: bp.pilgrimId });
                           toast.success('Removed');
@@ -440,6 +444,7 @@ function PilgrimsTab({
         )}
       </div>
     </div>
+    </>
   );
 }
 

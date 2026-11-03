@@ -1,5 +1,6 @@
 import { apiClient } from './api';
 import { clearAuth, decodeJwt, inferDashboardType, setToken, setStoredUser, type StoredUser } from './auth';
+import { clearSessionData } from './session-data';
 
 /** Bind UI scope to the authenticated server profile, never a stored persona. */
 export async function loadSessionUser(): Promise<StoredUser> {
@@ -20,6 +21,8 @@ export async function loadSessionUser(): Promise<StoredUser> {
 export async function acceptSession(accessToken: string): Promise<StoredUser> {
   const decoded = decodeJwt(accessToken);
   if (!decoded?.sub || !decoded.roles.length) throw new Error('Account setup is incomplete. Contact support.');
+  // A new session starts with an empty cache: nothing fetched for whoever used this tab before.
+  clearSessionData();
   setToken(accessToken);
   try { localStorage.removeItem('refreshToken'); } catch {}
   return loadSessionUser();

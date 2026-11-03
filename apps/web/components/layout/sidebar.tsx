@@ -103,7 +103,8 @@ export function Sidebar({ mobile = false }: { mobile?: boolean }) {
       )}
 
       {/* ── Navigation ── */}
-      <nav aria-label="Workspace" className="scrollbar-hide flex-1 overflow-y-auto py-3">
+      {/* A thin scrollbar, not a hidden one: on short screens the menu overflows and that must stay visible. */}
+      <nav aria-label="Workspace" className="flex-1 overflow-y-auto py-3 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.35)_transparent]">
         {sections.map((section) => (
           <div key={section.section} className="mb-2">
             {!collapsed && (

@@ -155,7 +155,7 @@ export default function SignupPage() {
                     <OrDivider />
                   </div>
                 )}
-                <form onSubmit={event => { event.preventDefault(); void submit(); }} method="post" className="space-y-3.5">
+                <form noValidate onSubmit={event => { event.preventDefault(); void submit(); }} method="post" className="space-y-3.5">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label htmlFor="signup-firstName" className="mb-2 block text-sm font-medium">First name</label><Input id="signup-firstName" name="firstName" autoComplete="given-name" aria-describedby="signup-firstName-error" value={form.firstName} onChange={(e) => set('firstName', e.target.value)} onBlur={() => touch('firstName')} aria-invalid={!!fieldErr('firstName')} placeholder="First name" className={`w-full text-sm px-3.5 py-2.5 border rounded-xl outline-none focus:border-brand-400 ${fieldErr('firstName') ? 'border-red-700' : 'border-gray-500'}`} />

@@ -214,12 +214,18 @@ export function useVisaDocumentStats() {
 export function useUploadVisaDocumentVersion() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ visaId, docId, file }: { visaId: string; docId: string; file: File }) => {
+    mutationFn: async ({ visaId, docId, file, onProgress }: { visaId: string; docId: string; file: File; onProgress?: (percent: number) => void }) => {
       const body = new FormData();
       body.append('file', file);
       const { data } = await apiClient.post(
         `/compliance/visas/${visaId}/documents/${docId}/versions`, body,
-        { headers: { 'Content-Type': 'multipart/form-data' } },
+        {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          // Held below 100 until the server has stored and checked the file.
+          onUploadProgress: (event) => {
+            if (event.total) onProgress?.(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+          },
+        },
       );
       return data.data;
     },

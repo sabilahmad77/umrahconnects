@@ -17,8 +17,10 @@ import {
   useRejectConnection,
   useRemoveConnection,
 } from '@/hooks/use-platform';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 export function ConnectionsView() {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const router = useRouter();
   const accepted = useConnections();
   const pending = usePendingConnections();
@@ -46,6 +48,8 @@ export function ConnectionsView() {
   };
 
   return (
+    <>
+    {confirmDialog}
     <div className="space-y-5 pb-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -152,8 +156,8 @@ export function ConnectionsView() {
                   busy={busy === `remove:${c.otherUserId}`}
                   aria-label={`Remove ${c.displayName ?? 'this connection'}`}
                   title="Remove connection"
-                  onClick={() => {
-                    if (!window.confirm(`Remove ${c.displayName ?? 'this person'} from your connections?`)) return;
+                  onClick={async () => {
+                    if (!(await ask({ title: 'Remove connection', body: `Remove ${c.displayName ?? 'this person'} from your connections?`, cta: 'Remove' }))) return;
                     run(`remove:${c.otherUserId}`, () => removeM.mutateAsync(c.otherUserId), 'Connection removed', 'The connection could not be removed. Try again.');
                   }}
                   className="rounded-lg p-1.5 text-gray-600 hover:bg-red-50 hover:text-red-700"
@@ -199,6 +203,7 @@ export function ConnectionsView() {
         )}
       </section>
     </div>
+    </>
   );
 }
 

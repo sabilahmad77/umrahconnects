@@ -14,12 +14,14 @@ import {
   useGroupPosts,
 } from '@/hooks/use-groups';
 import { dedupeById, formatTimeAgo, initialsOf, plural } from '@/components/social/social-utils';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 /**
  * A trip group's discussion, shared by the organization's management view and
  * the members' view. Who may delete what comes from the server (`canDelete`).
  */
 export function GroupDiscussion({ groupId, canPost, canPin }: { groupId: string; canPost: boolean; canPin: boolean }) {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const posts = useGroupPosts(groupId);
   const createPost = useCreateGroupPost();
   const deletePost = useDeleteGroupPost();
@@ -41,7 +43,7 @@ export function GroupDiscussion({ groupId, canPost, canPin }: { groupId: string;
   };
 
   const remove = async (postId: string) => {
-    if (!window.confirm('Delete this post and its comments?')) return;
+    if (!(await ask({ title: 'Delete post', body: 'The post and its comments will be deleted.', cta: 'Delete post' }))) return;
     try {
       await deletePost.mutateAsync({ groupId, postId });
       toast.success('Post deleted');
@@ -51,6 +53,8 @@ export function GroupDiscussion({ groupId, canPost, canPin }: { groupId: string;
   };
 
   return (
+    <>
+    {confirmDialog}
     <div className="space-y-4">
       {canPost && (
         <div className="rounded-xl border border-gray-200 bg-white p-4">
@@ -145,10 +149,12 @@ export function GroupDiscussion({ groupId, canPost, canPin }: { groupId: string;
         </Button>
       )}
     </div>
+    </>
   );
 }
 
 function GroupComments({ groupId, postId, count, canPost }: { groupId: string; postId: string; count: number; canPost: boolean }) {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState('');
   const comments = useGroupPostComments(open ? postId : undefined);
@@ -165,7 +171,7 @@ function GroupComments({ groupId, postId, count, canPost }: { groupId: string; p
     }
   };
   const destroy = async (commentId: string) => {
-    if (!window.confirm('Delete this comment?')) return;
+    if (!(await ask({ title: 'Delete comment', body: 'The comment will be deleted.', cta: 'Delete comment' }))) return;
     try {
       await remove.mutateAsync({ postId, commentId, groupId });
     } catch (error) {
@@ -174,6 +180,8 @@ function GroupComments({ groupId, postId, count, canPost }: { groupId: string; p
   };
 
   return (
+    <>
+    {confirmDialog}
     <div className="mt-3 border-t border-gray-50 pt-3">
       <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-600 hover:underline">
         <MessageSquare aria-hidden="true" className="h-3.5 w-3.5" />
@@ -228,5 +236,6 @@ function GroupComments({ groupId, postId, count, canPost }: { groupId: string; p
         </div>
       )}
     </div>
+    </>
   );
 }

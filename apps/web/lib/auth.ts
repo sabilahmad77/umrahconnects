@@ -1,5 +1,8 @@
 // Auth utilities — JWT decode, role detection, dashboard routing
 
+import { clearIdempotencyKeys } from './idempotency-key';
+import { clearSessionData } from './session-data';
+
 export type UserRole =
   | 'OPERATOR_ADMIN'
   | 'OPERATOR_STAFF'
@@ -54,7 +57,9 @@ export type DashboardType =
 function setCookie(name: string, value: string, days = 7) {
   if (typeof document === 'undefined') return;
   const expires = new Date(Date.now() + days * 864e5).toUTCString();
-  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax`;
+  // Secure whenever the page itself is served over HTTPS, so the token never rides a plain-HTTP request.
+  const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax${secure}`;
 }
 
 function getCookie(name: string): string | null {
@@ -115,6 +120,9 @@ export function clearAuth() {
   try { localStorage.removeItem('refreshToken'); } catch {}
   try { localStorage.removeItem('currentUser'); } catch {}
   try { sessionStorage.removeItem('accessToken'); } catch {}
+  // Nothing the ended session fetched or submitted may outlive it on this device.
+  clearSessionData();
+  clearIdempotencyKeys();
 }
 
 // ─── JWT utilities ────────────────────────────────────────────────────────────

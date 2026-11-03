@@ -24,6 +24,7 @@ import {
   postLink,
   type PostVisibility,
 } from './social-utils';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 const TYPE_COLORS: Record<string, string> = {
   UPDATE: 'bg-gray-100 text-gray-600',
@@ -36,6 +37,7 @@ const TYPE_COLORS: Record<string, string> = {
 };
 
 export function PostCard({ post, commentsOpen = false }: { post: SocialPost; commentsOpen?: boolean }) {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const { can } = useCapabilities();
   const canWrite = can('social:post:create');
   const canRead = can('social:post:read');
@@ -78,7 +80,7 @@ export function PostCard({ post, commentsOpen = false }: { post: SocialPost; com
     }
   };
   const destroy = async () => {
-    if (!window.confirm('Delete this post? Its comments will no longer be visible.')) return;
+    if (!(await ask({ title: 'Delete post', body: 'The post will be deleted and its comments will no longer be visible.', cta: 'Delete post' }))) return;
     try {
       await remove.mutateAsync(post.id);
       toast.success('Post deleted');
@@ -88,6 +90,8 @@ export function PostCard({ post, commentsOpen = false }: { post: SocialPost; com
   };
 
   return (
+    <>
+    {confirmDialog}
     <article aria-label={`Post by ${name}`} data-post-id={post.id} className="overflow-hidden rounded-xl border border-gray-200 bg-white transition-shadow hover:shadow-sm">
       <header className="flex items-start justify-between px-5 pb-3 pt-4">
         <div className="flex min-w-0 items-center gap-3">
@@ -229,6 +233,7 @@ export function PostCard({ post, commentsOpen = false }: { post: SocialPost; com
 
       {showComments && <PostComments postId={post.id} autoFocus={!commentsOpen} />}
     </article>
+    </>
   );
 }
 

@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { useBudgetPlans, useCreateBudgetPlan, useUpdateBudgetPlan, useDeleteBudgetPlan } from '@/hooks/use-finance';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { formatAmount, parseMajorToCents } from './money';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 const PLAN_STATUSES = ['DRAFT', 'PROPOSED', 'ACCEPTED', 'COMPLETED', 'CANCELLED'];
 /** Mirrors PLAN_TRANSITIONS in the finance service: COMPLETED and CANCELLED are final. */
@@ -29,6 +30,7 @@ const PLAN_INITIAL_STATUSES = ['DRAFT', 'PROPOSED', 'ACCEPTED'];
 const fmt = (cents: number, cur = 'SAR') => formatAmount(cents ?? 0, cur);
 
 export function BudgetPlansView() {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [showCreate, setShowCreate] = useState(false);
@@ -46,6 +48,8 @@ export function BudgetPlansView() {
 
   if (error) return <QueryFailure error={error} onRetry={() => { refetch(); }} />;
   return (
+    <>
+    {confirmDialog}
     <div className="space-y-5 pb-10">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
@@ -128,7 +132,7 @@ export function BudgetPlansView() {
                     </Button>
                     {canManage && (PLAN_TRANSITIONS[p.status] ?? []).includes('CANCELLED') && (
                       <Button busy={del.isPending} variant="quiet" type="button" aria-label={`Cancel plan ${p.planRef ?? ''}`}
-                        onClick={async () => { try { if (!confirm('Cancel this budget plan? A cancelled plan cannot be reopened.')) return; await del.mutateAsync(p.id); toast.success('Plan cancelled'); refetch(); } catch (error) { toast.error(apiErrorMessage(error, 'This action could not be completed. Try again.')); } }}
+                        onClick={async () => { try { if (!(await ask({ title: 'Cancel budget plan', body: 'A cancelled plan cannot be reopened.', cta: 'Cancel plan' }))) return; await del.mutateAsync(p.id); toast.success('Plan cancelled'); refetch(); } catch (error) { toast.error(apiErrorMessage(error, 'This action could not be completed. Try again.')); } }}
                         className="p-1.5 rounded hover:bg-red-50 text-red-700"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -169,6 +173,7 @@ export function BudgetPlansView() {
         <CreateBudgetPlanModal onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); refetch(); }} />
       )}
     </div>
+    </>
   );
 }
 

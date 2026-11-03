@@ -8,6 +8,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import { useCloseGroupPoll, useCreateGroupPoll, useGroupPolls, useVoteGroupPoll } from '@/hooks/use-groups';
 import { plural } from '@/components/social/social-utils';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 /**
  * Group polls. The organization creates and closes them; members (and the
@@ -116,6 +117,7 @@ function CreatePoll({ groupId }: { groupId: string }) {
 }
 
 function PollCard({ groupId, poll }: { groupId: string; poll: any }) {
+  const { ask, dialog: confirmDialog } = useConfirm();
   const vote = useVoteGroupPoll();
   const close = useCloseGroupPoll();
   const myVotes: number[] = poll.myVotes ?? [];
@@ -134,7 +136,7 @@ function PollCard({ groupId, poll }: { groupId: string; poll: any }) {
     }
   };
   const closePoll = async () => {
-    if (!window.confirm('Close this poll? No one will be able to vote after that.')) return;
+    if (!(await ask({ title: 'Close poll', body: 'No one will be able to vote after the poll is closed.', cta: 'Close poll' }))) return;
     try {
       await close.mutateAsync({ groupId, pollId: poll.id });
       toast.success('Poll closed');
@@ -144,6 +146,8 @@ function PollCard({ groupId, poll }: { groupId: string; poll: any }) {
   };
 
   return (
+    <>
+    {confirmDialog}
     <li className="rounded-xl border border-gray-200 bg-white p-4" data-poll-id={poll.id}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="text-sm font-semibold text-gray-900">{poll.question}</p>
@@ -213,5 +217,6 @@ function PollCard({ groupId, poll }: { groupId: string; poll: any }) {
       )}
       {!poll.isClosed && !poll.isMultiple && myVotes.length > 0 && <p className="mt-2 text-xs text-gray-600">Choose another option to change your vote.</p>}
     </li>
+    </>
   );
 }
