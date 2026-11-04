@@ -30,6 +30,59 @@ const mediaHost = (() => {
   }
 })();
 
+/** Origin of a browser-reachable API, when NEXT_PUBLIC_API_URL is absolute rather than the /proxy-api default. */
+const browserApiOrigin = (() => {
+  const raw = process.env.NEXT_PUBLIC_API_URL;
+  if (!raw || !raw.includes('://')) return undefined;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return undefined;
+  }
+})();
+
+/**
+ * Content-Security-Policy.
+ *
+ * - 'unsafe-inline' in script-src: without per-request nonces (which force every
+ *   page to render dynamically) Next's inline bootstrap scripts need it. It limits
+ *   what this policy can do about an injected inline script; external script hosts,
+ *   framing, base and form hijacking, and exfiltration through connect-src are
+ *   still closed.
+ * - Stripe entries are the set Stripe documents for Stripe.js
+ *   (docs.stripe.com/security/guide). 3-D Secure bank pages run inside Stripe's own
+ *   frames, so issuers need no entries here.
+ * - Images: only hosts next.config already trusts. A record pointing at any other
+ *   image host shows its fallback, not that host's image.
+ * - Development also needs 'unsafe-eval' (React Refresh), local image hosts and the
+ *   dev server's websocket.
+ */
+const contentSecurityPolicy = [
+  ["default-src", "'self'"],
+  ['script-src', "'self'", "'unsafe-inline'", 'https://js.stripe.com', 'https://*.js.stripe.com', ...(IS_PRODUCTION ? [] : ["'unsafe-eval'"])],
+  ['style-src', "'self'", "'unsafe-inline'"],
+  [
+    'img-src',
+    "'self'",
+    'data:',
+    'blob:',
+    'https://ui-avatars.com',
+    'https://umrahconnect.io',
+    'https://*.umrahconnect.io',
+    ...(mediaHost ? [`https://${mediaHost}`] : []),
+    ...(IS_PRODUCTION ? [] : ['http://localhost:*', 'http://minio:*']),
+  ],
+  ['font-src', "'self'", 'data:'],
+  ['connect-src', "'self'", 'https://api.stripe.com', ...(browserApiOrigin ? [browserApiOrigin] : []), ...(IS_PRODUCTION ? [] : ['ws://localhost:*'])],
+  ['frame-src', 'https://js.stripe.com', 'https://*.js.stripe.com', 'https://hooks.stripe.com'],
+  ['frame-ancestors', "'none'"],
+  ['base-uri', "'self'"],
+  ['form-action', "'self'"],
+  ['object-src', "'none'"],
+]
+  .map((directive) => directive.join(' '))
+  .join('; ');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Same-origin proxy: the browser calls the web origin and Next forwards to the
@@ -63,6 +116,7 @@ const nextConfig = {
       {
         source: '/(.*)',
         headers: [
+          { key: 'Content-Security-Policy', value: contentSecurityPolicy },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
