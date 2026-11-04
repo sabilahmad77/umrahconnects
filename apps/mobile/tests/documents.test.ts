@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  classifyLinkStatus, documentActions, documentFileProblem, documentMatches, DOCUMENT_MAX_BYTES, documentUploadPart, isIsoDate,
+  classifyLinkStatus, documentActions, documentFileProblem, documentMatches, DOCUMENT_MAX_BYTES, documentUploadPart, isIsoDate, isTransientFailure,
   uploadLanded, uploadPercent,
 } from '../lib/pure/documents.ts';
 
@@ -46,6 +46,11 @@ test('a dropped connection counts as stored only when the server shows a newer v
   assert.equal(uploadLanded(1, { version: 1 }), false);
   assert.equal(uploadLanded(0, undefined), false);
   assert.equal(uploadLanded(0, {}), false);
+});
+
+test('only a transient failure offers a retry', () => {
+  for (const kind of ['network', 'server', 'unavailable', 'unknown']) assert.equal(isTransientFailure(kind), true, kind);
+  for (const kind of ['validation', 'forbidden', 'notFound', 'unauthorized']) assert.equal(isTransientFailure(kind), false, kind);
 });
 
 const received = { status: 'RECEIVED', url: 'private:x' };

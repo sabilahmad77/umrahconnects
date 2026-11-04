@@ -9,7 +9,7 @@ import {
 } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { openVisaDocument, pickDocument } from '@/lib/documents';
-import { documentActions, humanize, isIsoDate, type PickedFile, uploadLanded, VISA_DOCUMENT_TYPES } from '@/lib/pure/documents';
+import { documentActions, humanize, isIsoDate, isTransientFailure, type PickedFile, uploadLanded, VISA_DOCUMENT_TYPES } from '@/lib/pure/documents';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
 export const DOCUMENT_TONE: Record<string, any> = { MISSING: 'gray', RECEIVED: 'blue', VERIFIED: 'green', REJECTED: 'red', EXPIRED: 'yellow' };
@@ -19,7 +19,7 @@ const kb = (bytes?: number | null) => (bytes ? `${Math.max(1, Math.round(bytes /
 
 type UploadState =
   | { phase: 'sending'; docId: string; versionBefore: number; file: PickedFile; percent: number | null }
-  | { phase: 'failed'; docId: string; versionBefore: number; file: PickedFile; message: string };
+  | { phase: 'failed'; docId: string; versionBefore: number; file: PickedFile; message: string; retryable: boolean };
 
 /**
  * The document workflow for one visa application: record what is required, attach each file
@@ -59,7 +59,8 @@ export function VisaDocumentsPanel({ visaId, applicationStatus, canSubmit, canMa
         setCurrent(null);
         setLanded({ docId, message: `The server did receive the file: it is version ${doc.version}.` });
       } else {
-        setCurrent({ phase: 'failed', docId, versionBefore, file, message: errorText(e) });
+        // The server refusing this file will refuse it again; only a transient failure is worth a retry.
+        setCurrent({ phase: 'failed', docId, versionBefore, file, message: errorText(e), retryable: isTransientFailure(describeApiError(e).kind) });
       }
     }
   };
@@ -155,7 +156,7 @@ export function VisaDocumentsPanel({ visaId, applicationStatus, canSubmit, canMa
                 <View style={s.failedBox} accessibilityRole="alert">
                   <Text style={s.failedText}>{here.file.name} was not uploaded. {here.message}</Text>
                   <View style={s.actions}>
-                    <Action label="Retry" Icon={RefreshCcw} onPress={() => void send(here.docId, here.versionBefore, here.file)} />
+                    {here.retryable ? <Action label="Retry" Icon={RefreshCcw} onPress={() => void send(here.docId, here.versionBefore, here.file)} /> : null}
                     <Action label="Dismiss" Icon={XCircle} onPress={() => setCurrent(null)} />
                   </View>
                 </View>

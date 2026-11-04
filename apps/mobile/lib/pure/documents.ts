@@ -80,6 +80,11 @@ export function uploadLanded(versionBefore: number, doc: { version?: number } | 
   return typeof doc?.version === 'number' && doc.version > versionBefore;
 }
 
+/** Failures a second attempt can cure. A refusal (bad type, no permission, closed application) cannot. */
+export function isTransientFailure(kind: string): boolean {
+  return kind === 'network' || kind === 'server' || kind === 'unavailable' || kind === 'unknown';
+}
+
 export interface DocumentCapabilities {
   canSubmit: boolean;
   canManage: boolean;
