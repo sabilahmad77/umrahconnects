@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useRouter } from 'expo-router';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
   Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
@@ -7,18 +8,21 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CheckCircle2, Clock, FileText, Plus, X } from 'lucide-react-native';
 import { Card, ScreenTitle, StatusBadge } from '@/components/UI';
 import { ErrorState, ListState, num, RequireModule, useRefresh } from '@/components/States';
-import { useApiGet, useCreateInvoice, useFinanceInvoices, useFinancePayments } from '@/hooks/use-api';
+import { FilterChips, PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
+import { useApiGet, useCreateInvoice, usePagedList } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
 
-const STATUS_TONE: Record<string, any> = {
+export const INVOICE_STATUS_TONE: Record<string, any> = {
   DRAFT: 'gray', ISSUED: 'blue', SENT: 'blue', PARTIALLY_PAID: 'yellow', PAID: 'green', OVERDUE: 'red', CANCELLED: 'gray', VOID: 'gray',
 };
-const PAYMENT_TONE: Record<string, any> = {
+export const PAYMENT_STATUS_TONE: Record<string, any> = {
   PENDING: 'yellow', PROCESSING: 'blue', AUTHORIZED: 'blue', COMPLETED: 'green', FAILED: 'red', REFUNDED: 'gray', PARTIALLY_REFUNDED: 'gray', DISPUTED: 'red',
 };
+
+const INVOICE_STATUSES = ['DRAFT', 'ISSUED', 'SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED', 'VOID'];
 
 export default function FinanceRoute() {
   return <RequireModule module="finance"><FinanceScreen /></RequireModule>;
@@ -35,12 +39,15 @@ function FinanceScreen() {
   const canCreate = hasCapability(profile, 'finance:invoice:create');
   const [tab, setTab] = useState<'invoices' | 'payments'>('invoices');
   const stats = useApiGet('/finance/stats', undefined, canStats);
-  const list = useFinanceInvoices({ page: 1, limit: 50 });
-  const payments = useFinancePayments({ page: 1, limit: 50 }, canPayments && tab === 'payments');
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<string | null>(null);
+  const query = useDebounced(search.trim());
+  const list = usePagedList(['finance', 'invoices'], '/finance/invoices', { search: query || undefined, status: status ?? undefined });
+  const payments = usePagedList(['finance', 'payments'], '/finance/payments', {}, { enabled: canPayments && tab === 'payments' });
   const { refreshing, onRefresh } = useRefresh(list, ...(canStats ? [stats] : []), ...(canPayments && tab === 'payments' ? [payments] : []));
   const [open, setOpen] = useState(false);
   const active = tab === 'invoices' ? list : payments;
-  const items: any[] = active.data?.items ?? [];
+  const items: any[] = active.items;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.gray50 }} edges={['top']}>
@@ -48,6 +55,7 @@ function FinanceScreen() {
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing['3xl'] }}
         data={items}
         keyExtractor={(it) => it.id}
+        keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ gap: spacing.md, marginBottom: spacing.md }}>
             <ScreenTitle title="Finance" subtitle="Invoices and payments" />
@@ -94,13 +102,22 @@ function FinanceScreen() {
                 ))}
               </View>
             ) : null}
+            {tab === 'invoices' ? (
+              <>
+                <SearchField value={search} onChangeText={setSearch} placeholder="Search reference or client…" />
+                <FilterChips options={INVOICE_STATUSES} value={status} onChange={setStatus} />
+              </>
+            ) : null}
           </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
         renderItem={({ item }) => tab === 'invoices' ? <InvoiceRow item={item} /> : <PaymentRow item={item} />}
         ListEmptyComponent={
           <ListState query={active} skeletonHeight={90} skeletons={4}
-            empty={{ icon: <FileText color={colors.gray300} size={40} />, title: tab === 'invoices' ? 'No invoices yet' : 'No payments recorded' }} />
+            empty={{ icon: <FileText color={colors.gray300} size={40} />, title: tab === 'payments' ? 'No payments recorded' : query || status ? 'No matching invoices' : 'No invoices yet' }} />
+        }
+        ListFooterComponent={
+          <PagedFooter loaded={items.length} total={active.total} hasMore={!!active.hasNextPage} loading={active.isFetchingNextPage} failed={active.isFetchNextPageError} onMore={() => void active.fetchNextPage()} />
         }
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
@@ -117,8 +134,10 @@ function FinanceScreen() {
 }
 
 function InvoiceRow({ item }: { item: any }) {
+  const router = useRouter();
   const isOverdue = item.status === 'OVERDUE';
   return (
+    <Pressable onPress={() => router.push({ pathname: '/invoice/[id]', params: { id: item.id } } as any)} accessibilityRole="button">
     <Card>
       <View style={s.invHead}>
         <View style={[s.invIcon, { backgroundColor: isOverdue ? colors.red50 : colors.brand50 }]}>
@@ -128,7 +147,7 @@ function InvoiceRow({ item }: { item: any }) {
           <Text style={s.invRef}>{item.invoiceRef ?? item.id?.slice(0, 8)}</Text>
           <Text style={s.invMeta} numberOfLines={1}>{item.issuedToName ?? '—'}</Text>
         </View>
-        <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={STATUS_TONE[item.status] ?? 'gray'} />
+        <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={INVOICE_STATUS_TONE[item.status] ?? 'gray'} />
       </View>
       <View style={s.invFoot}>
         <View>
@@ -138,6 +157,7 @@ function InvoiceRow({ item }: { item: any }) {
         <Text style={s.invDate}>Due {item.dueAt ? new Date(item.dueAt).toLocaleDateString() : '—'}</Text>
       </View>
     </Card>
+    </Pressable>
   );
 }
 
@@ -149,7 +169,7 @@ function PaymentRow({ item }: { item: any }) {
           <Text style={s.invRef}>{fmtSAR(item.amountCents)} <Text style={s.invMeta}>{item.currency}</Text></Text>
           <Text style={s.invMeta}>{item.gateway ?? '—'}{item.gatewayRef ? ` · ${item.gatewayRef}` : ''}</Text>
         </View>
-        <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={PAYMENT_TONE[item.status] ?? 'gray'} />
+        <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={PAYMENT_STATUS_TONE[item.status] ?? 'gray'} />
       </View>
       <View style={s.invFoot}>
         <Text style={s.invDate}>{item.paidAt ? `Paid ${new Date(item.paidAt).toLocaleDateString()}` : item.failureReason ?? 'Not completed'}</Text>

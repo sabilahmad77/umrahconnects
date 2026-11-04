@@ -2,8 +2,12 @@ import { useLocalSearchParams } from 'expo-router';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Card, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
-import { useBooking } from '@/hooks/use-api';
-import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
+import { PayOnWebsite } from '@/components/PayOnWebsite';
+import { useBooking, useBookingInvoices } from '@/hooks/use-api';
+import { useAuthStore } from '@/lib/auth-store';
+import { hasCapability } from '@/lib/pure/access';
+import { bookingHasBalance, bookingPayUrl, formatMoney, outstandingCents } from '@/lib/pure/payments';
+import { colors, fontSize, radius, spacing } from '@/lib/theme';
 import { BOOKING_STATUS_TONE } from '../(tabs)/bookings';
 
 const date = (v?: string | null) => (v ? new Date(v).toLocaleDateString() : '—');
@@ -12,12 +16,19 @@ export default function BookingDetailRoute() {
   return <RequireModule module="bookings"><BookingDetail /></RequireModule>;
 }
 
-/** Read-only booking detail; every figure is the server's (GET /bookings/:id). Changes are made on the web. */
+/**
+ * Booking detail; every figure is the server's (GET /bookings/:id). Changes are made on the web,
+ * and so is collecting money: a booking's payment is taken on its invoice there.
+ */
 function BookingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const profile = useAuthStore((st) => st.profile);
+  const canCollect = hasCapability(profile, 'finance:payment:process');
   const booking = useBooking(typeof id === 'string' ? id : undefined);
+  const invoices = useBookingInvoices(typeof id === 'string' ? id : undefined, canCollect && hasCapability(profile, 'finance:invoice:read'));
   const { refreshing, onRefresh } = useRefresh(booking);
   const b = booking.data;
+  const balance = b ? outstandingCents(b.totalAmountCents, b.paidAmountCents) : null;
 
   return (
     <ScrollView
@@ -44,13 +55,24 @@ function BookingDetail() {
           </Card>
           <Card>
             <Text style={s.section}>Amounts</Text>
-            <Row label="Total" value={fmtSAR(b.totalAmountCents)} />
-            <Row label="Discount" value={fmtSAR(b.discountCents)} />
-            <Row label="Tax" value={fmtSAR(b.taxCents)} />
-            <Row label="Paid" value={fmtSAR(b.paidAmountCents)} />
-            <Row label="Balance" value={typeof b.totalAmountCents === 'number' && typeof b.paidAmountCents === 'number' ? fmtSAR(b.totalAmountCents - b.paidAmountCents) : '—'} />
+            <Row label="Total" value={formatMoney(b.totalAmountCents, b.currency)} />
+            <Row label="Discount" value={formatMoney(b.discountCents, b.currency)} />
+            <Row label="Tax" value={formatMoney(b.taxCents, b.currency)} />
+            <Row label="Paid" value={formatMoney(b.paidAmountCents, b.currency)} />
+            <Row label="Balance" value={balance === null ? '—' : formatMoney(balance, b.currency)} />
             <Text style={s.note}>Amounts and payment status come from the server. Record payments and change bookings in the web workspace.</Text>
           </Card>
+          {bookingHasBalance(b) ? (
+            <Card>
+              {canCollect ? (
+                <PayOnWebsite
+                  url={(web) => bookingPayUrl(web, b, invoices.data?.items ?? [])}
+                  onReturn={() => Promise.all([booking.refetch(), invoices.refetch()])}
+                  label="Collect payment on the website"
+                />
+              ) : <Text style={s.body}>Taking this payment needs the payment permission. Ask your finance team.</Text>}
+            </Card>
+          ) : null}
           {b.notes ? <Card><Text style={s.section}>Notes</Text><Text style={s.body}>{b.notes}</Text></Card> : null}
         </>
       ) : null}

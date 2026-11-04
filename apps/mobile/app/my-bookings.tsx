@@ -1,10 +1,13 @@
-import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Wallet } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, RequireModule, useRefresh } from '@/components/States';
-import { useMyListingBookings } from '@/hooks/use-api';
-import { WEB_URL } from '@/lib/config';
-import { colors, fmtSAR, fontSize, spacing } from '@/lib/theme';
+import { PayOnWebsite } from '@/components/PayOnWebsite';
+import { useCancelMyListingBooking, useMyListingBookings } from '@/hooks/use-api';
+import { describeApiError } from '@/lib/api';
+import { canPayListingBooking, customerMayCancel, formatMoney, webPages } from '@/lib/pure/payments';
+import { colors, fontSize, spacing } from '@/lib/theme';
 
 const STATUS_TONE: Record<string, any> = { PENDING: 'yellow', CONFIRMED: 'blue', PAID: 'green', COMPLETED: 'purple', CANCELLED: 'red', REFUNDED: 'gray' };
 const PAYMENT_TONE: Record<string, any> = { UNPAID: 'yellow', PARTIAL: 'blue', PAID: 'green', REFUNDED: 'gray' };
@@ -15,13 +18,34 @@ export default function MyBookingsRoute() {
 
 /**
  * A traveler's marketplace bookings (GET /marketplace/bookings/mine). Payment status is
- * shown exactly as the server reports it. Paying uses the web checkout (Stripe
- * Elements), which has no hosted-page URL the app could open, so it stays on the web.
+ * shown exactly as the server reports it. Paying happens on the website's own page (its
+ * checkout is Stripe Elements, with no hosted URL to open directly); on return the list is
+ * re-read from the server.
  */
 function MyBookings() {
   const list = useMyListingBookings();
+  const cancel = useCancelMyListingBooking();
+  const [cancelling, setCancelling] = useState<string | null>(null);
   const { refreshing, onRefresh } = useRefresh(list);
   const items: any[] = Array.isArray(list.data) ? list.data : list.data?.items ?? [];
+
+  const confirmCancel = (b: any) => Alert.alert(
+    'Cancel this booking?',
+    'The provider is told that you cancelled. Nothing has been paid, so there is nothing to refund.',
+    [
+      { text: 'Keep booking', style: 'cancel' },
+      {
+        text: 'Cancel booking', style: 'destructive',
+        onPress: async () => {
+          setCancelling(b.id);
+          try { await cancel.mutateAsync(b.id); }
+          // For example a payment started meanwhile, or the provider already confirmed.
+          catch (e) { Alert.alert('The booking could not be cancelled', describeApiError(e).message); }
+          finally { setCancelling(null); }
+        },
+      },
+    ],
+  );
 
   return (
     <FlatList
@@ -29,11 +53,6 @@ function MyBookings() {
       contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] }}
       data={items}
       keyExtractor={(b) => b.id}
-      ListHeaderComponent={WEB_URL && items.some((b) => b.paymentStatus !== 'PAID' && b.status === 'CONFIRMED') ? (
-        <Pressable onPress={() => void Linking.openURL(`${WEB_URL}/my-bookings`)} style={s.payBanner} accessibilityRole="link">
-          <Text style={s.payText}>Pay confirmed bookings securely on the Umrah Connect website →</Text>
-        </Pressable>
-      ) : null}
       renderItem={({ item }) => (
         <Card>
           <Text style={s.title} numberOfLines={2}>{item.listing?.name ?? 'Marketplace service'}</Text>
@@ -42,12 +61,26 @@ function MyBookings() {
             <StatusBadge label={`Payment: ${item.paymentStatus}`} tone={PAYMENT_TONE[item.paymentStatus] ?? 'gray'} />
           </View>
           <View style={s.foot}>
-            <Text style={s.amount}>{fmtSAR(Number(item.totalAmountCents))}</Text>
+            <Text style={s.amount}>{formatMoney(item.totalAmountCents, item.currency)}</Text>
             <Text style={s.meta}>
               {item.partySize} {item.partySize === 1 ? 'person' : 'people'}
               {item.startDate ? ` · ${new Date(item.startDate).toLocaleDateString()}` : ''}
             </Text>
           </View>
+          {canPayListingBooking(item) ? (
+            <View style={{ marginTop: spacing.md }}>
+              <PayOnWebsite
+                url={webPages.myBookings}
+                onReturn={list.refetch}
+                label={item.paymentStatus === 'PARTIAL' ? 'Pay the balance on the website' : 'Pay on the website'}
+              />
+            </View>
+          ) : null}
+          {customerMayCancel(item) ? (
+            <Pressable onPress={() => confirmCancel(item)} disabled={cancelling === item.id} style={s.cancel} accessibilityRole="button" hitSlop={6}>
+              <Text style={s.cancelText}>{cancelling === item.id ? 'Cancelling…' : 'Cancel booking'}</Text>
+            </Pressable>
+          ) : null}
         </Card>
       )}
       ListEmptyComponent={
@@ -64,6 +97,6 @@ const s = StyleSheet.create({
   foot: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.md },
   amount: { fontSize: fontSize.base, fontWeight: '700', color: colors.brand600 },
   meta: { fontSize: fontSize.xs, color: colors.gray500 },
-  payBanner: { backgroundColor: colors.brand50, padding: spacing.md, borderRadius: 14, marginBottom: spacing.sm },
-  payText: { color: colors.brand600, fontWeight: '600', fontSize: fontSize.sm },
+  cancel: { marginTop: spacing.md, alignSelf: 'flex-start' },
+  cancelText: { color: colors.red600, fontWeight: '600', fontSize: fontSize.sm },
 });
