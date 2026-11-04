@@ -8,7 +8,7 @@ describe('session contract consumption',()=>{
  it('coalesces concurrent cookie-only refresh without sending a stored refresh token',async()=>{
   let resolve!:(value:unknown)=>void;
   const post=vi.spyOn(axios,'post').mockImplementation(()=>new Promise(r=>{resolve=r;}) as any);
-  const first=refreshAccessToken();const second=refreshAccessToken();expect(post).toHaveBeenCalledTimes(1);expect(post).toHaveBeenCalledWith('/proxy-api/auth/refresh',{}, {withCredentials:true});resolve({data:{data:{accessToken:'unit-test-access-token'}}});expect(await first).toBe('unit-test-access-token');expect(await second).toBe('unit-test-access-token');
+  const first=refreshAccessToken();const second=refreshAccessToken();expect(post).toHaveBeenCalledTimes(1);expect(post).toHaveBeenCalledWith('/proxy-api/auth/refresh',{}, {withCredentials:true,timeout:30_000});resolve({data:{data:{accessToken:'unit-test-access-token'}}});expect(await first).toBe('unit-test-access-token');expect(await second).toBe('unit-test-access-token');
  });
  it('binds workspace permissions to the server profile and refuses incomplete metadata',async()=>{
   vi.spyOn(apiClient,'get').mockResolvedValueOnce({data:{data:{id:'server-user',roles:['HOTEL_MANAGER'],permissions:['hotel:allotment:read'],tenant:{id:'hotel-tenant',name:'Property',type:'VENDOR_HOTEL',status:'ACTIVE'},emailVerified:true,firstName:'Amina',lastName:'Hotel'}}});
@@ -28,7 +28,9 @@ describe('session refresh on authenticated account calls', () => {
   const storage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
   // The shared refresh promise is released on the next macrotask; let an earlier test's refresh settle first.
   await new Promise((r) => setTimeout(r, 5));
-  vi.stubGlobal('window', globalThis); vi.stubGlobal('localStorage', storage); vi.stubGlobal('sessionStorage', storage);
+  const shared: Record<string,string> = {};
+  const local = { getItem: (k: string) => shared[k] ?? null, setItem: (k: string, v: string) => { shared[k] = v; }, removeItem: (k: string) => { delete shared[k]; } };
+  vi.stubGlobal('window', globalThis); vi.stubGlobal('localStorage', local); vi.stubGlobal('sessionStorage', storage);
   try {
    const refresh = vi.spyOn(axios, 'post').mockResolvedValue({ data: { data: { accessToken: 'fresh-access-token' } } });
    const seen: string[] = [];
@@ -39,7 +41,7 @@ describe('session refresh on authenticated account calls', () => {
    };
    const res = await apiClient.post("/auth/change-password", { currentPassword: "a", newPassword: "b" }, { adapter });
    expect(res.status).toBe(200);
-   expect(refresh).toHaveBeenCalledWith('/proxy-api/auth/refresh', {}, { withCredentials: true });
+   expect(refresh).toHaveBeenCalledWith('/proxy-api/auth/refresh', {}, { withCredentials: true, timeout: 30_000 });
    expect(seen).toEqual(['Bearer expired-access-token', 'Bearer fresh-access-token']);
   } finally { vi.unstubAllGlobals(); }
  });

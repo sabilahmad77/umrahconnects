@@ -2,11 +2,13 @@
 
 import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { getStoredUser, getToken, clearAuth, isTokenExpired, type StoredUser, type DashboardType } from '@/lib/auth';
+import { getStoredUser, getToken, setToken, clearAuth, clearToken, decodeJwt, isTokenExpired, type StoredUser, type DashboardType } from '@/lib/auth';
 import { loadSessionUser } from '@/lib/session';
 import { landingPathFor } from '@/lib/workspace-access';
 import { toast } from 'sonner';
-import { apiClient, refreshAccessToken } from '@/lib/api';
+import { apiClient, expiredSessionUrl, isTransientFailure, refreshAccessToken, refreshFailureWasTransient, withSessionLock } from '@/lib/api';
+import { onSessionMessage } from '@/lib/session-channel';
+import { clearSessionData } from '@/lib/session-data';
 
 interface AuthContextValue {
   user: StoredUser | null;
@@ -80,7 +82,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // session on the next page, so the user is told instead of shown a false
     // "signed out".
     try {
-      await apiClient.post('/auth/logout', {});
+      await withSessionLock(() => apiClient.post('/auth/logout', {}));
     } catch {
       toast.error('Your server session could not be signed out. Try again.');
       return;
@@ -90,6 +92,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     redirected.current = false;
     window.location.href = '/login';
   }, []);
+
+  // Each tab holds its own access token, so what another tab does to the session is announced.
+  useEffect(() => onSessionMessage((message) => {
+    const mine = decodeJwt(getToken() ?? '')?.sub;
+    if (message.type === 'signed-out') {
+      clearAuth({ announce: false });
+      setUserState(null);
+      if (!isPublicPath(window.location.pathname)) window.location.href = expiredSessionUrl(window.location);
+    } else if (message.type === 'token') {
+      const next = decodeJwt(message.token)?.sub;
+      if (next && (!mine || next === mine)) setToken(message.token);
+    } else if (mine && message.sub !== mine) {
+      // Another account signed in on this browser: its refresh cookie replaced this tab's.
+      clearToken();
+      clearSessionData();
+      window.location.reload();
+    }
+  }), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -103,7 +123,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         setUserState(boundUser); setIsLoaded(true); redirected.current = false;
         if (shouldBounceLoggedInUser(pathname)) router.push(landingPathFor(boundUser));
-      } catch { bounceToLogin(); }
+      } catch (error) {
+        if (isTransientFailure(error)) unconfirmed();
+        else bounceToLogin();
+      }
+    };
+
+    // No answer from the API says nothing about the session: keep it, and do not claim it ended.
+    const unconfirmed = () => {
+      if (cancelled) return;
+      setUserState(null);
+      setIsLoaded(true);
+      if (!isPublic && !redirected.current) {
+        redirected.current = true;
+        const query = new URLSearchParams({ reason: 'session-unconfirmed' });
+        if (pathname) query.set('returnTo', pathname + window.location.search);
+        router.push(`/login?${query.toString()}`);
+      }
     };
 
     const bounceToLogin = () => {
@@ -148,6 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       (async () => {
         const accessToken = await refreshAccessToken(); // shared/coalesced with apiClient
         if (accessToken) void settleLoggedIn();
+        else if (refreshFailureWasTransient()) unconfirmed();
         else bounceToLogin();
       })();
       return () => { cancelled = true; };

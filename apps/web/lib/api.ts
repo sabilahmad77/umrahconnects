@@ -1,5 +1,6 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
-import { getToken, setToken, clearAuth } from '@/lib/auth';
+import { getToken, setToken, clearAuth, isTokenExpired } from '@/lib/auth';
+import { publishSession } from '@/lib/session-channel';
 import { singleFlight, writeKey } from '@/lib/single-flight';
 import { idempotencyKeyFor } from '@/lib/idempotency-key';
 
@@ -11,23 +12,98 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '/proxy-api';
 // navigation gate) all await ONE in-flight refresh instead of each firing their
 // own — this eliminates the race that intermittently bounced users to /login.
 let refreshInFlight: Promise<string | null> | null = null;
+let lastRefreshTransient = false;
+
+/**
+ * The refresh token rotates on every use and the cookie is shared by all tabs. Two
+ * tabs presenting it at once end the session: the loser's 401 also clears the
+ * cookie the winner just received. So refreshes, and the sign-out that revokes the
+ * token, take turns across tabs. Bounded, because the holder may be a frozen tab.
+ */
+const SESSION_LOCK = 'uc:session-refresh';
+const LOCK_WAIT_MS = 35_000;
+export function withSessionLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (!locks) return withStorageLease(fn);
+  // AbortSignal.timeout is newer than Web Locks; without it the wait is simply not bounded.
+  const options = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(LOCK_WAIT_MS) } : {};
+  return locks.request(SESSION_LOCK, options, fn) as Promise<T>;
+}
+
+/**
+ * The same turn-taking for browsers without Web Locks (Safari before 15.4, plain-HTTP
+ * origins), as a best-effort lease in localStorage: claim, wait, and see whose claim
+ * survived. A tab that dies holding it only delays the others until the lease lapses.
+ */
+const LEASE_MS = 10_000;
+const LEASE_SETTLE_MS = 60;
+async function withStorageLease<T>(fn: () => Promise<T>): Promise<T> {
+  if (typeof localStorage === 'undefined') return fn();
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const me = `${Date.now()}.${Math.random()}`;
+  const giveUpAt = Date.now() + LOCK_WAIT_MS;
+  let mine = false;
+  try {
+    while (!mine && Date.now() < giveUpAt) {
+      const held = localStorage.getItem(SESSION_LOCK);
+      if (!held || Number(held.split('|')[0]) < Date.now()) {
+        localStorage.setItem(SESSION_LOCK, `${Date.now() + LEASE_MS}|${me}`);
+        await pause(LEASE_SETTLE_MS);
+        mine = localStorage.getItem(SESSION_LOCK)?.endsWith(`|${me}`) ?? false;
+      }
+      if (!mine) await pause(LEASE_SETTLE_MS + Math.random() * 200);
+    }
+  } catch {
+    /* storage blocked: nothing to coordinate with */
+  }
+  try {
+    return await fn();
+  } finally {
+    if (mine) {
+      try { localStorage.removeItem(SESSION_LOCK); } catch {}
+    }
+  }
+}
+
+/**
+ * True when an error says nothing about the session itself: no answer, a server
+ * fault or a rate limit. The session may be perfectly valid, so it is not ended.
+ */
+export function isTransientFailure(error: unknown): boolean {
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  return status === undefined ? !!(error as { request?: unknown; name?: string })?.request || (error as { name?: string })?.name === 'TimeoutError' : status === 429 || status >= 500;
+}
+
+/** Whether the last failed refresh (a `null` result) was {@link isTransientFailure} rather than a refused session. */
+export function refreshFailureWasTransient(): boolean {
+  return lastRefreshTransient;
+}
+
 export function refreshAccessToken(): Promise<string | null> {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
+    const before = getToken();
+    lastRefreshTransient = false;
     try {
-      // The refresh token lives in an httpOnly cookie the API sets (`uc_rt`, or
-      // `__Host-uc_rt` in production). Page scripts cannot read it, which is the
-      // point: it used to sit in localStorage where any XSS could lift it. The
-      // browser talks to the API same-origin through /proxy-api, so the cookie
-      // rides along on its own and the body stays empty.
-      const { data } = await axios.post(`${API_URL}/auth/refresh`, {}, { withCredentials: true });
-      const accessToken = data?.data?.accessToken ?? data?.accessToken;
-      if (!accessToken) return null;
-      setToken(accessToken);
-      try { sessionStorage.setItem('accessToken', accessToken); } catch {}
-      try { localStorage.removeItem('refreshToken'); } catch {}
-      return accessToken;
-    } catch {
+      return await withSessionLock(async () => {
+        // Another tab refreshed while this one waited its turn and shared the result: no second rotation.
+        const shared = getToken();
+        if (shared && shared !== before && !isTokenExpired(shared)) return shared;
+        // The refresh token lives in an httpOnly cookie the API sets (`uc_rt`, or
+        // `__Host-uc_rt` in production). Page scripts cannot read it, which is the
+        // point: it used to sit in localStorage where any XSS could lift it. The
+        // browser talks to the API same-origin through /proxy-api, so the cookie
+        // rides along on its own and the body stays empty.
+        const { data } = await axios.post(`${API_URL}/auth/refresh`, {}, { withCredentials: true, timeout: 30_000 });
+        const accessToken = data?.data?.accessToken ?? data?.accessToken;
+        if (!accessToken) return null;
+        setToken(accessToken);
+        publishSession({ type: 'token', token: accessToken });
+        try { localStorage.removeItem('refreshToken'); } catch {}
+        return accessToken;
+      });
+    } catch (error) {
+      lastRefreshTransient = isTransientFailure(error);
       return null;
     } finally {
       // allow the next distinct refresh cycle
@@ -44,9 +120,10 @@ export const apiClient = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-// Attach access token on every request (cookie-primary)
-apiClient.interceptors.request.use((config) => {
+// Attach the access token on every request; a refresh under way decides which one that is.
+apiClient.interceptors.request.use(async (config) => {
   if (typeof window !== 'undefined') {
+    if (refreshInFlight && !isCredentialEndpoint(config.url)) await refreshInFlight;
     const token = getToken();
     if (token) config.headers.Authorization = `Bearer ${token}`;
   }
@@ -93,6 +170,8 @@ apiClient.interceptors.response.use(
         original.headers.Authorization = `Bearer ${accessToken}`;
         return apiClient(original);
       }
+      // The API could not answer: the session may be fine, so the page shows its own failure and can retry.
+      if (refreshFailureWasTransient()) return Promise.reject(error);
       // Genuine auth failure (no/invalid refresh token). Redirect with returnTo so
       // the user resumes their page after re-login, instead of a silent bounce.
       if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {

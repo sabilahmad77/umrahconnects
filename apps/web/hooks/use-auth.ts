@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api';
+import { apiClient, withSessionLock } from '@/lib/api';
 import { acceptSession } from '@/lib/session';
 import { clearAuth, getStoredUser, type StoredUser, type DashboardType } from '@/lib/auth';
 import type { PreferencesUpdate, UserPreferences } from '@/lib/preferences';
@@ -91,7 +91,7 @@ export function useAuth() {
     // Empty body: the API revokes whichever refresh token the httpOnly cookie
     // carries, and clears the cookie. A failure is surfaced to the caller rather
     // than hidden, because the cookie would otherwise silently resume the session.
-    await apiClient.post('/auth/logout', {});
+    await withSessionLock(() => apiClient.post('/auth/logout', {}));
     clearAuth();
     window.location.href = '/login';
   }, []);

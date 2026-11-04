@@ -1,6 +1,7 @@
 import { apiClient } from './api';
 import { clearAuth, decodeJwt, inferDashboardType, setToken, setStoredUser, type StoredUser } from './auth';
 import { clearSessionData } from './session-data';
+import { publishSession } from './session-channel';
 
 /** Bind UI scope to the authenticated server profile, never a stored persona. */
 export async function loadSessionUser(): Promise<StoredUser> {
@@ -25,6 +26,8 @@ export async function acceptSession(accessToken: string): Promise<StoredUser> {
   clearSessionData();
   setToken(accessToken);
   try { localStorage.removeItem('refreshToken'); } catch {}
+  // The refresh cookie now belongs to this account, in every tab of this browser.
+  publishSession({ type: 'signed-in', sub: decoded.sub });
   return loadSessionUser();
 }
 
@@ -32,7 +35,7 @@ export async function acceptSession(accessToken: string): Promise<StoredUser> {
  * Why the person is on the sign-in page (`/login?reason=`), set by the app when
  * it ended the session on purpose or found it ended. Unknown values show nothing.
  */
-export type SignInReason = 'session-expired' | 'password-changed' | 'signed-out-everywhere' | 'password-set';
+export type SignInReason = 'session-expired' | 'password-changed' | 'signed-out-everywhere' | 'password-set' | 'session-unconfirmed';
 
 const SIGN_IN_NOTICES: Record<SignInReason, { tone: 'info'; title: string; body: string }> = {
   'session-expired': {
@@ -54,6 +57,11 @@ const SIGN_IN_NOTICES: Record<SignInReason, { tone: 'info'; title: string; body:
     tone: 'info',
     title: 'Password saved',
     body: 'Sign in with your email and new password.',
+  },
+  'session-unconfirmed': {
+    tone: 'info',
+    title: 'We could not confirm your session',
+    body: 'Umrah Connect could not be reached, so nothing was signed out. Check your connection and reload, or sign in again.',
   },
 };
 

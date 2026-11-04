@@ -2,6 +2,7 @@
 
 import { clearIdempotencyKeys } from './idempotency-key';
 import { clearSessionData } from './session-data';
+import { publishSession } from './session-channel';
 
 export type UserRole =
   | 'OPERATOR_ADMIN'
@@ -73,23 +74,51 @@ function deleteCookie(name: string) {
   document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
 }
 
-// ─── Token storage (cookie-primary, localStorage fallback) ────────────────────
+// ─── Access token: this tab only ──────────────────────────────────────────────
+//
+// Held in memory and in this tab's sessionStorage (gone with the tab, never sent
+// anywhere), and never in a cookie or localStorage: those outlive the session, reach
+// every tab and, the cookie, ride along on every request. A tab without one restores
+// it through the httpOnly refresh cookie (`refreshAccessToken` in lib/api.ts).
+//
+// sessionStorage rather than memory alone: a memory-only token makes every reload
+// rotate the refresh token, and a reload that interrupts that rotation ends the
+// session (POST /auth/refresh answers the second use of a just-rotated token with a
+// 401 and clears the cookie; reproduced in scripts/journeys.mjs, session section).
+
+const TOKEN_KEY = 'accessToken';
+let tabToken: string | null = null;
+let legacySwept = false;
+
+/** Copies older builds left in shared storage must not stay there or be read back. */
+function sweepLegacyTokens() {
+  if (legacySwept || typeof window === 'undefined') return;
+  legacySwept = true;
+  deleteCookie(TOKEN_KEY);
+  try { localStorage.removeItem(TOKEN_KEY); } catch {}
+}
 
 export function getToken(): string | null {
   if (typeof window === 'undefined') return null;
-  return getCookie('accessToken') || localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken') || null;
+  sweepLegacyTokens();
+  if (tabToken) return tabToken;
+  try { tabToken = sessionStorage.getItem(TOKEN_KEY); } catch {}
+  return tabToken;
 }
 
 export function setToken(token: string) {
-  setCookie('accessToken', token, 7);
-  try { localStorage.setItem('accessToken', token); } catch {}
-  try { sessionStorage.setItem('accessToken', token); } catch {}
+  // Module state on the server would be shared between requests.
+  if (typeof window === 'undefined') return;
+  sweepLegacyTokens();
+  tabToken = token;
+  try { sessionStorage.setItem(TOKEN_KEY, token); } catch {}
 }
 
 export function clearToken() {
-  deleteCookie('accessToken');
-  try { localStorage.removeItem('accessToken'); } catch {}
-  try { sessionStorage.removeItem('accessToken'); } catch {}
+  tabToken = null;
+  deleteCookie(TOKEN_KEY);
+  try { localStorage.removeItem(TOKEN_KEY); } catch {}
+  try { sessionStorage.removeItem(TOKEN_KEY); } catch {}
 }
 
 // ─── User storage (cookie-primary) ────────────────────────────────────────────
@@ -111,18 +140,18 @@ export function setStoredUser(user: StoredUser) {
   try { localStorage.setItem('currentUser', json); } catch {}
 }
 
-export function clearAuth() {
-  deleteCookie('accessToken');
+export function clearAuth({ announce = true }: { announce?: boolean } = {}) {
+  clearToken();
   deleteCookie('currentUser');
-  try { localStorage.removeItem('accessToken'); } catch {}
   // The refresh token is an httpOnly cookie the API clears on logout; this only
   // sweeps up values older builds left behind in localStorage.
   try { localStorage.removeItem('refreshToken'); } catch {}
   try { localStorage.removeItem('currentUser'); } catch {}
-  try { sessionStorage.removeItem('accessToken'); } catch {}
   // Nothing the ended session fetched or submitted may outlive it on this device.
   clearSessionData();
   clearIdempotencyKeys();
+  // Other tabs hold their own copy of the access token and would stay signed in until it expired.
+  if (announce) publishSession({ type: 'signed-out' });
 }
 
 // ─── JWT utilities ────────────────────────────────────────────────────────────
