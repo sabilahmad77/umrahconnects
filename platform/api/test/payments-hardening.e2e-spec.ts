@@ -762,6 +762,31 @@ describe('payments hardening: webhooks, ordering, manipulation, concurrency', ()
       expect([row.status, Number(row.paidCents)]).toEqual(['PARTIALLY_PAID', 170_000]);
     });
 
+    it('a replacement for a voided invoice keeps the deposit, so it cannot be collected twice', async () => {
+      const pkg = await ok(w.opA, 'post', '/packages', { name: `Reissue ${uniq()}`, type: 'UMRAH', priceAdult: 2000 });
+      const booking = await ok(w.opA, 'post', '/bookings', {
+        packageId: pkg.id,
+        departureDate: day(30),
+        returnDate: day(40),
+        paxAdult: 1,
+        depositAmount: 500,
+      });
+      const first = await ok(w.opA, 'post', `/bookings/${booking.id}/generate-invoice`);
+      expect(first.paidCents).toBe(50_000);
+      await ok(w.opA, 'put', `/finance/invoices/${first.id}/issue`);
+      await ok(w.opA, 'put', `/finance/invoices/${first.id}/void`);
+
+      const second = await ok(w.opA, 'post', `/bookings/${booking.id}/generate-invoice`);
+      expect(second.id).not.toBe(first.id);
+      expect([second.totalCents, second.paidCents]).toEqual([200_000, 50_000]);
+      const moved = await ctx.prisma.payment.findMany({ where: { bookingId: booking.id } });
+      expect(moved.map((p) => [p.gateway, p.invoiceId, Number(p.amountCents)])).toEqual([['booking_deposit', second.id, 50_000]]);
+
+      await ok(w.opA, 'put', `/finance/invoices/${second.id}/issue`);
+      const card = await ok(w.opA, 'post', '/payments/intents', { invoiceId: second.id });
+      expect(card.amountCents).toBe(150_000);
+    });
+
     it('lifecycle moves follow the booking workflow', async () => {
       const pkg = await ok(w.opA, 'post', '/packages', {
         name: `Flow ${uniq()}`,

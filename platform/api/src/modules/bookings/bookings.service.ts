@@ -411,8 +411,14 @@ export class BookingsService {
       // payments, so the invoice's paid total is backed by payment records
       // (and a card payment can never collect it a second time).
       const settled = { in: ['COMPLETED', 'PARTIALLY_REFUNDED'] as any };
+      // That includes money left on an invoice that was voided or cancelled.
       await tx.payment.updateMany({
-        where: { tenantId, bookingId, invoiceId: null, status: settled },
+        where: {
+          tenantId,
+          bookingId,
+          status: settled,
+          OR: [{ invoiceId: null }, { invoice: { status: { in: ['VOID', 'CANCELLED'] as any } } }],
+        },
         data: { invoiceId: created.id },
       });
       const backed = await tx.payment.aggregate({
