@@ -10,6 +10,16 @@ export function refreshCookieName(secure: boolean) {
   return secure ? '__Host-uc_rt' : 'uc_rt';
 }
 
+/**
+ * A native app has no httpOnly cookie to protect its refresh token; it keeps the
+ * token in the device keychain and needs it in the response body. A browser cannot
+ * pass for one: it sends `Origin` on every POST and page scripts cannot remove it,
+ * so an XSS payload that adds the header still never sees a refresh token.
+ */
+export function isNativeClient(req: Request): boolean {
+  return req.headers?.['x-uc-client'] === 'native' && !req.headers?.origin;
+}
+
 export function readCookie(req: Request, name: string): string | undefined {
   const header = req.headers?.cookie;
   if (!header) return undefined;

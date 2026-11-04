@@ -56,6 +56,23 @@ describe('N-FORM-1: identical creates happen once', () => {
     for (const r of responses) expect(r.body).toEqual(responses[0].body);
   });
 
+  it('B1: a repeated partial refund pays out once; a new key is a new refund', async () => {
+    const pkg = await ok(w.opA, '/packages', { name: `Refund ${uniq()}`, type: 'UMRAH', priceAdult: 1000 });
+    const booking = await ok(w.opA, '/bookings', { packageId: pkg.id, paxAdult: 1, depositAmount: 500 });
+    const payment = await ctx.prisma.payment.findFirstOrThrow({ where: { bookingId: booking.id } });
+    const path = `/finance/payments/${payment.id}/refund`;
+
+    const key = randomUUID();
+    const responses = await fiveTimes(w.financeA, path, { amount: 100 }, key);
+    expect(responses.map((r) => r.status)).toEqual(Array(5).fill(201));
+    const once = await ctx.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+    expect(Number(once.refundedCents)).toBe(10_000);
+
+    expect((await post(w.financeA, path, { amount: 100 }, randomUUID())).status).toBe(201);
+    const twice = await ctx.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+    expect(Number(twice.refundedCents)).toBe(20_000);
+  });
+
   it('the same five-at-once submission on three more create routes', async () => {
     // Hotel (an operator's own property record)
     const hotelName = `Idem Hotel ${uniq()}`;

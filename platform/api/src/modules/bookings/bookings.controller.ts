@@ -8,10 +8,13 @@ import {
   Param,
   Query,
   ParseUUIDPipe,
+  Req,
+  ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { TenantId, CurrentUser } from '../../common/decorators/tenant.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
+import { RbacService } from '../rbac/rbac.service';
 import { BookingsService } from './bookings.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import {
@@ -32,7 +35,10 @@ import { UpdatePackageDto } from './dto/update-package.dto';
 @Controller({ version: '1' })
 @ApiBearerAuth()
 export class BookingsController {
-  constructor(private readonly bookingsService: BookingsService) {}
+  constructor(
+    private readonly bookingsService: BookingsService,
+    private readonly rbac: RbacService,
+  ) {}
 
   // ─── Bookings ───────────────────────────────────────────────────────────────
 
@@ -55,7 +61,11 @@ export class BookingsController {
   @Post('bookings')
   @RequirePermissions('booking:booking:create')
   @ApiOperation({ summary: 'Create a new booking with pilgrim assignments' })
-  async create(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Body() dto: CreateBookingDto) {
+  async create(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Body() dto: CreateBookingDto, @Req() req: any) {
+    // A deposit is money received, so it needs the same capability as recording a payment.
+    if (Number(dto.depositAmount ?? 0) > 0 && !(await this.rbac.permissionsFor(req)).has('finance:payment:process')) {
+      throw new ForbiddenException('Missing required permissions: finance:payment:process');
+    }
     const data = await this.bookingsService.create(tenantId, user?.sub ?? null, dto);
     return { success: true, data };
   }

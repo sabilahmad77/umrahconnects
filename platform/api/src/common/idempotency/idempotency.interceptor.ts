@@ -35,10 +35,10 @@ import { currentDbContext } from '../../prisma/db-context';
  *     for a different request, which no answer can be right for.
  *
  * A request without the header is untouched — this adds a guarantee, it does not
- * change any existing behaviour. Money is deliberately out of scope: payments
+ * change any existing behaviour. Charges are deliberately out of scope: payments
  * carry their own, older idempotency (Payment.idempotencyKey) which also reaches
- * the provider, and two layers of replay over one charge is how double refunds
- * are born.
+ * the provider. Refunds are in scope: nothing else tells a repeated partial refund
+ * from a second one, because the provider reference moves with the refunded total.
  */
 
 /** How long a key is honoured. A retry after this window is a new request. */
@@ -53,13 +53,12 @@ const SWEEP_PROBABILITY = 0.02;
  * Paths that settle duplicates themselves and must not be wrapped in a second
  * layer of replay (tested by test/idempotency.e2e-spec.ts).
  *  - /auth/*   a session or a credential check — replaying a login is not a create.
- *  - money     payments and the finance routes that record or refund one.
+ *  - money     payments and the finance route that records one (refunds excepted).
  */
 const EXEMPT = [
   /^\/auth(\/|$)/,
-  /^\/payments(\/|$)/,
+  /^\/payments(?!\/[^/]+\/refund$)(\/|$)/,
   /^\/finance\/invoices\/[^/]+\/payments$/,
-  /^\/finance\/payments\/[^/]+\/refund$/,
 ];
 
 export function isExemptPath(path: string): boolean {

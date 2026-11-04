@@ -148,26 +148,45 @@ export class BookingsService {
     const requested = normalizeBookingStatus(dto.status);
     const status = derivedBookingStatus(requested, paidAmountCents, totalAmountCents, paidAmountCents);
 
-    const booking = await this.prisma.booking.create({
-      data: {
-        tenantId,
-        bookingRef,
-        packageId: pkg ? pkg.id : null,
-        createdBy: safeCreatedBy,
-        status: status as any,
-        currency: dto.currency ?? 'SAR',
-        totalAmountCents,
-        paidAmountCents,
-        discountCents: BigInt(0),
-        taxCents: BigInt(0),
-        departureDate: dto.departureDate ? new Date(dto.departureDate) : undefined,
-        returnDate: dto.returnDate ? new Date(dto.returnDate) : undefined,
-        notes: dto.notes,
-        pilgrims: uniquePilgrimIds.length > 0
-          ? { create: uniquePilgrimIds.map((pilgrimId: string) => ({ tenantId, pilgrimId })) }
-          : undefined,
-      },
-      include: { package: { select: { id: true, name: true } }, pilgrims: true },
+    const booking = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.booking.create({
+        data: {
+          tenantId,
+          bookingRef,
+          packageId: pkg ? pkg.id : null,
+          createdBy: safeCreatedBy,
+          status: status as any,
+          currency: dto.currency ?? 'SAR',
+          totalAmountCents,
+          paidAmountCents,
+          discountCents: BigInt(0),
+          taxCents: BigInt(0),
+          departureDate: dto.departureDate ? new Date(dto.departureDate) : undefined,
+          returnDate: dto.returnDate ? new Date(dto.returnDate) : undefined,
+          notes: dto.notes,
+          pilgrims: uniquePilgrimIds.length > 0
+            ? { create: uniquePilgrimIds.map((pilgrimId: string) => ({ tenantId, pilgrimId })) }
+            : undefined,
+        },
+        include: { package: { select: { id: true, name: true } }, pilgrims: true },
+      });
+      // A paid amount always has a payment behind it, so it can be seen and refunded.
+      if (paidAmountCents > BigInt(0)) {
+        await tx.payment.create({
+          data: {
+            tenantId,
+            bookingId: created.id,
+            amountCents: paidAmountCents,
+            currency: created.currency,
+            gateway: 'booking_deposit',
+            gatewayRef: bookingRef,
+            status: 'COMPLETED',
+            paidAt: new Date(),
+            idempotencyKey: `deposit-${created.id}-${randomUUID()}`,
+          },
+        });
+      }
+      return created;
     });
 
     // Notification engine: booking-created event for the creator

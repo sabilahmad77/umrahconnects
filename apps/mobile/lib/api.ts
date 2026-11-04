@@ -8,16 +8,19 @@ import { currentAccessToken, loadTokens, saveTokens, tokensFromResponse } from '
  * lib/config.ts; refresh and logout use a second, interceptor-free client on the
  * SAME base URL, so a session is never refreshed against a different server.
  */
+/** `X-UC-Client` asks the API for the refresh token in the body: an app has no httpOnly cookie. */
+const CLIENT_HEADERS = { 'Content-Type': 'application/json', 'X-UC-Client': 'native' };
+
 export const apiClient = axios.create({
   baseURL: API_URL,
   timeout: 20_000,
-  headers: { 'Content-Type': 'application/json' },
+  headers: CLIENT_HEADERS,
 });
 
 const authClient = axios.create({
   baseURL: API_URL,
   timeout: 20_000,
-  headers: { 'Content-Type': 'application/json' },
+  headers: CLIENT_HEADERS,
 });
 
 /** Endpoints whose 401 means "wrong input", not "expired session". */
@@ -84,8 +87,7 @@ apiClient.interceptors.response.use(
 );
 
 /**
- * `POST /auth/logout`, with the refresh token in the body when this device holds one
- * (servers with AUTH_REFRESH_TOKEN_IN_BODY=false never hand one out). Best effort:
+ * `POST /auth/logout` with the refresh token this device holds. Best effort:
  * local sign-out happens regardless.
  */
 export async function revokeRefreshToken(refreshToken: string | null): Promise<void> {

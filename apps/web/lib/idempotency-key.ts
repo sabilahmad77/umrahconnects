@@ -35,8 +35,8 @@ const PREFIX = 'uc:idem:';
 /** Attempts longer than this are not worth remembering; the key is per-call. */
 const MAX_SLOT_LENGTH = 4_000;
 
-/** Paths that settle duplicates themselves — money and sessions (the API agrees). */
-const EXEMPT = [/^\/auth(\/|$)/, /^\/payments(\/|$)/, /^\/finance\/invoices\/[^/]+\/payments$/, /^\/finance\/payments\/[^/]+\/refund$/];
+/** Paths that settle duplicates themselves — charges and sessions (the API agrees). */
+const EXEMPT = [/^\/auth(\/|$)/, /^\/payments(?!\/[^/]+\/refund$)(\/|$)/, /^\/finance\/invoices\/[^/]+\/payments$/];
 
 /** Same-tab fallback when localStorage is unavailable (private mode, blocked site data). */
 const memory = new Map<string, { id: string; at: number }>();
@@ -52,17 +52,6 @@ function uuid(): string {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
-/**
- * A key for one money attempt the shared client exempts (refunds). The API does
- * not settle refund keys yet (backend item B1); sending one per attempt costs
- * nothing today and lets a repeated or retried refund be refused once it does.
- * The key rides on the request config, so the retry after a token refresh
- * replays the same attempt.
- */
-export function refundAttemptKey(): string {
-  return uuid();
 }
 
 /** The request body as a comparable string, or `null` when it cannot be compared. */

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
-import { refundAttemptKey } from '@/lib/idempotency-key';
 import { apiErrorMessage } from '@/lib/api-error';
 import {
   checkoutReducer,
@@ -61,7 +60,7 @@ function useGatewayMutation<TArgs>(fn: (args: TArgs) => Promise<any>) {
 export function useRefundPayment() {
   return useGatewayMutation(
     async ({ id, amount, reason }: { id: string; amount?: number; reason?: string }) =>
-      (await apiClient.post(`/payments/${id}/refund`, { amount, reason }, { headers: { 'Idempotency-Key': refundAttemptKey() } })).data.data,
+      (await apiClient.post(`/payments/${id}/refund`, { amount, reason })).data.data,
   );
 }
 

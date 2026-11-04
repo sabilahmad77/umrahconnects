@@ -692,6 +692,21 @@ describe('payments hardening: webhooks, ordering, manipulation, concurrency', ()
         200_000,
         50_000,
       ]);
+      // B2: the paid amount has a payment behind it, and taking one needs the capability.
+      expect(
+        (await ctx.prisma.payment.findMany({ where: { bookingId: booking.id } })).map((p) => [
+          p.gateway,
+          Number(p.amountCents),
+          p.status,
+        ]),
+      ).toEqual([['booking_deposit', 50_000, 'COMPLETED']]);
+      const denied = await call(w.staffA, 'post', '/bookings', {
+        packageId: pkg.id,
+        paxAdult: 2,
+        depositAmount: 500,
+      });
+      expect(denied.status).toBe(403);
+      expect(JSON.stringify(denied.body)).toContain('finance:payment:process');
 
       // Nobody types a paid amount or a paid status in.
       expect(

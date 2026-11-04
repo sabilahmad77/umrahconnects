@@ -27,7 +27,7 @@ import { ChangePasswordDto, ForgotPasswordDto, OAuthTicketDto, ResetPasswordDto,
 import { Public } from '../../common/decorators/public.decorator';
 import { AllowPendingTenant, AnyAuthenticated } from '../../common/decorators/access.decorator';
 import { CurrentUser } from '../../common/decorators/tenant.decorator';
-import { clearCookie, readCookie, refreshCookieName, setCookie } from './session-cookie';
+import { clearCookie, isNativeClient, readCookie, refreshCookieName, setCookie } from './session-cookie';
 import type { Principal } from './principal';
 
 const MIN = 60_000;
@@ -54,13 +54,16 @@ export class AuthController {
     return { ip: (req as any).clientIp ?? req.ip, userAgent: req.headers['user-agent'] };
   }
 
-  private issue(res: Response, tokens: AuthTokens) {
-    setCookie(res, refreshCookieName(this.secureCookies), tokens.refreshToken, {
-      maxAgeMs: this.authService.refreshTtlSeconds * 1000,
-      secure: this.secureCookies,
-    });
+  private issue(req: Request, res: Response, tokens: AuthTokens) {
+    const native = isNativeClient(req);
+    if (!native) {
+      setCookie(res, refreshCookieName(this.secureCookies), tokens.refreshToken, {
+        maxAgeMs: this.authService.refreshTtlSeconds * 1000,
+        secure: this.secureCookies,
+      });
+    }
     const body: Partial<AuthTokens> = { accessToken: tokens.accessToken, expiresIn: tokens.expiresIn };
-    if (this.refreshInBody) body.refreshToken = tokens.refreshToken;
+    if (native || this.refreshInBody) body.refreshToken = tokens.refreshToken;
     return { success: true, data: body };
   }
 
@@ -71,7 +74,7 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 10 * MIN } })
   @ApiOperation({ summary: 'Create a traveler account (community organization, Traveler role)' })
   async register(@Body() dto: RegisterDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.issue(res, await this.authService.register(dto, this.ctx(req)));
+    return this.issue(req, res, await this.authService.register(dto, this.ctx(req)));
   }
 
   @Public()
@@ -80,7 +83,7 @@ export class AuthController {
   @Throttle({ default: { limit: 30, ttl: 5 * MIN }, account: { limit: 8, ttl: 5 * MIN } })
   @ApiOperation({ summary: 'Sign in with email + password' })
   async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.issue(res, await this.authService.login(dto, this.ctx(req)));
+    return this.issue(req, res, await this.authService.login(dto, this.ctx(req)));
   }
 
   @Public()
@@ -92,7 +95,7 @@ export class AuthController {
     const token = dto?.refreshToken ?? readCookie(req, refreshCookieName(this.secureCookies));
     if (!token) throw new UnauthorizedException('Invalid or expired refresh token');
     try {
-      return this.issue(res, await this.authService.refreshTokens(token, this.ctx(req)));
+      return this.issue(req, res, await this.authService.refreshTokens(token, this.ctx(req)));
     } catch (err) {
       clearCookie(res, refreshCookieName(this.secureCookies), this.secureCookies);
       throw err;
@@ -232,7 +235,7 @@ export class AuthController {
   @Throttle({ default: { limit: 20, ttl: 5 * MIN } })
   @ApiOperation({ summary: 'Exchange the one-time sign-in ticket for a session' })
   async googleExchange(@Body() dto: OAuthTicketDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.issue(res, await this.authService.exchangeOAuthTicket(dto.ticket, this.ctx(req)));
+    return this.issue(req, res, await this.authService.exchangeOAuthTicket(dto.ticket, this.ctx(req)));
   }
 
   @Post('google/link-intent')
@@ -268,6 +271,6 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 10, ttl: 15 * MIN } })
   async verifyOtp(@Body() dto: OtpLoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.issue(res, await this.authService.verifyOtp(dto, this.ctx(req)));
+    return this.issue(req, res, await this.authService.verifyOtp(dto, this.ctx(req)));
   }
 }
