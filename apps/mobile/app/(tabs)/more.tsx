@@ -3,8 +3,8 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import {
-  BookOpen, Bus, Building2, ChevronRight, DollarSign, FileCheck2,
-  LogOut, MapPin, MessageCircle, Newspaper, Settings as SettingsIcon,
+  BookOpen, Bus, Building2, CalendarCheck2, ChevronRight, DollarSign, FileCheck2, FolderOpen, Inbox,
+  LogOut, MapPin, MessageCircle, Newspaper, Plane, Settings as SettingsIcon,
   TrendingUp, Users, UsersRound, Wallet,
 } from 'lucide-react-native';
 import { useSignOut } from '@/hooks/use-api';
@@ -19,6 +19,8 @@ const ACCOUNT_ROWS: Row[] = [
   { label: 'Profile & settings', Icon: SettingsIcon, href: '/settings', module: 'settings' },
   { label: 'Messages', Icon: MessageCircle, href: '/messages', module: 'messages' },
   { label: 'My bookings', Icon: Wallet, href: '/my-bookings', module: 'myBookings' },
+  { label: 'My trips', Icon: Plane, href: '/my-trips', module: 'myTrips' },
+  { label: 'Requests', Icon: Inbox, href: '/requests', module: 'requests' },
   { label: 'Social Hub', Icon: Newspaper, href: '/social', module: 'social' },
 ];
 
@@ -29,7 +31,9 @@ const WORKSPACE_ROWS: Row[] = [
   { label: 'Hotels', Icon: Building2, href: '/hotels', module: 'hotels' },
   { label: 'Transport', Icon: Bus, href: '/transport', module: 'transport' },
   { label: 'Visa & Compliance', Icon: FileCheck2, href: '/compliance', module: 'compliance' },
+  { label: 'Documents', Icon: FolderOpen, href: '/visa-documents', module: 'compliance' },
   { label: 'Finance', Icon: DollarSign, href: '/(tabs)/finance', module: 'finance' },
+  { label: 'Bookings received', Icon: CalendarCheck2, href: '/received-bookings', module: 'receivedBookings' },
   { label: 'Reports', Icon: TrendingUp, href: '/reports', module: 'reports' },
 ];
 

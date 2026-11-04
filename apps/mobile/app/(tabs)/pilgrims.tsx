@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useRouter } from 'expo-router';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
   Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
@@ -11,7 +12,8 @@ import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 
-import { useCreatePilgrim, usePilgrims, usePilgrimStats } from '@/hooks/use-api';
+import { PagedFooter, useDebounced } from '@/components/ListControls';
+import { useCreatePilgrim, usePagedList, usePilgrimStats } from '@/hooks/use-api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
 const STATUS_TONE: Record<string, any> = {
@@ -27,13 +29,15 @@ export default function PilgrimsRoute() {
 }
 
 function PilgrimsScreen() {
+  const router = useRouter();
   const canCreate = hasCapability(useAuthStore((st) => st.profile), 'crm:pilgrim:create');
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
-  const list = usePilgrims({ page: 1, limit: 50, search: search || undefined });
+  const query = useDebounced(search.trim());
+  const list = usePagedList(['pilgrims', 'list'], '/pilgrims', { search: query || undefined });
   const stats = usePilgrimStats();
 
-  const items: any[] = list.data?.items ?? [];
+  const items: any[] = list.items;
   const { refreshing, onRefresh } = useRefresh(list, stats);
 
   return (
@@ -42,9 +46,10 @@ function PilgrimsScreen() {
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing['3xl'] }}
         data={items}
         keyExtractor={(it) => it.id}
+        keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ gap: spacing.md }}>
-            <ScreenTitle title="Pilgrims" subtitle={list.data ? `${list.data.total} records · CRM` : 'CRM'} />
+            <ScreenTitle title="Pilgrims" subtitle={typeof list.total === 'number' ? `${list.total} records · CRM` : 'CRM'} />
             {/* stat cards */}
             <View style={{ flexDirection: 'row', gap: spacing.md }}>
               <Card style={{ flex: 1 }}>
@@ -74,7 +79,7 @@ function PilgrimsScreen() {
         renderItem={({ item }) => {
           const name = [item.firstNameEn, item.lastNameEn].filter(Boolean).join(' ') || item.firstNameAr || 'Unnamed';
           return (
-            <View>
+            <Pressable onPress={() => router.push({ pathname: '/pilgrim/[id]', params: { id: item.id } } as any)} accessibilityRole="button">
               <Card style={s.pilgrimRow}>
                 <View style={s.pilgrimAvatar}>
                   <UserCircle2 color={colors.brand600} size={26} />
@@ -87,11 +92,14 @@ function PilgrimsScreen() {
                 </View>
                 <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={STATUS_TONE[item.status] ?? 'gray'} />
               </Card>
-            </View>
+            </Pressable>
           );
         }}
         ListEmptyComponent={
-          <ListState query={list} empty={{ icon: <Users color={colors.gray300} size={40} />, title: search ? 'No pilgrims match your search' : 'No pilgrims yet' }} />
+          <ListState query={list} empty={{ icon: <Users color={colors.gray300} size={40} />, title: query ? 'No pilgrims match your search' : 'No pilgrims yet' }} />
+        }
+        ListFooterComponent={
+          <PagedFooter loaded={items.length} total={list.total} hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} failed={list.isFetchNextPageError} onMore={() => void list.fetchNextPage()} />
         }
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />

@@ -5,7 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookOpen } from 'lucide-react-native';
 import { Card, ScreenTitle, StatusBadge } from '@/components/UI';
 import { ListState, RequireModule, useRefresh } from '@/components/States';
-import { useBookings } from '@/hooks/use-api';
+import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
+import { usePagedList } from '@/hooks/use-api';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
 
 // The API's booking statuses (platform/api BookingStatus).
@@ -22,9 +23,11 @@ export default function BookingsRoute() {
 function BookingsScreen() {
   const router = useRouter();
   const [filter, setFilter] = useState('ALL');
-  const list = useBookings({ page: 1, limit: 50, status: filter !== 'ALL' ? filter : undefined });
+  const [search, setSearch] = useState('');
+  const query = useDebounced(search.trim());
+  const list = usePagedList(['bookings', 'list'], '/bookings', { search: query || undefined, status: filter !== 'ALL' ? filter : undefined });
   const { refreshing, onRefresh } = useRefresh(list);
-  const items: any[] = list.data?.items ?? [];
+  const items: any[] = list.items;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.gray50 }} edges={['top']}>
@@ -32,9 +35,11 @@ function BookingsScreen() {
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing['3xl'] }}
         data={items}
         keyExtractor={(it) => it.id}
+        keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ gap: spacing.md }}>
-            <ScreenTitle title="Bookings" subtitle={list.data ? `${list.data.total} bookings` : undefined} />
+            <ScreenTitle title="Bookings" subtitle={typeof list.total === 'number' ? `${list.total} bookings` : undefined} />
+            <SearchField value={search} onChangeText={setSearch} placeholder="Search booking reference…" />
             {/* Filters */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterRow}>
               {FILTERS.map(f => (
@@ -74,7 +79,10 @@ function BookingsScreen() {
         )}
         ListEmptyComponent={
           <ListState query={list} skeletonHeight={90} skeletons={4}
-            empty={{ icon: <BookOpen color={colors.gray300} size={40} />, title: filter === 'ALL' ? 'No bookings yet' : 'No bookings with this status', subtitle: 'New bookings are created from the web workspace.' }} />
+            empty={{ icon: <BookOpen color={colors.gray300} size={40} />, title: query ? 'No bookings match your search' : filter === 'ALL' ? 'No bookings yet' : 'No bookings with this status', subtitle: 'New bookings are created from the web workspace.' }} />
+        }
+        ListFooterComponent={
+          <PagedFooter loaded={items.length} total={list.total} hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} failed={list.isFetchNextPageError} onMore={() => void list.fetchNextPage()} />
         }
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />

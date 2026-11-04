@@ -140,6 +140,15 @@ function RootNavigator() {
         <Stack.Screen name="booking/[id]" options={{ title: 'Booking' }} />
         <Stack.Screen name="listing/[id]" options={{ title: 'Service' }} />
         <Stack.Screen name="my-bookings" options={{ title: 'My bookings' }} />
+        <Stack.Screen name="my-trips" options={{ title: 'My trips' }} />
+        <Stack.Screen name="visa/[id]" options={{ title: 'Visa application' }} />
+        <Stack.Screen name="visa-documents" options={{ title: 'Documents' }} />
+        <Stack.Screen name="visa-request/[id]" options={{ title: 'Service request' }} />
+        <Stack.Screen name="invoice/[id]" options={{ title: 'Invoice' }} />
+        <Stack.Screen name="pilgrim/[id]" options={{ title: 'Traveler' }} />
+        <Stack.Screen name="requests" options={{ title: 'Requests' }} />
+        <Stack.Screen name="received-bookings" options={{ title: 'Bookings received' }} />
+        <Stack.Screen name="request/[id]" options={{ title: 'Request' }} />
       </Stack.Protected>
     </Stack>
   );

@@ -3,7 +3,7 @@ import { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  BookOpen, Building2, Bus, DollarSign, FileCheck2, Globe, Newspaper, ShoppingBag, TrendingUp, Users, UsersRound, Wallet,
+  BookOpen, Building2, Bus, DollarSign, FileCheck2, Globe, Inbox, Newspaper, ShoppingBag, TrendingUp, Users, UsersRound, Wallet,
 } from 'lucide-react-native';
 import { Card, KpiCard, ScreenTitle, SectionTitle, Skeleton } from '@/components/UI';
 import { ErrorState, num, useRefresh } from '@/components/States';
@@ -26,6 +26,7 @@ const LINKS: { key: ModuleKey; href: string; label: string; Icon: any; tint: Tin
   { key: 'finance', href: '/(tabs)/finance', label: 'Finance', Icon: DollarSign, tint: 'brand' },
   { key: 'reports', href: '/reports', label: 'Reports', Icon: TrendingUp, tint: 'red' },
   { key: 'marketplace', href: '/(tabs)/market', label: 'Marketplace', Icon: ShoppingBag, tint: 'brand' },
+  { key: 'requests', href: '/requests', label: 'Requests', Icon: Inbox, tint: 'blue' },
   { key: 'myBookings', href: '/my-bookings', label: 'My bookings', Icon: Wallet, tint: 'green' },
   { key: 'social', href: '/social', label: 'Social', Icon: Newspaper, tint: 'blue' },
 ];

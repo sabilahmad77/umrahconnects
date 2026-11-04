@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import {
   BadgeCheck, Bell, CheckCheck, CheckCircle2, FileCheck2, Heart, MessageCircle, Tag, UserPlus,
@@ -6,14 +7,24 @@ import {
 import { GreenHeader, ChipTabs } from '@/components/brand';
 import { useMarkAllRead, useMarkNotificationsRead, useNotifications } from '@/hooks/use-api';
 import { ListState, useRefresh } from '@/components/States';
+import { useAuthStore } from '@/lib/auth-store';
+import { canOpen, type ModuleKey } from '@/lib/pure/access';
+import { appRouteForLink } from '@/lib/pure/workflow';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 
 type Group = 'all' | 'bookings' | 'payments' | 'offers';
 
 type Note = {
   id: string; group: Exclude<Group, 'all'> | 'social'; title: string; body: string;
-  time: string; read?: boolean; kind: 'success' | 'payment' | 'doc' | 'offer' | 'like' | 'comment' | 'connect';
+  time: string; read?: boolean; route: string | null; kind: 'success' | 'payment' | 'doc' | 'offer' | 'like' | 'comment' | 'connect';
 };
+
+/** The module a notification's screen belongs to: the API re-checks anyway, but a doomed link is not offered. */
+const ROUTE_MODULE: readonly [string, ModuleKey][] = [
+  ['/visa/', 'compliance'], ['/visa-request/', 'compliance'], ['/booking/', 'bookings'], ['/request/', 'requests'],
+  ['/listing/', 'marketplace'], ['/invoice/', 'finance'], ['/(tabs)/finance', 'finance'], ['/messages', 'messages'],
+  ['/social', 'social'], ['/my-bookings', 'myBookings'], ['/my-trips', 'myTrips'],
+];
 
 const ICONS: Record<Note['kind'], { Icon: any; bg: string; fg: string }> = {
   success: { Icon: CheckCircle2, bg: '#E6F4EC', fg: colors.green500 },
@@ -26,6 +37,8 @@ const ICONS: Record<Note['kind'], { Icon: any; bg: string; fg: string }> = {
 };
 
 export default function AlertsScreen() {
+  const router = useRouter();
+  const profile = useAuthStore((st) => st.profile);
   const [tab, setTab] = useState<Group>('all');
   const notifs = useNotifications();
   const markAll = useMarkAllRead();
@@ -61,9 +74,14 @@ export default function AlertsScreen() {
       body: n.body ?? n.message ?? '',
       time: n.createdAt ? new Date(n.createdAt).toLocaleString() : '',
       read: !!n.readAt,
+      route: (() => {
+        const route = appRouteForLink(n.link);
+        const module = route ? ROUTE_MODULE.find(([prefix]) => route.startsWith(prefix))?.[1] : undefined;
+        return route && module && canOpen(profile, module) ? route : null;
+      })(),
     }));
     return tab === 'all' ? real : real.filter((n) => n.group === tab);
-  }, [notifs.data, tab]);
+  }, [notifs.data, tab, profile]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
@@ -98,7 +116,10 @@ export default function AlertsScreen() {
           return (
             <Pressable
               style={[s.row, !item.read && s.unread]}
-              onPress={() => { if (!item.read) markOne.mutate([item.id]); }}
+              onPress={() => {
+                if (!item.read) markOne.mutate([item.id]);
+                if (item.route) router.push(item.route as any);
+              }}
               accessibilityRole="button"
               accessibilityLabel={`${item.title}${item.read ? '' : ', unread'}`}
             >
