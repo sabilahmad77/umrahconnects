@@ -84,7 +84,7 @@ function VisaDetail() {
             {!v.approvedAt && !v.rejectedAt ? <Text style={s.meta}>No decision yet{v.submittedAt ? ` · submitted ${date(v.submittedAt)}` : ''}.</Text> : null}
           </Card>
 
-          <NextSteps v={v} canSubmit={canSubmit} canManage={canManage} documentsAt={docs.dataUpdatedAt} />
+          <NextSteps v={v} canSubmit={canSubmit} canManage={canManage} documentsState={(docs.data ?? []).map((d) => `${d.id}:${d.status}:${d.version}`).join()} />
           <VisaDocumentsPanel visaId={v.id} applicationStatus={v.status} canSubmit={canSubmit} canManage={canManage} />
           <Timeline events={Array.isArray(v.timeline) ? v.timeline : []} />
         </>
@@ -98,14 +98,14 @@ const STEP_LABEL: Record<VisaStep, string> = {
   DOCUMENTS_COLLECTING: 'Collect documents', NOT_STARTED: 'Back to not started', EXPIRED: 'Mark visa expired', CANCELLED: 'Cancel application',
 };
 
-function NextSteps({ v, canSubmit, canManage, documentsAt }: { v: any; canSubmit: boolean; canManage: boolean; documentsAt: number }) {
+function NextSteps({ v, canSubmit, canManage, documentsState }: { v: any; canSubmit: boolean; canManage: boolean; documentsState: string }) {
   const action = useVisaAction();
   const [busy, setBusy] = useState<VisaStep | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [approving, setApproving] = useState(false);
   const [prompt, setPrompt] = useState<ReasonPrompt | null>(null);
   // A refusal such as "resolve this document" is out of date once the documents have changed.
-  useEffect(() => { setProblem(null); }, [documentsAt]);
+  useEffect(() => { setProblem(null); }, [documentsState]);
   const caps = { canSubmit, canManage };
   const steps = visaNextSteps(v.allowedTransitions, caps);
   const waiting = visaDecisionWaiting(v.allowedTransitions, caps);
