@@ -77,15 +77,8 @@ export const VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 type LinkKind = 'VERIFICATION' | 'RESET';
 type LinkState = 'valid' | 'used' | 'expired' | 'invalid';
 
-/**
- * The presented token lost a rotation race moments ago. Its replacement is still valid and
- * may already be in the browser's cookie, so the session must survive this refusal.
- */
-export class RefreshRaceException extends UnauthorizedException {
-  constructor() {
-    super('Invalid or expired refresh token');
-  }
-}
+/** How long a just-rotated refresh token is still answered: concurrent tabs and lost responses. */
+const ROTATION_GRACE_MS = 30_000;
 
 @Injectable()
 export class AuthService {
@@ -291,7 +284,7 @@ export class AuthService {
 
   // ── Tokens & sessions ──────────────────────────────────────────────────
 
-  async generateTokens(user: UserWithRoles, ctx: SessionContext = {}): Promise<AuthTokens> {
+  async generateTokens(user: UserWithRoles, ctx: SessionContext = {}, familyId?: string): Promise<AuthTokens> {
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
@@ -317,6 +310,7 @@ export class AuthService {
       data: {
         userId: user.id,
         tokenHash: sha256(rawRefreshToken),
+        ...(familyId ? { familyId } : {}),
         expiresAt: new Date(Date.now() + this.refreshTtlSeconds * 1000),
         userAgent: ctx.userAgent?.slice(0, 255),
         ipAddress: ctx.ip?.slice(0, 64),
@@ -327,41 +321,70 @@ export class AuthService {
   }
 
   /**
-   * Rotating refresh. Presenting an already-rotated token is treated as token
-   * theft: every session of that user is revoked.
+   * Rotating refresh, one token family per sign-in on a device.
+   *
+   * - A token that was signed out or revoked is simply refused. It says nothing
+   *   about theft: any device that was offline when the password changed holds one.
+   * - A token rotated moments ago is answered with a new token, as long as its
+   *   family is still alive. That is a second tab, or a client whose answer got lost.
+   * - A token rotated longer ago has been copied, or its device was cut off for
+   *   longer than the grace. Its family ends and every issued access token must
+   *   renew, so a thief's copy dies at once. The user's other devices renew and stay
+   *   signed in.
    */
   async refreshTokens(refreshToken: string, ctx: SessionContext = {}): Promise<AuthTokens> {
     if (!refreshToken) throw new UnauthorizedException('Invalid or expired refresh token');
     const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash: sha256(refreshToken) } });
-    if (!stored) throw new UnauthorizedException('Invalid or expired refresh token');
+    if (!stored || stored.expiresAt < new Date()) throw new UnauthorizedException('Invalid or expired refresh token');
 
-    if (stored.revokedAt) {
-      // A rotated token only reappears if it was copied. Allow a short grace for concurrent tabs.
-      if (Date.now() - stored.revokedAt.getTime() > 30_000) {
-        await this.revokeAllSessions(stored.userId);
-        this.logger.warn(`Refresh token reuse detected for user ${stored.userId}; all sessions revoked`);
+    let rotatedAt = stored.rotatedAt;
+    if (stored.revokedAt && !rotatedAt) throw new UnauthorizedException('Invalid or expired refresh token');
+    if (!rotatedAt) {
+      const now = new Date();
+      const rotated = await this.prisma.refreshToken.updateMany({
+        where: { id: stored.id, revokedAt: null },
+        data: { revokedAt: now, rotatedAt: now },
+      });
+      if (rotated.count === 0) {
+        // Another request got here first: it either rotated this token or revoked it.
+        const fresh = await this.prisma.refreshToken.findUnique({ where: { id: stored.id } });
+        if (!fresh?.rotatedAt) throw new UnauthorizedException('Invalid or expired refresh token');
+        rotatedAt = fresh.rotatedAt;
+      }
+    }
+    if (rotatedAt) {
+      if (Date.now() - rotatedAt.getTime() > ROTATION_GRACE_MS) {
+        await this.endFamilyAfterReuse(stored.userId, stored.familyId);
         throw new UnauthorizedException('Invalid or expired refresh token');
       }
-      throw new RefreshRaceException();
+      const alive = await this.prisma.refreshToken.count({ where: { familyId: stored.familyId, revokedAt: null } });
+      if (alive === 0) throw new UnauthorizedException('Invalid or expired refresh token');
     }
-    if (stored.expiresAt < new Date()) throw new UnauthorizedException('Invalid or expired refresh token');
-
-    const rotated = await this.prisma.refreshToken.updateMany({
-      where: { id: stored.id, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    if (rotated.count === 0) throw new RefreshRaceException();
 
     const user = await this.loadUser({ id: stored.userId });
     if (!user || user.deletedAt) throw new UnauthorizedException('Invalid or expired refresh token');
     this.assertCanSignIn(user);
-    return this.generateTokens(user, ctx);
+    return this.generateTokens(user, ctx, stored.familyId);
   }
 
+  private async endFamilyAfterReuse(userId: string, familyId: string) {
+    await this.prisma.$transaction([
+      this.prisma.refreshToken.updateMany({ where: { familyId, revokedAt: null }, data: { revokedAt: new Date() } }),
+      this.prisma.user.update({ where: { id: userId }, data: { sessionsRevokedAt: AuthService.revocationInstant() } }),
+    ]);
+    this.logger.warn(`Refresh token reuse detected for user ${userId}; that device's session was ended`);
+  }
+
+  /** Ends the sign-in this token belongs to, including any successor it already has. */
   async revokeRefreshToken(refreshToken: string): Promise<void> {
     if (!refreshToken) return;
+    const stored = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash: sha256(refreshToken) },
+      select: { familyId: true },
+    });
+    if (!stored) return;
     await this.prisma.refreshToken.updateMany({
-      where: { tokenHash: sha256(refreshToken), revokedAt: null },
+      where: { familyId: stored.familyId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
   }

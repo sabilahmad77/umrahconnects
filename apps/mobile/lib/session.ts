@@ -86,8 +86,16 @@ export async function saveCachedProfile(profile: Profile): Promise<void> {
   }
 }
 
+let generation = 0;
+
+/** Changes whenever the session is cleared: a refresh started before that must not save its tokens. */
+export function sessionGeneration(): number {
+  return generation;
+}
+
 /** Deletes every secret and cached profile. Safe to call repeatedly. */
 export async function clearSession(): Promise<void> {
+  generation += 1;
   memory = null;
   loaded = true;
   await Promise.allSettled([

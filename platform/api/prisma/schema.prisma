@@ -397,11 +397,16 @@ model RefreshToken {
   tokenHash String    @unique @map("token_hash")
   expiresAt DateTime  @map("expires_at") @db.Timestamptz
   revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  /// Set only when this token was exchanged for a successor. Sign-out and revocation leave it null.
+  rotatedAt DateTime? @map("rotated_at") @db.Timestamptz
+  /// One sign-in on one device: every token descended from it by rotation.
+  familyId  String    @default(dbgenerated("gen_random_uuid()")) @map("family_id") @db.Uuid
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
   userAgent String?   @map("user_agent")
   ipAddress String?   @map("ip_address")
 
   @@index([userId])
+  @@index([familyId])
   @@map("refresh_tokens")
   @@schema("core")
 }

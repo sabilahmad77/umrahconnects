@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createHash } from 'crypto';
 import { api, createTestApp, TestContext, tokenFromMail } from './app';
 import { bearer, buildWorld, PASSWORD, World } from './fixtures';
 
@@ -125,7 +126,7 @@ describe('authentication & sessions', () => {
       expect((await ctx.http().get(api('/auth/me')).set('Authorization', `Bearer ${otherTenant}`)).status).toBe(401);
     });
 
-    it('rotates refresh tokens and revokes every session when a rotated token is replayed', async () => {
+    it('rotates refresh tokens and ends the session when a rotated token is replayed', async () => {
       const login = await ctx.http().post(api('/auth/login')).send({ email: w.staffA.email, password: PASSWORD });
       const first = login.body.data.refreshToken;
       const r1 = await ctx.http().post(api('/auth/refresh')).send({ refreshToken: first });
@@ -135,8 +136,8 @@ describe('authentication & sessions', () => {
 
       // Simulate a stolen token being replayed well after rotation.
       await ctx.prisma.refreshToken.updateMany({
-        where: { revokedAt: { not: null }, user: { email: w.staffA.email } },
-        data: { revokedAt: new Date(Date.now() - 60_000) },
+        where: { rotatedAt: { not: null }, user: { email: w.staffA.email } },
+        data: { rotatedAt: new Date(Date.now() - 60_000) },
       });
       await new Promise((r) => setTimeout(r, 1100));
       const replay = await ctx.http().post(api('/auth/refresh')).send({ refreshToken: first });
@@ -153,17 +154,57 @@ describe('authentication & sessions', () => {
       expect(res.body.data.accessToken).toBeTruthy();
     });
 
-    it('a token that just lost a rotation race is refused without ending the session', async () => {
+    it('a token rotated moments ago gets a working answer, whether a second tab or a lost response', async () => {
       const login = await ctx.http().post(api('/auth/login')).send({ email: w.financeA.email, password: PASSWORD });
-      const cookie = String(login.headers['set-cookie']).split(';')[0];
-      const rotated = await ctx.http().post(api('/auth/refresh')).set('Cookie', cookie).send({});
-      expect(rotated.status).toBe(200);
-      const fresh = String(rotated.headers['set-cookie']).split(';')[0];
+      const first = login.body.data.refreshToken;
+      const answered = await ctx.http().post(api('/auth/refresh')).send({ refreshToken: first });
+      expect(answered.status).toBe(200);
+      const repeat = await ctx.http().post(api('/auth/refresh')).send({ refreshToken: first });
+      expect(repeat.status).toBe(200);
+      expect(repeat.body.data.refreshToken).not.toBe(first);
+      expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: repeat.body.data.refreshToken })).status).toBe(200);
+      expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: answered.body.data.refreshToken })).status).toBe(200);
+    });
 
-      const late = await ctx.http().post(api('/auth/refresh')).set('Cookie', cookie).send({});
-      expect(late.status).toBe(401);
-      expect(late.headers['set-cookie']).toBeUndefined();
-      expect((await ctx.http().post(api('/auth/refresh')).set('Cookie', fresh).send({})).status).toBe(200);
+    it('signing out ends the sign-in, so the token it replaced cannot restart it inside the grace', async () => {
+      const login = await ctx.http().post(api('/auth/login')).send({ email: w.financeA.email, password: PASSWORD });
+      const first = login.body.data.refreshToken;
+      const rotated = await ctx.http().post(api('/auth/refresh')).send({ refreshToken: first });
+      await ctx.http().post(api('/auth/logout')).send({ refreshToken: rotated.body.data.refreshToken });
+      expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: first })).status).toBe(401);
+    });
+
+    it('a stale device is refused without touching the sessions of other devices', async () => {
+      const email = w.financeA.email;
+      const phone = (await ctx.http().post(api('/auth/login')).send({ email, password: PASSWORD })).body.data.refreshToken;
+      const web = (await ctx.http().post(api('/auth/login')).send({ email, password: PASSWORD })).body.data.refreshToken;
+
+      // The phone was revoked (sign-out everywhere, or a password change) and comes back long after.
+      await ctx.http().post(api('/auth/logout')).send({ refreshToken: phone });
+      await ctx.prisma.refreshToken.updateMany({
+        where: { revokedAt: { not: null }, user: { email } },
+        data: { revokedAt: new Date(Date.now() - 60_000) },
+      });
+      expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: phone })).status).toBe(401);
+      expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: web })).status).toBe(200);
+    });
+
+    it('reuse long after rotation ends that device and its access tokens, while other devices renew', async () => {
+      const email = w.financeA.email;
+      const stolen = (await ctx.http().post(api('/auth/login')).send({ email, password: PASSWORD })).body.data.refreshToken;
+      const other = (await ctx.http().post(api('/auth/login')).send({ email, password: PASSWORD })).body.data.refreshToken;
+      const rotated = await ctx.http().post(api('/auth/refresh')).send({ refreshToken: stolen });
+      expect(rotated.status).toBe(200);
+
+      await ctx.prisma.refreshToken.update({
+        where: { tokenHash: createHash('sha256').update(stolen).digest('hex') },
+        data: { rotatedAt: new Date(Date.now() - 60_000) },
+      });
+      await new Promise((r) => setTimeout(r, 1100));
+      expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: stolen })).status).toBe(401);
+      expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: rotated.body.data.refreshToken })).status).toBe(401);
+      expect((await ctx.http().get(api('/auth/me')).set('Authorization', `Bearer ${rotated.body.data.accessToken}`)).status).toBe(401);
+      expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: other })).status).toBe(200);
     });
 
     it('an unknown refresh token still clears the cookie', async () => {

@@ -1,7 +1,7 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { API_URL } from './config';
 import { singleFlight } from './pure/single-flight';
-import { currentAccessToken, loadTokens, saveTokens, tokensFromResponse } from './session';
+import { currentAccessToken, loadTokens, saveTokens, sessionGeneration, tokensFromResponse } from './session';
 
 /**
  * Every API call goes through `apiClient`. Its base URL is the one resolved in
@@ -38,8 +38,11 @@ class RefreshRejected extends Error {}
 const refreshAccessToken = singleFlight(async (): Promise<string> => {
   const tokens = await loadTokens();
   if (!tokens?.refreshToken) throw new RefreshRejected('no refresh token');
+  const generation = sessionGeneration();
   try {
     const res = await authClient.post('/auth/refresh', { refreshToken: tokens.refreshToken });
+    // Signed out while this was in the air: saving now would undo the sign-out.
+    if (generation !== sessionGeneration()) throw new Error('signed out during refresh');
     const next = tokensFromResponse(res.data);
     if (!next) throw new RefreshRejected('incomplete refresh response');
     await saveTokens({ accessToken: next.accessToken, refreshToken: next.refreshToken ?? tokens.refreshToken });
