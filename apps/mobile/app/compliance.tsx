@@ -1,24 +1,26 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
   Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
-import { FileCheck2, Plus, X } from 'lucide-react-native';
+import { FileCheck2, FolderOpen, Plus, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ErrorState, ListState, num, RequireModule, useRefresh } from '@/components/States';
-import { useCreateVisa, usePilgrims, useVisaRequests, useVisas, useVisaStats } from '@/hooks/use-api';
+import { ChipPicker, Field, FormSheet } from '@/components/Forms';
+import { FilterChips, PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
+import { useCreateVisa, useCreateVisaRequest, usePagedList, usePilgrims, useVisaStats } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
+import { humanize } from '@/lib/pure/documents';
+import { TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES } from '@/lib/pure/workflow';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
-const STATUS_TONE: Record<string, any> = {
-  NOT_STARTED: 'gray', DOCUMENTS_COLLECTING: 'gray', SUBMITTED: 'blue', UNDER_REVIEW: 'yellow',
-  APPROVED: 'green', REJECTED: 'red', EXPIRED: 'gray', CANCELLED: 'gray',
-};
-const REQUEST_TONE: Record<string, any> = {
-  OPEN: 'blue', IN_PROGRESS: 'yellow', WAITING_ON_CUSTOMER: 'purple', ESCALATED: 'red', RESOLVED: 'green', CLOSED: 'gray',
-};
+import { VISA_STATUS_TONE as STATUS_TONE } from './visa/[id]';
+import { REQUEST_TONE } from './visa-request/[id]';
+
+const VISA_STATUSES = ['NOT_STARTED', 'DOCUMENTS_COLLECTING', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED'];
 
 export default function ComplianceRoute() {
   return <RequireModule module="compliance"><ComplianceScreen /></RequireModule>;
@@ -26,16 +28,22 @@ export default function ComplianceRoute() {
 
 /** Visa applications (GET /compliance/visas) and visa service requests (GET /visa-requests), status read from the server. */
 function ComplianceScreen() {
+  const router = useRouter();
   const profile = useAuthStore((st) => st.profile);
   const canSubmit = hasCapability(profile, 'visa:application:submit');
   const [tab, setTab] = useState<'applications' | 'requests'>('applications');
   const [open, setOpen] = useState(false);
-  const list = useVisas({ page: 1, limit: 50 });
+  const [creatingTicket, setCreatingTicket] = useState(false);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<string | null>(null);
+  const query = useDebounced(search.trim());
+  const list = usePagedList(['compliance', 'visas'], '/compliance/visas', { search: query || undefined, status: status ?? undefined }, { enabled: tab === 'applications' });
   const stats = useVisaStats();
-  const requests = useVisaRequests({ page: 1, limit: 50 }, tab === 'requests');
+  const requests = usePagedList(['visa-requests'], '/visa-requests', { q: query || undefined, status: status ?? undefined }, { enabled: tab === 'requests' });
   const active = tab === 'applications' ? list : requests;
   const { refreshing, onRefresh } = useRefresh(active, stats);
-  const items: any[] = active.data?.items ?? [];
+  const items: any[] = active.items;
+  const filtered = !!query || !!status;
   const rate = typeof stats.data?.successRate === 'number' ? `${(stats.data.successRate * 100).toFixed(0)}%` : '—';
 
   return (
@@ -44,6 +52,7 @@ function ComplianceScreen() {
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: 120 }}
         data={items}
         keyExtractor={(it) => it.id}
+        keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ gap: spacing.md, marginBottom: spacing.md }}>
             {stats.isError ? <ErrorState error={stats.error} onRetry={() => void stats.refetch()} compact /> : (
@@ -64,27 +73,36 @@ function ComplianceScreen() {
             )}
             <View style={s.segment}>
               {(['applications', 'requests'] as const).map((k) => (
-                <Pressable key={k} onPress={() => setTab(k)} style={[s.segBtn, tab === k && s.segBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
+                <Pressable key={k} onPress={() => { setTab(k); setStatus(null); }} style={[s.segBtn, tab === k && s.segBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
                   <Text style={[s.segText, tab === k && s.segTextActive]}>{k === 'applications' ? 'Visa applications' : 'Service requests'}</Text>
                 </Pressable>
               ))}
             </View>
+            <SearchField value={search} onChangeText={setSearch} placeholder={tab === 'applications' ? 'Search name, passport or reference…' : 'Search tickets…'} />
+            <FilterChips options={tab === 'applications' ? VISA_STATUSES : TICKET_STATUSES} value={status} onChange={setStatus} />
+            <Pressable onPress={() => router.push('/visa-documents' as any)} style={s.register} accessibilityRole="button">
+              <FolderOpen color={colors.brand600} size={18} />
+              <Text style={s.registerText}>All documents</Text>
+            </Pressable>
           </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
         renderItem={({ item }) => tab === 'applications' ? (
+          <Pressable onPress={() => router.push({ pathname: '/visa/[id]', params: { id: item.id } } as any)} accessibilityRole="button">
           <Card>
             <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'center' }}>
               <View style={s.iconBox}><FileCheck2 color={colors.yellow600} size={22} /></View>
               <View style={{ flex: 1 }}>
-                <Text style={s.name}>{item.applicantName ?? item.pilgrim?.firstNameEn ?? item.externalRef ?? item.id.slice(0, 8)}</Text>
+                <Text style={s.name}>{[item.pilgrim?.firstNameEn, item.pilgrim?.lastNameEn].filter(Boolean).join(' ') || item.applicantName || item.externalRef || item.id.slice(0, 8)}</Text>
                 <Text style={s.meta}>{item.visaType ?? 'Visa'} · {String(item.regulatorySystem ?? '').replace(/_/g, ' ')}</Text>
                 {item.submittedAt ? <Text style={s.meta}>Submitted {new Date(item.submittedAt).toLocaleDateString()}</Text> : null}
               </View>
               <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={STATUS_TONE[item.status] ?? 'gray'} />
             </View>
           </Card>
+          </Pressable>
         ) : (
+          <Pressable onPress={() => router.push({ pathname: '/visa-request/[id]', params: { id: item.id } } as any)} accessibilityRole="button">
           <Card>
             <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'center' }}>
               <View style={{ flex: 1 }}>
@@ -97,24 +115,68 @@ function ComplianceScreen() {
               <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={REQUEST_TONE[item.status] ?? 'gray'} />
             </View>
           </Card>
+          </Pressable>
         )}
         ListEmptyComponent={
           <ListState query={active} skeletonHeight={72}
-            empty={tab === 'applications'
+            empty={filtered
+              ? { icon: <FileCheck2 color={colors.gray300} size={40} />, title: 'Nothing matches your search' }
+              : tab === 'applications'
               ? { icon: <FileCheck2 color={colors.gray300} size={40} />, title: 'No visa applications', subtitle: canSubmit ? 'Tap + to start one.' : undefined }
-              : { icon: <FileCheck2 color={colors.gray300} size={40} />, title: 'No service requests' }} />
+              : { icon: <FileCheck2 color={colors.gray300} size={40} />, title: 'No service requests', subtitle: canSubmit ? 'Tap + to open one.' : undefined }} />
+        }
+        ListFooterComponent={
+          <PagedFooter loaded={items.length} total={active.total} hasMore={!!active.hasNextPage} loading={active.isFetchingNextPage} failed={active.isFetchNextPageError} onMore={() => void active.fetchNextPage()} />
         }
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
 
-      {canSubmit && tab === 'applications' ? (
-        <Pressable style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="New visa application">
+      {canSubmit ? (
+        <Pressable style={s.fab} onPress={() => (tab === 'applications' ? setOpen(true) : setCreatingTicket(true))} accessibilityRole="button" accessibilityLabel={tab === 'applications' ? 'New visa application' : 'New service request'}>
           <Plus color={colors.white} size={24} />
         </Pressable>
       ) : null}
 
       {open && <AddVisaModal onClose={() => setOpen(false)} />}
+      {creatingTicket && <AddTicketSheet onClose={() => setCreatingTicket(false)} />}
     </View>
+  );
+}
+
+function AddTicketSheet({ onClose }: { onClose: () => void }) {
+  const create = useCreateVisaRequest();
+  const [subject, setSubject] = useState('');
+  const [description, setDescription] = useState('');
+  const [priority, setPriority] = useState<string>('NORMAL');
+  const [category, setCategory] = useState<string>('OTHER');
+  const [touched, setTouched] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  // The same details retried keep one key, so a lost response cannot open the ticket twice.
+  const attempt = useRef<{ body: string; key: string } | null>(null);
+  const subjectError = subject.trim().length < 3 ? 'At least 3 characters.' : null;
+
+  const submit = async () => {
+    setTouched(true);
+    if (subjectError || create.isPending) return;
+    const vars = { subject: subject.trim(), description: description.trim() || undefined, priority, category };
+    const body = JSON.stringify(vars);
+    if (attempt.current?.body !== body) attempt.current = { body, key: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` };
+    setServerError(null);
+    try {
+      await create.mutateAsync({ ...vars, idempotencyKey: attempt.current.key });
+      onClose();
+    } catch (e) {
+      setServerError(describeApiError(e).message);
+    }
+  };
+
+  return (
+    <FormSheet title="New service request" cta="Open" busy={create.isPending} error={serverError} onClose={onClose} onSubmit={() => void submit()}>
+      <Field label="Subject *" value={subject} onChangeText={setSubject} maxLength={200} error={touched ? subjectError : null} />
+      <Field label="Description" value={description} onChangeText={setDescription} multiline maxLength={5000} />
+      <ChipPicker label="Priority" options={TICKET_PRIORITIES} value={priority} onChange={setPriority} format={humanize} />
+      <ChipPicker label="Category" options={TICKET_CATEGORIES} value={category} onChange={setCategory} format={humanize} />
+    </FormSheet>
   );
 }
 
@@ -204,6 +266,8 @@ const s = StyleSheet.create({
   segBtnActive: { backgroundColor: colors.white },
   segText: { fontSize: fontSize.sm, color: colors.gray500, fontWeight: '600' },
   segTextActive: { color: colors.brand600 },
+  register: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.white, borderRadius: radius.lg, padding: spacing.md, borderWidth: 1, borderColor: colors.gray100 },
+  registerText: { fontSize: fontSize.sm, color: colors.brand600, fontWeight: '600' },
   statValue: { fontSize: fontSize['2xl'], fontWeight: '700', color: colors.gray900 },
   statLabel: { fontSize: fontSize.xs, color: colors.gray500, marginTop: 2 },
   iconBox: { width: 38, height: 38, borderRadius: radius.lg, backgroundColor: colors.yellow50, alignItems: 'center', justifyContent: 'center' },
