@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
+import { isIdempotentReplay } from '@/lib/idempotency-key';
 
 // ── Invoice detail ──
 export function useInvoice(id?: string) {
@@ -150,11 +151,8 @@ export function useRefundPayment() {
       amount?: number;
       reason?: string;
     }) => {
-      const { data } = await apiClient.post(
-        `/finance/payments/${id}/refund`,
-        { amount, reason },
-      );
-      return data.data;
+      const response = await apiClient.post(`/finance/payments/${id}/refund`, { amount, reason });
+      return { ...response.data.data, replayed: isIdempotentReplay(response) };
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['finance'] });

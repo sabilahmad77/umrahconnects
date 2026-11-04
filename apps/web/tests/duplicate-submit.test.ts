@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingWrites, singleFlight, writeKey } from '../lib/single-flight';
-import { idempotencyKeyFor } from '../lib/idempotency-key';
+import { idempotencyKeyFor, isIdempotentReplay } from '../lib/idempotency-key';
 
 /**
  * N-FORM-1 — duplicate-submission protection. A double click used to create two
@@ -114,10 +114,26 @@ describe('the Idempotency-Key the server settles (N-FORM-1)', () => {
   });
 
   it('money and sessions keep their own rules; uploads carry no key', () => {
-    for (const path of ['/auth/login', '/payments/intents', '/finance/invoices/abc/payments', '/finance/payments/abc/refund']) {
+    for (const path of ['/auth/login', '/payments/intents', '/payments/checkout', '/finance/invoices/abc/payments']) {
       expect(idempotencyKeyFor('post', path, { a: 1 }), path).toBeUndefined();
     }
     expect(idempotencyKeyFor('post', '/uploads', new FormData())).toBeUndefined();
+  });
+
+  it('a refund carries a key derived from what is being refunded, so a repeat refunds once', () => {
+    for (const path of ['/payments/abc/refund', '/finance/payments/abc/refund']) {
+      const first = idempotencyKeyFor('post', path, { amount: 20, reason: 'Duplicate charge' });
+      expect(first, path).toBeTruthy();
+      expect(idempotencyKeyFor('post', path, { amount: 20, reason: 'Duplicate charge' }), path).toBe(first);
+      expect(idempotencyKeyFor('post', path, { amount: 30, reason: 'Duplicate charge' }), path).not.toBe(first);
+    }
+  });
+
+  it('tells a replayed answer from a new one', () => {
+    expect(isIdempotentReplay({ headers: { 'idempotent-replay': 'true' } })).toBe(true);
+    expect(isIdempotentReplay({ headers: { 'idempotent-replay': 'false' } })).toBe(false);
+    expect(isIdempotentReplay({ headers: {} })).toBe(false);
+    expect(isIdempotentReplay({})).toBe(false);
   });
 
   it('the proxy prefix and the query string do not make two tabs disagree', () => {

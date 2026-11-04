@@ -54,6 +54,15 @@ function uuid(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+/**
+ * The server answered with the stored result of an earlier identical attempt
+ * (`Idempotent-Replay: true`, idempotency.interceptor.ts): nothing new happened.
+ */
+export function isIdempotentReplay(response: { headers?: unknown }): boolean {
+  const headers = response.headers as Record<string, unknown> | undefined;
+  return String(headers?.['idempotent-replay'] ?? '') === 'true';
+}
+
 /** The request body as a comparable string, or `null` when it cannot be compared. */
 function bodyText(data: unknown): string | null {
   if (data === undefined || data === null) return '';

@@ -79,8 +79,10 @@ export function RefundDialog({
         amount: centsToMajor(parseMajorToCents(amount)!),
         reason: reason.trim(),
       };
-      await (gateway ? gatewayRefund.mutateAsync(body) : manualRefund.mutateAsync(body));
-      toast.success(gateway ? `Refund sent through ${payment.gateway}` : 'Refund recorded');
+      const result = await (gateway ? gatewayRefund.mutateAsync(body) : manualRefund.mutateAsync(body));
+      // A repeat inside the attempt window gets the first answer back: say that nothing new happened.
+      if (result?.replayed) toast.info('This refund was already made moments ago. No second refund was made.');
+      else toast.success(gateway ? `Refund sent through ${payment.gateway}` : 'Refund recorded');
       onDone();
       onClose();
     } catch (e) {

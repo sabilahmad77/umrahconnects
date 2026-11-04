@@ -4,6 +4,7 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-error';
+import { isIdempotentReplay } from '@/lib/idempotency-key';
 import {
   checkoutReducer,
   CheckoutEvent,
@@ -59,8 +60,10 @@ function useGatewayMutation<TArgs>(fn: (args: TArgs) => Promise<any>) {
 /** Staff: refund a captured gateway payment (amount in major units; omitted = the whole refundable balance). */
 export function useRefundPayment() {
   return useGatewayMutation(
-    async ({ id, amount, reason }: { id: string; amount?: number; reason?: string }) =>
-      (await apiClient.post(`/payments/${id}/refund`, { amount, reason })).data.data,
+    async ({ id, amount, reason }: { id: string; amount?: number; reason?: string }) => {
+      const response = await apiClient.post(`/payments/${id}/refund`, { amount, reason });
+      return { ...response.data.data, replayed: isIdempotentReplay(response) };
+    },
   );
 }
 
