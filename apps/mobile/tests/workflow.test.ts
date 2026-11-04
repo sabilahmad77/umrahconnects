@@ -1,0 +1,106 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { appRouteForLink, nextPageOf, requestActions, ticketActions, visaDecisionWaiting, visaNextSteps } from '../lib/pure/workflow.ts';
+
+const submit = { canSubmit: true, canManage: false };
+const manage = { canSubmit: false, canManage: true };
+const both = { canSubmit: true, canManage: true };
+const none = { canSubmit: false, canManage: false };
+
+test('only moves the server allowed are offered, and only to accounts that may make them', () => {
+  const moves = ['DOCUMENTS_COLLECTING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'CANCELLED'];
+  assert.deepEqual(visaNextSteps(moves, none), []);
+  assert.deepEqual(visaNextSteps(moves, manage), ['APPROVED', 'REJECTED']);
+  assert.deepEqual(visaNextSteps(moves, submit), ['UNDER_REVIEW', 'DOCUMENTS_COLLECTING', 'CANCELLED']);
+  assert.deepEqual(visaNextSteps([], both), []);
+  assert.deepEqual(visaNextSteps(undefined, both), []);
+  assert.deepEqual(visaNextSteps(['SOMETHING_NEW'], both), []);
+});
+
+test('a decision waiting on someone else is said out loud', () => {
+  assert.equal(visaDecisionWaiting(['APPROVED'], submit), true);
+  assert.equal(visaDecisionWaiting(['APPROVED'], manage), false);
+  assert.equal(visaDecisionWaiting(['CANCELLED'], submit), false);
+});
+
+test('ticket workflow matches the routes capabilities', () => {
+  const open = ticketActions('OPEN', submit);
+  assert.deepEqual([...open.moves], ['IN_PROGRESS', 'WAITING_ON_CUSTOMER']);
+  assert.equal(open.resolve, true);
+  assert.equal(open.escalate, false);
+  assert.equal(open.close, false);
+  assert.equal(open.note, true);
+
+  const escalated = ticketActions('ESCALATED', both);
+  assert.equal(escalated.escalate, false);
+  assert.equal(escalated.resolve, true);
+
+  const resolved = ticketActions('RESOLVED', both);
+  assert.deepEqual([...resolved.moves], []);
+  assert.equal(resolved.resolve, false);
+  assert.equal(resolved.close, true);
+  assert.equal(resolved.reopen, true);
+  assert.equal(resolved.note, true);
+
+  const closed = ticketActions('CLOSED', both);
+  assert.equal(closed.close, false);
+  assert.equal(closed.note, false);
+  assert.equal(closed.assign, false);
+  assert.equal(closed.reopen, true);
+
+  assert.equal(ticketActions('RESOLVED', submit).reopen, false);
+  assert.deepEqual([...ticketActions('OPEN', none).moves], []);
+});
+
+test('marketplace requests: owners decide, other organizations offer', () => {
+  const r = { status: 'OPEN', serviceType: 'HOTEL', travelerId: 'u1', tenantId: 't1' };
+  const owner = requestActions(r, { id: 'u1', tenantId: 't1', canManageListings: false });
+  assert.equal(owner.isOwner, true);
+  assert.equal(owner.close, true);
+  assert.equal(owner.makeOffer, false);
+  assert.equal(owner.decideOffer({ status: 'PENDING' }), true);
+  assert.equal(owner.decideOffer({ status: 'ACCEPTED' }), false);
+
+  const provider = requestActions(r, { id: 'u2', tenantId: 't2', canManageListings: true });
+  assert.equal(provider.isOwner, false);
+  assert.equal(provider.makeOffer, true);
+  assert.equal(provider.close, false);
+  assert.equal(provider.decideOffer({ status: 'PENDING' }), false);
+
+  assert.equal(requestActions(r, { id: 'u3', tenantId: 't1', canManageListings: true }).makeOffer, false, 'own organization');
+  assert.equal(requestActions({ ...r, status: 'CLOSED' }, { id: 'u2', tenantId: 't2', canManageListings: true }).makeOffer, false);
+});
+
+test('converting an accepted offer: not for transport, not twice', () => {
+  const viewer = { id: 'u1', tenantId: 't1', canManageListings: false };
+  const accepted = { status: 'ACCEPTED' };
+  const r = { status: 'FULFILLED', serviceType: 'HOTEL', travelerId: 'u1', tenantId: 't1' };
+  assert.equal(requestActions(r, viewer).convertOffer(accepted), true);
+  assert.equal(requestActions({ ...r, serviceType: 'TRANSPORT' }, viewer).convertOffer(accepted), false);
+  assert.equal(requestActions({ ...r, requirements: { _conversion: { at: 'x' } } }, viewer).convertOffer(accepted), false);
+  assert.equal(requestActions(r, viewer).convertOffer({ status: 'PENDING' }), false);
+});
+
+test('notification links map to the matching screen, or to nothing', () => {
+  assert.equal(appRouteForLink('/compliance/abc-1'), '/visa/abc-1');
+  assert.equal(appRouteForLink('/visa-requests/abc'), '/visa-request/abc');
+  assert.equal(appRouteForLink('/bookings/abc'), '/booking/abc');
+  assert.equal(appRouteForLink('/requests/abc'), '/request/abc');
+  assert.equal(appRouteForLink('/marketplace/abc'), '/listing/abc');
+  assert.equal(appRouteForLink('/finance/invoices/abc'), '/invoice/abc');
+  assert.equal(appRouteForLink('/finance-payments'), '/(tabs)/finance');
+  assert.equal(appRouteForLink('/messages?c=abc'), '/messages');
+  assert.equal(appRouteForLink('/social?post=abc'), '/social');
+  for (const none_ of ['/connections', '/social/groups/abc', 'https://evil.example.com/compliance/abc', '//evil.example.com', '', null, undefined, 42]) {
+    assert.equal(appRouteForLink(none_), null, String(none_));
+  }
+});
+
+test('paging: another page only while the server has more', () => {
+  assert.equal(nextPageOf([{ items: [1, 2], total: 5 }]), 2);
+  assert.equal(nextPageOf([{ items: [1, 2], total: 5 }, { items: [3, 4], total: 5 }]), 3);
+  assert.equal(nextPageOf([{ items: [1, 2], total: 2 }]), undefined);
+  assert.equal(nextPageOf([{ items: [], total: 5 }]), undefined);
+  assert.equal(nextPageOf([{ items: [1] }]), undefined);
+  assert.equal(nextPageOf([]), undefined);
+});

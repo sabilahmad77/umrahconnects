@@ -1,0 +1,123 @@
+/**
+ * What to offer on visa applications, service requests and marketplace requests.
+ * Offers only: the server decides, and its refusal is shown as it stands.
+ * Mirrors apps/web visa-detail, visa-request-detail and request-detail.
+ *
+ * Pure (no React Native imports) so it can be unit tested with node.
+ */
+export interface VisaCaps {
+  canSubmit: boolean;
+  canManage: boolean;
+}
+
+export type VisaStep =
+  | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'UNDER_REVIEW' | 'DOCUMENTS_COLLECTING' | 'NOT_STARTED' | 'EXPIRED' | 'CANCELLED';
+
+const STEP_ORDER: readonly { step: VisaStep; needs: keyof VisaCaps }[] = [
+  { step: 'SUBMITTED', needs: 'canSubmit' },
+  { step: 'APPROVED', needs: 'canManage' },
+  { step: 'REJECTED', needs: 'canManage' },
+  { step: 'UNDER_REVIEW', needs: 'canSubmit' },
+  { step: 'DOCUMENTS_COLLECTING', needs: 'canSubmit' },
+  { step: 'NOT_STARTED', needs: 'canSubmit' },
+  { step: 'EXPIRED', needs: 'canSubmit' },
+  { step: 'CANCELLED', needs: 'canSubmit' },
+];
+
+/** The moves the server allows (`allowedTransitions`) that this account may make. */
+export function visaNextSteps(allowed: unknown, caps: VisaCaps): VisaStep[] {
+  const moves = Array.isArray(allowed) ? allowed : [];
+  return STEP_ORDER.filter(({ step, needs }) => moves.includes(step) && caps[needs]).map(({ step }) => step);
+}
+
+/** A decision the server would accept, but this account may not make. */
+export function visaDecisionWaiting(allowed: unknown, caps: VisaCaps): boolean {
+  const moves = Array.isArray(allowed) ? allowed : [];
+  return (moves.includes('APPROVED') || moves.includes('REJECTED')) && !caps.canManage;
+}
+
+export const TICKET_WORKFLOW_STATUSES = ['OPEN', 'IN_PROGRESS', 'WAITING_ON_CUSTOMER'] as const;
+export const TICKET_STATUSES = [...TICKET_WORKFLOW_STATUSES, 'ESCALATED', 'RESOLVED', 'CLOSED'] as const;
+export const TICKET_PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
+export const TICKET_CATEGORIES = [
+  'NEW_APPLICATION', 'DOCUMENT_ISSUE', 'STATUS_INQUIRY', 'URGENT_PROCESSING',
+  'APPOINTMENT', 'CORRECTION', 'REFUND', 'CANCELLATION', 'OTHER',
+] as const;
+
+/** The service request actions for this ticket and account. */
+export function ticketActions(status: unknown, caps: VisaCaps) {
+  const terminal = status === 'RESOLVED' || status === 'CLOSED';
+  const closed = status === 'CLOSED';
+  return {
+    moves: caps.canSubmit && !terminal ? TICKET_WORKFLOW_STATUSES.filter((s) => s !== status) : [],
+    escalate: caps.canManage && !terminal && status !== 'ESCALATED',
+    resolve: caps.canSubmit && !terminal,
+    close: caps.canManage && !closed,
+    reopen: caps.canManage && terminal,
+    note: caps.canSubmit && !closed,
+    assign: caps.canManage && !closed,
+  };
+}
+
+const ACCEPTING_OFFERS = ['OPEN', 'IN_NEGOTIATION'];
+
+export interface MarketplaceRequestLike {
+  status?: string;
+  serviceType?: string;
+  travelerId?: string;
+  tenantId?: string;
+  requirements?: { _conversion?: unknown } | null;
+}
+
+/** A marketplace request, as seen by the signed-in user. */
+export function requestActions(r: MarketplaceRequestLike, viewer: { id?: string | null; tenantId?: string | null; canManageListings: boolean }) {
+  const accepting = ACCEPTING_OFFERS.includes(String(r.status));
+  const isOwner = !!viewer.id && r.travelerId === viewer.id;
+  const converted = !!r.requirements?._conversion;
+  return {
+    isOwner,
+    accepting,
+    close: isOwner && accepting,
+    makeOffer: viewer.canManageListings && accepting && !isOwner && r.tenantId !== viewer.tenantId,
+    decideOffer: (offer: { status?: string }) => isOwner && accepting && offer.status === 'PENDING',
+    // A transport offer is scheduled by the provider, who picks a vehicle (on the web).
+    convertOffer: (offer: { status?: string }) => isOwner && !converted && r.serviceType !== 'TRANSPORT' && offer.status === 'ACCEPTED',
+  };
+}
+
+/**
+ * Notification links are web paths. Returns the screen in this app that shows the same
+ * thing, or null when it has none, in which case the notification simply is not a link.
+ */
+export function appRouteForLink(link: unknown): string | null {
+  if (typeof link !== 'string' || !link.startsWith('/')) return null;
+  const path = link.split('?')[0].replace(/\/+$/, '');
+  const id = '([A-Za-z0-9-]+)';
+  const table: [RegExp, (m: RegExpExecArray) => string][] = [
+    [new RegExp(`^/compliance/${id}$`), (m) => `/visa/${m[1]}`],
+    [new RegExp(`^/visa-requests/${id}$`), (m) => `/visa-request/${m[1]}`],
+    [new RegExp(`^/bookings/${id}$`), (m) => `/booking/${m[1]}`],
+    [new RegExp(`^/requests/${id}$`), (m) => `/request/${m[1]}`],
+    [new RegExp(`^/marketplace/${id}$`), (m) => `/listing/${m[1]}`],
+    [new RegExp(`^/finance/invoices/${id}$`), (m) => `/invoice/${m[1]}`],
+    [/^\/finance(-payments)?$/, () => '/(tabs)/finance'],
+    [/^\/messages$/, () => '/messages'],
+    [/^\/social$/, () => '/social'],
+    [/^\/my-bookings$/, () => '/my-bookings'],
+    [/^\/travel-plan$/, () => '/my-trips'],
+  ];
+  for (const [re, to] of table) {
+    const m = re.exec(path);
+    if (m) return to(m);
+  }
+  return null;
+}
+
+/** Offsets into a paged list: another page exists while fewer rows than `total` have loaded. */
+export function nextPageOf(pages: readonly { items?: unknown[]; total?: number }[]): number | undefined {
+  const last = pages[pages.length - 1];
+  if (!last || typeof last.total !== 'number') return undefined;
+  const loaded = pages.reduce((sum, p) => sum + (p.items?.length ?? 0), 0);
+  // An empty page means the server has no more, whatever `total` said.
+  return loaded < last.total && (last.items?.length ?? 0) > 0 ? pages.length + 1 : undefined;
+}

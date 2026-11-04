@@ -1,6 +1,9 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
+import { documentUploadPart, type PickedFile, uploadPercent } from '@/lib/pure/documents';
+import { nextPageOf } from '@/lib/pure/workflow';
 import { tokensFromResponse } from '@/lib/session';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -428,8 +431,8 @@ export function useRequestDetail(id?: string) {
 export function useCreateRequest() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (vars: any) =>
-      (await apiClient.post('/marketplace/requests', vars)).data?.data,
+    mutationFn: async ({ idempotencyKey, ...body }: { idempotencyKey: string } & Record<string, unknown>) =>
+      (await apiClient.post('/marketplace/requests', body, { headers: { 'Idempotency-Key': idempotencyKey } })).data?.data,
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['marketplace'] }); },
   });
 }
@@ -650,5 +653,266 @@ export function useApiGet<T = any>(path: string, params?: Record<string, unknown
     queryKey: ['get', path, params ?? null],
     enabled,
     queryFn: async () => (await apiClient.get(path, { params })).data?.data,
+  });
+}
+
+/**
+ * A paged list endpoint (`{ items, total }`): pages load on demand, so a long list is never
+ * silently cut at the first page. `items` is everything loaded so far.
+ */
+export function usePagedList<T = any>(key: readonly unknown[], path: string, params: Record<string, unknown> = {}, options: { enabled?: boolean; limit?: number } = {}) {
+  const { enabled = true, limit = 30 } = options;
+  const query = useInfiniteQuery({
+    queryKey: [...key, 'paged', params],
+    enabled,
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }): Promise<{ items?: T[]; total?: number }> =>
+      (await apiClient.get(path, { params: { ...params, page: pageParam, limit } })).data?.data,
+    getNextPageParam: (_last, pages) => nextPageOf(pages),
+  });
+  const items = useMemo(() => (query.data?.pages ?? []).flatMap((p) => p.items ?? []), [query.data]);
+  const pages = query.data?.pages;
+  return { ...query, items, total: pages?.[pages.length - 1]?.total };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Visa applications
+// ─────────────────────────────────────────────────────────────────────────────
+export function useVisa(id?: string) {
+  return useQuery({
+    queryKey: ['compliance', 'visas', 'detail', id],
+    enabled: !!id,
+    queryFn: async () => (await apiClient.get(`/compliance/visas/${id}`)).data?.data,
+  });
+}
+
+/** Submit, approve, reject, cancel or a plain status move. Every one is re-read from the server afterwards. */
+export function useVisaAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, action, body }: { id: string; action: 'submit' | 'approve' | 'reject' | 'cancel' | 'status'; body?: Record<string, unknown> }) => {
+      if (action === 'cancel') return (await apiClient.delete(`/compliance/visas/${id}`)).data?.data;
+      if (action === 'status') return (await apiClient.put(`/compliance/visas/${id}`, body)).data?.data;
+      return (await apiClient.put(`/compliance/visas/${id}/${action}`, body ?? {})).data?.data;
+    },
+    onSettled: () => { qc.invalidateQueries({ queryKey: ['compliance'] }); },
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Visa documents
+// ─────────────────────────────────────────────────────────────────────────────
+export function useVisaDocuments(visaId?: string) {
+  return useQuery<any[]>({
+    queryKey: ['compliance', 'visas', visaId, 'documents'],
+    enabled: !!visaId,
+    queryFn: async () => (await apiClient.get(`/compliance/visas/${visaId}/documents`)).data?.data,
+  });
+}
+
+export function useVisaDocumentVersions(visaId: string, docId: string | null) {
+  return useQuery<any[]>({
+    queryKey: ['compliance', 'visas', visaId, 'documents', docId, 'versions'],
+    enabled: !!docId,
+    queryFn: async () => (await apiClient.get(`/compliance/visas/${visaId}/documents/${docId}/versions`)).data?.data,
+  });
+}
+
+/** The organization-wide register (the server returns at most its 500 latest). */
+export function useAllVisaDocuments(status?: string) {
+  return useQuery<any[]>({
+    queryKey: ['compliance', 'all-documents', status ?? 'ALL'],
+    queryFn: async () => (await apiClient.get('/compliance/visas/documents', { params: { status } })).data?.data,
+  });
+}
+
+export function useVisaDocumentStats() {
+  return useQuery({
+    queryKey: ['compliance', 'document-stats'],
+    queryFn: async () => (await apiClient.get('/compliance/visas/documents/stats')).data?.data,
+  });
+}
+
+export function useAddVisaDocument() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ visaId, idempotencyKey, ...body }: { visaId: string; idempotencyKey: string; name: string; type?: string; expiresAt?: string }) =>
+      (await apiClient.post(`/compliance/visas/${visaId}/documents`, body, { headers: { 'Idempotency-Key': idempotencyKey } })).data?.data,
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['compliance'] }); },
+  });
+}
+
+/** Up to 15 MB on a phone connection: far longer than the default 20 s. */
+const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+
+/**
+ * Uploads or replaces the file behind a document: always a new version. Resolves with the
+ * document as the server stored it, and only then. Lists are refreshed even after a failure,
+ * because a dropped connection can hide a file the server did store.
+ */
+export function useUploadVisaDocument() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ visaId, docId, file, onProgress }: { visaId: string; docId: string; file: PickedFile; onProgress?: (percent: number | null) => void }) => {
+      const body = new FormData();
+      // React Native's FormData streams the file from this { uri, name, type } part.
+      body.append('file', documentUploadPart(file) as unknown as Blob);
+      const { data } = await apiClient.post(`/compliance/visas/${visaId}/documents/${docId}/versions`, body, {
+        // Replaces the client's JSON default, which would make axios serialize the form as JSON.
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: UPLOAD_TIMEOUT_MS,
+        onUploadProgress: (event) => onProgress?.(uploadPercent(event.loaded, event.total)),
+      });
+      return data?.data;
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['compliance'] }),
+  });
+}
+
+export function useVisaDocumentDecision() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ visaId, docId, decision, reason }: { visaId: string; docId: string; decision: 'verify' | 'reject'; reason?: string }) =>
+      (await apiClient.put(`/compliance/visas/${visaId}/documents/${docId}/${decision}`, decision === 'reject' ? { reason } : {})).data?.data,
+    onSettled: () => { qc.invalidateQueries({ queryKey: ['compliance'] }); },
+  });
+}
+
+export function useRemoveVisaDocument() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ visaId, docId }: { visaId: string; docId: string }) =>
+      (await apiClient.delete(`/compliance/visas/${visaId}/documents/${docId}`)).data?.data,
+    onSettled: () => { qc.invalidateQueries({ queryKey: ['compliance'] }); },
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Visa service requests
+// ─────────────────────────────────────────────────────────────────────────────
+export function useVisaRequest(id?: string) {
+  return useQuery({
+    queryKey: ['visa-requests', 'detail', id],
+    enabled: !!id,
+    queryFn: async () => (await apiClient.get(`/visa-requests/${id}`)).data?.data,
+  });
+}
+
+export function useVisaRequestAssignees(enabled: boolean) {
+  return useQuery<{ id: string; name: string }[]>({
+    queryKey: ['visa-requests', 'assignees'],
+    enabled,
+    queryFn: async () => (await apiClient.get('/visa-requests/assignees')).data?.data,
+  });
+}
+
+export function useCreateVisaRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ idempotencyKey, ...body }: { idempotencyKey: string; subject: string; description?: string; priority?: string; category?: string }) =>
+      (await apiClient.post('/visa-requests', body, { headers: { 'Idempotency-Key': idempotencyKey } })).data?.data,
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['visa-requests'] }); },
+  });
+}
+
+/** Every ticket workflow route: status, assign, escalate, resolve, close, reopen. */
+export function useVisaRequestAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, action, body }: { id: string; action: 'status' | 'assign' | 'escalate' | 'resolve' | 'close' | 'reopen'; body: Record<string, unknown> }) =>
+      (await apiClient.put(`/visa-requests/${id}/${action}`, body)).data?.data,
+    onSettled: () => { qc.invalidateQueries({ queryKey: ['visa-requests'] }); },
+  });
+}
+
+export function useAddVisaRequestNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, body, visibility }: { id: string; body: string; visibility: 'INTERNAL' | 'PUBLIC' }) =>
+      (await apiClient.post(`/visa-requests/${id}/notes`, { body, visibility })).data?.data,
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['visa-requests'] }); },
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Marketplace bookings (customer) and marketplace requests
+// ─────────────────────────────────────────────────────────────────────────────
+export function useCancelMyListingBooking() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => (await apiClient.post(`/marketplace/bookings/${id}/cancel`)).data?.data,
+    onSettled: () => { qc.invalidateQueries({ queryKey: ['marketplace', 'bookings'] }); },
+  });
+}
+
+/** Bookings on this organization's own listings. */
+export function useReceivedBookings() {
+  return useQuery<any[]>({
+    queryKey: ['marketplace', 'bookings', 'received'],
+    queryFn: async () => (await apiClient.get('/marketplace/bookings')).data?.data,
+  });
+}
+
+export function useUpdateReceivedBooking() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: string }) =>
+      (await apiClient.put(`/marketplace/bookings/${id}`, { status })).data?.data,
+    onSettled: () => { qc.invalidateQueries({ queryKey: ['marketplace', 'bookings'] }); },
+  });
+}
+
+export function useRequestOfferAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ requestId, offerId, action, body }: { requestId: string; offerId: string; action: 'accept' | 'reject' | 'convert-to-booking'; body?: Record<string, unknown> }) =>
+      (await apiClient.post(`/marketplace/requests/${requestId}/offers/${offerId}/${action}`, body ?? {})).data?.data,
+    onSettled: () => { qc.invalidateQueries({ queryKey: ['marketplace'] }); },
+  });
+}
+
+export function useCloseRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => (await apiClient.post(`/marketplace/requests/${id}/close`)).data?.data,
+    onSettled: () => { qc.invalidateQueries({ queryKey: ['marketplace'] }); },
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// A traveler's linked trips
+// ─────────────────────────────────────────────────────────────────────────────
+export function useMyTrips() {
+  return useQuery<any[]>({
+    queryKey: ['travelers', 'trips'],
+    queryFn: async () => (await apiClient.get('/travelers/me/trips')).data?.data,
+  });
+}
+
+export function useUnlinkTrip() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (linkId: string) => (await apiClient.delete(`/travelers/me/links/${linkId}`)).data?.data,
+    onSettled: () => { qc.invalidateQueries({ queryKey: ['travelers'] }); },
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Details
+// ─────────────────────────────────────────────────────────────────────────────
+export function usePilgrim(id?: string) {
+  return useQuery({
+    queryKey: ['pilgrims', 'detail', id],
+    enabled: !!id,
+    queryFn: async () => (await apiClient.get(`/pilgrims/${id}`)).data?.data,
+  });
+}
+
+/** A booking's invoices: where its money is actually collected. */
+export function useBookingInvoices(bookingId?: string, enabled = true) {
+  return useQuery<{ items: any[]; total: number }>({
+    queryKey: ['finance', 'invoices', 'booking', bookingId],
+    enabled: enabled && !!bookingId,
+    queryFn: async () => (await apiClient.get('/finance/invoices', { params: { bookingId, limit: 20 } })).data?.data,
   });
 }

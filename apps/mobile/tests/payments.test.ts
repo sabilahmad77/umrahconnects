@@ -1,0 +1,78 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  bookingHasBalance, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, formatMoney, outstandingCents, providerBookingMoves, toCents, webPages,
+} from '../lib/pure/payments.ts';
+
+test('a marketplace booking is payable until it is paid or closed (createCheckout refusals)', () => {
+  assert.equal(canPayListingBooking({ status: 'PENDING', paymentStatus: 'UNPAID' }), true);
+  assert.equal(canPayListingBooking({ status: 'CONFIRMED', paymentStatus: 'PARTIAL' }), true);
+  assert.equal(canPayListingBooking({ status: 'CONFIRMED', paymentStatus: 'PAID' }), false);
+  for (const status of ['CANCELLED', 'REFUNDED', 'COMPLETED']) assert.equal(canPayListingBooking({ status, paymentStatus: 'UNPAID' }), false, status);
+});
+
+test('a customer may cancel only a pending, unpaid booking', () => {
+  assert.equal(customerMayCancel({ status: 'PENDING', paymentStatus: 'UNPAID' }), true);
+  assert.equal(customerMayCancel({ status: 'PENDING', paymentStatus: 'PARTIAL' }), false);
+  assert.equal(customerMayCancel({ status: 'CONFIRMED', paymentStatus: 'UNPAID' }), false);
+});
+
+test('an invoice takes money only when issued with a balance', () => {
+  for (const status of ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'OVERDUE']) {
+    assert.equal(canPayInvoice({ status, totalCents: 100, paidCents: 0 }), true, status);
+  }
+  for (const status of ['DRAFT', 'PAID', 'VOID', 'CANCELLED']) {
+    assert.equal(canPayInvoice({ status, totalCents: 100, paidCents: 0 }), false, status);
+  }
+  assert.equal(canPayInvoice({ status: 'ISSUED', totalCents: 100, paidCents: 100 }), false);
+  assert.equal(canPayInvoice({ status: 'ISSUED' }), false);
+});
+
+test('an unknown balance is not a zero balance, and never negative', () => {
+  assert.equal(outstandingCents(100, 40), 60);
+  assert.equal(outstandingCents('100', '40'), 60);
+  assert.equal(outstandingCents(100, 150), 0);
+  assert.equal(outstandingCents(undefined, 0), null);
+  assert.equal(outstandingCents(100, null), null);
+  assert.equal(outstandingCents('abc', 0), null);
+});
+
+test('an organization booking has a balance unless settled, cancelled or refunded', () => {
+  assert.equal(bookingHasBalance({ id: 'b', status: 'CONFIRMED', totalAmountCents: 100, paidAmountCents: 40 }), true);
+  assert.equal(bookingHasBalance({ id: 'b', status: 'FULLY_PAID', totalAmountCents: 100, paidAmountCents: 100 }), false);
+  assert.equal(bookingHasBalance({ id: 'b', status: 'CANCELLED', totalAmountCents: 100, paidAmountCents: 0 }), false);
+  assert.equal(bookingHasBalance({ id: 'b', status: 'CONFIRMED' }), false);
+});
+
+test('hand-off pages exist on the web app', () => {
+  const web = 'https://umrahconnect.io';
+  assert.equal(webPages.myBookings(web), 'https://umrahconnect.io/my-bookings');
+  assert.equal(webPages.invoice(web, 'i 1'), 'https://umrahconnect.io/finance/invoices/i%201');
+  const booking = { id: 'b1', status: 'CONFIRMED' };
+  assert.equal(bookingPayUrl(web, booking, []), 'https://umrahconnect.io/bookings/b1');
+  assert.equal(bookingPayUrl(web, booking, [{ id: 'd', status: 'DRAFT', totalCents: 100, paidCents: 0 }]), 'https://umrahconnect.io/bookings/b1');
+  assert.equal(bookingPayUrl(web, booking, [{ id: 'd', status: 'DRAFT', totalCents: 100, paidCents: 0 }, { id: 'i', status: 'ISSUED', totalCents: 100, paidCents: 0 }]), 'https://umrahconnect.io/finance/invoices/i');
+});
+
+test('money uses the server currency and never invents a figure', () => {
+  assert.equal(formatMoney(4250000, 'SAR'), 'SAR 42,500');
+  assert.equal(formatMoney(1050, 'USD'), 'USD 10.50');
+  assert.equal(formatMoney('1050', null), 'SAR 10.50');
+  assert.equal(formatMoney(null, 'SAR'), '—');
+  assert.equal(formatMoney(undefined, 'SAR'), '—');
+  assert.equal(formatMoney('x', 'SAR'), '—');
+});
+
+test('amounts typed in major units', () => {
+  assert.equal(toCents('10'), 1000);
+  assert.equal(toCents('10.5'), 1050);
+  assert.equal(toCents(' 19.99 '), 1999);
+  for (const bad of ['', '0', '0.00', '-1', '1.234', 'abc', '1,000']) assert.equal(toCents(bad), null, bad);
+});
+
+test('a provider moves its own bookings; payment states are never offered', () => {
+  assert.deepEqual(providerBookingMoves('PENDING'), ['CONFIRMED', 'CANCELLED']);
+  assert.deepEqual(providerBookingMoves('CONFIRMED'), ['COMPLETED', 'CANCELLED']);
+  assert.deepEqual(providerBookingMoves('PAID'), ['COMPLETED']);
+  for (const closed of ['COMPLETED', 'CANCELLED', 'REFUNDED', undefined]) assert.deepEqual(providerBookingMoves(closed), [], String(closed));
+});

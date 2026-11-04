@@ -1,0 +1,94 @@
+/**
+ * Which money actions to offer, mirroring what apps/web and PaymentsService accept.
+ * The app never takes a payment and never decides one happened: it opens the web page
+ * that does, then shows only what the server reports afterwards.
+ *
+ * Pure (no React Native imports) so it can be unit tested with node.
+ */
+export interface ListingBookingLike {
+  status?: string;
+  paymentStatus?: string;
+}
+
+/** A traveler's marketplace booking that still takes money (createCheckout's own refusals). */
+export function canPayListingBooking(b: ListingBookingLike): boolean {
+  return b.paymentStatus !== 'PAID' && !['CANCELLED', 'REFUNDED', 'COMPLETED'].includes(String(b.status));
+}
+
+/** The server lets a customer cancel only a pending booking with no payment recorded or in progress. */
+export function customerMayCancel(b: ListingBookingLike): boolean {
+  return b.status === 'PENDING' && b.paymentStatus === 'UNPAID';
+}
+
+/**
+ * A provider's moves on a booking of its own listing (BOOKING_TRANSITIONS in the marketplace
+ * service). PAID and REFUNDED are never offered: they follow the payments module.
+ */
+export function providerBookingMoves(status: unknown): ('CONFIRMED' | 'COMPLETED' | 'CANCELLED')[] {
+  if (status === 'PENDING') return ['CONFIRMED', 'CANCELLED'];
+  if (status === 'CONFIRMED') return ['COMPLETED', 'CANCELLED'];
+  if (status === 'PAID') return ['COMPLETED'];
+  return [];
+}
+
+export interface InvoiceLike {
+  status?: string;
+  totalCents?: number | string | null;
+  paidCents?: number | string | null;
+}
+
+const PAYABLE_INVOICE = ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'OVERDUE'];
+
+/** Null when the server's figures are unusable: an unknown balance is not a zero one. */
+export function outstandingCents(total: unknown, paid: unknown): number | null {
+  if (total === null || total === undefined || paid === null || paid === undefined) return null;
+  const t = Number(total);
+  const p = Number(paid);
+  return Number.isFinite(t) && Number.isFinite(p) ? Math.max(0, t - p) : null;
+}
+
+export function canPayInvoice(inv: InvoiceLike): boolean {
+  return PAYABLE_INVOICE.includes(String(inv.status)) && (outstandingCents(inv.totalCents, inv.paidCents) ?? 0) > 0;
+}
+
+export interface OperatorBookingLike {
+  id: string;
+  status?: string;
+  totalAmountCents?: number | string | null;
+  paidAmountCents?: number | string | null;
+}
+
+/** An organization's booking is paid through its invoice, once it has a balance and is not closed. */
+export function bookingHasBalance(b: OperatorBookingLike): boolean {
+  return !['CANCELLED', 'REFUNDED'].includes(String(b.status)) && (outstandingCents(b.totalAmountCents, b.paidAmountCents) ?? 0) > 0;
+}
+
+/** Web pages that take the payment (apps/web/app/(dashboard)/...). */
+export const webPages = {
+  myBookings: (web: string) => `${web}/my-bookings`,
+  invoice: (web: string, id: string) => `${web}/finance/invoices/${encodeURIComponent(id)}`,
+  booking: (web: string, id: string) => `${web}/bookings/${encodeURIComponent(id)}`,
+};
+
+/** A booking's first invoice that can take money opens directly; otherwise the booking page, which explains its invoice. */
+export function bookingPayUrl(web: string, booking: OperatorBookingLike, invoices: (InvoiceLike & { id: string })[]): string {
+  const payable = invoices.find(canPayInvoice);
+  return payable ? webPages.invoice(web, payable.id) : webPages.booking(web, booking.id);
+}
+
+/** `SAR 1,250` from minor units, with cents only when there are any; a dash when unknown. */
+export function formatMoney(cents: unknown, currency?: string | null): string {
+  const value = Number(cents);
+  if (cents === null || cents === undefined || !Number.isFinite(value)) return '—';
+  const major = value / 100;
+  const text = major.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(major) ? 0 : 2, maximumFractionDigits: 2 });
+  return `${currency || 'SAR'} ${text}`;
+}
+
+/** A positive amount in major units, as minor units; null when it is not one. */
+export function toCents(input: string): number | null {
+  const text = input.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  const cents = Math.round(Number(text) * 100);
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+}

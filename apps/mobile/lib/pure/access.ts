@@ -35,8 +35,8 @@ export const PENDING_ORGANIZATION_STATUSES = ['PENDING_KYC', 'KYC_SUBMITTED', 'K
 /** Mobile modules and the capability rule each needs (same rules as the web route of the same area). */
 export type ModuleKey =
   | 'dashboard' | 'pilgrims' | 'bookings' | 'groups' | 'hotels' | 'transport' | 'compliance'
-  | 'finance' | 'payments' | 'reports' | 'financeReports' | 'marketplace' | 'myBookings' | 'social' | 'messages'
-  | 'notifications' | 'settings';
+  | 'finance' | 'payments' | 'reports' | 'financeReports' | 'marketplace' | 'myBookings' | 'myTrips' | 'requests' | 'receivedBookings'
+  | 'social' | 'messages' | 'notifications' | 'settings';
 
 interface Rule {
   all?: string[];
@@ -62,6 +62,9 @@ export const MODULE_RULES: Readonly<Record<ModuleKey, Rule>> = {
   financeReports: { all: ['finance:report:read'] },
   marketplace: { all: ['marketplace:listing:read'] },
   myBookings: { all: ['marketplace:listing:read'], audience: ['traveler'] },
+  myTrips: { all: ['marketplace:listing:read'], audience: ['traveler'] },
+  requests: { all: ['marketplace:listing:read'] },
+  receivedBookings: { all: ['marketplace:listing:read', 'marketplace:listing:manage'] },
   social: { all: ['social:post:read'] },
   messages: { all: ['social:post:read'] },
 };
