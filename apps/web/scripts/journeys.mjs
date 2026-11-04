@@ -82,10 +82,18 @@ async function shot(page, name) {
   await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: false }).catch(() => {});
 }
 
+const apiInFlight = new WeakMap();
+
 /** A browser context whose every page records the API traffic and the bearer token in use. */
 async function newSession(browser, opts = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...opts });
   const session = { context, bearer: null, traffic: [] };
+  apiInFlight.set(context, 0);
+  const isApi = (r) => r.url().includes('/proxy-api/');
+  context.on('request', (r) => { if (isApi(r)) apiInFlight.set(context, apiInFlight.get(context) + 1); });
+  const finished = (r) => { if (isApi(r)) apiInFlight.set(context, apiInFlight.get(context) - 1); };
+  context.on('requestfinished', finished);
+  context.on('requestfailed', finished);
   context.on('request', (r) => {
     const auth = r.headers().authorization;
     if (auth && r.url().includes('/proxy-api/')) session.bearer = auth;
@@ -103,6 +111,17 @@ const calls = (session, method, re) => session.traffic.filter((t) => t.method ==
 
 async function settle(page, ms = 12_000) {
   await page.waitForLoadState('networkidle', { timeout: ms }).catch(() => {});
+  // Playwright's networkidle fires once per document, so after a click it says nothing about the
+  // request that click sent. Wait for the API traffic itself to go quiet.
+  const context = page.context();
+  const quietBy = Date.now() + 20_000;
+  let quietSince = 0;
+  while (Date.now() < quietBy) {
+    if (apiInFlight.get(context) > 0) quietSince = 0;
+    else if (!quietSince) quietSince = Date.now();
+    else if (Date.now() - quietSince >= 500) break;
+    await page.waitForTimeout(50);
+  }
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
     const busy = await page.evaluate(() => /Checking your session…|Opening sign in…|Opening your workspace…/.test(document.body?.innerText ?? '')).catch(() => false);
@@ -668,6 +687,15 @@ async function paymentsJourney(browser) {
     const t = await newSession(browser);
     const p = await t.context.newPage();
     await signIn(p, TRAVELER);
+    // A booking of its own, so this runs on any database and does not wait for a seeded one.
+    const listings = await api(p, t, 'GET', '/marketplace/listings?limit=20');
+    const items = listings.body?.data?.items ?? listings.body?.data ?? [];
+    const listing = (Array.isArray(items) ? items : []).find((l) => Number(l.priceCents ?? l.basePriceCents ?? 0) > 0) ?? (Array.isArray(items) ? items[0] : null);
+    if (listing) {
+      const start = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+      const made = await api(p, t, 'POST', `/marketplace/listings/${listing.id}/bookings`, { customerName: 'Journey Traveler', startDate: start, partySize: 1 });
+      note('traveler booking for checkout', `${made.status} ${String(made.body?.data?.id ?? JSON.stringify(made.body)).slice(0, 120)}`);
+    }
     await open(p, '/my-bookings');
     const pay = p.getByRole('button', { name: /^Pay/ }).first();
     if (!(await pay.count())) {
@@ -1505,7 +1533,7 @@ async function keyboardJourney(browser) {
     check('Escape closes the menu and returns focus', (await focused()).name === 'Account menu', (await focused()).name);
   });
   await guarded('tabs', async () => {
-    await open(page, '/transport/vehicles');
+    await open(page, '/requests');
     const tabs = page.getByRole('tab');
     if (await tabs.count()) {
       await tabs.first().focus();
@@ -1513,7 +1541,7 @@ async function keyboardJourney(browser) {
       await page.keyboard.press('ArrowRight');
       const b = (await focused()).name;
       check('arrow keys move between tabs', a !== b, `${a} → ${b}`);
-    } else note('no tablist on /transport/vehicles');
+    } else check('a tablist exists on /requests', false);
   });
   await guarded('mobile navigation', async () => {
     await page.setViewportSize({ width: 360, height: 740 });
