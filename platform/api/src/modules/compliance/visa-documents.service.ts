@@ -108,38 +108,49 @@ export class VisaDocumentsService {
    * Documents used to live as a JSON array on the application. Import any
    * legacy entries the first time an application's documents are read, so
    * existing (including production) records are not orphaned by the move to
-   * a real table. Idempotent: only runs while the table has no rows for it.
+   * a real table. The JSON is emptied in the same step, so a document deleted
+   * later is not imported again when the table next has no rows for it.
    */
   private async migrateLegacy(tenantId: string, applicationId: string) {
     const existing = await this.prisma.visaDocument.count({ where: { tenantId, applicationId } });
-    if (existing > 0) return;
+    if (existing > 0) {
+      // Imported before the JSON was emptied on import.
+      await this.prisma.visaApplication.updateMany({
+        where: { id: applicationId, tenantId, NOT: { documents: { equals: [] } } },
+        data: { documents: [] },
+      });
+      return;
+    }
     const app = await this.prisma.visaApplication.findFirst({
       where: { id: applicationId, tenantId },
       select: { documents: true },
     });
     const legacy = Array.isArray(app?.documents) ? (app!.documents as any[]) : [];
     if (!legacy.length) return;
-    for (const d of legacy) {
-      const status = (String(d?.status ?? 'MISSING').toUpperCase()) as VisaDocumentStatus;
-      const doc = await this.prisma.visaDocument.create({
-        data: {
-          tenantId,
-          applicationId,
-          name: String(d?.name ?? 'Untitled document').slice(0, 200),
-          type: String(d?.type ?? 'OTHER').slice(0, 60),
-          status: (Object.values(VisaDocumentStatus) as string[]).includes(status)
-            ? status : VisaDocumentStatus.MISSING,
-          url: d?.url ?? null,
-          version: d?.url ? 1 : 0,
-          createdAt: d?.addedAt ? new Date(d.addedAt) : undefined,
-        },
-      });
-      if (d?.url) {
-        await this.prisma.visaDocumentVersion.create({
-          data: { documentId: doc.id, version: 1, url: d.url, driver: 'local' },
+    await this.prisma.$transaction(async (tx) => {
+      for (const d of legacy) {
+        const status = (String(d?.status ?? 'MISSING').toUpperCase()) as VisaDocumentStatus;
+        const doc = await tx.visaDocument.create({
+          data: {
+            tenantId,
+            applicationId,
+            name: String(d?.name ?? 'Untitled document').slice(0, 200),
+            type: String(d?.type ?? 'OTHER').slice(0, 60),
+            status: (Object.values(VisaDocumentStatus) as string[]).includes(status)
+              ? status : VisaDocumentStatus.MISSING,
+            url: d?.url ?? null,
+            version: d?.url ? 1 : 0,
+            createdAt: d?.addedAt ? new Date(d.addedAt) : undefined,
+          },
         });
+        if (d?.url) {
+          await tx.visaDocumentVersion.create({
+            data: { documentId: doc.id, version: 1, url: d.url, driver: 'local' },
+          });
+        }
       }
-    }
+      await tx.visaApplication.updateMany({ where: { id: applicationId, tenantId }, data: { documents: [] } });
+    });
     this.logger.log(`Imported ${legacy.length} legacy document(s) for application ${applicationId}`);
   }
 

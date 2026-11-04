@@ -61,6 +61,18 @@ describe('business workflows: visa cases, service tickets and reports', () => {
       expect(v.allowedTransitions).toEqual(['DOCUMENTS_COLLECTING', 'SUBMITTED', 'CANCELLED']);
     });
 
+    it('a deleted document stays deleted: legacy JSON is imported once', async () => {
+      const v = await ok(w.visaA, 'post', '/compliance/visas', { applicantName: 'Legacy Import' });
+      await ctx.prisma.visaApplication.update({
+        where: { id: v.id },
+        data: { documents: [{ name: 'Old passport', type: 'PASSPORT', status: 'MISSING' }] },
+      });
+      const docs = await ok(w.visaA, 'get', `/compliance/visas/${v.id}/documents`);
+      expect(docs.map((d: any) => d.name)).toEqual(['Old passport']);
+      await expectStatus(w.visaA, 'delete', `/compliance/visas/${v.id}/documents/${docs[0].id}`, undefined, 200);
+      expect(await ok(w.visaA, 'get', `/compliance/visas/${v.id}/documents`)).toEqual([]);
+    });
+
     it('submitting checks readiness: identity fields and documents', async () => {
       expect(await errorOf(w.visaA, 'put', `/compliance/visas/${v.id}/submit`, undefined, 400)).toMatch(/passport number.*nationality/);
       await expectStatus(w.visaA, 'put', `/compliance/visas/${v.id}`, { applicantPassport: 'P1234567', applicantNationality: 'id' }, 200);
