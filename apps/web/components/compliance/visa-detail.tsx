@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, FileCheck2, ListChecks, Activity, Save, CheckCircle2, XCircle, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Alert, Button, Input, LoadingState, ModalSurface, QueryFailure, Textarea } from '@/components/ui/system';
+import { Alert, Button, Input, LoadingState, ModalSurface, QueryFailure, UnavailablePage, Textarea } from '@/components/ui/system';
 import { tablistKeys } from '@/components/ui/tablist';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { useCapabilities } from '@/hooks/use-capabilities';
@@ -30,7 +30,7 @@ export function VisaDetail({ id }: { id: string }) {
   const { ready, can } = useCapabilities();
   const [tab, setTab] = useState<TabKey>('overview');
 
-  if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
+  if (error) return <UnavailablePage title="Visa application unavailable"><QueryFailure error={error} onRetry={() => refetch()} /></UnavailablePage>;
   if (isLoading || !v) return <LoadingState label="Loading visa application…" />;
 
   const canSubmit = can('visa:application:submit');

@@ -2,7 +2,7 @@
 import { PASSWORD_HINT, passwordProblem } from '@/lib/password-policy';
 import { apiErrorMessage } from '@/lib/api-error';
 import { Input, Button } from '@/components/ui/system';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -39,6 +39,16 @@ export default function SignupPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  // The step's button or back link is gone once the step changes: focus would fall to the page itself.
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    stepHeading.current?.focus();
+  }, [step]);
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const touch = (k: string) => setTouched((t) => ({ ...t, [k]: true }));
@@ -54,7 +64,12 @@ export default function SignupPage() {
   const submit = async () => {
     setErr('');
     setTouched({ firstName: true, email: true, password: true });
-    if (fieldErrors.firstName || fieldErrors.email || fieldErrors.password) return;
+    // Nothing else changes on screen near the button: a keyboard or screen-reader user has to be taken to the problem.
+    const invalid = (['firstName', 'email', 'password'] as const).find((field) => fieldErrors[field]);
+    if (invalid) {
+      document.getElementById(`signup-${invalid}`)?.focus();
+      return;
+    }
     setBusy(true);
     let accessToken: string | undefined;
     try {
@@ -104,7 +119,7 @@ export default function SignupPage() {
           {step === 1 ? (
             <div>
               <div className="text-center mb-7">
-                <h1 className="font-heading text-3xl font-extrabold text-brand-600">Get started with Umrah Connect</h1>
+                <h1 ref={stepHeading} tabIndex={-1} className="font-heading text-3xl font-extrabold text-brand-600 outline-none">Get started with Umrah Connect</h1>
                 <p className="text-[15px] text-gray-600 mt-2">Tell us which workspace you’re interested in. Workspace access depends on the roles assigned to your account.</p>
               </div>
               <div className="grid sm:grid-cols-2 gap-3">
@@ -137,7 +152,7 @@ export default function SignupPage() {
                 <div className="flex items-center gap-3 mb-5">
                   {roleMeta && <div className="w-10 h-10 rounded-xl bg-brand-50 flex items-center justify-center"><roleMeta.Icon className="h-5 w-5 text-brand-600" /></div>}
                   <div>
-                    <p className="font-heading font-bold text-gray-900">Create your account</p>
+                    <h1 ref={stepHeading} tabIndex={-1} className="font-heading font-bold text-gray-900 outline-none">Create your account</h1>
                     <p className="text-[12px] text-gray-600">Signing up as <span className="text-brand-600 font-semibold">{roleMeta?.label}</span></p>
                   </div>
                 </div>
@@ -176,7 +191,7 @@ export default function SignupPage() {
                   <Button variant="quiet" type="submit" disabled={busy} className="w-full inline-flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-white font-semibold text-sm py-3 rounded-xl transition-colors disabled:opacity-60">
                     {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />} Create account
                   </Button>
-                  <p className="text-[11px] text-gray-600 text-center">By continuing you agree to our <Link href="/terms" className="text-brand-600 hover:underline">Terms</Link> and <Link href="/privacy" className="text-brand-600 hover:underline">Privacy Policy</Link>.</p>
+                  <p className="text-[11px] text-gray-600 text-center">By continuing you agree to our <Link href="/terms" className="text-brand-600 underline">Terms</Link> and <Link href="/privacy" className="text-brand-600 underline">Privacy Policy</Link>.</p>
                 </form>
               </div>
             </div>

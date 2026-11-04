@@ -79,6 +79,11 @@ export function ModalSurface({ title, onClose, children, busy = false }: { title
   return <DialogPrimitive.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}><DialogPrimitive.Portal><DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-midnight/40" /><DialogPrimitive.Content aria-describedby={undefined} onEscapeKeyDown={event => { if (busy) event.preventDefault(); }} onCloseAutoFocus={event => { event.preventDefault(); previousFocus.current?.focus(); }} onClick={event => { if (!busy && event.target === event.currentTarget) onClose(); }} className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-3 sm:p-5"><DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>{children}</DialogPrimitive.Content></DialogPrimitive.Portal></DialogPrimitive.Root>;
 }
 
+/** A detail page whose record cannot be shown (missing, another organization's, a failed read) still states what page this is. */
+export function UnavailablePage({ title, children }: { title: string; children: React.ReactNode }) {
+  return <div className="space-y-4"><h1 className="text-2xl font-bold tracking-tight text-gray-900">{title}</h1>{children}</div>;
+}
+
 export function QueryFailure({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const status = (error as { response?: { status?: number } })?.response?.status;
   const title = status === 403 ? 'Permission required' : status === 404 ? 'Information unavailable' : 'Unable to load this information';

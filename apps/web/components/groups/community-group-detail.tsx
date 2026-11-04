@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Calendar, EyeOff, Globe, Loader2, Lock, MessageSquare, Settings, Users2, Vote } from 'lucide-react';
 import { toast } from 'sonner';
-import { Alert, Button, QueryFailure } from '@/components/ui/system';
+import { Alert, Button, QueryFailure, UnavailablePage } from '@/components/ui/system';
 import { tablistKeys } from '@/components/ui/tablist';
 import { apiErrorMessage } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
@@ -49,11 +49,12 @@ export function CommunityGroupDetail({ id }: { id: string }) {
     return (
       <div className="space-y-4">
         <BackLink />
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900">Group unavailable</h1>
         <Alert title="This group is not available">It is private and you are not a member, or it no longer exists.</Alert>
       </div>
     );
   }
-  if (group.error || !group.data) return <QueryFailure error={group.error} onRetry={() => group.refetch()} />;
+  if (group.error || !group.data) return <UnavailablePage title="Group unavailable"><QueryFailure error={group.error} onRetry={() => group.refetch()} /></UnavailablePage>;
 
   const g = group.data;
   const viewer = g.viewer ?? {};

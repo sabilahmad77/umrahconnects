@@ -31,6 +31,7 @@ import {
   Input,
   LoadingState,
   QueryFailure,
+  UnavailablePage,
   Select,
   Textarea,
 } from '@/components/ui/system';
@@ -98,7 +99,7 @@ export function InvoiceDetail({ id }: { id: string }) {
   );
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
 
-  if (error) return <QueryFailure error={error} onRetry={() => void refetch()} />;
+  if (error) return <UnavailablePage title="Invoice unavailable"><QueryFailure error={error} onRetry={() => void refetch()} /></UnavailablePage>;
   if (isLoading || !inv) return <LoadingState label="Loading invoice…" />;
 
   const currency = inv.currency ?? 'SAR';

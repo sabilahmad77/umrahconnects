@@ -242,3 +242,55 @@ describe('charts are not the only carrier of their data', () => {
     expect(view.match(/<ChartFigure /g)?.length).toBe(3);
   });
 });
+
+// ─── Found by running axe on states a route crawl does not reach ─────────────
+
+describe('states behind an interaction', () => {
+  it('every sonner rich-color toast text meets 4.5:1 on its background (1.4.3)', () => {
+    const css = read('app/globals.css');
+    const luminance = (hex: string) => {
+      const channel = (i: number) => {
+        const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+    };
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    // Background colours sonner ships: hsl(143,85%,96%) hsl(208,100%,97%) hsl(49,100%,97%) hsl(359,100%,97%).
+    const backgrounds: Record<string, string> = { success: '#ecfdf3', info: '#f0f8ff', warning: '#fffcf0', error: '#fff0f0' };
+    for (const [name, background] of Object.entries(backgrounds)) {
+      const text = css.match(new RegExp(`--${name}-text: (#[0-9a-f]{6})`))?.[1];
+      expect(text, name).toBeTruthy();
+      expect(contrast(text!, background), name).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('the second signup step has its own page heading and underlined links in text (1.4.1)', () => {
+    const signup = read('app/signup/page.tsx');
+    expect(signup).toMatch(/<h1[^>]*>Create your account<\/h1>/);
+    expect(signup.match(/ref=\{stepHeading\}/g)?.length).toBe(2);
+    expect(signup).not.toMatch(/href="\/terms" className="[^"]*hover:underline/);
+  });
+
+  it('a refused signup takes the person to the first problem (3.3.1)', () => {
+    expect(read('app/signup/page.tsx')).toMatch(/getElementById\(`signup-\$\{invalid\}`\)\?\.focus\(\)/);
+  });
+});
+
+describe('a chosen filter or tab is not told by colour alone (1.4.1, 4.1.2)', () => {
+  it('every filter chip and tab strip that switches a view exposes its state', () => {
+    const offenders: string[] = [];
+    const chip = /onClick=\{\(\) => (\{ )?set(Tab|ActiveTab|\w*(Filter|Status))\(/g;
+    for (const { file, text } of sources()) {
+      for (const match of text.matchAll(chip)) {
+        const start = Math.max(text.lastIndexOf('<Button', match.index), text.lastIndexOf('<button', match.index));
+        const tag = text.slice(start, text.indexOf('>', match.index + match[0].length) + 1);
+        if (!/aria-pressed|aria-selected|aria-current/.test(tag)) offenders.push(`${file}: ${match[0]}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});

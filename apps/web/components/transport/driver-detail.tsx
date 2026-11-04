@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Pencil, Trash2, ListChecks } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button, LoadingState, QueryFailure } from '@/components/ui/system';
+import { Button, LoadingState, QueryFailure, UnavailablePage } from '@/components/ui/system';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useDeleteDriver, useDriver } from '@/hooks/use-transport';
@@ -24,7 +24,7 @@ export function DriverDetail({ id }: { id: string }) {
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
 
-  if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
+  if (error) return <UnavailablePage title="Driver unavailable"><QueryFailure error={error} onRetry={() => refetch()} /></UnavailablePage>;
   if (isLoading || !d) return <LoadingState label="Loading driver…" />;
   const name = `${d.firstName ?? ''} ${d.lastName ?? ''}`.trim();
   const archived = d.isActive === false || d.status === 'INACTIVE';

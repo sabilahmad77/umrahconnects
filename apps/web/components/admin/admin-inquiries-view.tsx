@@ -79,7 +79,7 @@ export function AdminInquiriesView() {
 
       <div className="flex items-center gap-2 overflow-x-auto">
         {TABS.map((t) => (
-          <Button variant="quiet" type="button" key={t || 'all'} onClick={() => setFilter(t)} className={`px-3.5 py-2 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors ${filter === t ? 'bg-brand-500 text-white' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'}`}>
+          <Button variant="quiet" type="button" key={t || 'all'} aria-pressed={filter === t} onClick={() => setFilter(t)} className={`px-3.5 py-2 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors ${filter === t ? 'bg-brand-500 text-white' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'}`}>
             {t ? TYPE_META[t].label : 'All'}
           </Button>
         ))}

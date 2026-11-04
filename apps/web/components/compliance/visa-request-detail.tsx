@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Alert, Button, Input, LoadingState, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
+import { Alert, Button, Input, LoadingState, ModalSurface, QueryFailure, UnavailablePage, Select, Textarea } from '@/components/ui/system';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import {
@@ -60,7 +60,7 @@ export function VisaRequestDetail({ id }: { id: string }) {
   };
   const quiet = (key: string, fn: () => Promise<any>, okMsg: string) => run(key, fn, okMsg).catch(() => undefined);
 
-  if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
+  if (error) return <UnavailablePage title="Visa request unavailable"><QueryFailure error={error} onRetry={() => refetch()} /></UnavailablePage>;
   if (isLoading || !t) return <LoadingState label="Loading ticket…" />;
 
   const st = VISA_REQUEST_STATUS_META[t.status] ?? { label: t.status, color: 'bg-gray-100 text-gray-600', dot: 'bg-gray-400' };

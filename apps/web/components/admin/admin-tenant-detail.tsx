@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { ArrowLeft, Loader2, AlertCircle, Users, ShieldCheck, History, Building2, Mail, Globe, Hash } from 'lucide-react';
-import { QueryFailure } from '@/components/ui/system';
+import { QueryFailure, UnavailablePage } from '@/components/ui/system';
 import { cn } from '@/lib/utils';
 import { useAdminTenant, useAdminAuditLogs } from '@/hooks/use-admin';
 import { TENANT_STATUS_META, USER_STATUS_META, humanizeStatus } from '@/lib/statuses';
@@ -12,7 +12,7 @@ export function AdminTenantDetail({ id }: { id: string }) {
   const { data: t, isLoading, error, refetch } = useAdminTenant(id);
   const { data: logs , error: adminAuditLogsError, refetch: retryAdminAuditLogs} = useAdminAuditLogs({ tenantId: id, limit: 100 });
 
-  if (error || adminAuditLogsError) return <QueryFailure error={error || adminAuditLogsError} onRetry={() => { refetch(); retryAdminAuditLogs(); }} />;
+  if (error || adminAuditLogsError) return <UnavailablePage title="Organization unavailable"><QueryFailure error={error || adminAuditLogsError} onRetry={() => { refetch(); retryAdminAuditLogs(); }} /></UnavailablePage>;
   if (isLoading) {
     return (
       <div className="py-24 text-center text-sm text-gray-600">
@@ -24,7 +24,7 @@ export function AdminTenantDetail({ id }: { id: string }) {
     return (
       <div className="py-24 text-center">
         <AlertCircle className="h-10 w-10 mx-auto mb-3 text-red-700 opacity-60" />
-        <p className="text-sm text-red-700 mb-2">This tenant could not be loaded</p>
+        <h1 className="text-sm font-semibold text-red-700 mb-2">This tenant could not be loaded</h1>
         <Link href="/admin-tenants" className="text-xs text-brand-500 hover:underline">Back to all tenants</Link>
       </div>
     );

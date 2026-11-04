@@ -156,6 +156,7 @@ export function PilgrimList() {
           {FILTERS.map((s) => (
             <Button variant="quiet" type="button"
               key={s}
+              aria-pressed={statusFilter === s}
               onClick={() => { setStatusFilter(s); setPage(1); }}
               className={cn(
                 'text-xs px-3 py-1.5 rounded-full border transition-all font-medium',

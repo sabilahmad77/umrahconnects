@@ -1,7 +1,7 @@
 'use client';
 import { apiErrorMessage } from '@/lib/api-error';
 import { FieldInput as LabeledInput } from '@/components/ui/system';
-import { Select, Input, Textarea , Button , QueryFailure } from '@/components/ui/system';
+import { Select, Input, Textarea , Button , QueryFailure, UnavailablePage } from '@/components/ui/system';
 
 
 import { useState } from 'react';
@@ -20,6 +20,7 @@ import {
 } from '@/hooks/use-pilgrims';
 import { PILGRIM_STATUSES } from '@/lib/statuses';
 import { PilgrimAccountAccess } from './pilgrim-account-access';
+import { tablistKeys } from '@/components/ui/tablist';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 
@@ -39,7 +40,7 @@ export function PilgrimDetail({ id }: { id: string }) {
   const [tab, setTab] = useState<TabKey>('overview');
   const remove = useDeletePilgrim();
 
-  if (error) return <QueryFailure error={error} onRetry={() => { refetch(); }} />;
+  if (error) return <UnavailablePage title="Pilgrim unavailable"><QueryFailure error={error} onRetry={() => { refetch(); }} /></UnavailablePage>;
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-20 text-gray-600 text-sm">
@@ -51,7 +52,7 @@ export function PilgrimDetail({ id }: { id: string }) {
     return (
       <div className="py-20 text-center bg-white rounded-xl border border-gray-200">
         <AlertCircle className="h-10 w-10 mx-auto mb-3 text-red-700 opacity-60" />
-        <p className="text-sm text-red-700">Pilgrim not found</p>
+        <h1 className="text-sm font-semibold text-red-700">Pilgrim not found</h1>
         <Link href="/pilgrims" className="text-xs text-brand-500 hover:underline mt-3 inline-block">← Back to pilgrims</Link>
       </div>
     );
@@ -98,10 +99,12 @@ export function PilgrimDetail({ id }: { id: string }) {
         </Button>}
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 p-1.5 flex gap-1 overflow-x-auto">
+      <div role="tablist" {...tablistKeys()} aria-label="Pilgrim sections" className="bg-white rounded-xl border border-gray-200 p-1.5 flex gap-1 overflow-x-auto">
         {(['overview', 'documents', 'bookings', 'access', 'edit'] as TabKey[]).map((t) => (
           <Button variant="quiet" type="button"
             key={t}
+            role="tab"
+            aria-selected={tab === t}
             onClick={() => setTab(t)}
             className={cn(
               'px-3 py-2 rounded-xl text-sm font-medium transition-colors whitespace-nowrap',

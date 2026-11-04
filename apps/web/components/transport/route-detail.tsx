@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Map as MapIcon, Pencil, Trash2, ListChecks, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button, LoadingState, QueryFailure } from '@/components/ui/system';
+import { Button, LoadingState, QueryFailure, UnavailablePage } from '@/components/ui/system';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useDeleteRoute, useRoute } from '@/hooks/use-transport';
@@ -24,7 +24,7 @@ export function RouteDetail({ id }: { id: string }) {
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
 
-  if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
+  if (error) return <UnavailablePage title="Route unavailable"><QueryFailure error={error} onRetry={() => refetch()} /></UnavailablePage>;
   if (isLoading || !r) return <LoadingState label="Loading route…" />;
   const left = r.totalSeats != null ? Math.max(0, r.totalSeats - r.bookedSeats) : null;
 

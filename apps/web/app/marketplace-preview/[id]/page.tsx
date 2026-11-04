@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { ArrowLeft, Lock } from 'lucide-react';
-import { LoadingState, QueryFailure } from '@/components/ui/system';
+import { LoadingState, QueryFailure, UnavailablePage } from '@/components/ui/system';
 import { PublicFooter, PublicHeader } from '@/components/public/public-chrome';
 import { useMarketplaceListing } from '@/hooks/use-marketplace';
 import { Details, Gallery, PriceCard, SellerCard } from '@/components/marketplace/listing-detail';
@@ -25,9 +25,9 @@ export default function MarketplacePreviewListingPage({ params }: { params: { id
           <LoadingState label="Loading listing…" />
         ) : notFound || !listing ? (
           error && !notFound ? (
-            <QueryFailure error={error} onRetry={() => refetch()} />
+            <UnavailablePage title="Listing unavailable"><QueryFailure error={error} onRetry={() => refetch()} /></UnavailablePage>
           ) : (
-            <p className="rounded-xl border border-sandstone/60 bg-white py-16 text-center text-sm text-gray-700">This listing is not available.</p>
+            <h1 className="rounded-xl border border-sandstone/60 bg-white py-16 text-center text-sm font-semibold text-gray-700">This listing is not available.</h1>
           )
         ) : (
           <>

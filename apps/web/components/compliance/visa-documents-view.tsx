@@ -87,6 +87,7 @@ export function VisaDocumentsView() {
         {FILTERS.map((f) => (
           <Button variant="quiet" type="button"
             key={f}
+            aria-pressed={filter === f}
             onClick={() => setFilter(f)}
             className={cn('text-xs px-3 py-1.5 rounded-full border font-medium transition-all',
               filter === f ? 'bg-brand-500 text-white border-brand-500' : 'border-gray-200 text-gray-600 hover:border-gray-300')}

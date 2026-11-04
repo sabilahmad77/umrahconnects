@@ -41,6 +41,7 @@ import {
   Input,
   LoadingState,
   QueryFailure,
+  UnavailablePage,
   Select,
   Textarea,
 } from '@/components/ui/system';
@@ -80,7 +81,7 @@ export function BookingDetail({ id }: { id: string }) {
   const [tab, setTab] = useState<TabKey>('overview');
   const [cancelling, setCancelling] = useState(false);
 
-  if (error) return <QueryFailure error={error} onRetry={() => void refetch()} />;
+  if (error) return <UnavailablePage title="Booking unavailable"><QueryFailure error={error} onRetry={() => void refetch()} /></UnavailablePage>;
   if (isLoading || !b) return <LoadingState label="Loading booking…" />;
 
   const canUpdate = can('booking:booking:update');

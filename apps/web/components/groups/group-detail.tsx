@@ -8,7 +8,7 @@ import {
   MessageSquare, Paperclip, Pin, Plus, Save, Send, Settings as SettingsIcon, ShieldAlert, Trash2, UserPlus, Users2, Vote,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Alert, Button, Input, QueryFailure, Select, Textarea } from '@/components/ui/system';
+import { Alert, Button, Input, QueryFailure, UnavailablePage, Select, Textarea } from '@/components/ui/system';
 import { tablistKeys } from '@/components/ui/tablist';
 import { apiErrorMessage } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
@@ -63,11 +63,12 @@ export function GroupDetail({ id }: { id: string }) {
         <Link href="/groups" className="inline-flex items-center gap-2 text-sm font-medium text-brand-700">
           <ArrowLeft aria-hidden="true" className="h-4 w-4" /> Back to groups
         </Link>
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900">Group unavailable</h1>
         <Alert title="Group not found">It does not exist, or it belongs to another organization.</Alert>
       </div>
     );
   }
-  if (group.error || !group.data) return <QueryFailure error={group.error} onRetry={() => group.refetch()} />;
+  if (group.error || !group.data) return <UnavailablePage title="Group unavailable"><QueryFailure error={group.error} onRetry={() => group.refetch()} /></UnavailablePage>;
 
   const g = group.data;
   // The full record (with tenantId) only reaches the managing organization.

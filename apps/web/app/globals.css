@@ -89,6 +89,16 @@
   }
 }
 
+/* 1.4.3: sonner's rich-color toast text falls below 4.5:1 on its own backgrounds
+   (warning about 2.7:1, success about 4.3:1). Same hues, dark enough to read. The
+   doubled attribute outranks the stylesheet sonner injects at runtime. */
+[data-sonner-toaster][data-sonner-toaster][data-theme='light'] {
+  --success-text: #166534;
+  --info-text: #1e40af;
+  --warning-text: #92400e;
+  --error-text: #991b1b;
+}
+
 /* Phase 5 (WCAG 2.2 AA): visible keyboard focus everywhere.
    :focus-visible only fires on keyboard/AT navigation, so mouse UX is unchanged. */
 @layer base {

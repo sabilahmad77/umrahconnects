@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import {
   ArrowLeft, BadgeCheck, CalendarCheck2, Edit3, FileText, ListChecks, MapPin, MessageSquare, Send, Store,
 } from 'lucide-react';
-import { Alert, Badge, Button, Input, LoadingState, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
+import { Alert, Badge, Button, Input, LoadingState, ModalSurface, QueryFailure, UnavailablePage, Select, Textarea } from '@/components/ui/system';
 import { tablistKeys } from '@/components/ui/tablist';
 import { apiErrorMessage } from '@/lib/api-error';
 import { bookingTransitions } from '@/lib/booking-transitions';
@@ -607,10 +607,11 @@ export function ListingDetail({ id }: { id: string }) {
   if (!isLoaded || detail.isLoading) return <LoadingState label="Loading listing…" />;
   if (!listing) {
     const status = (detail.error as any)?.response?.status;
-    if (detail.error && status !== 404) return <QueryFailure error={detail.error} onRetry={() => detail.refetch()} />;
+    if (detail.error && status !== 404) return <UnavailablePage title="Listing unavailable"><QueryFailure error={detail.error} onRetry={() => detail.refetch()} /></UnavailablePage>;
     return (
       <div className="rounded-xl border border-gray-200 bg-white py-20 text-center">
-        <p className="text-sm text-gray-700">This listing is not available. It may have been unpublished or removed.</p>
+        <h1 className="text-sm font-semibold text-gray-700">This listing is not available.</h1>
+        <p className="mt-1 text-sm text-gray-700">It may have been unpublished or removed.</p>
         <Link href="/marketplace" className="mt-3 inline-block text-xs font-semibold text-brand-700">← Back to the marketplace</Link>
       </div>
     );

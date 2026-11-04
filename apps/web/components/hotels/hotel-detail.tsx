@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Alert, Button, Checkbox, Input, LoadingState, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
+import { Alert, Button, Checkbox, Input, LoadingState, ModalSurface, QueryFailure, UnavailablePage, Select, Textarea } from '@/components/ui/system';
 import { tablistKeys } from '@/components/ui/tablist';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { useCapabilities } from '@/hooks/use-capabilities';
@@ -40,7 +40,7 @@ export function HotelDetail({ id }: { id: string }) {
   const { ready, can } = useCapabilities();
   const [tab, setTab] = useState<TabKey>('overview');
 
-  if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
+  if (error) return <UnavailablePage title="Hotel unavailable"><QueryFailure error={error} onRetry={() => refetch()} /></UnavailablePage>;
   if (isLoading || !h) return <LoadingState label="Loading hotel…" />;
 
   const canManage = can('hotel:allotment:manage');

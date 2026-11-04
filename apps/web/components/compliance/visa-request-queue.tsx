@@ -115,6 +115,7 @@ export function VisaRequestQueue() {
           {STATUS_FILTERS.map((f) => (
             <Button variant="quiet" type="button"
               key={f}
+              aria-pressed={status === f}
               onClick={() => { setStatus(f); setPage(1); }}
               className={cn(
                 'text-xs px-3 py-1.5 rounded-full border transition-all font-medium',

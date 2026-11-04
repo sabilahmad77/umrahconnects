@@ -126,6 +126,7 @@ export function AdminUsersView() {
           {FILTERS.map((s) => (
             <Button variant="quiet" type="button"
               key={s}
+              aria-pressed={status === s}
               onClick={() => { setStatus(s); setPage(1); }}
               className={cn('text-xs px-3 py-1.5 rounded-full border font-medium transition-all',
                 status === s ? 'bg-brand-500 text-white border-brand-500 hover:bg-brand-600 hover:text-white' : 'border-gray-200 text-gray-600 hover:border-gray-300')}

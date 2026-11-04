@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ArrowLeft, Calendar, CheckCircle2, MapPin, MessageSquare, Send, Wallet, XCircle } from 'lucide-react';
-import { Button, Input, LoadingState, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
+import { Button, Input, LoadingState, ModalSurface, QueryFailure, UnavailablePage, Select, Textarea } from '@/components/ui/system';
 import { apiErrorMessage } from '@/lib/api-error';
 import { apiClient } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -359,10 +359,10 @@ export function RequestDetail({ id }: { id: string }) {
   if (isLoading) return <LoadingState label="Loading request…" />;
   if (error || !r) {
     const status = (error as any)?.response?.status;
-    if (error && status !== 404) return <QueryFailure error={error} onRetry={() => refetch()} />;
+    if (error && status !== 404) return <UnavailablePage title="Request unavailable"><QueryFailure error={error} onRetry={() => refetch()} /></UnavailablePage>;
     return (
       <div className="rounded-xl border border-gray-200 bg-white py-20 text-center">
-        <p className="text-sm text-gray-700">This request is not available.</p>
+        <h1 className="text-sm font-semibold text-gray-700">This request is not available.</h1>
         <Link href="/requests" className="mt-3 inline-block text-xs font-semibold text-brand-700">Back to requests</Link>
       </div>
     );

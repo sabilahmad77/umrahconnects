@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Bus, Pencil, Trash2, UserPlus, ShieldCheck, ListChecks } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Alert, Button, Checkbox, Input, LoadingState, QueryFailure, Select } from '@/components/ui/system';
+import { Alert, Button, Checkbox, Input, LoadingState, QueryFailure, UnavailablePage, Select } from '@/components/ui/system';
 import { tablistKeys } from '@/components/ui/tablist';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { useCapabilities } from '@/hooks/use-capabilities';
@@ -35,7 +35,7 @@ export function VehicleDetail({ id }: { id: string }) {
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
 
-  if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
+  if (error) return <UnavailablePage title="Vehicle unavailable"><QueryFailure error={error} onRetry={() => refetch()} /></UnavailablePage>;
   if (isLoading || !v) return <LoadingState label="Loading vehicle…" />;
   const archived = v.isActive === false || v.status === 'INACTIVE';
 
