@@ -107,7 +107,7 @@ export class DocumentAccessService {
 
     const docs = Array.isArray(kyc.documents) ? (kyc.documents as any[]) : [];
     const doc = docs[index];
-    if (!doc || typeof doc.storageKey !== 'string' || !doc.storageKey.startsWith(`kyc/${kyc.tenantId}/`)) {
+    if (!doc || !DocumentAccessService.isOwnKycKey(kyc.tenantId, doc.storageKey)) {
       throw new NotFoundException('Document not found');
     }
     const result = await this.issue(doc.driver ?? 'local', doc.storageKey, String(doc.name ?? 'kyc-document'), String(doc.mimeType ?? 'application/octet-stream'));
@@ -129,10 +129,17 @@ export class DocumentAccessService {
     }
   }
 
+  /** Exactly `kyc/<organization>/<file>`: a `..` must not walk out of the organization's folder. */
+  static isOwnKycKey(tenantId: string, key: unknown): boolean {
+    if (typeof key !== 'string') return false;
+    const [root, owner, file, ...rest] = key.split('/');
+    return root === 'kyc' && owner === tenantId && !!file && !rest.length && !file.includes('..') && !file.includes('\\');
+  }
+
   static assertKycDocuments(tenantId: string, documents: unknown[] | undefined) {
     for (const d of documents ?? []) {
       const key = (d as any)?.storageKey;
-      if (key !== undefined && (typeof key !== 'string' || !key.startsWith(`kyc/${tenantId}/`))) {
+      if (key !== undefined && !DocumentAccessService.isOwnKycKey(tenantId, key)) {
         throw new ForbiddenException('KYC documents must be uploaded through /documents/kyc');
       }
     }

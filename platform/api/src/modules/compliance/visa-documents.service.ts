@@ -105,30 +105,33 @@ export class VisaDocumentsService {
   // ── queries ────────────────────────────────────────────────────────────
 
   /**
-   * Documents used to live as a JSON array on the application. Import any
-   * legacy entries the first time an application's documents are read, so
-   * existing (including production) records are not orphaned by the move to
-   * a real table. The JSON is emptied in the same step, so a document deleted
-   * later is not imported again when the table next has no rows for it.
+   * Documents used to live as a JSON array on the application. Import any legacy
+   * entries the first time an application's documents are read, so existing
+   * (including production) records are not orphaned by the move to a real table.
+   *
+   * Emptying the JSON is the claim: a concurrent reader waits on that row and then
+   * finds nothing to do, and a document deleted later is never imported again. An
+   * entry a row already covers (same name and file, from before the JSON was
+   * emptied on import) is dropped, and any other entry is imported, so nothing is lost.
    */
   private async migrateLegacy(tenantId: string, applicationId: string) {
-    const existing = await this.prisma.visaDocument.count({ where: { tenantId, applicationId } });
-    if (existing > 0) {
-      // Imported before the JSON was emptied on import.
-      await this.prisma.visaApplication.updateMany({
-        where: { id: applicationId, tenantId, NOT: { documents: { equals: [] } } },
-        data: { documents: [] },
-      });
-      return;
-    }
     const app = await this.prisma.visaApplication.findFirst({
       where: { id: applicationId, tenantId },
       select: { documents: true },
     });
     const legacy = Array.isArray(app?.documents) ? (app!.documents as any[]) : [];
     if (!legacy.length) return;
-    await this.prisma.$transaction(async (tx) => {
-      for (const d of legacy) {
+    const imported = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.visaApplication.updateMany({
+        where: { id: applicationId, tenantId, NOT: { documents: { equals: [] } } },
+        data: { documents: [] },
+      });
+      if (claimed.count === 0) return 0;
+      const rows = await tx.visaDocument.findMany({ where: { tenantId, applicationId }, select: { name: true, url: true } });
+      const sameFile = (name: unknown, url: unknown) => `${String(name ?? 'Untitled document').slice(0, 200)}|${url ?? ''}`;
+      const covered = new Set(rows.map((r) => sameFile(r.name, r.url)));
+      const missing = legacy.filter((d) => !covered.has(sameFile(d?.name, d?.url)));
+      for (const d of missing) {
         const status = (String(d?.status ?? 'MISSING').toUpperCase()) as VisaDocumentStatus;
         const doc = await tx.visaDocument.create({
           data: {
@@ -149,9 +152,9 @@ export class VisaDocumentsService {
           });
         }
       }
-      await tx.visaApplication.updateMany({ where: { id: applicationId, tenantId }, data: { documents: [] } });
+      return missing.length;
     });
-    this.logger.log(`Imported ${legacy.length} legacy document(s) for application ${applicationId}`);
+    if (imported) this.logger.log(`Imported ${imported} legacy document(s) for application ${applicationId}`);
   }
 
   async list(tenantId: string, applicationId: string) {

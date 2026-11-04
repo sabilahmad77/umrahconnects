@@ -73,6 +73,22 @@ describe('business workflows: visa cases, service tickets and reports', () => {
       expect(await ok(w.visaA, 'get', `/compliance/visas/${v.id}/documents`)).toEqual([]);
     });
 
+    it('a legacy entry is kept when a document row was added before the first read', async () => {
+      const v = await ok(w.visaA, 'post', '/compliance/visas', { applicantName: 'Legacy Mixed' });
+      await ok(w.visaA, 'post', `/compliance/visas/${v.id}/documents`, { name: 'New photo', type: 'PHOTO' });
+      await ctx.prisma.visaApplication.update({
+        where: { id: v.id },
+        data: { documents: [
+          { name: 'Old passport', type: 'PASSPORT', status: 'MISSING' },
+          { name: 'New photo', type: 'PHOTO', status: 'MISSING' },
+        ] },
+      });
+      const docs = await ok(w.visaA, 'get', `/compliance/visas/${v.id}/documents`);
+      expect(docs.map((d: any) => d.name).sort()).toEqual(['New photo', 'Old passport']);
+      const row = await ctx.prisma.visaApplication.findUniqueOrThrow({ where: { id: v.id } });
+      expect(row.documents).toEqual([]);
+    });
+
     it('submitting checks readiness: identity fields and documents', async () => {
       expect(await errorOf(w.visaA, 'put', `/compliance/visas/${v.id}/submit`, undefined, 400)).toMatch(/passport number.*nationality/);
       await expectStatus(w.visaA, 'put', `/compliance/visas/${v.id}`, { applicantPassport: 'P1234567', applicantNationality: 'id' }, 200);
