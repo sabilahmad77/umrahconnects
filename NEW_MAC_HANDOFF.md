@@ -3,7 +3,7 @@
 ## The short prompt (paste this into Claude Code on the new Mac)
 
 ```text
-Clone https://github.com/sabilahmad77/umrahconnects.git on branch engineering/100-loop into ~/Projects/umrah-connects, then open NEW_MAC_HANDOFF.md at the repo root and carry out its "Claude Code: start here" procedure from beginning to end. That file has the full project context, the exact commands, the checks and the rules. Ask me only for things that need my password or an account sign-in, and finish with the report it asks for.
+Clone https://github.com/sabilahmad77/umrahconnects.git, check the latest canonical release-candidate branch and commit in docs/control-tower, then open NEW_MAC_HANDOFF.md at the repo root and carry out its "Claude Code: start here" procedure from beginning to end. Do not assume that an older named branch is still current. Ask me only for things that need my password or an account sign-in, and finish with the report it asks for.
 ```
 
 ---
@@ -12,10 +12,10 @@ Clone https://github.com/sabilahmad77/umrahconnects.git on branch engineering/10
 |---|---|
 | Project | Umrah Connect: a multi-tenant SaaS and marketplace for the Umrah ecosystem (travelers, operators, hotels, transport, visa agencies, finance, platform Super Admin) |
 | Repository | **https://github.com/sabilahmad77/umrahconnects** (public) |
-| Branch to use | **`engineering/100-loop`** (the complete, verified codebase) |
-| Do not use | `main` or `develop`. They hold old code, and `main` is what production currently runs. |
+| Branch to use | Use the branch and exact commit identified by the latest canonical closure report in `docs/control-tower/`. At the start of the November 2026 closure loop, `finalize/ready-to-go` at `8276f8f` was the last published baseline; it is prior evidence, not an automatic production target. |
+| Do not use | Do not assume `main`, `develop`, `engineering/100-loop`, or any historical branch is current without checking the canonical closure report and remote state. `main` is production-triggering. |
 | Hosting | **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render account (no dependency, no data). |
-| Verified | 2026-10-01 by a dry run: a fresh clone of this branch, then install, migrate, runtime role, seeds, API and web up, sign-in in a browser, and the full test gate. All green. |
+| Prior verification | On 2026-10-01, `engineering/100-loop` passed a fresh-clone dry run. That is historical evidence; rerun the current closure gates before using it as a release decision. |
 
 ---
 
@@ -35,14 +35,14 @@ print a secret in a reply.
 
 ### Step 0 — Be in the repository
 
-If the repo is not cloned yet:
+If the repo is not cloned yet, first identify the canonical branch and commit from the latest closure report, then:
 
 ```bash
-git clone --branch engineering/100-loop https://github.com/sabilahmad77/umrahconnects.git ~/Projects/umrah-connects
+git clone --branch <canonical-release-candidate-branch> https://github.com/sabilahmad77/umrahconnects.git ~/Projects/umrah-connects
 cd ~/Projects/umrah-connects
 ```
 
-Check: `git rev-parse --abbrev-ref HEAD` prints `engineering/100-loop`. Then read sections A–E
+Check: `git rev-parse HEAD` equals the commit recorded in the latest canonical closure report. Then read sections A–E
 below once for context before continuing.
 
 ### Step 1 — Prerequisites
@@ -254,7 +254,7 @@ repository or a chat.
 
 | Thing | Where | Notes |
 |---|---|---|
-| **Code** | GitHub, branch `engineering/100-loop` | Also pushed as history labels: `integration/web-final`, `claude/core-finalization` and `codex/web-frontend-finalization`. All three are already contained in `engineering/100-loop`. |
+| **Code** | GitHub; canonical branch/commit comes from the latest closure report | Historical labels include `engineering/100-loop`, `integration/web-final`, `claude/core-finalization` and `codex/web-frontend-finalization`; do not infer current readiness from a branch name. |
 | **Domain and web hosting** | Vercel, `umrahconnect.io` | Auto-deploys from `main` only. Still serves the **old** code, whose API host no longer answers. |
 | **API hosting** | Hostinger KVM 8 | Fully prepared in `infrastructure/kvm/`. **Not provisioned or deployed yet.** |
 | **Render** | Not used | **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render account (no dependency, no data). |
@@ -293,7 +293,7 @@ apps/web/            Next.js 14 frontend (App Router)
 apps/mobile/         Expo app: NOT at parity, out of scope for now
 platform/api/        NestJS 10 API + Prisma 5 (PostgreSQL)
 infrastructure/kvm/  Production stack for Hostinger KVM 8 (Compose, Caddy, PostgreSQL 16, scripts, systemd units)
-plugins/             Plugin packages (loaded by the API's plugin host)
+plugins/             Legacy/reference package scaffolds; active runtime features live in platform/api/src/modules
 audit/               QA harnesses: acceptance QA (Python), browser scripts, register tooling (audit/eng100/)
 docs/control-tower/  Engineering record: register, scorecards, decisions, blockers, evidence
 docs/ui-ux/          Design system and design decisions
@@ -389,7 +389,7 @@ The production stack's other settings are in `infrastructure/kvm/.env.production
 
 | # | Action | Why |
 |---|---|---|
-| E1 | **Delete the Render account** (no dependency, no data). This also invalidates the API key beginning `rnd_Dsvl`. | The key is in public git history and still worked on 2026-10-01. Render is not used, so nothing is lost. The GitHub token from the same file is already dead. Verification: `docs/control-tower/CREDENTIAL_REMEDIATION.md`. |
+| E1 | **Delete the Render account** (no dependency, no data). This also invalidates the exposed Render API key. | The key is in public git history and was last verified active on 2026-10-01. Render is not used, so nothing is lost. The GitHub token from the same file was already invalid at that check. Verification: `docs/control-tower/CREDENTIAL_REMEDIATION.md`. |
 | E2 | Add `www.umrahconnect.io` in Vercel domains, redirecting to the apex | `www` fails TLS today |
 | E3 | Provide the Hostinger KVM 8 host, SSH access, and a DNS `A` record for `api.umrahconnect.io` | Production API |
 | E4 | Create Cloudflare R2 buckets (documents, public media, backups) and a scoped token | Storage and off-site backups |
@@ -404,14 +404,14 @@ Going live, in order:
 1. Steps E1–E7.
 2. On the server: `infrastructure/kvm/scripts/preflight.sh`, then `deploy.sh <commit>`.
 3. In Vercel: set `API_PROXY_ORIGIN` and `PROXY_SHARED_SECRET`.
-4. Merge `engineering/100-loop` into `main`; this deploys the web.
+4. After manual acceptance, promote the exact tested release-candidate commit to `main`; this deploys the web.
 5. Verify, then E9.
 
 Server runbook: `infrastructure/kvm/README.md`. Render: `docs/control-tower/RENDER_RETIREMENT.md` (account deletion only).
 
 ## F. Rules for every later session
 
-- Work on `engineering/100-loop` or feature branches. Merge to `main` through a pull request, and only when a deployment is intended.
+- Work on the current closure or feature branch named by the canonical report. Merge to `main` through a protected pull request, and only when a deployment is intended.
 - The repository is public: never commit `.env*`, database dumps, credentials or `.project/local/`.
 - Migrations and seeds run as the owner; the API runs as the runtime role.
 - Every new table must be classified in `platform/api/src/prisma/rls-tables.ts`, or a test fails.

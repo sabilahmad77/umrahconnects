@@ -8,7 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Payment, PaymentStatus, Prisma } from '@prisma/client';
+import { Payment, PaymentStatus, PaymentWebhookEvent, Prisma } from '@prisma/client';
 import { randomBytes, randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SystemScoped } from '../../prisma/db-context';
@@ -110,6 +110,8 @@ class AttemptStillLive extends Error {
 const LOCKED_TX = { maxWait: 10_000, timeout: 45_000 };
 /** GET-driven reconciliation asks the provider at most this often per payment. */
 const SYNC_INTERVAL_MS = 4_000;
+/** A crashed webhook worker may be taken over after this bounded lease. */
+const WEBHOOK_PROCESSING_LEASE_MS = 2 * 60 * 1000;
 
 /**
  * Money counted as received: settled payments, plus captured payments under an
@@ -1536,6 +1538,85 @@ export class PaymentsService {
   // ── webhooks ───────────────────────────────────────────────────────────
 
   /**
+   * Atomically claim one verified provider event.
+   *
+   * A unique row is the durable deduplication record, but its mere existence is
+   * not proof of completion. Only `processedAt` permits a 200 duplicate
+   * acknowledgement. An unprocessed row has a bounded lease: a concurrent
+   * delivery gets a retryable 503, while a row abandoned by a crashed worker is
+   * reclaimed after the lease expires.
+   */
+  private async claimWebhookEvent(
+    provider: PaymentProvider,
+    verified: WebhookVerification,
+    payment: Payment | null,
+    signature?: string,
+  ): Promise<
+    | { duplicate: true; event: PaymentWebhookEvent }
+    | { duplicate: false; event: PaymentWebhookEvent; token: string }
+  > {
+    const token = randomUUID();
+    const now = new Date();
+    const processingExpiresAt = new Date(now.getTime() + WEBHOOK_PROCESSING_LEASE_MS);
+    const eventKey = {
+      provider_eventId: { provider: provider.name, eventId: verified.eventId },
+    };
+
+    try {
+      const event = await this.prisma.paymentWebhookEvent.create({
+        data: {
+          provider: provider.name,
+          eventId: verified.eventId,
+          type: verified.type.slice(0, 80),
+          paymentId: payment?.id,
+          tenantId: payment?.tenantId,
+          signature: signature?.slice(0, 400),
+          payload: verified.raw as Prisma.InputJsonValue,
+          processingToken: token,
+          processingExpiresAt,
+          attemptCount: 1,
+        },
+      });
+      return { duplicate: false, event, token };
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') {
+        throw err;
+      }
+    }
+
+    // One atomic conditional write decides whether this delivery takes over an
+    // abandoned event. Two retries cannot both satisfy this predicate.
+    const claimed = await this.prisma.paymentWebhookEvent.updateMany({
+      where: {
+        provider: provider.name,
+        eventId: verified.eventId,
+        processedAt: null,
+        OR: [{ processingExpiresAt: null }, { processingExpiresAt: { lte: now } }],
+      },
+      data: {
+        processingToken: token,
+        processingExpiresAt,
+        attemptCount: { increment: 1 },
+        paymentId: payment?.id,
+        tenantId: payment?.tenantId,
+        signature: signature?.slice(0, 400),
+        payload: verified.raw as Prisma.InputJsonValue,
+      },
+    });
+    if (claimed.count === 1) {
+      const event = await this.prisma.paymentWebhookEvent.findUniqueOrThrow({ where: eventKey });
+      return { duplicate: false, event, token };
+    }
+
+    const event = await this.prisma.paymentWebhookEvent.findUnique({ where: eventKey });
+    if (event?.processedAt) return { duplicate: true, event };
+
+    // Never acknowledge an in-flight/unprocessed event. A non-2xx response is
+    // what makes Stripe retain and retry the delivery after the current lease.
+    throw new ServiceUnavailableException('Webhook event is already being processed; retry later');
+  }
+
+  /**
    * Verify the signature, then process at most once. A replayed delivery is
    * recognised by (provider, eventId) and acknowledged without re-applying. A
    * delivery that fails while processing is forgotten and answered with an
@@ -1561,43 +1642,14 @@ export class PaymentsService {
           where: { gateway: provider.name, gatewayRef: verified.providerRef },
         })
       : null;
-    const eventKey = { provider_eventId: { provider: provider.name, eventId: verified.eventId } };
-
-    let event = await this.prisma.paymentWebhookEvent.findUnique({ where: eventKey });
-    if (event && (event.processedAt || Date.now() - event.createdAt.getTime() < 2 * 60 * 1000)) {
+    const claim = await this.claimWebhookEvent(provider, verified, payment, signature);
+    if (claim.duplicate) {
       return {
         received: true,
         duplicate: true,
         eventId: verified.eventId,
-        result: event.result ?? null,
+        result: claim.event.result ?? null,
       };
-    }
-    const takenOver = !!event;
-    if (!event) {
-      try {
-        event = await this.prisma.paymentWebhookEvent.create({
-          data: {
-            provider: provider.name,
-            eventId: verified.eventId,
-            type: verified.type.slice(0, 80),
-            paymentId: payment?.id,
-            tenantId: payment?.tenantId,
-            signature: signature?.slice(0, 400),
-            payload: verified.raw as Prisma.InputJsonValue,
-          },
-        });
-      } catch (err) {
-        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-          const prior = await this.prisma.paymentWebhookEvent.findUnique({ where: eventKey });
-          return {
-            received: true,
-            duplicate: true,
-            eventId: verified.eventId,
-            result: prior?.result ?? null,
-          };
-        }
-        throw err;
-      }
     }
 
     let result: string;
@@ -1607,17 +1659,28 @@ export class PaymentsService {
         : 'no matching payment';
     } catch (err) {
       this.logger.error(`Webhook ${verified.eventId} failed: ${redact((err as Error).message)}`);
-      if (!takenOver) {
-        await this.prisma.paymentWebhookEvent
-          .delete({ where: { id: event.id } })
-          .catch(() => undefined);
-      }
+      // Release only this worker's lease. The durable row remains for audit and
+      // the next signed provider retry can claim it immediately.
+      await this.prisma.paymentWebhookEvent
+        .updateMany({
+          where: { id: claim.event.id, processedAt: null, processingToken: claim.token },
+          data: { processingToken: null, processingExpiresAt: null },
+        })
+        .catch(() => undefined);
       throw new ServiceUnavailableException('The webhook could not be processed; retry later');
     }
-    await this.prisma.paymentWebhookEvent.update({
-      where: { id: event.id },
-      data: { processedAt: new Date(), result: result.slice(0, 200) },
+    const completed = await this.prisma.paymentWebhookEvent.updateMany({
+      where: { id: claim.event.id, processedAt: null, processingToken: claim.token },
+      data: {
+        processedAt: new Date(),
+        result: result.slice(0, 200),
+        processingToken: null,
+        processingExpiresAt: null,
+      },
     });
+    if (completed.count !== 1) {
+      throw new ServiceUnavailableException('Webhook processing lease was lost; retry later');
+    }
     return { received: true, duplicate: false, eventId: verified.eventId, result };
   }
 

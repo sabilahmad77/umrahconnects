@@ -33,8 +33,9 @@ jobs:
       UPTIME_API_URL: ${{ vars.UPTIME_API_URL || 'https://api.umrahconnect.io' }}
       UPTIME_WEB_URL: ${{ vars.UPTIME_WEB_URL || 'https://umrahconnect.io' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          persist-credentials: false
           sparse-checkout: scripts
       - name: Probe production
         run: |

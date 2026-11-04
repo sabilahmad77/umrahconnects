@@ -11,6 +11,11 @@ import {
   TenantType,
 } from '@prisma/client';
 
+if (process.env.NODE_ENV === 'production') {
+  console.error('seed-modules refuses to run in production because it creates demo operational data');
+  process.exit(1);
+}
+
 const prisma = new PrismaClient();
 
 async function main() {

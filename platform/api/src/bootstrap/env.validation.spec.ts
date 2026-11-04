@@ -8,14 +8,21 @@ const safe = (): Record<string, string | undefined> => ({
   JWT_SECRET: 'f'.repeat(64),
   WEB_URL: 'https://umrahconnect.io',
   CORS_ORIGINS: 'https://umrahconnect.io,https://www.umrahconnect.io',
+  AUTH_REFRESH_TOKEN_IN_BODY: 'false',
   PUBLIC_API_BASE_URL: 'https://umrahconnect.io/proxy-api',
   PAYMENT_PROVIDER: 'none',
   STORAGE_DRIVER: 'r2',
   S3_ENDPOINT: 'https://account.r2.cloudflarestorage.com',
   S3_BUCKET: 'documents',
+  S3_PUBLIC_BUCKET: 'media',
+  S3_PUBLIC_BASE_URL: 'https://media.umrahconnect.io',
   S3_ACCESS_KEY_ID: 'fixture-key-id',
   S3_SECRET_ACCESS_KEY: 'fixture-secret',
-  MAIL_DRIVER: 'none',
+  MAIL_DRIVER: 'smtp',
+  SMTP_HOST: 'smtp.example.test',
+  SMTP_USER: 'fixture-user',
+  SMTP_PASS: 'fixture-password',
+  MAIL_FROM: 'Umrah Connect <no-reply@example.test>',
 });
 
 describe('production configuration check', () => {
@@ -25,7 +32,12 @@ describe('production configuration check', () => {
   });
 
   it('does not apply outside production', () => {
-    expect(productionConfigProblems({ NODE_ENV: 'development', WEB_URL: 'https://umrah-connect-api.onrender.com' })).toEqual([]);
+    expect(
+      productionConfigProblems({
+        NODE_ENV: 'development',
+        WEB_URL: 'https://umrah-connect-api.onrender.com',
+      }),
+    ).toEqual([]);
   });
 
   it('keeps the existing rules (required secrets, https, no wildcard CORS, no sandbox payments)', () => {
@@ -46,6 +58,71 @@ describe('production configuration check', () => {
     );
   });
 
+  it('refuses unknown provider modes instead of silently falling back or disabling a service', () => {
+    const problems = productionConfigProblems({
+      ...safe(),
+      PAYMENT_PROVIDER: 'striep',
+      STORAGE_DRIVER: 'cloud',
+      MAIL_DRIVER: 'sendmail',
+    });
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        'PAYMENT_PROVIDER must be "none" or "stripe" in production',
+        'STORAGE_DRIVER must be "local", "r2" or "s3"',
+        'MAIL_DRIVER=smtp is required in production',
+      ]),
+    );
+  });
+
+  it('requires SMTP because password reset, email verification and traveler invitations depend on delivery', () => {
+    expect(productionConfigProblems({ ...safe(), MAIL_DRIVER: 'none' })).toContain(
+      'MAIL_DRIVER=smtp is required in production',
+    );
+    expect(productionConfigProblems({ ...safe(), MAIL_DRIVER: 'log' })).toContain(
+      'MAIL_DRIVER=smtp is required in production',
+    );
+  });
+
+  it('requires the complete browser payment and public/private object-storage contracts', () => {
+    const problems = productionConfigProblems({
+      ...safe(),
+      PAYMENT_PROVIDER: 'stripe',
+      STRIPE_SECRET_KEY: 'sk_test_fixture',
+      STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
+      STRIPE_PUBLISHABLE_KEY: undefined,
+      S3_PUBLIC_BUCKET: undefined,
+      S3_PUBLIC_BASE_URL: 'http://media.example.test',
+    });
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        'STRIPE_PUBLISHABLE_KEY is required',
+        'S3_PUBLIC_BUCKET is required',
+        'S3_PUBLIC_BASE_URL must be an https:// URL',
+      ]),
+    );
+  });
+
+  it('requires cookie-only refresh tokens in production', () => {
+    expect(productionConfigProblems({ ...safe(), AUTH_REFRESH_TOKEN_IN_BODY: 'true' })).toContain(
+      'AUTH_REFRESH_TOKEN_IN_BODY=false is required in production',
+    );
+    expect(
+      productionConfigProblems({ ...safe(), AUTH_REFRESH_TOKEN_IN_BODY: undefined }),
+    ).toContain('AUTH_REFRESH_TOKEN_IN_BODY=false is required in production');
+    expect(productionConfigProblems(safe())).not.toContain(
+      'AUTH_REFRESH_TOKEN_IN_BODY=false is required in production',
+    );
+  });
+
+  it('refuses disabling all rate limits in production', () => {
+    expect(productionConfigProblems({ ...safe(), THROTTLE_DISABLED: 'true' })).toContain(
+      'THROTTLE_DISABLED=true is not allowed in production',
+    );
+    expect(productionConfigProblems({ ...safe(), THROTTLE_DISABLED: 'false' })).not.toContain(
+      'THROTTLE_DISABLED=true is not allowed in production',
+    );
+  });
+
   describe('Render is retired', () => {
     it.each([
       ['WEB_URL', 'https://umrah-connect-api.onrender.com'],
@@ -57,8 +134,11 @@ describe('production configuration check', () => {
       ['S3_PUBLIC_BASE_URL', 'https://media.onrender.com'],
     ])('refuses %s on a Render host', (key, value) => {
       const env = { ...safe(), [key]: value };
-      if (key === 'GOOGLE_REDIRECT_URI') Object.assign(env, { GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' });
-      expect(productionConfigProblems(env)).toContain(`${key} points at a Render host (onrender.com); Render is retired`);
+      if (key === 'GOOGLE_REDIRECT_URI')
+        Object.assign(env, { GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' });
+      expect(productionConfigProblems(env)).toContain(
+        `${key} points at a Render host (onrender.com); Render is retired`,
+      );
     });
 
     it.each([
@@ -82,14 +162,19 @@ describe('production configuration check', () => {
 
   describe('GOOGLE_OIDC_STUB_URL (test-only stub)', () => {
     it('is refused in production', () => {
-      expect(productionConfigProblems({ ...safe(), GOOGLE_OIDC_STUB_URL: 'http://127.0.0.1:4999' })).toContain(
-        'GOOGLE_OIDC_STUB_URL is a test-only setting and must not be set in production',
-      );
+      expect(
+        productionConfigProblems({ ...safe(), GOOGLE_OIDC_STUB_URL: 'http://127.0.0.1:4999' }),
+      ).toContain('GOOGLE_OIDC_STUB_URL is a test-only setting and must not be set in production');
     });
 
     it('is ignored when empty, and allowed outside production', () => {
       expect(productionConfigProblems({ ...safe(), GOOGLE_OIDC_STUB_URL: '  ' })).toEqual([]);
-      expect(productionConfigProblems({ NODE_ENV: 'test', GOOGLE_OIDC_STUB_URL: 'http://127.0.0.1:4999' })).toEqual([]);
+      expect(
+        productionConfigProblems({
+          NODE_ENV: 'test',
+          GOOGLE_OIDC_STUB_URL: 'http://127.0.0.1:4999',
+        }),
+      ).toEqual([]);
     });
   });
 

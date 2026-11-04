@@ -1,5 +1,7 @@
 # Blockers
 
+> **Production-closure update (2026-11-04):** this list now includes newly confirmed mobile P1s. The statement below that only external blockers remain is historical and no longer current.
+
 Only real external blockers are listed. Engineering that did not depend on them
 is finished and verified. Updated for the web integration closure loop.
 
@@ -13,6 +15,7 @@ is finished and verified. Updated for the web integration closure loop.
 
 | ID | Blocks | Owner | What is needed | Register row |
 |---|---|---|---|---|
+| BLK-14 | **Production mobile security and authentication** | Claude/mobile owner + release owner | Remove the real seeded-administrator credential/demo path; rotate/delete that account; replace AsyncStorage/body-token refresh with a secure, same-origin production contract; remove public API override/tunnel fallback; verify signed iOS and Android builds. See `CLAUDE_INTERFACE_FINDINGS.md`. | New closure P1 |
 | BLK-09 | **Credential exposure — act first** | Repository owner | Delete the Render account (or at least revoke its API key): the key exposed in pushed history was still active (200) on 2026-10-01. The GitHub token from the same file is already invalid (401). | W40.L (and S23) |
 | BLK-01 | Production API, launch | Platform owner | Hostinger KVM 8 host + SSH, DNS `api.umrahconnect.io`, authorization for a deployment loop | I06, N-DEP-1 |
 | BLK-02 | Durable document/media storage | Platform owner | Cloudflare R2 buckets + scoped token (verified locally against MinIO only) | O03 |
@@ -25,6 +28,7 @@ is finished and verified. Updated for the web integration closure loop.
 | BLK-11 | Baseline vs production schema | Platform owner | No production database exists yet (Render holds none). After the first KVM deployment, compare the baseline against the KVM database | D01.L |
 | BLK-12 | Approved hero asset | Owner | Supply `apps/web/public/images/hero/makkah-approved.webp` | N-BRD-1 |
 | BLK-13 | Render account | Repository owner | Owner deletes the Render account (no dependency, no data). No backup or cutover is needed | N-OPS-5 |
+| BLK-15 | Dependency security evidence | Engineering/release owner | Re-run `pnpm audit --prod` from working registry connectivity; the 2026-11-04 advisory query did not return within the bounded local run and was terminated without a result. | Closure gate |
 
 ## Closed by this loop
 

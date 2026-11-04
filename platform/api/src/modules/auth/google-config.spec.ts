@@ -69,8 +69,11 @@ describe('Google Sign-In configuration', () => {
       JWT_SECRET: 'x'.repeat(40),
       WEB_URL: 'https://umrahconnect.io',
       CORS_ORIGINS: 'https://umrahconnect.io',
+      AUTH_REFRESH_TOKEN_IN_BODY: 'false',
       STORAGE_DRIVER: 'r2',
-      S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's', S3_ENDPOINT: 'https://r2.example.test',
+      S3_BUCKET: 'b', S3_PUBLIC_BUCKET: 'public-b', S3_PUBLIC_BASE_URL: 'https://media.example.test',
+      S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's', S3_ENDPOINT: 'https://r2.example.test',
+      MAIL_DRIVER: 'smtp', SMTP_HOST: 'smtp.example.test', SMTP_USER: 'u', SMTP_PASS: 'p', MAIL_FROM: 'noreply@example.test',
       GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret',
     };
 

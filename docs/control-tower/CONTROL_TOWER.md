@@ -1,5 +1,7 @@
 # Control Tower — Umrah Connect
 
+> **Current authority (2026-11-04):** [PRODUCTION_CLOSURE_REPORT](PRODUCTION_CLOSURE_REPORT.md), [SECURITY_FINAL_REPORT](SECURITY_FINAL_REPORT.md), [OWNER_ACTIONS](OWNER_ACTIONS.md), [PRODUCTION_ACCEPTANCE](PRODUCTION_ACCEPTANCE.md), [KVM_DEPLOYMENT_STATUS](KVM_DEPLOYMENT_STATUS.md), and [CLAUDE_INTERFACE_FINDINGS](CLAUDE_INTERFACE_FINDINGS.md). Current release classification: **BLOCKED**.
+
 | Document | Purpose |
 |---|---|
 | [LOCAL_WORKSPACE_POLICY](LOCAL_WORKSPACE_POLICY.md) · [WORKSPACE_PROVENANCE](WORKSPACE_PROVENANCE.md) · [AGENT_WORKSPACE_BOOTSTRAP](AGENT_WORKSPACE_BOOTSTRAP.md) · [LOOP00A_R_HANDOFF](LOOP00A_R_HANDOFF.md) | workspace identity (LOOP00A-R) |
@@ -18,4 +20,4 @@
 | [BLUEPRINT_CHECKLIST](BLUEPRINT_CHECKLIST.md) · [AUDIT_REPORT](AUDIT_REPORT.md) · [LOOPS_BACKLOG](LOOPS_BACKLOG.md) | scope coverage and next loops |
 | [FINAL_REPORT](FINAL_REPORT.md) | core loop report and gate |
 
-**Current state (2026-09-17):** core branch `claude/core-finalization`; all mandatory gates pass; verified score 84.4/90-item matrix; launch not recommended until the external blockers and Codex P1 items are done. Nothing pushed or deployed.
+**Historical state (2026-09-17):** core branch `claude/core-finalization`; the then-current matrix reported all mandatory engineering gates passing. That statement is superseded by the 2026-11-04 closure documents above. Nothing was pushed or deployed by the closure loop.

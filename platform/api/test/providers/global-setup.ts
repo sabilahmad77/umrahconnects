@@ -18,7 +18,9 @@ const REQUIRED: { env: string; label: string; probe: (v: string) => string; star
     env: 'STRIPE_MOCK_URL',
     label: 'stripe-mock',
     probe: (v) => `${v.replace(/\/+$/, '')}/v1/payment_intents/pi_123`,
-    start: 'docker run -d --rm --name uc-stripe-mock -p 127.0.0.1:12111:12111 stripe/stripe-mock:latest',
+    start:
+      'docker run -d --rm --name uc-stripe-mock -p 127.0.0.1:12111:12111 ' +
+      'stripe/stripe-mock@sha256:aeb96b83e87a893d2ac005e363ac01ffa6e59a5ad85b49c155dfc9129de02e78',
   },
   {
     env: 'S3_TEST_ENDPOINT',
@@ -26,7 +28,8 @@ const REQUIRED: { env: string; label: string; probe: (v: string) => string; star
     probe: (v) => `${v.replace(/\/+$/, '')}/minio/health/live`,
     start:
       'docker run -d --rm --name uc-minio -p 127.0.0.1:19000:9000 -e MINIO_ROOT_USER=ucminioadmin ' +
-      '-e MINIO_ROOT_PASSWORD=ucminiosecret123 minio/minio:latest server /data',
+      '-e MINIO_ROOT_PASSWORD=ucminiosecret123 ' +
+      'bitnamilegacy/minio@sha256:a6062824dff69190a9fe117e2d5993d5fa59378e246d6b20d95463defda334aa',
   },
   {
     env: 'SMTP_TEST_API',
@@ -34,7 +37,8 @@ const REQUIRED: { env: string; label: string; probe: (v: string) => string; star
     probe: (v) => `${v.replace(/\/+$/, '')}/api/v1/messages?limit=1`,
     start:
       'docker run -d --rm --name uc-mailpit -p 127.0.0.1:11025:1025 -p 127.0.0.1:18025:8025 ' +
-      '-e MP_SMTP_AUTH_ACCEPT_ANY=1 -e MP_SMTP_AUTH_ALLOW_INSECURE=1 axllent/mailpit:latest',
+      '-e MP_SMTP_AUTH_ACCEPT_ANY=1 -e MP_SMTP_AUTH_ALLOW_INSECURE=1 ' +
+      'axllent/mailpit@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231',
   },
 ];
 

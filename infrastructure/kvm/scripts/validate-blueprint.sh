@@ -85,8 +85,8 @@ ports="$(cd "$WORK/kvm" && published 2>/dev/null)"
 if [ "$ports" = "uc-caddy:443 uc-caddy:443 uc-caddy:80" ]; then rc=0; else rc=1; fi
 result "$rc" "bundled mode publishes only uc-caddy 80/443 [${ports}]"
 split="$(cd "$WORK/kvm" && roles 2>&1)"
-[ "$split" = ok ]
-result $? "bundled mode: uc-api runs as APP_DB_USER without the owner password; uc-migrate is the owner (tools) [${split}]"
+if [ "$split" = ok ]; then rc=0; else rc=1; fi
+result "$rc" "bundled mode: uc-api runs as APP_DB_USER without the owner password; uc-migrate is the owner (tools) [${split}]"
 sed -i.bak -e 's/^COMPOSE_FILE=.*/COMPOSE_FILE=docker-compose.yml:docker-compose.shared-proxy.yml/' "$WORK/kvm/.env.production"
 (cd "$WORK/kvm" && ! docker compose --env-file .env.production config -q > /dev/null 2>&1)
 result $? "shared mode without SHARED_PROXY_NETWORK is refused"
@@ -97,8 +97,8 @@ ports="$(cd "$WORK/kvm" && published 2>/dev/null)"
 if [ -z "$ports" ]; then rc=0; else rc=1; fi
 result "$rc" "shared mode publishes no host port [${ports}]"
 split="$(cd "$WORK/kvm" && roles 2>&1)"
-[ "$split" = ok ]
-result $? "shared mode: uc-api runs as APP_DB_USER without the owner password; uc-migrate is the owner (tools) [${split}]"
+if [ "$split" = ok ]; then rc=0; else rc=1; fi
+result "$rc" "shared mode: uc-api runs as APP_DB_USER without the owner password; uc-migrate is the owner (tools) [${split}]"
 cat "$WORK/bundled.log" "$WORK/shared.log"
 
 step "Caddyfile"

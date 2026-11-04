@@ -5,11 +5,12 @@ hotels, transport companies, visa agencies, finance teams, pilgrims, and a
 central Super Admin.
 
 - **Live web:** https://umrahconnect.io (Vercel, auto-deploys from `main`)
-- **API hosting:** Hostinger KVM 8 (Docker Compose + Caddy + PostgreSQL 16) — see **[infrastructure/kvm/README.md](infrastructure/kvm/README.md)**. **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render account (no dependency, no data) — docs/control-tower/RENDER_RETIREMENT.md.
-  see **[infrastructure/kvm/README.md](infrastructure/kvm/README.md)**
+- **API hosting target:** Hostinger KVM 8 (Docker Compose + Caddy + PostgreSQL 16) — see **[infrastructure/kvm/README.md](infrastructure/kvm/README.md)**. The deployment package is prepared; a live KVM deployment is not established by this repository. Render is retired and is not part of the architecture.
 - **Engineering control tower (security model, decisions, evidence):** **[docs/control-tower/](docs/control-tower/CONTROL_TOWER.md)**
-- **Full project picture, state of work, credentials map, and roadmap:**
-  **[docs/HANDOFF.md](docs/HANDOFF.md)** ← read this first on a new machine.
+- **Canonical engineering and launch state:**
+  **[docs/control-tower/](docs/control-tower/CONTROL_TOWER.md)**. Current closure reports and scorecards in that directory override older historical handoffs.
+- **New-machine setup:** **[NEW_MAC_HANDOFF.md](NEW_MAC_HANDOFF.md)**. The historical
+  **[docs/HANDOFF.md](docs/HANDOFF.md)** is retained only as a superseded record and must not be used operationally.
 - **Setting this up on a new Mac?** See **[docs/migration/](docs/migration/)** —
   architecture, exact runtime versions, deployment state, local setup, database,
   environment variables, and a ready-to-paste bootstrap prompt
@@ -28,44 +29,19 @@ central Super Admin.
 
 ## Quick start (fresh machine)
 
-Prereqs: Node ≥ 20 (22 works), pnpm 9.12, PostgreSQL 15, Google Chrome
-(for audit scripts), Python 3 with `requests`.
+Use **[NEW_MAC_HANDOFF.md](NEW_MAC_HANDOFF.md)** from beginning to end. It creates separate
+development and test databases, applies committed migrations with `prisma migrate deploy`, creates the
+restricted `uc_app` runtime role, and seeds local-only demo data. Do not substitute `prisma db push`, and
+do not run the API as the migration owner or another PostgreSQL superuser.
+
+After the one-time setup:
 
 ```bash
-git clone https://github.com/sabilahmad77/umrahconnects.git
-cd umrahconnects
-pnpm install
-
-# 1. Postgres
-createuser umrah
-createdb umrah_connects -O umrah
-
-# 2. Env files (dev-ready templates)
-cp platform/api/.env.example platform/api/.env
-cp apps/web/.env.local.example apps/web/.env.local
-
-# 3. Schema + demo data
-cd platform/api
-npx prisma generate
-npx prisma migrate deploy                     # committed migrations (never `db push`)
-npx ts-node prisma/seed.ts                    # tenants + operator admins (Admin@1234)
-npx ts-node prisma/seed-modules.ts            # hotels, transport, finance, visa demo data
-npx ts-node prisma/seed-marketplace.ts        # marketplace vendors + listings
-npx ts-node prisma/scripts/sync-rbac.ts       # capability catalogue + system roles
-npx ts-node prisma/scripts/seed-demo-roles.ts # one account per role (dev only)
-cd ../..
-# Existing databases created with `db push`: run once
-#   npx prisma migrate resolve --applied 20260917000000_baseline && npx prisma migrate deploy
-
-# 4. Run (two terminals, or background both)
-pnpm --filter @umrah-connects/api dev   # API  → http://localhost:4000/api/v1/health (4100 on the team Mac)
-pnpm --filter @umrah-connects/web dev   # Web  → http://localhost:3000
+pnpm setup:check
+pnpm dev:all
 ```
 
-Sign in at http://localhost:3000/login with `admin@alharamain.sa` / `Admin@1234`
-(email-first login — no tenant/workspace field). On localhost a **Quick Demo
-Access** tab also offers one-click role logins; it is hidden on production
-hosts by design.
+Local demo credentials in the handoff are development data only. They must never be enabled in production.
 
 ## Quality gate
 

@@ -35,11 +35,13 @@ jobs:
       DATABASE_URL: postgresql://umrah:ci-only-password@localhost:5432/umrah_connects_test
       PRISMA_HIDE_UPDATE_MESSAGE: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
         with:
           version: 9.12.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -59,7 +61,7 @@ jobs:
         run: docker build -t umrah-connect-api:ci .
 
   # Provider code paths (Stripe SDK, S3/R2 storage driver, SMTP mail) against the
-  # official stand-ins. They live outside the e2e job because they need containers
+  # pinned stand-ins. They live outside the e2e job because they need containers
   # with their own commands, which `services:` cannot express. PROVIDER_TESTS_REQUIRED
   # makes a missing stand-in fail the job instead of skipping the suite (A12-6).
   providers:
@@ -75,11 +77,13 @@ jobs:
       SMTP_TEST_API: http://127.0.0.1:18025
       PRISMA_HIDE_UPDATE_MESSAGE: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
         with:
           version: 9.12.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -87,12 +91,14 @@ jobs:
       - run: pnpm --filter @umrah-connects/api exec prisma generate
       - name: Start the provider stand-ins
         run: |
-          docker run -d --rm --name uc-stripe-mock -p 127.0.0.1:12111:12111 stripe/stripe-mock:latest
+          docker run -d --rm --name uc-stripe-mock -p 127.0.0.1:12111:12111 \
+            stripe/stripe-mock@sha256:aeb96b83e87a893d2ac005e363ac01ffa6e59a5ad85b49c155dfc9129de02e78
           docker run -d --rm --name uc-minio -p 127.0.0.1:19000:9000 \
             -e MINIO_ROOT_USER=ucminioadmin -e MINIO_ROOT_PASSWORD=ucminiosecret123 \
-            minio/minio:latest server /data
+            bitnamilegacy/minio@sha256:a6062824dff69190a9fe117e2d5993d5fa59378e246d6b20d95463defda334aa
           docker run -d --rm --name uc-mailpit -p 127.0.0.1:11025:1025 -p 127.0.0.1:18025:8025 \
-            -e MP_SMTP_AUTH_ACCEPT_ANY=1 -e MP_SMTP_AUTH_ALLOW_INSECURE=1 axllent/mailpit:latest
+            -e MP_SMTP_AUTH_ACCEPT_ANY=1 -e MP_SMTP_AUTH_ALLOW_INSECURE=1 \
+            axllent/mailpit@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
       - run: pnpm --filter @umrah-connects/api test:providers
       - name: Stop the provider stand-ins
         if: always()

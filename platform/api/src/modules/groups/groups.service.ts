@@ -328,7 +328,8 @@ export class GroupsService {
 
   async removeMember(tenantId: string, groupId: string, userId: string) {
     await this.manageGroup(tenantId, groupId);
-    await this.deleteMembership(groupId, userId);
+    const removed = await this.deleteMembership(groupId, userId);
+    if (!removed) throw new NotFoundException('Group member not found');
     return { success: true };
   }
 

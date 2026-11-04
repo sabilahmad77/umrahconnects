@@ -17,6 +17,11 @@
 import { Prisma, PrismaClient, TenantType, TenantStatus, TenantTier, UserStatus, Gender, PilgrimStatus, BookingStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 
+if (process.env.NODE_ENV === 'production') {
+  console.error('seed refuses to run in production because it creates demo tenants and fixed-password accounts');
+  process.exit(1);
+}
+
 const prisma = new PrismaClient();
 const ADMIN_PASSWORD = 'Admin@1234';
 const BCRYPT_ROUNDS = 10;
