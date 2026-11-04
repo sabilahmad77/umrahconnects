@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -45,6 +45,27 @@ describe('StorageService (local driver)', () => {
     await expect(storage.putPublicImage({ buffer: Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]), originalName: 'big.png' })).rejects.toThrow(
       /Images must be 5 MB or smaller/,
     );
+  });
+
+  it('reports a local file as missing only when it is gone', async () => {
+    const doc = await storage.put({ buffer: PDF, originalName: 'p.pdf', prefix: 'kyc/t2' });
+    expect(await storage.objectExists(doc.storageKey, 'local')).toBe(true);
+    await storage.deleteObject({ visibility: 'private', storageKey: doc.storageKey });
+    expect(await storage.objectExists(doc.storageKey, 'local')).toBe(false);
+  });
+
+  it('treats only a 404 from bucket storage as a missing file', async () => {
+    const send = vi.fn();
+    vi.spyOn(storage as any, 'client').mockReturnValue({ send });
+
+    send.mockResolvedValueOnce({});
+    expect(await storage.objectExists('kyc/t/a.pdf', 'r2')).toBe(true);
+    send.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } }));
+    expect(await storage.objectExists('kyc/t/a.pdf', 'r2')).toBe(false);
+    send.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'InternalError', $metadata: { httpStatusCode: 500 } }));
+    expect(await storage.objectExists('kyc/t/a.pdf', 'r2')).toBe(true);
+    send.mockRejectedValueOnce(new Error('socket hang up'));
+    expect(await storage.objectExists('kyc/t/a.pdf', 'r2')).toBe(true);
   });
 
   it('resolves the local root from STORAGE_LOCAL_DIR', () => {

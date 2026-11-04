@@ -77,6 +77,16 @@ export const VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 type LinkKind = 'VERIFICATION' | 'RESET';
 type LinkState = 'valid' | 'used' | 'expired' | 'invalid';
 
+/**
+ * The presented token lost a rotation race moments ago. Its replacement is still valid and
+ * may already be in the browser's cookie, so the session must survive this refusal.
+ */
+export class RefreshRaceException extends UnauthorizedException {
+  constructor() {
+    super('Invalid or expired refresh token');
+  }
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -330,8 +340,9 @@ export class AuthService {
       if (Date.now() - stored.revokedAt.getTime() > 30_000) {
         await this.revokeAllSessions(stored.userId);
         this.logger.warn(`Refresh token reuse detected for user ${stored.userId}; all sessions revoked`);
+        throw new UnauthorizedException('Invalid or expired refresh token');
       }
-      throw new UnauthorizedException('Invalid or expired refresh token');
+      throw new RefreshRaceException();
     }
     if (stored.expiresAt < new Date()) throw new UnauthorizedException('Invalid or expired refresh token');
 
@@ -339,7 +350,7 @@ export class AuthService {
       where: { id: stored.id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-    if (rotated.count === 0) throw new UnauthorizedException('Invalid or expired refresh token');
+    if (rotated.count === 0) throw new RefreshRaceException();
 
     const user = await this.loadUser({ id: stored.userId });
     if (!user || user.deletedAt) throw new UnauthorizedException('Invalid or expired refresh token');

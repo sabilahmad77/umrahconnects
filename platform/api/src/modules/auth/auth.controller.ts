@@ -16,7 +16,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
-import { AuthService, AuthTokens, SessionContext } from './auth.service';
+import { AuthService, AuthTokens, RefreshRaceException, SessionContext } from './auth.service';
 import { GoogleAuthService, GOOGLE_STATE_COOKIE } from './google.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -97,7 +97,7 @@ export class AuthController {
     try {
       return this.issue(req, res, await this.authService.refreshTokens(token, this.ctx(req)));
     } catch (err) {
-      clearCookie(res, refreshCookieName(this.secureCookies), this.secureCookies);
+      if (!(err instanceof RefreshRaceException)) clearCookie(res, refreshCookieName(this.secureCookies), this.secureCookies);
       throw err;
     }
   }

@@ -42,13 +42,16 @@ export class DocumentAccessService {
   }
 
   private async issue(driver: string, storageKey: string, filename: string, mime: string) {
+    if (driver !== 'local' && driver !== this.storage.driver) throw new NotFoundException('File is stored with an unavailable driver');
+    if (!(await this.storage.objectExists(storageKey, driver as StorageDriver))) {
+      throw new NotFoundException('The file is no longer in storage. Upload it again to replace it.');
+    }
     const expiresAt = new Date(Date.now() + this.ttlSeconds * 1000);
     if (driver === 'local') {
       const claims: DownloadClaims = { purpose: 'download', key: storageKey, name: filename, mime };
       const token = await this.jwt.signAsync(claims, { expiresIn: this.ttlSeconds, audience: DOWNLOAD_AUDIENCE });
       return { url: `${this.publicApiBase}/documents/signed/${token}`, expiresAt };
     }
-    if (driver !== this.storage.driver) throw new NotFoundException('File is stored with an unavailable driver');
     return { url: await this.storage.presignedUrl(storageKey, { filename, expiresInSeconds: this.ttlSeconds }), expiresAt };
   }
 

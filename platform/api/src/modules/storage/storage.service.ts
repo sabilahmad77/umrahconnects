@@ -11,6 +11,7 @@ import {
   PutObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -298,6 +299,22 @@ export class StorageService {
       }),
       { expiresIn: Math.min(opts.expiresInSeconds ?? 300, 900) },
     );
+  }
+
+  /**
+   * False only when storage says the object is absent. Any other failure counts as
+   * present, so a storage outage is never reported to anyone as a missing file.
+   */
+  async objectExists(storageKey: string, driver: StorageDriver): Promise<boolean> {
+    if (driver === 'local') return existsSync(this.localPath(storageKey));
+    try {
+      await this.client().send(new HeadObjectCommand({ Bucket: this.config.get<string>('S3_BUCKET'), Key: storageKey }));
+      return true;
+    } catch (err: any) {
+      if (err?.$metadata?.httpStatusCode === 404 || err?.name === 'NotFound') return false;
+      this.logger.warn(`Could not check a stored object: ${err?.name ?? 'unknown error'}`);
+      return true;
+    }
   }
 
   /** Streams a private object stored on local disk. */

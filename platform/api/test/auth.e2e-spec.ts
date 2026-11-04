@@ -153,6 +153,25 @@ describe('authentication & sessions', () => {
       expect(res.body.data.accessToken).toBeTruthy();
     });
 
+    it('a token that just lost a rotation race is refused without ending the session', async () => {
+      const login = await ctx.http().post(api('/auth/login')).send({ email: w.financeA.email, password: PASSWORD });
+      const cookie = String(login.headers['set-cookie']).split(';')[0];
+      const rotated = await ctx.http().post(api('/auth/refresh')).set('Cookie', cookie).send({});
+      expect(rotated.status).toBe(200);
+      const fresh = String(rotated.headers['set-cookie']).split(';')[0];
+
+      const late = await ctx.http().post(api('/auth/refresh')).set('Cookie', cookie).send({});
+      expect(late.status).toBe(401);
+      expect(late.headers['set-cookie']).toBeUndefined();
+      expect((await ctx.http().post(api('/auth/refresh')).set('Cookie', fresh).send({})).status).toBe(200);
+    });
+
+    it('an unknown refresh token still clears the cookie', async () => {
+      const res = await ctx.http().post(api('/auth/refresh')).send({ refreshToken: 'x'.repeat(64) });
+      expect(res.status).toBe(401);
+      expect(String(res.headers['set-cookie'])).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/);
+    });
+
     it('logout revokes the refresh token; logout-all also kills issued access tokens', async () => {
       const login = await ctx.http().post(api('/auth/login')).send({ email: w.financeA.email, password: PASSWORD });
       const { accessToken, refreshToken } = login.body.data;

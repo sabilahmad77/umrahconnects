@@ -808,6 +808,14 @@ describe('A12 acceptance probes', () => {
       ).toString('base64url')}.${parts[2]}`;
       expect((await ctx.http().get(signedPath.replace(token, tampered))).status).toBe(401);
       expect((await ctx.http().get(signedPath.replace(token, `${token}x`))).status).toBe(401);
+
+      // No link is issued for a file that has gone from storage.
+      const stored = await ctx.prisma.visaDocumentVersion.findFirstOrThrow({ where: { documentId: docId } });
+      await ctx.prisma.visaDocumentVersion.update({ where: { id: stored.id }, data: { storageKey: `${stored.storageKey}.gone` } });
+      const gone = await call(w.opA.token, 'get', `/documents/visa/${docId}/url`);
+      expect(gone.status).toBe(404);
+      expect(gone.body.error.message).toMatch(/no longer in storage/);
+      await ctx.prisma.visaDocumentVersion.update({ where: { id: stored.id }, data: { storageKey: stored.storageKey } });
     });
 
     it('an upload of the wrong type or over the size limit is refused and stores nothing', async () => {
