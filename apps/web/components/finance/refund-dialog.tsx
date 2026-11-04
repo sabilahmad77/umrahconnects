@@ -2,7 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { apiErrorMessage } from '@/lib/api-error';
+import { apiErrorMessage, writeOutcomeUnknown } from '@/lib/api-error';
+import { idempotencyKeyFor } from '@/lib/idempotency-key';
 import { Alert, Button, Dialog, Input } from '@/components/ui/system';
 import { useRefundPayment as useGatewayRefund } from '@/hooks/use-payments';
 import { useRefundPayment as useManualRefund } from '@/hooks/use-finance';
@@ -62,6 +63,10 @@ export function RefundDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  // Held until the server gives a definite answer. A retry after a lost answer repeats
+  // this key, so the server replays the first result instead of refunding again.
+  const attemptKey = useRef<string | undefined>(undefined);
+  const [outcomeUnknown, setOutcomeUnknown] = useState(false);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -79,13 +84,27 @@ export function RefundDialog({
         amount: centsToMajor(parseMajorToCents(amount)!),
         reason: reason.trim(),
       };
-      const result = await (gateway ? gatewayRefund.mutateAsync(body) : manualRefund.mutateAsync(body));
-      // A repeat inside the attempt window gets the first answer back: say that nothing new happened.
-      if (result?.replayed) toast.info('This refund was already made moments ago. No second refund was made.');
+      attemptKey.current ??= idempotencyKeyFor(
+        'POST',
+        gateway ? `/payments/${payment.id}/refund` : `/finance/payments/${payment.id}/refund`,
+        { amount: body.amount, reason: body.reason },
+      );
+      const send = { ...body, idempotencyKey: attemptKey.current };
+      const result = await (gateway ? gatewayRefund.mutateAsync(send) : manualRefund.mutateAsync(send));
+      // A repeat gets the first answer back: say that nothing new happened.
+      if (result?.replayed) toast.info('This refund had already gone through. No second refund was made.');
       else toast.success(gateway ? `Refund sent through ${payment.gateway}` : 'Refund recorded');
       onDone();
       onClose();
     } catch (e) {
+      if (writeOutcomeUnknown(e)) {
+        setOutcomeUnknown(true);
+        setError('No answer came back, so this refund may or may not have gone through. Trying again is safe: it cannot refund twice. You can also close this and check the payment first.');
+        onDone();
+        return;
+      }
+      attemptKey.current = undefined;
+      setOutcomeUnknown(false);
       setError(apiErrorMessage(e, 'The refund could not be completed. Nothing was changed.'));
     } finally {
       inFlight.current = false;
@@ -116,6 +135,7 @@ export function RefundDialog({
           <Input
             inputMode="decimal"
             value={amount}
+            disabled={outcomeUnknown}
             onChange={(e) => setAmount(e.target.value)}
             aria-invalid={!!error}
           />
@@ -124,18 +144,19 @@ export function RefundDialog({
           <span>Reason</span>
           <Input
             value={reason}
+            disabled={outcomeUnknown}
             maxLength={500}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Duplicate charge"
           />
         </label>
-        {error && <Alert title="Refund not completed">{error}</Alert>}
+        {error && <Alert title={outcomeUnknown ? 'Refund not confirmed' : 'Refund not completed'}>{error}</Alert>}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" variant="danger" busy={busy}>
-            Refund
+            {outcomeUnknown ? 'Try again' : 'Refund'}
           </Button>
         </div>
       </form>

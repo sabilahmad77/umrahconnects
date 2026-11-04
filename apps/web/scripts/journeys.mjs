@@ -608,6 +608,30 @@ async function paymentsJourney(browser) {
     check('two concurrent API requests with one key refund at most once', Number(afterReplay.refundedCents) <= 4_000, `statuses ${replayed}; refunded ${afterReplay.refundedCents}`);
     note('replay outcome', `statuses ${replayed}; refunded ${afterReplay.refundedCents}`);
 
+    // The refund happens but its answer is lost, and the person retries after the attempt window.
+    await open(page, invoicePath);
+    await paymentsTab(page);
+    await page.getByRole('button', { name: /^Refund payment of/ }).first().click();
+    await dialog.waitFor();
+    const beforeLost = Number((await invoiceState(page, s, invoiceId)).payments.find((p) => p.id === before.id).refundedCents);
+    const refundUrl = `**/proxy-api/payments/${before.id}/refund`;
+    const lostAnswer = async (route) => { await route.fetch(); await route.abort('connectionfailed'); };
+    await page.route(refundUrl, lostAnswer);
+    await dialog.locator('label', { hasText: 'Amount' }).locator('input').fill('5');
+    await dialog.locator('label', { hasText: 'Reason' }).locator('input').fill('Journey lost answer');
+    await dialog.getByRole('button', { name: 'Refund', exact: true }).click();
+    check('a lost answer says the outcome is unknown, not that nothing changed', await hasText(page, /Refund not confirmed/, 15_000), '', 'simulated');
+    await page.unroute(refundUrl, lostAnswer);
+    const afterLost = Number((await invoiceState(page, s, invoiceId)).payments.find((p) => p.id === before.id).refundedCents);
+    check('the server did make that refund', afterLost === beforeLost + 500, `${beforeLost} -> ${afterLost}`, 'simulated');
+    await page.waitForTimeout(31_000);
+    await dialog.getByRole('button', { name: 'Try again', exact: true }).click();
+    const lostSaid = await page.locator('[data-sonner-toast]').filter({ hasText: /No second refund was made/ }).first().waitFor({ timeout: 20_000 }).then(() => true).catch(() => false);
+    await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
+    const afterRetry = Number((await invoiceState(page, s, invoiceId)).payments.find((p) => p.id === before.id).refundedCents);
+    check('retrying after the attempt window refunds nothing more', afterRetry === afterLost, `${afterLost} -> ${afterRetry}`, 'simulated');
+    check('and the screen says no second refund was made after the retry', lostSaid, '', 'simulated');
+
     // A failed refund stays open and says nothing changed.
     await open(page, invoicePath);
     await paymentsTab(page);

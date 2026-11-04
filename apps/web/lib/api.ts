@@ -203,7 +203,8 @@ for (const method of ['post', 'put', 'patch'] as const) {
     config?: AxiosRequestConfig,
   ) => Promise<AxiosResponse>;
   apiClient[method] = ((url: string, data?: unknown, config?: AxiosRequestConfig) => {
-    const idempotencyKey = idempotencyKeyFor(method, url, data);
+    const supplied = (config?.headers as Record<string, unknown> | undefined)?.['Idempotency-Key'];
+    const idempotencyKey = typeof supplied === 'string' ? supplied : idempotencyKeyFor(method, url, data);
     // Kept on the config, so the retry after a token refresh replays the SAME
     // attempt instead of creating a second record.
     const withKey = idempotencyKey

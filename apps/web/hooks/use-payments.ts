@@ -60,8 +60,12 @@ function useGatewayMutation<TArgs>(fn: (args: TArgs) => Promise<any>) {
 /** Staff: refund a captured gateway payment (amount in major units; omitted = the whole refundable balance). */
 export function useRefundPayment() {
   return useGatewayMutation(
-    async ({ id, amount, reason }: { id: string; amount?: number; reason?: string }) => {
-      const response = await apiClient.post(`/payments/${id}/refund`, { amount, reason });
+    async ({ id, amount, reason, idempotencyKey }: { id: string; amount?: number; reason?: string; idempotencyKey?: string }) => {
+      const response = await apiClient.post(
+        `/payments/${id}/refund`,
+        { amount, reason },
+        idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined,
+      );
       return { ...response.data.data, replayed: isIdempotentReplay(response) };
     },
   );
