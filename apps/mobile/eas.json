@@ -14,7 +14,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.umrahconnect.io/api/v1"
+        "EXPO_PUBLIC_API_URL": "https://api.umrahconnect.io/api/v1",
+        "EXPO_PUBLIC_WEB_URL": "https://umrahconnect.io"
       }
     },
     "production": {
@@ -22,7 +23,8 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.umrahconnect.io/api/v1"
+        "EXPO_PUBLIC_API_URL": "https://api.umrahconnect.io/api/v1",
+        "EXPO_PUBLIC_WEB_URL": "https://umrahconnect.io"
       }
     }
   },
