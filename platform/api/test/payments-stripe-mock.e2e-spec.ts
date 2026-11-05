@@ -203,6 +203,6 @@ describe.skipIf(!mockUrl)('payments over the Stripe code path (stripe-mock — n
     });
     expect(refunded.refundedCents).toBeGreaterThan(0);
     const refund = requests.find((r) => r.path === '/v1/refunds');
-    expect(refund?.idempotencyKey).toBe(`refund:${payment.id}:0:2000`);
+    expect(refund?.idempotencyKey).toBe(`refund:${payment.id}:0`);
   });
 });

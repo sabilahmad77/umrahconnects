@@ -105,6 +105,7 @@ export function RefundDialog({
     const body = { amount: attempt.amount, reason: attempt.reason };
     // The same refund again inside the attempt window is the same attempt, whatever the balance now says.
     attempt.key ||= idempotencyKeyFor('POST', path, body)!;
+    attempt.at ??= Date.now();
     // Written before sending, so even a closed tab cannot lose the key of a refund that went through.
     holdRefund(payment.id, attempt);
     try {

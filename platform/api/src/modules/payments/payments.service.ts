@@ -1203,8 +1203,11 @@ export class PaymentsService {
 
   /**
    * Refund a captured gateway payment through its provider. The payment row is
-   * locked for the whole operation, so concurrent refunds are serialised and the
-   * provider idempotency reference (payment, already refunded, amount) is stable.
+   * locked for the whole operation, so concurrent refunds are serialised. The provider
+   * idempotency reference is the payment and its refunded total, without the amount: until
+   * that total moves, the provider will not treat a different amount as a new refund. That
+   * covers a refund the provider made but this database lost. It also means a refund the
+   * provider itself failed can only be retried at the same amount until its key expires.
    */
   async refund(
     tenantId: string,
@@ -1246,7 +1249,7 @@ export class PaymentsService {
         res = await provider.refund(
           payment.gatewayRef ?? '',
           requested,
-          `${payment.id}:${already}:${requested}`,
+          `${payment.id}:${already}`,
         );
       } catch (err) {
         this.logger.error(`Refund failed for payment ${id}: ${redact((err as Error).message)}`);
