@@ -188,6 +188,21 @@ describe('authentication & sessions', () => {
       expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: thief })).status).toBe(401);
     });
 
+    it('signing out everywhere during a refresh leaves no live token behind', async () => {
+      const email = w.financeA.email;
+      for (let round = 0; round < 8; round += 1) {
+        const login = await ctx.http().post(api('/auth/login')).send({ email, password: PASSWORD });
+        const { refreshToken, accessToken } = login.body.data;
+        await Promise.all([
+          ctx.http().post(api('/auth/refresh')).send({ refreshToken }),
+          ctx.http().post(api('/auth/refresh')).send({ refreshToken }),
+          ctx.http().post(api('/auth/logout-all')).set('Authorization', `Bearer ${accessToken}`).send({}),
+        ]);
+        expect(await ctx.prisma.refreshToken.count({ where: { user: { email }, revokedAt: null } })).toBe(0);
+        await new Promise((r) => setTimeout(r, 1100));
+      }
+    });
+
     it('signing out ends the sign-in, so the token it replaced cannot restart it inside the grace', async () => {
       const login = await ctx.http().post(api('/auth/login')).send({ email: w.financeA.email, password: PASSWORD });
       const first = login.body.data.refreshToken;

@@ -12,6 +12,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { OtpCode, Prisma } from '@prisma/client';
+import { lockUserSessions } from './session-lock';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes, createHash, randomInt } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -79,8 +80,8 @@ type LinkState = 'valid' | 'used' | 'expired' | 'invalid';
 
 /**
  * How long a just-rotated refresh token is still answered: concurrent tabs, and a phone
- * that lost the answer and retries. Theft detection does not rely on this being short:
- * a copy used inside it retires the owner's token, so the owner's next refresh ends the family.
+ * that lost the answer and retries. A copy used inside it retires the owner's token, so
+ * whichever of the two refreshes more than this long after the other ends the family.
  */
 const ROTATION_GRACE_MS = 5 * 60_000;
 
@@ -362,8 +363,7 @@ export class AuthService {
     // In one transaction, so a duplicate waits for the successor instead of finding the
     // family empty, and a sign-out either ends the successor too or happens first.
     return this.prisma.$transaction(async (tx) => {
-      // One at a time per family, so each one sees the successor the one before it just added.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`refresh:${stored.familyId}`}, 0))`;
+      await lockUserSessions(tx, stored.userId);
       const now = new Date();
       const rotated = await tx.refreshToken.updateMany({
         where: { familyId: stored.familyId, revokedAt: null },
@@ -376,6 +376,7 @@ export class AuthService {
 
   private async endFamilyAfterReuse(userId: string, familyId: string) {
     const ended = await this.prisma.$transaction(async (tx) => {
+      await lockUserSessions(tx, userId);
       const { count } = await tx.refreshToken.updateMany({
         where: { familyId, revokedAt: null },
         data: { revokedAt: new Date() },
@@ -391,12 +392,11 @@ export class AuthService {
     if (!refreshToken) return;
     const stored = await this.prisma.refreshToken.findUnique({
       where: { tokenHash: sha256(refreshToken) },
-      select: { familyId: true },
+      select: { familyId: true, userId: true },
     });
     if (!stored) return;
     await this.prisma.$transaction(async (tx) => {
-      // Waits for a refresh in progress, so its successor is ended too.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`refresh:${stored.familyId}`}, 0))`;
+      await lockUserSessions(tx, stored.userId);
       await tx.refreshToken.updateMany({
         where: { familyId: stored.familyId, revokedAt: null },
         data: { revokedAt: new Date() },
@@ -405,10 +405,11 @@ export class AuthService {
   }
 
   async revokeAllSessions(userId: string) {
-    await this.prisma.$transaction([
-      this.prisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }),
-      this.prisma.user.update({ where: { id: userId }, data: { sessionsRevokedAt: AuthService.revocationInstant() } }),
-    ]);
+    await this.prisma.$transaction(async (tx) => {
+      await lockUserSessions(tx, userId);
+      await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      await tx.user.update({ where: { id: userId }, data: { sessionsRevokedAt: AuthService.revocationInstant() } });
+    });
   }
 
   async profile(principal: Principal) {

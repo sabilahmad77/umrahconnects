@@ -1,3 +1,4 @@
+import { lockUserSessions } from '../auth/session-lock';
 import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { TenantStatus, UserStatus } from '@prisma/client';
 import { ASSIGNABLE_ROLES_BY_TENANT_TYPE, COMMUNITY_TENANT_SLUG } from '../rbac/catalog';
@@ -451,7 +452,10 @@ export class AdminService {
       select: AdminService.USER_FIELDS,
     });
     if (revoke) {
-      await this.prisma.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+      await this.prisma.$transaction(async (tx) => {
+        await lockUserSessions(tx, id);
+        await tx.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+      });
     }
     await this.trail(
       actor, 'UPDATE', 'user', id,
@@ -464,9 +468,12 @@ export class AdminService {
   /** Revoke every live refresh token. Reports the real count, not a bare ok. */
   async forceLogoutUser(id: string, actor?: AdminActor) {
     const user = await this.mustFindUser(id);
-    const res = await this.prisma.refreshToken.updateMany({
-      where: { userId: id, revokedAt: null },
-      data: { revokedAt: new Date() },
+    const res = await this.prisma.$transaction(async (tx) => {
+      await lockUserSessions(tx, id);
+      return tx.refreshToken.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
     });
     // Access tokens already issued stop working on the next request.
     await this.prisma.user.update({ where: { id }, data: { sessionsRevokedAt: AdminService.revocationInstant() } });

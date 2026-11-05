@@ -11,6 +11,7 @@ import {
   UnauthorizedException,
   ForbiddenException,
   ServiceUnavailableException,
+  HttpException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -97,7 +98,10 @@ export class AuthController {
     try {
       return this.issue(req, res, await this.authService.refreshTokens(token, this.ctx(req)));
     } catch (err) {
-      clearCookie(res, refreshCookieName(this.secureCookies), this.secureCookies);
+      // Only a refusal ends the session: a database or network failure says nothing about it.
+      if (err instanceof HttpException && err.getStatus() < 500) {
+        clearCookie(res, refreshCookieName(this.secureCookies), this.secureCookies);
+      }
       throw err;
     }
   }
