@@ -25,6 +25,8 @@ export class RefundDto {
   /** Major units (SAR); defaults to the whole refundable balance. */
   @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(1_000_000_000) amount?: number;
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
+  /** The refunded total the person was looking at. If it has moved, the refund is refused. */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) expectedRefundedCents?: number;
 }
 
 export class CheckoutDto {

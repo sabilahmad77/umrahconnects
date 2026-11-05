@@ -107,7 +107,7 @@ export class FinanceController {
   @Post('payments/:id/refund')
   @RequirePermissions('finance:payment:refund')
   async refundPayment(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: RefundPaymentDto) {
-    return { success: true, data: await this.service.refundPayment(tenantId, id, body?.amount) };
+    return { success: true, data: await this.service.refundPayment(tenantId, id, body?.amount, body?.expectedRefundedCents) };
   }
 
   // ── Summary / dashboard ────────────────────────────────────────────────

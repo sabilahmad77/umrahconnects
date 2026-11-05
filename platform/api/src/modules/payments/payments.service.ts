@@ -23,6 +23,7 @@ import {
 } from './providers/payment-provider';
 import { SandboxProvider } from './providers/sandbox.provider';
 import { StripeProvider } from './providers/stripe.provider';
+import { assertRefundBalanceUnchanged } from './refund-balance';
 
 export interface PayActor {
   sub?: string;
@@ -1205,7 +1206,14 @@ export class PaymentsService {
    * locked for the whole operation, so concurrent refunds are serialised and the
    * provider idempotency reference (payment, already refunded, amount) is stable.
    */
-  async refund(tenantId: string, id: string, amount?: number, reason?: string, actor?: PayActor) {
+  async refund(
+    tenantId: string,
+    id: string,
+    amount?: number,
+    reason?: string,
+    actor?: PayActor,
+    expectedRefundedCents?: number,
+  ) {
     const payment0 = await this.mustFindPayment(tenantId, id);
     const provider = this.providerFor(payment0.gateway);
 
@@ -1217,6 +1225,9 @@ export class PaymentsService {
       if (!SETTLED.includes(payment.status) && !heldAfterCancel)
         throw new BadRequestException('Only a captured payment can be refunded');
       const already = BigInt(payment.refundedCents);
+      // An unchanged balance keeps the provider reference below identical, so the provider
+      // treats a repeat as the same refund. A changed one must never become a second refund.
+      assertRefundBalanceUnchanged(already, expectedRefundedCents);
       const remaining = BigInt(payment.amountCents) - already;
       if (remaining <= BigInt(0))
         throw new BadRequestException('Payment is already fully refunded');

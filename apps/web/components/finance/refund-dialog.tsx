@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { apiErrorMessage, writeOutcomeUnknown, writeRefusedByHandler } from '@/lib/api-error';
+import { getStoredUser } from '@/lib/auth';
 import { heldRefund, holdRefund, idempotencyKeyFor, releaseRefund, type HeldRefund } from '@/lib/idempotency-key';
 import { Alert, Button, Dialog, Input } from '@/components/ui/system';
 import { useRefundPayment as useGatewayRefund } from '@/hooks/use-payments';
@@ -62,7 +63,8 @@ export function RefundDialog({
   const refundable = refundableCents(payment);
   const currency = payment.currency ?? 'SAR';
   // An earlier attempt on this payment that never got a definite answer: only repeating it is safe.
-  const [held, setHeld] = useState(() => heldRefund(payment.id));
+  const owner = getStoredUser()?.id;
+  const [held, setHeld] = useState(() => heldRefund(payment.id, owner));
   const [amount, setAmount] = useState(held?.amountInput ?? centsToInput(refundable));
   const [reason, setReason] = useState(held?.reason ?? '');
   const [error, setError] = useState<string | null>(held ? UNKNOWN_OUTCOME : null);
@@ -73,6 +75,15 @@ export function RefundDialog({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (inFlight.current) return;
+    // Another tab may have started one since this dialog opened.
+    const other = held ? null : heldRefund(payment.id, owner);
+    if (other) {
+      setHeld(other);
+      setAmount(other.amountInput);
+      setReason(other.reason);
+      setError(UNKNOWN_OUTCOME);
+      return;
+    }
     if (!held) {
       const problem = amountProblem(amount, refundable, currency);
       if (problem) return setError(problem);
@@ -88,12 +99,15 @@ export function RefundDialog({
       amountInput: amount,
       amount: centsToMajor(parseMajorToCents(amount)!),
       reason: reason.trim(),
+      expectedRefundedCents: Number(payment.refundedCents ?? 0),
+      owner,
     };
-    attempt.key ||= idempotencyKeyFor('POST', path, { amount: attempt.amount, reason: attempt.reason })!;
+    const body = { amount: attempt.amount, reason: attempt.reason, expectedRefundedCents: attempt.expectedRefundedCents };
+    attempt.key ||= idempotencyKeyFor('POST', path, body)!;
     // Written before sending, so even a closed tab cannot lose the key of a refund that went through.
     holdRefund(payment.id, attempt);
     try {
-      const send = { id: payment.id, amount: attempt.amount, reason: attempt.reason, idempotencyKey: attempt.key };
+      const send = { id: payment.id, ...body, idempotencyKey: attempt.key };
       const result = await (gateway ? gatewayRefund.mutateAsync(send) : manualRefund.mutateAsync(send));
       releaseRefund(payment.id);
       // A repeat gets the first answer back: say that nothing new happened.
@@ -111,6 +125,12 @@ export function RefundDialog({
       releaseRefund(payment.id);
       setHeld(null);
       setError(apiErrorMessage(e, 'The refund could not be completed. Nothing was changed.'));
+      // This dialog's balance is out of date: the list reloads, and reopening starts from the real figure.
+      if ((e as any)?.response?.data?.error?.code === 'REFUND_BALANCE_CHANGED') {
+        toast.info(apiErrorMessage(e));
+        onDone();
+        onClose();
+      }
     } finally {
       inFlight.current = false;
       setBusy(false);

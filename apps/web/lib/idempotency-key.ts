@@ -137,6 +137,12 @@ export interface HeldRefund {
   amountInput: string;
   amount: number;
   reason: string;
+  /** The refunded total when the attempt began: the server refuses it once that has moved. */
+  expectedRefundedCents: number;
+  /** Who made it. Another account on this browser starts from the payment as it stands. */
+  owner?: string;
+  /** When the key was first claimed: retries must not stretch the hold past the server's 24 hours. */
+  at?: number;
 }
 
 const HELD_PREFIX = 'uc:refund-attempt:';
@@ -144,7 +150,7 @@ const HELD_MS = 23 * 60 * 60 * 1000;
 const heldMemory = new Map<string, string>();
 
 export function holdRefund(paymentId: string, attempt: HeldRefund) {
-  const value = JSON.stringify({ ...attempt, at: Date.now() });
+  const value = JSON.stringify({ ...attempt, at: attempt.at ?? Date.now() });
   heldMemory.set(paymentId, value);
   try {
     store()?.setItem(`${HELD_PREFIX}${paymentId}`, value);
@@ -153,12 +159,13 @@ export function holdRefund(paymentId: string, attempt: HeldRefund) {
   }
 }
 
-export function heldRefund(paymentId: string): HeldRefund | null {
-  let raw = heldMemory.get(paymentId) ?? null;
+export function heldRefund(paymentId: string, owner?: string): HeldRefund | null {
+  let raw: string | null = null;
   try {
-    raw = store()?.getItem(`${HELD_PREFIX}${paymentId}`) ?? raw;
+    const ls = store();
+    raw = ls ? ls.getItem(`${HELD_PREFIX}${paymentId}`) : (heldMemory.get(paymentId) ?? null);
     const held = raw ? JSON.parse(raw) : null;
-    if (held?.key && Date.now() - Number(held.at) < HELD_MS) return held;
+    if (held?.key && Date.now() - Number(held.at) < HELD_MS) return held.owner === owner ? held : null;
   } catch {
     /* unreadable: nothing held */
   }

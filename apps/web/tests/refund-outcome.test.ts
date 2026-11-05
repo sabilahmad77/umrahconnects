@@ -28,15 +28,23 @@ describe('a refund whose answer never arrived', () => {
   });
 
   it('holds the attempt beyond the dialog until released, and forgets it when the session ends', () => {
-    const attempt = { key: 'k-1', amountInput: '5', amount: 5, reason: 'Duplicate' };
+    const attempt = { key: 'k-1', amountInput: '5', amount: 5, reason: 'Duplicate', expectedRefundedCents: 0, owner: 'u-1' };
     holdRefund('pay-1', attempt);
-    expect(heldRefund('pay-1')).toMatchObject(attempt);
-    expect(heldRefund('pay-2')).toBeNull();
+    expect(heldRefund('pay-1', 'u-1')).toMatchObject(attempt);
+    expect(heldRefund('pay-2', 'u-1')).toBeNull();
+    expect(heldRefund('pay-1', 'u-2')).toBeNull();
+    expect(heldRefund('pay-1', 'u-1')).not.toBeNull();
     releaseRefund('pay-1');
-    expect(heldRefund('pay-1')).toBeNull();
+    expect(heldRefund('pay-1', 'u-1')).toBeNull();
     holdRefund('pay-1', attempt);
     clearIdempotencyKeys();
-    expect(heldRefund('pay-1')).toBeNull();
+    expect(heldRefund('pay-1', 'u-1')).toBeNull();
+  });
+
+  it('a retry keeps the first claim time, so the hold cannot outlive the server key', () => {
+    const at = Date.now() - 24 * 60 * 60 * 1000;
+    holdRefund('pay-3', { key: 'k', amountInput: '1', amount: 1, reason: 'Old', expectedRefundedCents: 0, at });
+    expect(heldRefund('pay-3')).toBeNull();
   });
 
   it('the shared client keeps a key the caller supplies', () => {
@@ -45,7 +53,9 @@ describe('a refund whose answer never arrived', () => {
 
   it('the dialog resumes a held attempt, holds before sending and locks the fields meanwhile', () => {
     const dialog = source('components/finance/refund-dialog.tsx');
-    expect(dialog).toMatch(/useState\(\(\) => heldRefund\(payment\.id\)\)/);
+    expect(dialog).toMatch(/useState\(\(\) => heldRefund\(payment\.id, owner\)\)/);
+    expect(dialog).toMatch(/const other = held \? null : heldRefund\(payment\.id, owner\)/);
+    expect(dialog).toMatch(/expectedRefundedCents: Number\(payment\.refundedCents/);
     expect(dialog.indexOf('holdRefund(payment.id, attempt)')).toBeLessThan(dialog.indexOf('mutateAsync(send)'));
     expect(dialog).toMatch(/writeOutcomeUnknown\(e\) \|\| \(held && !writeRefusedByHandler\(e\)\)/);
     expect(dialog.match(/disabled=\{outcomeUnknown\}/g)).toHaveLength(2);

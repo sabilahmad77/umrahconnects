@@ -1,3 +1,4 @@
+import { assertRefundBalanceUnchanged } from '../payments/refund-balance';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -759,7 +760,7 @@ export class FinanceService {
    * (amount − already refunded); partial refunds accumulate. The payment row is
    * locked so two refunds cannot both fit the same balance.
    */
-  async refundPayment(tenantId: string, id: string, amount?: number) {
+  async refundPayment(tenantId: string, id: string, amount?: number, expectedRefundedCents?: number) {
     const p0 = await this.findOnePayment(tenantId, id);
     if (PROVIDER_GATEWAYS.has(String(p0.gateway).toLowerCase())) {
       throw new BadRequestException(
@@ -774,6 +775,7 @@ export class FinanceService {
         throw new BadRequestException('Only a completed payment can be refunded');
       }
       const already = BigInt(p.refundedCents ?? 0);
+      assertRefundBalanceUnchanged(already, expectedRefundedCents);
       const remaining = BigInt(p.amountCents) - already;
       if (remaining <= BigInt(0))
         throw new BadRequestException('Payment is already fully refunded');
