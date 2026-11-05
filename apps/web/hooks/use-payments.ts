@@ -63,8 +63,8 @@ export function useRefundPayment() {
     async ({ id, amount, reason, expectedRefundedCents, idempotencyKey }: { id: string; amount?: number; reason?: string; expectedRefundedCents?: number; idempotencyKey?: string }) => {
       const response = await apiClient.post(
         `/payments/${id}/refund`,
-        { amount, reason, expectedRefundedCents },
-        idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined,
+        { amount, reason },
+        { params: { expectedRefundedCents }, ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) },
       );
       return { ...response.data.data, replayed: isIdempotentReplay(response) };
     },

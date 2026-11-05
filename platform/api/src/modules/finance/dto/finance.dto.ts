@@ -137,8 +137,6 @@ export class RefundPaymentDto {
   @ApiPropertyOptional({ description: 'Refund in major units (SAR); defaults to the refundable balance' })
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(MAX_MAJOR) amount?: number;
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
-  @ApiPropertyOptional({ description: 'The refunded total the person was looking at. If it has moved, the refund is refused.' })
-  @IsOptional() @IsInt() @Min(0) expectedRefundedCents?: number;
 }
 
 export const BUDGET_PLAN_STATUSES = ['DRAFT', 'PROPOSED', 'ACCEPTED', 'COMPLETED', 'CANCELLED'] as const;

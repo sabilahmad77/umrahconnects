@@ -790,12 +790,13 @@ describe('payments hardening: webhooks, ordering, manipulation, concurrency', ()
       await ok(w.opA, 'post', `/payments/intents/${card.id}/confirm`, {});
 
       // A refund made against a balance that has since moved is refused, whichever route it takes.
-      await ok(w.financeA, 'post', `/payments/${card.id}/refund`, { amount: 10, expectedRefundedCents: 0 });
-      const stale = await call(w.financeA, 'post', `/payments/${card.id}/refund`, { amount: 10, expectedRefundedCents: 0 });
+      await ok(w.financeA, 'post', `/payments/${card.id}/refund?expectedRefundedCents=0`, { amount: 10 });
+      const stale = await call(w.financeA, 'post', `/payments/${card.id}/refund?expectedRefundedCents=0`, { amount: 10 });
       expect([stale.status, stale.body.error.code]).toEqual([409, 'REFUND_BALANCE_CHANGED']);
-      await ok(w.financeA, 'post', `/payments/${card.id}/refund`, { amount: 10, expectedRefundedCents: 1_000 });
+      expect((await call(w.financeA, 'post', `/payments/${card.id}/refund?expectedRefundedCents=abc`, { amount: 10 })).status).toBe(400);
+      await ok(w.financeA, 'post', `/payments/${card.id}/refund?expectedRefundedCents=1000`, { amount: 10 });
       const deposit = moved[0];
-      const manualStale = await call(w.financeA, 'post', `/finance/payments/${deposit.id}/refund`, { amount: 10, expectedRefundedCents: 5 });
+      const manualStale = await call(w.financeA, 'post', `/finance/payments/${deposit.id}/refund?expectedRefundedCents=5`, { amount: 10 });
       expect([manualStale.status, manualStale.body.error.code]).toEqual([409, 'REFUND_BALANCE_CHANGED']);
       expect(Number((await ctx.prisma.payment.findUniqueOrThrow({ where: { id: card.id } })).refundedCents)).toBe(2_000);
 

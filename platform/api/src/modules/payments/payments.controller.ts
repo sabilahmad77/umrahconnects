@@ -1,5 +1,6 @@
+import { parseExpectedRefundedCents } from './refund-balance';
 import {
-  Controller, Get, Post, Body, Param, Req, Headers, ParseUUIDPipe, HttpCode, HttpStatus, BadRequestException,
+  Controller, Get, Post, Body, Param, Query, Req, Headers, ParseUUIDPipe, HttpCode, HttpStatus, BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
@@ -152,7 +153,8 @@ export class PaymentsController {
   async refund(
     @TenantId() tenantId: string, @CurrentUser() user: Principal,
     @Param('id', ParseUUIDPipe) id: string, @Body() dto: RefundDto,
+    @Query('expectedRefundedCents') expected?: string,
   ) {
-    return { success: true, data: await this.service.refund(tenantId, id, dto?.amount, dto?.reason, user, dto?.expectedRefundedCents) };
+    return { success: true, data: await this.service.refund(tenantId, id, dto?.amount, dto?.reason, user, parseExpectedRefundedCents(expected)) };
   }
 }

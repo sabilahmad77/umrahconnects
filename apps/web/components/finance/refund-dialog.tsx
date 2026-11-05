@@ -102,12 +102,13 @@ export function RefundDialog({
       expectedRefundedCents: Number(payment.refundedCents ?? 0),
       owner,
     };
-    const body = { amount: attempt.amount, reason: attempt.reason, expectedRefundedCents: attempt.expectedRefundedCents };
+    const body = { amount: attempt.amount, reason: attempt.reason };
+    // The same refund again inside the attempt window is the same attempt, whatever the balance now says.
     attempt.key ||= idempotencyKeyFor('POST', path, body)!;
     // Written before sending, so even a closed tab cannot lose the key of a refund that went through.
     holdRefund(payment.id, attempt);
     try {
-      const send = { id: payment.id, ...body, idempotencyKey: attempt.key };
+      const send = { id: payment.id, ...body, expectedRefundedCents: attempt.expectedRefundedCents, idempotencyKey: attempt.key };
       const result = await (gateway ? gatewayRefund.mutateAsync(send) : manualRefund.mutateAsync(send));
       releaseRefund(payment.id);
       // A repeat gets the first answer back: say that nothing new happened.

@@ -1,3 +1,4 @@
+import { parseExpectedRefundedCents } from '../payments/refund-balance';
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { FinanceService } from './finance.service';
@@ -106,8 +107,13 @@ export class FinanceController {
 
   @Post('payments/:id/refund')
   @RequirePermissions('finance:payment:refund')
-  async refundPayment(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: RefundPaymentDto) {
-    return { success: true, data: await this.service.refundPayment(tenantId, id, body?.amount, body?.expectedRefundedCents) };
+  async refundPayment(
+    @TenantId() tenantId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: RefundPaymentDto,
+    @Query('expectedRefundedCents') expected?: string,
+  ) {
+    return { success: true, data: await this.service.refundPayment(tenantId, id, body?.amount, parseExpectedRefundedCents(expected)) };
   }
 
   // ── Summary / dashboard ────────────────────────────────────────────────
