@@ -1,47 +1,53 @@
 # Mobile acceptance matrix (Android + iOS)
 
-Branch `closure/claude-experience`, 2026-11-04. App `com.umrahconnects.mobile` 0.1.0 (build 1), Expo SDK 54, React Native 0.81.5.
+Branch `closure/claude-experience`, 2026-11-05. App `com.umrahconnects.mobile` 0.1.0 (build 1), Expo SDK 54, React Native 0.81.5. `apps/mobile` has no changes after `ea94f2b`.
 
 **How each row was checked**
 
-- **iOS-JS:** the app's JavaScript in Expo Go 54.0.7 on the iPhone 17 simulator (iOS 27), against the local API (`http://localhost:4000/api/v1`). Same JS and the same native modules (SecureStore, WebBrowser), but not our native shell.
-- **iOS-Release:** our own native Release build (Xcode 27.2, iOS simulator SDK, unsigned) with the production API URL baked in. The production API does not exist yet, so only behaviour that needs no server can pass here.
-- **Android:** release AAB and APK built (Gradle, arm64-v8a and armeabi-v7a, signed with the Android debug key). Neither has been installed on a device or emulator yet: memory and disk on this Mac were exhausted.
+- **iOS-JS:** the app's JavaScript on the iPhone 17 simulator (iOS 27), against a local API.
+- **iOS-Release:** our native Release build for the simulator (Xcode 27.2, unsigned) with the production API URL baked in. The production API does not exist yet, so only behaviour that needs no server can pass here.
+- **Android-Release:** our release APK (debug-key signed, production API URL) on an arm64 Android 36 emulator. Same limit as iOS-Release.
+- **Android-Debug:** our debug APK with Metro on the same emulator, against a local API at `10.0.2.2:4100` with 45-second access tokens. This covers signed-in behaviour, since a release build refuses local addresses by design. The API was at `9b91d51`, before the last two auth and refund commits. App code was the same as release.
 
 **Verdicts**
 
 - **PASS:** observed working, with evidence.
-- **FAIL:** observed broken.
-- **BLOCKED:** could not be run here; the reason is given.
-- **NOT RUN:** possible here but not done.
-
-Screenshots are in the session scratchpad `mobile/` folder (not in git); numbers refer to file prefixes.
+- **BLOCKED:** cannot be run here; the reason is given.
+- **NOT RUN:** possible in principle but not completed.
+- **NOT CONFIRMED:** tried, and the result was not clear enough to call.
 
 | Check | iOS | Android | Evidence / note |
 |---|---|---|---|
-| Install | PASS (iOS-Release, simulator) | BLOCKED | Release .app installs with `simctl install`. Android needs a device, or an emulator with free RAM and disk |
-| Launch | PASS (iOS-Release) | BLOCKED | `32`: the first Release launch failed under Xcode 27 ("UIScene life cycle is required"); fixed by `plugins/with-ios-scene-lifecycle.js` |
-| Release config guard | PASS (iOS-JS `--no-dev`) | PASS (static) | `23`: a localhost URL in a production bundle shows "App configuration error". The APK bundle contains `api.umrahconnect.io`; tunnel and localhost strings appear only in the validator blocklist |
-| Login | PASS (iOS-JS: operator, hotel, traveler) | BLOCKED | `02`, `11`, `16`. iOS-Release cannot log in until the production API exists |
-| Session restore after relaunch | PASS (iOS-JS) | BLOCKED | Operator: kill and relaunch returned to the dashboard |
-| Dashboard figures from the API | PASS (iOS-JS) | BLOCKED | Operator figures matched the API exactly; hotel all zeros, as the API reports |
-| Navigation / role-gated modules | PASS (iOS-JS) | BLOCKED | Hotel sees only permitted modules; a deep link to bookings shows "Not available for your account" (`14`) |
-| Deep links: cold start | PASS (iOS-Release) | BLOCKED | `36`: `umrahconnect://forgot-password` opens the reset screen from a closed app |
-| Deep links: warm | PASS (iOS-Release) | BLOCKED | `umrahconnect://forgot-password` pushes the reset screen over sign-in |
-| API connectivity / offline | PASS (iOS-JS) | BLOCKED | `20`–`22`: with the API on a dead port, screens show an offline state with retry |
-| Documents | NOT IMPLEMENTED | NOT IMPLEMENTED | No picker dependency and no confirmed traveler-documents list endpoint; web only for now |
-| Payments | PASS (read-only status, iOS-JS) | BLOCKED | Invoices and payment status come from the server. Paying is web-only (the checkout returns a Stripe `clientSecret`, not a hosted URL) |
-| Profile | PASS (iOS-JS) | BLOCKED | No role switcher (`06`) |
-| Forgot password | PASS (screen, iOS-Release); API contract checked with curl | BLOCKED | Submitting from the app was not exercised against a live mail driver |
-| Google sign-in | PASS (disabled and unknown states) | BLOCKED | Local API has Google disabled; the production build shows "Couldn't check whether Google sign-in is available". The real flow needs E6 (Google OAuth client) |
-| Logout | PASS (iOS-JS) | BLOCKED | Returns to sign-in; back-swipe reopens nothing (`10`) |
-| Token clearing | PASS (code + unit tests); iOS-JS logout | BLOCKED | Tokens live only in SecureStore (`lib/session.ts`); cleared on logout and on refresh failure; legacy AsyncStorage keys purged on launch |
-| Network failure | PASS (iOS-JS) | BLOCKED | See API connectivity |
-| Session expiration | PASS (unit tests: single-flight refresh, sign-out on failure) | BLOCKED | Not waited out in real time. Locally the API returns no refresh token in the body (`AUTH_REFRESH_TOKEN_IN_BODY=false`), so sessions end after about 15 min; production `.env` sets it `true` |
-| Background / foreground | NOT RUN | BLOCKED | |
-| Relaunch | PASS (iOS-JS and iOS-Release) | BLOCKED | |
+| Install | PASS (iOS-Release) | PASS (Android-Release) | |
+| Launch | PASS (iOS-Release) | PASS (Android-Release) | Android cold start about 5 s on an unloaded emulator. |
+| Permissions | not separately checked | PASS (Android-Release) | INTERNET, VIBRATE, USE_BIOMETRIC and USE_FINGERPRINT, plus the app's own receiver permission. |
+| Release config guard | PASS (iOS-JS) | PASS (Android-Release launches) | A localhost URL in a production bundle shows "App configuration error" (iOS-JS and unit tests). |
+| Login | PASS (iOS-JS: operator, hotel, traveler) | PASS (Android-Debug: operator) | A release build can't log in until the production API exists. |
+| Login with the server unreachable | PASS (iOS-JS) | PASS (Android-Release) | "Could not reach the Umrah Connect server. Check your connection and try again." The typed password appeared 0 times in logcat. |
+| Session restore after relaunch | PASS (iOS-JS) | PASS (Android-Debug) | Force-stop and relaunch returned to the dashboard. |
+| Dashboard figures from the API | PASS (iOS-JS, compared with the API) | PASS (Android-Debug, shown; not compared figure by figure) | |
+| Navigation | PASS (iOS-JS) | Partial (Android-Debug) | Bookings and Visa open with real data. **NOT CONFIRMED:** my taps on the Groups and Finance tiles left the dashboard showing. They may have landed behind the tab bar, since I didn't scroll first. Retest on a device. |
+| Deep links: cold start | PASS (iOS-Release) | PASS (Android-Release) | `umrahconnect://forgot-password` opens the reset screen from a closed app. |
+| Deep links: warm | PASS (iOS-Release, an earlier build) | PASS (Android-Release) | |
+| API connectivity / offline | PASS (iOS-JS) | Partial | Android: offline relaunch shows sign-in with no crash. **NOT CONFIRMED** for signed-in screens, because of the tile taps above. |
+| Session renewal after token expiry | NOT RUN live (unit tests pass) | PASS (Android-Debug) | Past the 45 s lifetime the next screen loaded. The server showed 3 tokens in the family, 2 rotated, 1 live, from the app's client. No cookie path is involved. |
+| Session expiration | PASS (unit tests) | PASS (Android-Debug) | After revoking on the server, the next request returned to sign-in with "Your session has expired. Please sign in again." |
+| Sign in again after expiry | not separately checked | NOT CONFIRMED | The screen stayed on sign-in after one attempt, and the emulator stopped responding before I could read why. Retest on a device. |
+| Background / foreground | NOT RUN | PASS (Android-Debug) | 55 s in the background with a 45 s token, then the dashboard returned. |
+| Relaunch | PASS (iOS-JS, iOS-Release) | PASS (Android-Release, Android-Debug) | |
+| Documents | PASS on iOS-JS, except the items below | NOT RUN | **Not exercised:** the iCloud Drive picker, a refusal clearing after documents change, read-only and submit-only document views, and any Android native picker. |
+| Payments | Partial (iOS-JS) | NOT RUN | The app hands off to the website and claims no outcome. **Not exercised:** the real payment page opened from the app, and sign-in and `returnTo` on the website. |
+| Profile | PASS (iOS-JS) | NOT RUN | |
+| Forgot password | PASS (screen) | PASS (screen, Android-Release) | Submitting from the app wasn't exercised against a live mail driver. |
+| Google sign-in | PASS (disabled and unknown states) | PASS (unknown state, Android-Release) | The real flow needs the owner's Google OAuth client. |
+| Logout | PASS (iOS-JS) | NOT RUN | |
+| Token clearing | PASS (code, unit tests, iOS-JS logout) | NOT RUN | The code is shared: tokens live only in SecureStore. |
+
+**Not exercised on either platform:** visa approve, reject, cancel and status moves; ticket notes, resolve, escalate, close, reopen and assign; sending an offer; received bookings and My trips with real data; load-more; tapping a notification; opening an old version; expired-link retry.
+
+**Why Android stops here:** with other projects running on this Mac (load average 30 to 170, swap up to 24 GB), the emulator repeatedly stopped responding, and twice disk fell below 1 GB and it had to be shut down. The last attempt hung for over 11 minutes on `adb install`.
 
 ## Owner run on real devices (after the KVM API is live)
 
-1. **Android:** install `umrah-connect-0.1.0-1-debugsigned.apk` with `adb install`. Then walk every row above with one operator, one hotel and one traveler account.
+1. **Android:** install `umrah-connect-0.1.0-1-debugsigned.apk` with `adb install`. Then walk every row above with one operator, one hotel and one traveler account, starting with the NOT RUN and NOT CONFIRMED rows.
 2. **iOS:** needs an Apple Developer account and signing. Then build with `eas build -p ios`, or archive in Xcode, and walk the same rows through TestFlight.
