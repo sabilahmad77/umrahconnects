@@ -112,8 +112,8 @@ export class VisaDocumentsService {
    * Emptying the JSON is the claim: a concurrent reader waits on that row and then
    * finds nothing to do, and a document deleted later is never imported again. An
    * application that already has rows was imported earlier: its rows are the record,
-   * since they may have been deleted or given files since then. What is dropped is
-   * written to the audit trail first, so it can still be recovered.
+   * since they may have been deleted or given files since then. What is dropped goes
+   * to the audit log in the same transaction, so it can still be recovered.
    */
   private async migrateLegacy(tenantId: string, applicationId: string) {
     const app = await this.prisma.visaApplication.findFirst({
@@ -128,7 +128,21 @@ export class VisaDocumentsService {
         data: { documents: [] },
       });
       if (claimed.count === 0) return null;
-      if ((await tx.visaDocument.count({ where: { tenantId, applicationId } })) > 0) return 0;
+      if ((await tx.visaDocument.count({ where: { tenantId, applicationId } })) > 0) {
+        await tx.auditLog.create({
+          data: {
+            tenantId,
+            action: 'UPDATE',
+            namespace: 'visa',
+            resource: 'visa_document',
+            resourceId: applicationId,
+            beforeState: legacy as Prisma.InputJsonValue,
+            afterState: [],
+            metadata: { applicationId, legacyDocumentsCleared: true },
+          },
+        });
+        return 0;
+      }
       for (const d of legacy) {
         const status = (String(d?.status ?? 'MISSING').toUpperCase()) as VisaDocumentStatus;
         const doc = await tx.visaDocument.create({
@@ -152,9 +166,7 @@ export class VisaDocumentsService {
       }
       return legacy.length;
     });
-    if (imported === 0) {
-      await this.trail(tenantId, undefined, 'UPDATE', applicationId, legacy, [], { applicationId, legacyDocumentsCleared: true });
-    } else if (imported) {
+    if (imported) {
       this.logger.log(`Imported ${imported} legacy document(s) for application ${applicationId}`);
     }
   }
