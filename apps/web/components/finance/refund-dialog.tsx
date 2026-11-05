@@ -2,8 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { apiErrorMessage, writeOutcomeUnknown } from '@/lib/api-error';
-import { idempotencyKeyFor } from '@/lib/idempotency-key';
+import { apiErrorMessage, writeOutcomeUnknown, writeRefusedByHandler } from '@/lib/api-error';
+import { heldRefund, holdRefund, idempotencyKeyFor, releaseRefund, type HeldRefund } from '@/lib/idempotency-key';
 import { Alert, Button, Dialog, Input } from '@/components/ui/system';
 import { useRefundPayment as useGatewayRefund } from '@/hooks/use-payments';
 import { useRefundPayment as useManualRefund } from '@/hooks/use-finance';
@@ -16,6 +16,9 @@ import {
 } from './money';
 
 const PROVIDER_GATEWAYS = ['sandbox', 'stripe'];
+
+const UNKNOWN_OUTCOME =
+  'No answer came back, so this refund may or may not have gone through. Trying again is safe: it repeats the same refund and cannot pay twice.';
 
 export const isGatewayPayment = (p: { gateway?: string | null }) =>
   PROVIDER_GATEWAYS.includes(String(p?.gateway ?? '').toLowerCase());
@@ -58,58 +61,69 @@ export function RefundDialog({
   const manualRefund = useManualRefund();
   const refundable = refundableCents(payment);
   const currency = payment.currency ?? 'SAR';
-  const [amount, setAmount] = useState(centsToInput(refundable));
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  // An earlier attempt on this payment that never got a definite answer: only repeating it is safe.
+  const [held, setHeld] = useState(() => heldRefund(payment.id));
+  const [amount, setAmount] = useState(held?.amountInput ?? centsToInput(refundable));
+  const [reason, setReason] = useState(held?.reason ?? '');
+  const [error, setError] = useState<string | null>(held ? UNKNOWN_OUTCOME : null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  // Held until the server gives a definite answer. A retry after a lost answer repeats
-  // this key, so the server replays the first result instead of refunding again.
-  const attemptKey = useRef<string | undefined>(undefined);
-  const [outcomeUnknown, setOutcomeUnknown] = useState(false);
+  const outcomeUnknown = !!held;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (inFlight.current) return;
-    const problem = amountProblem(amount, refundable, currency);
-    if (problem) return setError(problem);
-    if (reason.trim().length < 3)
-      return setError('Give a short reason for the refund (at least 3 characters).');
+    if (!held) {
+      const problem = amountProblem(amount, refundable, currency);
+      if (problem) return setError(problem);
+      if (reason.trim().length < 3)
+        return setError('Give a short reason for the refund (at least 3 characters).');
+    }
     inFlight.current = true;
     setBusy(true);
     setError(null);
+    const path = gateway ? `/payments/${payment.id}/refund` : `/finance/payments/${payment.id}/refund`;
+    const attempt: HeldRefund = held ?? {
+      key: '',
+      amountInput: amount,
+      amount: centsToMajor(parseMajorToCents(amount)!),
+      reason: reason.trim(),
+    };
+    attempt.key ||= idempotencyKeyFor('POST', path, { amount: attempt.amount, reason: attempt.reason })!;
+    // Written before sending, so even a closed tab cannot lose the key of a refund that went through.
+    holdRefund(payment.id, attempt);
     try {
-      const body = {
-        id: payment.id,
-        amount: centsToMajor(parseMajorToCents(amount)!),
-        reason: reason.trim(),
-      };
-      attemptKey.current ??= idempotencyKeyFor(
-        'POST',
-        gateway ? `/payments/${payment.id}/refund` : `/finance/payments/${payment.id}/refund`,
-        { amount: body.amount, reason: body.reason },
-      );
-      const send = { ...body, idempotencyKey: attemptKey.current };
+      const send = { id: payment.id, amount: attempt.amount, reason: attempt.reason, idempotencyKey: attempt.key };
       const result = await (gateway ? gatewayRefund.mutateAsync(send) : manualRefund.mutateAsync(send));
+      releaseRefund(payment.id);
       // A repeat gets the first answer back: say that nothing new happened.
       if (result?.replayed) toast.info('This refund had already gone through. No second refund was made.');
       else toast.success(gateway ? `Refund sent through ${payment.gateway}` : 'Refund recorded');
       onDone();
       onClose();
     } catch (e) {
-      if (writeOutcomeUnknown(e)) {
-        setOutcomeUnknown(true);
-        setError('No answer came back, so this refund may or may not have gone through. Trying again is safe: it cannot refund twice. You can also close this and check the payment first.');
+      if (writeOutcomeUnknown(e) || (held && !writeRefusedByHandler(e))) {
+        setHeld(attempt);
+        setError(UNKNOWN_OUTCOME);
         onDone();
         return;
       }
-      attemptKey.current = undefined;
-      setOutcomeUnknown(false);
+      releaseRefund(payment.id);
+      setHeld(null);
       setError(apiErrorMessage(e, 'The refund could not be completed. Nothing was changed.'));
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
+  };
+
+  /** Deliberately abandons the unanswered attempt, once the payment shows it did not happen. */
+  const startOver = () => {
+    releaseRefund(payment.id);
+    setHeld(null);
+    setError(null);
+    setAmount(centsToInput(refundable));
+    setReason('');
   };
 
   return (
@@ -152,6 +166,11 @@ export function RefundDialog({
         </label>
         {error && <Alert title={outcomeUnknown ? 'Refund not confirmed' : 'Refund not completed'}>{error}</Alert>}
         <div className="flex justify-end gap-2">
+          {outcomeUnknown && (
+            <Button variant="secondary" disabled={busy} onClick={startOver} title="Only if the payment shows this refund did not happen">
+              Start a new refund
+            </Button>
+          )}
           <Button variant="secondary" disabled={busy} onClick={onClose}>
             Cancel
           </Button>

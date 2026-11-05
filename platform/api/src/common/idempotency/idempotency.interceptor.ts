@@ -118,8 +118,14 @@ export class IdempotencyInterceptor implements NestInterceptor {
           return of(claim.response);
         }
         return next.handle().pipe(
+          // The create failed, so nothing was created: release the key so the
+          // caller can correct the request and send it again.
+          catchError((err) =>
+            from(this.release(claim.id).catch(() => undefined)).pipe(switchMap(() => throwError(() => err))),
+          ),
           // Store before answering: the answer must never reach the client before
-          // the record that stops the next duplicate.
+          // the record that stops the next duplicate. If storing fails the work is
+          // already done, so the key stays claimed rather than letting a retry repeat it.
           switchMap((payload) =>
             from(this.complete(claim.id, response.statusCode, payload)).pipe(
               map(() => {
@@ -127,11 +133,6 @@ export class IdempotencyInterceptor implements NestInterceptor {
                 return payload;
               }),
             ),
-          ),
-          // The create failed, so nothing was created: release the key so the
-          // caller can correct the request and send it again.
-          catchError((err) =>
-            from(this.release(claim.id).catch(() => undefined)).pipe(switchMap(() => throwError(() => err))),
           ),
         );
       }),

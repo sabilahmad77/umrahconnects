@@ -625,6 +625,14 @@ async function paymentsJourney(browser) {
     const afterLost = Number((await invoiceState(page, s, invoiceId)).payments.find((p) => p.id === before.id).refundedCents);
     check('the server did make that refund', afterLost === beforeLost + 500, `${beforeLost} -> ${afterLost}`, 'simulated');
     await page.waitForTimeout(31_000);
+    // Closing the dialog and coming back must not turn the retry into a second refund.
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await open(page, invoicePath);
+    await paymentsTab(page);
+    await page.getByRole('button', { name: /^Refund payment of/ }).first().click();
+    await dialog.waitFor();
+    check('reopening resumes the unanswered refund with its fields locked', (await hasText(page, /Refund not confirmed/, 15_000)) && await dialog.locator('label', { hasText: 'Amount' }).locator('input').isDisabled(), '', 'simulated');
     await dialog.getByRole('button', { name: 'Try again', exact: true }).click();
     const lostSaid = await page.locator('[data-sonner-toast]').filter({ hasText: /No second refund was made/ }).first().waitFor({ timeout: 20_000 }).then(() => true).catch(() => false);
     await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
@@ -637,7 +645,7 @@ async function paymentsJourney(browser) {
     await paymentsTab(page);
     await page.getByRole('button', { name: /^Refund payment of/ }).first().click();
     await dialog.waitFor();
-    const failure = (route) => route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'PROVIDER_ERROR', message: 'The provider refused the refund.' } }) });
+    const failure = (route) => route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'BAD_REQUEST', message: 'The provider refused the refund.' } }) });
     await page.route(`**/proxy-api/payments/${before.id}/refund`, failure);
     await dialog.locator('label', { hasText: 'Reason' }).locator('input').fill('Journey failing refund');
     await dialog.getByRole('button', { name: 'Refund', exact: true }).click();

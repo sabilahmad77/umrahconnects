@@ -8,16 +8,25 @@
  * sentence here instead.
  */
 /**
- * True when a failed write may still have happened on the server: no answer arrived
- * (dropped connection, timeout) or something between us and the API answered instead
- * of it. Its only safe retry repeats the same Idempotency-Key.
+ * True when a failed write may still have happened: no answer arrived (dropped
+ * connection, timeout), or a 5xx, which includes a provider call that timed out after
+ * possibly acting. Its only safe retry repeats the same Idempotency-Key.
  */
 export function writeOutcomeUnknown(error: unknown): boolean {
   const response = (error as any)?.response;
   if (!response) return true;
-  const code = response.data?.error?.code;
-  if (code === 'IDEMPOTENT_REQUEST_IN_PROGRESS') return true;
-  return response.status >= 500 && (!code || code === 'INTERNAL_ERROR');
+  if (response.data?.error?.code === 'IDEMPOTENT_REQUEST_IN_PROGRESS') return true;
+  return response.status >= 500;
+}
+
+/**
+ * True when the handler itself refused a write carrying the attempt's key, which only
+ * happens if that attempt never took effect (one that did would be replayed). A 401, 403
+ * or 429 comes from guards that run before the key is looked at, so proves nothing.
+ */
+export function writeRefusedByHandler(error: unknown): boolean {
+  const response = (error as any)?.response;
+  return !writeOutcomeUnknown(error) && [400, 404, 409, 422].includes(response?.status);
 }
 
 export function apiErrorMessage(error: unknown, fallback = 'That action could not be completed. Try again.'): string {

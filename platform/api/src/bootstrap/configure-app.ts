@@ -109,7 +109,7 @@ export function configureApp(app: INestApplication) {
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Authorization', 'Content-Type', 'X-Request-Id', 'Idempotency-Key'],
-    exposedHeaders: ['X-Request-Id', 'Retry-After'],
+    exposedHeaders: ['X-Request-Id', 'Retry-After', 'Idempotent-Replay'],
     maxAge: 600,
   });
   if ((config.get<string>('CORS_ORIGINS') ?? '').split(',').some((o) => o.trim() === '*')) {

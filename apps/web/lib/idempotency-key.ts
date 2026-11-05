@@ -114,15 +114,64 @@ function digest(text: string): string {
 /** Forgets every remembered attempt — called when a session ends, so nothing of it lingers on the device. */
 export function clearIdempotencyKeys() {
   memory.clear();
+  heldMemory.clear();
   const ls = store();
   if (!ls) return;
   try {
     for (let i = ls.length - 1; i >= 0; i -= 1) {
       const name = ls.key(i);
-      if (name?.startsWith(PREFIX)) ls.removeItem(name);
+      if (name?.startsWith(PREFIX) || name?.startsWith(HELD_PREFIX)) ls.removeItem(name);
     }
   } catch {
     /* site data blocked: nothing was stored either */
+  }
+}
+
+/**
+ * A refund sent without a definite answer yet. It outlives the dialog and a reload, and
+ * lasts almost as long as the server keeps the key (24 hours), so coming back to the
+ * payment later still repeats the same attempt instead of starting a second refund.
+ */
+export interface HeldRefund {
+  key: string;
+  amountInput: string;
+  amount: number;
+  reason: string;
+}
+
+const HELD_PREFIX = 'uc:refund-attempt:';
+const HELD_MS = 23 * 60 * 60 * 1000;
+const heldMemory = new Map<string, string>();
+
+export function holdRefund(paymentId: string, attempt: HeldRefund) {
+  const value = JSON.stringify({ ...attempt, at: Date.now() });
+  heldMemory.set(paymentId, value);
+  try {
+    store()?.setItem(`${HELD_PREFIX}${paymentId}`, value);
+  } catch {
+    /* site data blocked: held for this tab only */
+  }
+}
+
+export function heldRefund(paymentId: string): HeldRefund | null {
+  let raw = heldMemory.get(paymentId) ?? null;
+  try {
+    raw = store()?.getItem(`${HELD_PREFIX}${paymentId}`) ?? raw;
+    const held = raw ? JSON.parse(raw) : null;
+    if (held?.key && Date.now() - Number(held.at) < HELD_MS) return held;
+  } catch {
+    /* unreadable: nothing held */
+  }
+  releaseRefund(paymentId);
+  return null;
+}
+
+export function releaseRefund(paymentId: string) {
+  heldMemory.delete(paymentId);
+  try {
+    store()?.removeItem(`${HELD_PREFIX}${paymentId}`);
+  } catch {
+    /* site data blocked */
   }
 }
 
