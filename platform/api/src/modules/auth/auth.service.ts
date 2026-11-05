@@ -284,7 +284,12 @@ export class AuthService {
 
   // ── Tokens & sessions ──────────────────────────────────────────────────
 
-  async generateTokens(user: UserWithRoles, ctx: SessionContext = {}, familyId?: string): Promise<AuthTokens> {
+  async generateTokens(
+    user: UserWithRoles,
+    ctx: SessionContext = {},
+    familyId?: string,
+    db: Pick<Prisma.TransactionClient, 'refreshToken'> = this.prisma,
+  ): Promise<AuthTokens> {
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
@@ -306,7 +311,7 @@ export class AuthService {
     const accessToken = this.jwtService.sign(payload, { expiresIn: this.accessTtlSeconds });
 
     const rawRefreshToken = randomBytes(48).toString('base64url');
-    await this.prisma.refreshToken.create({
+    await db.refreshToken.create({
       data: {
         userId: user.id,
         tokenHash: sha256(rawRefreshToken),
@@ -321,58 +326,60 @@ export class AuthService {
   }
 
   /**
-   * Rotating refresh, one token family per sign-in on a device.
+   * Rotating refresh, one token family per sign-in on a device. A family has one
+   * live token at a time, so a copied token cannot grow a second branch of its own.
    *
    * - A token that was signed out or revoked is simply refused. It says nothing
    *   about theft: any device that was offline when the password changed holds one.
-   * - A token rotated moments ago is answered with a new token, as long as its
-   *   family is still alive. That is a second tab, or a client whose answer got lost.
+   * - A token rotated moments ago is answered, as long as its family is alive: a
+   *   second tab, or a client whose answer got lost. The live token it replaces counts
+   *   as rotated too, so whoever still holds that one trips the rule below.
    * - A token rotated longer ago has been copied, or its device was cut off for
    *   longer than the grace. Its family ends and every issued access token must
    *   renew, so a thief's copy dies at once. The user's other devices renew and stay
    *   signed in.
    */
   async refreshTokens(refreshToken: string, ctx: SessionContext = {}): Promise<AuthTokens> {
-    if (!refreshToken) throw new UnauthorizedException('Invalid or expired refresh token');
+    const refused = () => new UnauthorizedException('Invalid or expired refresh token');
+    if (!refreshToken) throw refused();
     const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash: sha256(refreshToken) } });
-    if (!stored || stored.expiresAt < new Date()) throw new UnauthorizedException('Invalid or expired refresh token');
-
-    let rotatedAt = stored.rotatedAt;
-    if (stored.revokedAt && !rotatedAt) throw new UnauthorizedException('Invalid or expired refresh token');
-    if (!rotatedAt) {
-      const now = new Date();
-      const rotated = await this.prisma.refreshToken.updateMany({
-        where: { id: stored.id, revokedAt: null },
-        data: { revokedAt: now, rotatedAt: now },
-      });
-      if (rotated.count === 0) {
-        // Another request got here first: it either rotated this token or revoked it.
-        const fresh = await this.prisma.refreshToken.findUnique({ where: { id: stored.id } });
-        if (!fresh?.rotatedAt) throw new UnauthorizedException('Invalid or expired refresh token');
-        rotatedAt = fresh.rotatedAt;
-      }
+    if (!stored) throw refused();
+    if (stored.revokedAt && !stored.rotatedAt) throw refused();
+    if (stored.rotatedAt && Date.now() - stored.rotatedAt.getTime() > ROTATION_GRACE_MS) {
+      await this.endFamilyAfterReuse(stored.userId, stored.familyId);
+      throw refused();
     }
-    if (rotatedAt) {
-      if (Date.now() - rotatedAt.getTime() > ROTATION_GRACE_MS) {
-        await this.endFamilyAfterReuse(stored.userId, stored.familyId);
-        throw new UnauthorizedException('Invalid or expired refresh token');
-      }
-      const alive = await this.prisma.refreshToken.count({ where: { familyId: stored.familyId, revokedAt: null } });
-      if (alive === 0) throw new UnauthorizedException('Invalid or expired refresh token');
-    }
+    if (!stored.rotatedAt && stored.expiresAt < new Date()) throw refused();
 
     const user = await this.loadUser({ id: stored.userId });
-    if (!user || user.deletedAt) throw new UnauthorizedException('Invalid or expired refresh token');
+    if (!user || user.deletedAt) throw refused();
     this.assertCanSignIn(user);
-    return this.generateTokens(user, ctx, stored.familyId);
+
+    // In one transaction, so a duplicate waits for the successor instead of finding the
+    // family empty, and a sign-out either ends the successor too or happens first.
+    return this.prisma.$transaction(async (tx) => {
+      // One at a time per family, so each one sees the successor the one before it just added.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`refresh:${stored.familyId}`}, 0))`;
+      const now = new Date();
+      const rotated = await tx.refreshToken.updateMany({
+        where: { familyId: stored.familyId, revokedAt: null },
+        data: { revokedAt: now, rotatedAt: now },
+      });
+      if (rotated.count === 0) throw refused();
+      return this.generateTokens(user, ctx, stored.familyId, tx);
+    });
   }
 
   private async endFamilyAfterReuse(userId: string, familyId: string) {
-    await this.prisma.$transaction([
-      this.prisma.refreshToken.updateMany({ where: { familyId, revokedAt: null }, data: { revokedAt: new Date() } }),
-      this.prisma.user.update({ where: { id: userId }, data: { sessionsRevokedAt: AuthService.revocationInstant() } }),
-    ]);
-    this.logger.warn(`Refresh token reuse detected for user ${userId}; that device's session was ended`);
+    const ended = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.refreshToken.updateMany({
+        where: { familyId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      if (count) await tx.user.update({ where: { id: userId }, data: { sessionsRevokedAt: AuthService.revocationInstant() } });
+      return count;
+    });
+    if (ended) this.logger.warn(`Refresh token reuse detected for user ${userId}; that device's session was ended`);
   }
 
   /** Ends the sign-in this token belongs to, including any successor it already has. */

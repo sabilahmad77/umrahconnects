@@ -154,16 +154,38 @@ describe('authentication & sessions', () => {
       expect(res.body.data.accessToken).toBeTruthy();
     });
 
-    it('a token rotated moments ago gets a working answer, whether a second tab or a lost response', async () => {
+    const hash = (token: string) => createHash('sha256').update(token).digest('hex');
+
+    it('a token rotated moments ago gets a working answer, and the family stays one live token', async () => {
       const login = await ctx.http().post(api('/auth/login')).send({ email: w.financeA.email, password: PASSWORD });
       const first = login.body.data.refreshToken;
       const answered = await ctx.http().post(api('/auth/refresh')).send({ refreshToken: first });
       expect(answered.status).toBe(200);
       const repeat = await ctx.http().post(api('/auth/refresh')).send({ refreshToken: first });
       expect(repeat.status).toBe(200);
-      expect(repeat.body.data.refreshToken).not.toBe(first);
+      const row = await ctx.prisma.refreshToken.findUniqueOrThrow({ where: { tokenHash: hash(first) } });
+      expect(await ctx.prisma.refreshToken.count({ where: { familyId: row.familyId, revokedAt: null } })).toBe(1);
       expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: repeat.body.data.refreshToken })).status).toBe(200);
-      expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: answered.body.data.refreshToken })).status).toBe(200);
+    });
+
+    it('two refreshes racing with one token both get an answer and leave one live token', async () => {
+      const login = await ctx.http().post(api('/auth/login')).send({ email: w.financeA.email, password: PASSWORD });
+      const first = login.body.data.refreshToken;
+      const answers = await Promise.all([1, 2, 3].map(() => ctx.http().post(api('/auth/refresh')).send({ refreshToken: first })));
+      expect(answers.map((r) => r.status)).toEqual([200, 200, 200]);
+      const row = await ctx.prisma.refreshToken.findUniqueOrThrow({ where: { tokenHash: hash(first) } });
+      expect(await ctx.prisma.refreshToken.count({ where: { familyId: row.familyId, revokedAt: null } })).toBe(1);
+    });
+
+    it('a copy used inside the grace cannot keep its own branch: the owner\'s next refresh ends both', async () => {
+      const login = await ctx.http().post(api('/auth/login')).send({ email: w.financeA.email, password: PASSWORD });
+      const first = login.body.data.refreshToken;
+      const owner = (await ctx.http().post(api('/auth/refresh')).send({ refreshToken: first })).body.data.refreshToken;
+      const thief = (await ctx.http().post(api('/auth/refresh')).send({ refreshToken: first })).body.data.refreshToken;
+
+      await ctx.prisma.refreshToken.update({ where: { tokenHash: hash(owner) }, data: { rotatedAt: new Date(Date.now() - 60_000) } });
+      expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: owner })).status).toBe(401);
+      expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: thief })).status).toBe(401);
     });
 
     it('signing out ends the sign-in, so the token it replaced cannot restart it inside the grace', async () => {
@@ -197,7 +219,7 @@ describe('authentication & sessions', () => {
       expect(rotated.status).toBe(200);
 
       await ctx.prisma.refreshToken.update({
-        where: { tokenHash: createHash('sha256').update(stolen).digest('hex') },
+        where: { tokenHash: hash(stolen) },
         data: { rotatedAt: new Date(Date.now() - 60_000) },
       });
       await new Promise((r) => setTimeout(r, 1100));

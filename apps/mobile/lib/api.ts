@@ -48,6 +48,8 @@ const refreshAccessToken = singleFlight(async (): Promise<string> => {
     await saveTokens({ accessToken: next.accessToken, refreshToken: next.refreshToken ?? tokens.refreshToken });
     return next.accessToken;
   } catch (err) {
+    // A newer session must not end because of how this older refresh turned out.
+    if (generation !== sessionGeneration()) throw new Error('signed out during refresh');
     const status = (err as AxiosError)?.response?.status;
     // The server answered "no": the session is over. A network failure is not a rejection.
     if (err instanceof RefreshRejected || status === 400 || status === 401 || status === 403) {
