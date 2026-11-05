@@ -106,13 +106,14 @@ export class VisaDocumentsService {
 
   /**
    * Documents used to live as a JSON array on the application. Import any legacy
-   * entries the first time an application's documents are read, so existing
-   * (including production) records are not orphaned by the move to a real table.
+   * entries before an application's documents are first read or added, so existing
+   * records are not orphaned by the move to a real table.
    *
    * Emptying the JSON is the claim: a concurrent reader waits on that row and then
    * finds nothing to do, and a document deleted later is never imported again. An
-   * entry a row already covers (same name and file, from before the JSON was
-   * emptied on import) is dropped, and any other entry is imported, so nothing is lost.
+   * application that already has rows was imported earlier: its rows are the record,
+   * since they may have been deleted or given files since then. What is dropped is
+   * written to the audit trail first, so it can still be recovered.
    */
   private async migrateLegacy(tenantId: string, applicationId: string) {
     const app = await this.prisma.visaApplication.findFirst({
@@ -126,12 +127,9 @@ export class VisaDocumentsService {
         where: { id: applicationId, tenantId, NOT: { documents: { equals: [] } } },
         data: { documents: [] },
       });
-      if (claimed.count === 0) return 0;
-      const rows = await tx.visaDocument.findMany({ where: { tenantId, applicationId }, select: { name: true, url: true } });
-      const sameFile = (name: unknown, url: unknown) => `${String(name ?? 'Untitled document').slice(0, 200)}|${url ?? ''}`;
-      const covered = new Set(rows.map((r) => sameFile(r.name, r.url)));
-      const missing = legacy.filter((d) => !covered.has(sameFile(d?.name, d?.url)));
-      for (const d of missing) {
+      if (claimed.count === 0) return null;
+      if ((await tx.visaDocument.count({ where: { tenantId, applicationId } })) > 0) return 0;
+      for (const d of legacy) {
         const status = (String(d?.status ?? 'MISSING').toUpperCase()) as VisaDocumentStatus;
         const doc = await tx.visaDocument.create({
           data: {
@@ -152,9 +150,13 @@ export class VisaDocumentsService {
           });
         }
       }
-      return missing.length;
+      return legacy.length;
     });
-    if (imported) this.logger.log(`Imported ${imported} legacy document(s) for application ${applicationId}`);
+    if (imported === 0) {
+      await this.trail(tenantId, undefined, 'UPDATE', applicationId, legacy, [], { applicationId, legacyDocumentsCleared: true });
+    } else if (imported) {
+      this.logger.log(`Imported ${imported} legacy document(s) for application ${applicationId}`);
+    }
   }
 
   async list(tenantId: string, applicationId: string) {
@@ -243,6 +245,7 @@ export class VisaDocumentsService {
     await this.mustFindOpenApplication(tenantId, applicationId);
     const name = (dto?.name ?? '').trim();
     if (!name) throw new BadRequestException('Document name is required');
+    await this.migrateLegacy(tenantId, applicationId);
 
     const requested = this.coerceStatus(dto.status);
     this.assertRecordableStatus(requested);

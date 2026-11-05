@@ -73,20 +73,33 @@ describe('business workflows: visa cases, service tickets and reports', () => {
       expect(await ok(w.visaA, 'get', `/compliance/visas/${v.id}/documents`)).toEqual([]);
     });
 
-    it('a legacy entry is kept when a document row was added before the first read', async () => {
-      const v = await ok(w.visaA, 'post', '/compliance/visas', { applicantName: 'Legacy Mixed' });
+    it('adding a document first still imports the legacy entries', async () => {
+      const v = await ok(w.visaA, 'post', '/compliance/visas', { applicantName: 'Legacy Add First' });
+      await ctx.prisma.visaApplication.update({
+        where: { id: v.id },
+        data: { documents: [{ name: 'Old passport', type: 'PASSPORT', status: 'MISSING' }] },
+      });
       await ok(w.visaA, 'post', `/compliance/visas/${v.id}/documents`, { name: 'New photo', type: 'PHOTO' });
+      const docs = await ok(w.visaA, 'get', `/compliance/visas/${v.id}/documents`);
+      expect(docs.map((d: any) => d.name).sort()).toEqual(['New photo', 'Old passport']);
+    });
+
+    it('an earlier import keeps its rows: no duplicates, deleted documents stay deleted, the old list is audited', async () => {
+      const v = await ok(w.visaA, 'post', '/compliance/visas', { applicantName: 'Legacy Imported' });
+      await ok(w.visaA, 'post', `/compliance/visas/${v.id}/documents`, { name: 'Passport', type: 'PASSPORT' });
       await ctx.prisma.visaApplication.update({
         where: { id: v.id },
         data: { documents: [
-          { name: 'Old passport', type: 'PASSPORT', status: 'MISSING' },
-          { name: 'New photo', type: 'PHOTO', status: 'MISSING' },
+          { name: 'Passport', type: 'PASSPORT', status: 'MISSING' },
+          { name: 'Deleted long ago', type: 'OTHER', status: 'VERIFIED' },
         ] },
       });
       const docs = await ok(w.visaA, 'get', `/compliance/visas/${v.id}/documents`);
-      expect(docs.map((d: any) => d.name).sort()).toEqual(['New photo', 'Old passport']);
+      expect(docs.map((d: any) => d.name)).toEqual(['Passport']);
       const row = await ctx.prisma.visaApplication.findUniqueOrThrow({ where: { id: v.id } });
       expect(row.documents).toEqual([]);
+      const audit = await ctx.prisma.auditLog.findMany({ where: { action: 'UPDATE', resource: 'visa_document', resourceId: v.id } });
+      expect(JSON.stringify(audit[0]?.beforeState)).toContain('Deleted long ago');
     });
 
     it('submitting checks readiness: identity fields and documents', async () => {
