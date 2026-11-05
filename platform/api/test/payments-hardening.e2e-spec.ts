@@ -787,6 +787,26 @@ describe('payments hardening: webhooks, ordering, manipulation, concurrency', ()
       await ok(w.opA, 'put', `/finance/invoices/${second.id}/issue`);
       const card = await ok(w.opA, 'post', '/payments/intents', { invoiceId: second.id });
       expect(card.amountCents).toBe(150_000);
+      await ok(w.opA, 'post', `/payments/intents/${card.id}/confirm`, {});
+
+      // A refund made against a balance that has since moved is refused, whichever route it takes.
+      await ok(w.financeA, 'post', `/payments/${card.id}/refund`, { amount: 10, expectedRefundedCents: 0 });
+      const stale = await call(w.financeA, 'post', `/payments/${card.id}/refund`, { amount: 10, expectedRefundedCents: 0 });
+      expect([stale.status, stale.body.error.code]).toEqual([409, 'REFUND_BALANCE_CHANGED']);
+      await ok(w.financeA, 'post', `/payments/${card.id}/refund`, { amount: 10, expectedRefundedCents: 1_000 });
+      const deposit = moved[0];
+      const manualStale = await call(w.financeA, 'post', `/finance/payments/${deposit.id}/refund`, { amount: 10, expectedRefundedCents: 5 });
+      expect([manualStale.status, manualStale.body.error.code]).toEqual([409, 'REFUND_BALANCE_CHANGED']);
+      expect(Number((await ctx.prisma.payment.findUniqueOrThrow({ where: { id: card.id } })).refundedCents)).toBe(2_000);
+
+      // While a payment is disputed the live invoice stays, but no replacement can be made,
+      // or the money could be asked for twice.
+      await ctx.prisma.payment.update({ where: { id: card.id }, data: { status: 'DISPUTED', gatewayStatus: 'DISPUTE_OPEN' } });
+      const blocked = await call(w.opA, 'post', `/bookings/${booking.id}/generate-invoice`);
+      expect(blocked.body.data.id).toBe(second.id);
+      await ok(w.opA, 'put', `/finance/invoices/${second.id}/void`);
+      const refused = await call(w.opA, 'post', `/bookings/${booking.id}/generate-invoice`);
+      expect(refused.status).toBe(409);
     });
 
     it('lifecycle moves follow the booking workflow', async () => {

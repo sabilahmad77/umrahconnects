@@ -359,6 +359,14 @@ export class BookingsService {
         paidCents: Number((existing as any).paidCents),
       };
     }
+    // Disputed money still counts as paid on the booking but not on an invoice, so a new
+    // invoice would ask for it again, and winning the dispute would then mean paid twice.
+    const disputed = await this.prisma.payment.count({
+      where: { tenantId, bookingId, status: 'DISPUTED' as any, gatewayStatus: 'DISPUTE_OPEN' },
+    });
+    if (disputed) {
+      throw new ConflictException('A payment on this booking is under dispute. Resolve the dispute before invoicing it.');
+    }
     // Find a name for the issued-to party
     let issuedToName = 'Customer';
     const leadPilgrimId = (booking as any).pilgrims?.[0]?.pilgrimId;
@@ -432,13 +440,8 @@ export class BookingsService {
           data: { paidCents: BigInt(left._sum.amountCents ?? 0) - BigInt(left._sum.refundedCents ?? 0) },
         });
       }
-      // Money under an open dispute is still in the booking's paid total: it needs no deposit row.
       const backed = await tx.payment.aggregate({
-        where: {
-          tenantId,
-          bookingId,
-          OR: [{ status: settled }, { status: 'DISPUTED' as any, gatewayStatus: 'DISPUTE_OPEN' }],
-        },
+        where: { tenantId, bookingId, status: settled },
         _sum: { amountCents: true, refundedCents: true },
       });
       const backedCents = BigInt(backed._sum.amountCents ?? 0) - BigInt(backed._sum.refundedCents ?? 0);
