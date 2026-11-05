@@ -572,7 +572,7 @@ async function paymentsJourney(browser) {
     await dialog.locator('label', { hasText: 'Amount' }).locator('input').fill('20');
     await dialog.locator('label', { hasText: 'Reason' }).locator('input').fill('Journey partial refund');
     const before = (await invoiceState(page, s, invoiceId)).payments.find((p) => p.status === 'COMPLETED');
-    const posted = () => s.traffic.filter((t) => /\/refund$/.test(t.url));
+    const posted = () => s.traffic.filter((t) => /\/refund(\?|$)/.test(t.url));
     // Same synchronous double click a person produces, plus a third press while busy.
     await dialog.getByRole('button', { name: 'Refund', exact: true }).dblclick();
     await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
@@ -614,7 +614,7 @@ async function paymentsJourney(browser) {
     await page.getByRole('button', { name: /^Refund payment of/ }).first().click();
     await dialog.waitFor();
     const beforeLost = Number((await invoiceState(page, s, invoiceId)).payments.find((p) => p.id === before.id).refundedCents);
-    const refundUrl = `**/proxy-api/payments/${before.id}/refund`;
+    const refundUrl = `**/proxy-api/payments/${before.id}/refund*`;
     const lostAnswer = async (route) => { await route.fetch(); await route.abort('connectionfailed'); };
     await page.route(refundUrl, lostAnswer);
     await dialog.locator('label', { hasText: 'Amount' }).locator('input').fill('5');
@@ -646,12 +646,12 @@ async function paymentsJourney(browser) {
     await page.getByRole('button', { name: /^Refund payment of/ }).first().click();
     await dialog.waitFor();
     const failure = (route) => route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'BAD_REQUEST', message: 'The provider refused the refund.' } }) });
-    await page.route(`**/proxy-api/payments/${before.id}/refund`, failure);
+    await page.route(`**/proxy-api/payments/${before.id}/refund*`, failure);
     await dialog.locator('label', { hasText: 'Reason' }).locator('input').fill('Journey failing refund');
     await dialog.getByRole('button', { name: 'Refund', exact: true }).click();
     check('a refused refund is reported in the dialog', await hasText(page, /Refund not completed/, 15_000), '', 'simulated');
     await axeState(page, 'refund error', DIALOG);
-    await page.unroute(`**/proxy-api/payments/${before.id}/refund`, failure);
+    await page.unroute(`**/proxy-api/payments/${before.id}/refund*`, failure);
 
     // Reason too short, amount too large: refused before any request.
     const beforeCount = posted().length;
