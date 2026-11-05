@@ -137,7 +137,7 @@ describe('authentication & sessions', () => {
       // Simulate a stolen token being replayed well after rotation.
       await ctx.prisma.refreshToken.updateMany({
         where: { rotatedAt: { not: null }, user: { email: w.staffA.email } },
-        data: { rotatedAt: new Date(Date.now() - 60_000) },
+        data: { rotatedAt: new Date(Date.now() - 10 * 60_000) },
       });
       await new Promise((r) => setTimeout(r, 1100));
       const replay = await ctx.http().post(api('/auth/refresh')).send({ refreshToken: first });
@@ -183,7 +183,7 @@ describe('authentication & sessions', () => {
       const owner = (await ctx.http().post(api('/auth/refresh')).send({ refreshToken: first })).body.data.refreshToken;
       const thief = (await ctx.http().post(api('/auth/refresh')).send({ refreshToken: first })).body.data.refreshToken;
 
-      await ctx.prisma.refreshToken.update({ where: { tokenHash: hash(owner) }, data: { rotatedAt: new Date(Date.now() - 60_000) } });
+      await ctx.prisma.refreshToken.update({ where: { tokenHash: hash(owner) }, data: { rotatedAt: new Date(Date.now() - 10 * 60_000) } });
       expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: owner })).status).toBe(401);
       expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: thief })).status).toBe(401);
     });
@@ -220,7 +220,7 @@ describe('authentication & sessions', () => {
 
       await ctx.prisma.refreshToken.update({
         where: { tokenHash: hash(stolen) },
-        data: { rotatedAt: new Date(Date.now() - 60_000) },
+        data: { rotatedAt: new Date(Date.now() - 10 * 60_000) },
       });
       await new Promise((r) => setTimeout(r, 1100));
       expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: stolen })).status).toBe(401);

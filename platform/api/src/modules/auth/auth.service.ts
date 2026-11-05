@@ -77,8 +77,12 @@ export const VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 type LinkKind = 'VERIFICATION' | 'RESET';
 type LinkState = 'valid' | 'used' | 'expired' | 'invalid';
 
-/** How long a just-rotated refresh token is still answered: concurrent tabs and lost responses. */
-const ROTATION_GRACE_MS = 30_000;
+/**
+ * How long a just-rotated refresh token is still answered: concurrent tabs, and a phone
+ * that lost the answer and retries. Theft detection does not rely on this being short:
+ * a copy used inside it retires the owner's token, so the owner's next refresh ends the family.
+ */
+const ROTATION_GRACE_MS = 5 * 60_000;
 
 @Injectable()
 export class AuthService {
@@ -390,9 +394,13 @@ export class AuthService {
       select: { familyId: true },
     });
     if (!stored) return;
-    await this.prisma.refreshToken.updateMany({
-      where: { familyId: stored.familyId, revokedAt: null },
-      data: { revokedAt: new Date() },
+    await this.prisma.$transaction(async (tx) => {
+      // Waits for a refresh in progress, so its successor is ended too.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`refresh:${stored.familyId}`}, 0))`;
+      await tx.refreshToken.updateMany({
+        where: { familyId: stored.familyId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
     });
   }
 
