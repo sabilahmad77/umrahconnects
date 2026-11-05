@@ -411,18 +411,34 @@ export class BookingsService {
       // payments, so the invoice's paid total is backed by payment records
       // (and a card payment can never collect it a second time).
       const settled = { in: ['COMPLETED', 'PARTIALLY_REFUNDED'] as any };
-      // That includes money left on an invoice that was voided or cancelled.
+      // That includes money left on a customer invoice that was voided or cancelled,
+      // which then stops counting as collected on the invoice it left.
+      const replaced = { status: { in: ['VOID', 'CANCELLED'] as any }, type: 'CUSTOMER', currency: booking.currency };
+      const leaving = await tx.payment.findMany({
+        where: { tenantId, bookingId, status: settled, invoice: replaced },
+        select: { invoiceId: true },
+      });
       await tx.payment.updateMany({
+        where: { tenantId, bookingId, status: settled, OR: [{ invoiceId: null }, { invoice: replaced }] },
+        data: { invoiceId: created.id },
+      });
+      for (const invoiceId of new Set(leaving.map((p) => p.invoiceId!))) {
+        const left = await tx.payment.aggregate({
+          where: { invoiceId, status: settled },
+          _sum: { amountCents: true, refundedCents: true },
+        });
+        await tx.invoice.update({
+          where: { id: invoiceId },
+          data: { paidCents: BigInt(left._sum.amountCents ?? 0) - BigInt(left._sum.refundedCents ?? 0) },
+        });
+      }
+      // Money under an open dispute is still in the booking's paid total: it needs no deposit row.
+      const backed = await tx.payment.aggregate({
         where: {
           tenantId,
           bookingId,
-          status: settled,
-          OR: [{ invoiceId: null }, { invoice: { status: { in: ['VOID', 'CANCELLED'] as any } } }],
+          OR: [{ status: settled }, { status: 'DISPUTED' as any, gatewayStatus: 'DISPUTE_OPEN' }],
         },
-        data: { invoiceId: created.id },
-      });
-      const backed = await tx.payment.aggregate({
-        where: { tenantId, bookingId, status: settled },
         _sum: { amountCents: true, refundedCents: true },
       });
       const backedCents = BigInt(backed._sum.amountCents ?? 0) - BigInt(backed._sum.refundedCents ?? 0);

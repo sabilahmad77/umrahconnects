@@ -781,6 +781,8 @@ describe('payments hardening: webhooks, ordering, manipulation, concurrency', ()
       expect([second.totalCents, second.paidCents]).toEqual([200_000, 50_000]);
       const moved = await ctx.prisma.payment.findMany({ where: { bookingId: booking.id } });
       expect(moved.map((p) => [p.gateway, p.invoiceId, Number(p.amountCents)])).toEqual([['booking_deposit', second.id, 50_000]]);
+      // The money is counted once: on the replacement, not also on the void invoice.
+      expect(Number((await invoiceRow(first.id)).paidCents)).toBe(0);
 
       await ok(w.opA, 'put', `/finance/invoices/${second.id}/issue`);
       const card = await ok(w.opA, 'post', '/payments/intents', { invoiceId: second.id });
