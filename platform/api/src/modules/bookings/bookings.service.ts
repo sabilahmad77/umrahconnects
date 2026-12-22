@@ -1,7 +1,15 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
-import { BOOKING_STATUS_TRANSITIONS, DERIVED_BOOKING_STATUSES, derivedBookingStatus } from './booking-money';
+import {
+  BOOKING_STATUS_TRANSITIONS,
+  DERIVED_BOOKING_STATUSES,
+  assertNoOpenDispute,
+  derivedBookingStatus,
+  liveCustomerInvoiceWhere,
+  lockBookingMoney,
+  moveBookingMoneyOntoInvoice,
+} from './booking-money';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayActor, PaymentsService } from '../payments/payments.service';
 import { assertAllOwned, findOwned, requireId } from '../../common/tenant-scope';
@@ -339,34 +347,17 @@ export class BookingsService {
    * Reuses the booking's totalAmount/currency/notes and links via `bookingId`.
    * Adds a single line item describing the package.
    */
-  async generateInvoice(tenantId: string, bookingId: string) {
+  async generateInvoice(tenantId: string, bookingId: string, actorId?: string) {
     const booking = await this.findOne(tenantId, bookingId);
     if (['CANCELLED', 'REFUNDED'].includes(String(booking.status))) {
       throw new BadRequestException(`A ${booking.status} booking cannot be invoiced`);
     }
-    // Reuse the booking's live invoice; a voided or cancelled one is replaced.
-    const existing = await this.prisma.invoice.findFirst({
-      where: { tenantId, bookingId, status: { notIn: ['VOID', 'CANCELLED'] as any } },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (existing) {
-      return {
-        ...existing,
-        subtotalCents: Number((existing as any).subtotalCents),
-        taxCents: Number((existing as any).taxCents),
-        discountCents: Number((existing as any).discountCents),
-        totalCents: Number((existing as any).totalCents),
-        paidCents: Number((existing as any).paidCents),
-      };
-    }
-    // Disputed money still counts as paid on the booking but not on an invoice, so a new
-    // invoice would ask for it again, and winning the dispute would then mean paid twice.
-    const disputed = await this.prisma.payment.count({
-      where: { tenantId, bookingId, status: 'DISPUTED' as any, gatewayStatus: 'DISPUTE_OPEN' },
-    });
-    if (disputed) {
-      throw new ConflictException('A payment on this booking is under dispute. Resolve the dispute before invoicing it.');
-    }
+    // Reuse the booking's live customer invoice; a voided or cancelled one is replaced. A
+    // supplier invoice or credit note that mentions the booking is never it (B7).
+    const live = liveCustomerInvoiceWhere(tenantId, bookingId);
+    const existing = await this.prisma.invoice.findFirst({ where: live, orderBy: { createdAt: 'desc' } });
+    if (existing) return this.invoiceView(existing);
+    await assertNoOpenDispute(this.prisma, tenantId, bookingId);
     // Find a name for the issued-to party
     let issuedToName = 'Customer';
     const leadPilgrimId = (booking as any).pilgrims?.[0]?.pilgrimId;
@@ -385,9 +376,22 @@ export class BookingsService {
     const issuedAt = new Date();
     const dueAt = new Date();
     dueAt.setDate(dueAt.getDate() + 14);
-    const totalCents = Number(booking.totalAmountCents ?? 0);
     const pilgrimCount = (booking as any).pilgrims?.length ?? 1;
     const invoice = await this.prisma.$transaction(async (tx) => {
+      // One creator at a time per booking, in the section its payments are settled and its
+      // cancellation runs under (B6). Whoever comes second finds the first one's invoice.
+      await lockBookingMoney(tx, bookingId);
+      const raced = await tx.invoice.findFirst({ where: live, orderBy: { createdAt: 'desc' } });
+      if (raced) return raced;
+      const fresh = await tx.booking.findFirstOrThrow({
+        where: { id: bookingId, tenantId },
+        select: { status: true, totalAmountCents: true, paidAmountCents: true, currency: true, bookingRef: true, notes: true },
+      });
+      if (['CANCELLED', 'REFUNDED'].includes(String(fresh.status))) {
+        throw new BadRequestException(`A ${fresh.status} booking cannot be invoiced`);
+      }
+      await assertNoOpenDispute(tx, tenantId, bookingId);
+      const totalCents = Number(fresh.totalAmountCents ?? 0);
       const created = await tx.invoice.create({
         data: {
           tenantId,
@@ -397,7 +401,7 @@ export class BookingsService {
           issuedToName,
           issuedAt,
           dueAt,
-          currency: booking.currency,
+          currency: fresh.currency,
           subtotalCents: BigInt(totalCents),
           taxCents: BigInt(0),
           discountCents: BigInt(0),
@@ -412,70 +416,34 @@ export class BookingsService {
             },
           ],
           status: 'DRAFT',
-          notes: booking.notes,
+          notes: fresh.notes,
         },
       });
-      // Money already received for the booking moves onto the invoice as
-      // payments, so the invoice's paid total is backed by payment records
-      // (and a card payment can never collect it a second time).
-      const settled = { in: ['COMPLETED', 'PARTIALLY_REFUNDED'] as any };
-      // That includes money left on a customer invoice that was voided or cancelled,
-      // which then stops counting as collected on the invoice it left.
-      const replaced = { status: { in: ['VOID', 'CANCELLED'] as any }, type: 'CUSTOMER', currency: booking.currency };
-      const leaving = await tx.payment.findMany({
-        where: { tenantId, bookingId, status: settled, invoice: replaced },
-        select: { invoiceId: true },
+      // Money already received for the booking moves onto the invoice as payments, so the
+      // invoice's paid total is backed by payment records (and a card payment can never
+      // collect it a second time).
+      const paid = await moveBookingMoneyOntoInvoice(tx, {
+        tenantId,
+        bookingId,
+        bookingRef: fresh.bookingRef,
+        paidAmountCents: BigInt(fresh.paidAmountCents ?? 0),
+        currency: fresh.currency,
+        invoiceId: created.id,
+        actorId,
       });
-      await tx.payment.updateMany({
-        where: { tenantId, bookingId, status: settled, OR: [{ invoiceId: null }, { invoice: replaced }] },
-        data: { invoiceId: created.id },
-      });
-      for (const invoiceId of new Set(leaving.map((p) => p.invoiceId!))) {
-        const left = await tx.payment.aggregate({
-          where: { invoiceId, status: settled },
-          _sum: { amountCents: true, refundedCents: true },
-        });
-        await tx.invoice.update({
-          where: { id: invoiceId },
-          data: { paidCents: BigInt(left._sum.amountCents ?? 0) - BigInt(left._sum.refundedCents ?? 0) },
-        });
-      }
-      const backed = await tx.payment.aggregate({
-        where: { tenantId, bookingId, status: settled },
-        _sum: { amountCents: true, refundedCents: true },
-      });
-      const backedCents = BigInt(backed._sum.amountCents ?? 0) - BigInt(backed._sum.refundedCents ?? 0);
-      const carried = BigInt(booking.paidAmountCents ?? 0) - backedCents;
-      if (carried > BigInt(0)) {
-        await tx.payment.create({
-          data: {
-            tenantId,
-            invoiceId: created.id,
-            bookingId,
-            amountCents: carried,
-            currency: booking.currency,
-            gateway: 'booking_deposit',
-            gatewayRef: booking.bookingRef,
-            status: 'COMPLETED',
-            paidAt: new Date(),
-            idempotencyKey: `deposit-${bookingId}-${randomUUID()}`,
-          },
-        });
-      }
-      const onInvoice = await tx.payment.aggregate({
-        where: { invoiceId: created.id, status: settled },
-        _sum: { amountCents: true, refundedCents: true },
-      });
-      const paid = BigInt(onInvoice._sum.amountCents ?? 0) - BigInt(onInvoice._sum.refundedCents ?? 0);
-      return tx.invoice.update({ where: { id: created.id }, data: { paidCents: paid < BigInt(0) ? BigInt(0) : paid } });
-    });
+      return tx.invoice.update({ where: { id: created.id }, data: { paidCents: paid } });
+    }, { maxWait: 10_000, timeout: 20_000 });
+    return this.invoiceView(invoice);
+  }
+
+  private invoiceView(invoice: any) {
     return {
       ...invoice,
-      subtotalCents: Number((invoice as any).subtotalCents),
-      taxCents: Number((invoice as any).taxCents),
-      discountCents: Number((invoice as any).discountCents),
-      totalCents: Number((invoice as any).totalCents),
-      paidCents: Number((invoice as any).paidCents),
+      subtotalCents: Number(invoice.subtotalCents),
+      taxCents: Number(invoice.taxCents),
+      discountCents: Number(invoice.discountCents),
+      totalCents: Number(invoice.totalCents),
+      paidCents: Number(invoice.paidCents),
     };
   }
 

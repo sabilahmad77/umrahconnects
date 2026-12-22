@@ -115,7 +115,16 @@ export class VisaDocumentsService {
    * since they may have been deleted or given files since then. What is dropped goes
    * to the audit log in the same transaction, so it can still be recovered.
    */
-  private async migrateLegacy(tenantId: string, applicationId: string) {
+  /**
+   * Move an application's legacy JSON documents into document rows, once.
+   *
+   * B14: an entry's `addedAt` that is not a date is ignored (the row gets the import time)
+   * instead of failing the whole list on every request. Rows the application ever had prove
+   * the JSON was already superseded, including rows deleted since (their upload and delete
+   * are in the audit trail), so a deleted document is never brought back; the JSON is then
+   * cleared, and that clearing is audited with the user whose request did it.
+   */
+  private async migrateLegacy(tenantId: string, applicationId: string, actor?: DocActor) {
     const app = await this.prisma.visaApplication.findFirst({
       where: { id: applicationId, tenantId },
       select: { documents: true },
@@ -128,10 +137,21 @@ export class VisaDocumentsService {
         data: { documents: [] },
       });
       if (claimed.count === 0) return null;
-      if ((await tx.visaDocument.count({ where: { tenantId, applicationId } })) > 0) {
+      const hadRows =
+        (await tx.visaDocument.count({ where: { tenantId, applicationId } })) > 0 ||
+        (await tx.auditLog.count({
+          where: {
+            tenantId,
+            resource: 'visa_document',
+            metadata: { path: ['applicationId'], equals: applicationId },
+          },
+        })) > 0;
+      if (hadRows) {
         await tx.auditLog.create({
           data: {
             tenantId,
+            actorId: actor?.sub,
+            actorEmail: actor?.email,
             action: 'UPDATE',
             namespace: 'visa',
             resource: 'visa_document',
@@ -155,7 +175,7 @@ export class VisaDocumentsService {
               ? status : VisaDocumentStatus.MISSING,
             url: d?.url ?? null,
             version: d?.url ? 1 : 0,
-            createdAt: d?.addedAt ? new Date(d.addedAt) : undefined,
+            createdAt: VisaDocumentsService.legacyDate(d?.addedAt),
           },
         });
         if (d?.url) {
@@ -171,9 +191,16 @@ export class VisaDocumentsService {
     }
   }
 
-  async list(tenantId: string, applicationId: string) {
+  /** A legacy entry's `addedAt`, when it is a real date. */
+  private static legacyDate(v: unknown): Date | undefined {
+    if (typeof v !== 'string' && typeof v !== 'number') return undefined;
+    const at = new Date(v);
+    return Number.isNaN(at.getTime()) ? undefined : at;
+  }
+
+  async list(tenantId: string, applicationId: string, actor?: DocActor) {
     await this.mustFindApplication(tenantId, applicationId);
-    await this.migrateLegacy(tenantId, applicationId);
+    await this.migrateLegacy(tenantId, applicationId, actor);
     const docs = await this.prisma.visaDocument.findMany({
       where: { tenantId, applicationId },
       orderBy: { createdAt: 'asc' },
@@ -257,7 +284,7 @@ export class VisaDocumentsService {
     await this.mustFindOpenApplication(tenantId, applicationId);
     const name = (dto?.name ?? '').trim();
     if (!name) throw new BadRequestException('Document name is required');
-    await this.migrateLegacy(tenantId, applicationId);
+    await this.migrateLegacy(tenantId, applicationId, actor);
 
     const requested = this.coerceStatus(dto.status);
     this.assertRecordableStatus(requested);

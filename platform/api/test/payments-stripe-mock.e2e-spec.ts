@@ -20,8 +20,11 @@ describe.skipIf(!mockUrl)('payments over the Stripe code path (stripe-mock — n
   let ctx: TestContext;
   let w: World;
   const requests: { method: string; path: string; idempotencyKey?: string }[] = [];
+  /** B8: a refund needs an Idempotency-Key or ?expectedRefundedCents=; each call here is its own attempt. */
+  const refundKey = (path: string): Record<string, string> =>
+    /\/refund(\?|$)/.test(path) ? { 'Idempotency-Key': `test-refund-${Math.random().toString(36).slice(2)}${Date.now()}` } : {};
   const call = (a: Actor, method: Method, path: string, body?: Record<string, unknown>) => {
-    const req = ctx.http()[method](api(path)).set(bearer(a));
+    const req = ctx.http()[method](api(path)).set(bearer(a)).set(refundKey(path));
     return body !== undefined ? req.send(body) : req;
   };
   const ok = async (a: Actor, method: Method, path: string, body?: Record<string, unknown>) => {
@@ -202,7 +205,8 @@ describe.skipIf(!mockUrl)('payments over the Stripe code path (stripe-mock — n
       reason: 'mock',
     });
     expect(refunded.refundedCents).toBeGreaterThan(0);
-    const refund = requests.find((r) => r.path === '/v1/refunds');
-    expect(refund?.idempotencyKey).toBe(`refund:${payment.id}:0`);
+    const refund = requests.find((r) => r.method === 'POST' && r.path === '/v1/refunds');
+    // R5: the reference counts refund attempts on the payment, never the refunded total.
+    expect(refund?.idempotencyKey).toBe(`refund:${payment.id}:a1`);
   });
 });

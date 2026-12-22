@@ -5,6 +5,7 @@ import {
   CreateIntentInput,
   IntentResult,
   PaymentProvider,
+  ProviderRefund,
   RefundResult,
   WebhookVerification,
 } from './payment-provider';
@@ -83,12 +84,41 @@ export class SandboxProvider implements PaymentProvider {
     return { cancelled: true };
   }
 
-  async refund(providerRef: string, amountCents: bigint): Promise<RefundResult> {
-    return {
+  /**
+   * Refunds made in this process, by payment. Like a real provider, a repeated reference is
+   * the same refund, and the refunds on a payment can be listed. (Process memory: a restart
+   * forgets them, which is acceptable for a test provider.)
+   */
+  private readonly refunds = new Map<string, ProviderRefund[]>();
+
+  async refund(providerRef: string, amountCents: bigint, reference?: string): Promise<RefundResult> {
+    const made = this.refunds.get(providerRef) ?? [];
+    const repeat = reference ? made.find((r) => r.reference === reference) : undefined;
+    const refund = repeat ?? {
       providerRef: this.ref('sbx_re'),
-      refundedCents: amountCents,
-      raw: { original: providerRef, amountCents: amountCents.toString() },
+      amountCents,
+      status: 'succeeded',
+      reference,
     };
+    if (!repeat) this.refunds.set(providerRef, [...made, refund]);
+    return {
+      providerRef: refund.providerRef,
+      refundedCents: refund.amountCents,
+      raw: { original: providerRef, amountCents: refund.amountCents.toString(), reference },
+    };
+  }
+
+  async listRefunds(providerRef: string): Promise<ProviderRefund[]> {
+    return [...(this.refunds.get(providerRef) ?? [])];
+  }
+
+  /** The sandbox keeps no customer records, so there is nothing to redact. */
+  async redactCustomer(): Promise<void> {}
+
+  private static cents(v: unknown): bigint | undefined {
+    if (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) return BigInt(v);
+    if (typeof v === 'string' && /^\d{1,15}$/.test(v)) return BigInt(v);
+    return undefined;
   }
 
   /** Signature format: sha256=<hex hmac of the raw body>. */
@@ -107,6 +137,9 @@ export class SandboxProvider implements PaymentProvider {
       eventId: String(parsed.id ?? ''),
       type: String(parsed.type ?? ''),
       providerRef: parsed.data?.providerRef ? String(parsed.data.providerRef) : undefined,
+      amountCents: SandboxProvider.cents(parsed.data?.amountCents),
+      refundRef: parsed.data?.refundRef ? String(parsed.data.refundRef) : undefined,
+      failureReason: parsed.data?.failureReason ? String(parsed.data.failureReason) : undefined,
       raw: parsed,
     };
     if (!signature) return { valid: false, reason: 'missing signature header', ...base };

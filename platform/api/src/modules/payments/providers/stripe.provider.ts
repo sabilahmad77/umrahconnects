@@ -5,6 +5,7 @@ import {
   CreateIntentInput,
   IntentResult,
   PaymentProvider,
+  ProviderRefund,
   RefundResult,
   WebhookVerification,
 } from './payment-provider';
@@ -183,7 +184,12 @@ export class StripeProvider implements PaymentProvider {
     reference?: string,
   ): Promise<RefundResult> {
     const refund = await this.stripe().refunds.create(
-      { payment_intent: providerRef, amount: Number(amountCents) },
+      {
+        payment_intent: providerRef,
+        amount: Number(amountCents),
+        // Echoed on the refund, so listRefunds can match it to our attempt (R4).
+        ...(reference ? { metadata: { reference } } : {}),
+      },
       { idempotencyKey: `refund:${reference ?? `${providerRef}:${amountCents}`}` },
     );
     if (refund.status === 'failed' || refund.status === 'canceled') {
@@ -199,6 +205,18 @@ export class StripeProvider implements PaymentProvider {
         currency: refund.currency,
       },
     };
+  }
+
+  async listRefunds(providerRef: string): Promise<ProviderRefund[]> {
+    const refunds = await this.stripe()
+      .refunds.list({ payment_intent: providerRef, limit: 100 })
+      .autoPagingToArray({ limit: 1000 });
+    return refunds.map((r) => ({
+      providerRef: r.id,
+      amountCents: BigInt(r.amount),
+      status: String(r.status ?? ''),
+      reference: typeof r.metadata?.reference === 'string' ? r.metadata.reference : undefined,
+    }));
   }
 
   /**
@@ -235,6 +253,22 @@ export class StripeProvider implements PaymentProvider {
       { idempotencyKey: `customer:${input.reference}` },
     );
     return customer.id;
+  }
+
+  /**
+   * B29: blank the personal fields but keep the customer and its `metadata.reference`, so
+   * past charges and refunds still reconcile. Stripe clears a field sent as ''.
+   */
+  async redactCustomer(customerId: string): Promise<void> {
+    await this.stripe().customers.update(customerId, {
+      name: '',
+      email: '',
+      phone: '',
+      description: '',
+      address: '',
+      shipping: '',
+      metadata: { deleted: 'true' },
+    });
   }
 
   verifyWebhook(rawBody: string, signature: string | undefined): WebhookVerification {
@@ -305,6 +339,26 @@ export class StripeProvider implements PaymentProvider {
           capturedCents: obj.captured ? BigInt(obj.amount_captured ?? 0) : undefined,
           currency: obj.currency,
         });
+        break;
+      case 'refund.failed':
+      case 'refund.updated':
+      case 'charge.refund.updated':
+        // B12: a refund Stripe accepted as pending can fail later; the money goes back to the
+        // balance, so the payment is no longer refunded by that amount. A refund that moves
+        // to succeeded needs nothing: it was recorded when it was made.
+        if (obj.status === 'failed' || obj.status === 'canceled') {
+          Object.assign(out, {
+            type: 'payment.refund_failed',
+            providerRef: intentId(obj.payment_intent),
+            refundRef: obj.id,
+            amountCents: BigInt(obj.amount ?? 0),
+            currency: obj.currency,
+            failureReason: obj.failure_reason ?? obj.status,
+          });
+        } else {
+          // Kept as its own type (nothing to apply), but linked to its payment in the event log.
+          out.providerRef = intentId(obj.payment_intent);
+        }
         break;
       case 'charge.dispute.created':
         Object.assign(out, { type: 'payment.disputed', providerRef: intentId(obj.payment_intent) });

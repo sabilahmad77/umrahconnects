@@ -154,7 +154,11 @@ export class PaymentsController {
     @TenantId() tenantId: string, @CurrentUser() user: Principal,
     @Param('id', ParseUUIDPipe) id: string, @Body() dto: RefundDto,
     @Query('expectedRefundedCents') expected?: string,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return { success: true, data: await this.service.refund(tenantId, id, dto?.amount, dto?.reason, user, parseExpectedRefundedCents(expected)) };
+    return {
+      success: true,
+      data: await this.service.refund(tenantId, id, dto?.amount, dto?.reason, user, parseExpectedRefundedCents(expected), idempotencyKey),
+    };
   }
 }

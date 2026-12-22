@@ -45,6 +45,15 @@ describe('StripeProvider.verifyWebhook (no network)', () => {
     expect(provider().verifyWebhook(closed, header(closed))).toMatchObject({ valid: true, type: 'payment.dispute_closed', providerRef: 'pi_9', disputeStatus: 'won' });
     const disputed = event('charge.dispute.created', { id: 'dp_1', payment_intent: 'pi_9' }, 'evt_d');
     expect(provider().verifyWebhook(disputed, header(disputed))).toMatchObject({ valid: true, type: 'payment.disputed', providerRef: 'pi_9' });
+    // B12: a refund that fails after Stripe accepted it, in each of its event forms.
+    const refundFailed = event('refund.failed', { id: 're_9', object: 'refund', payment_intent: 'pi_9', amount: 1_500, currency: 'sar', status: 'failed', failure_reason: 'expired_or_canceled_card' }, 'evt_rf');
+    expect(provider().verifyWebhook(refundFailed, header(refundFailed))).toMatchObject({ valid: true, type: 'payment.refund_failed', providerRef: 'pi_9', refundRef: 're_9', amountCents: 1_500n, failureReason: 'expired_or_canceled_card' });
+    const legacy = event('charge.refund.updated', { id: 're_8', object: 'refund', payment_intent: { id: 'pi_9' }, amount: 700, currency: 'sar', status: 'canceled' }, 'evt_ru');
+    expect(provider().verifyWebhook(legacy, header(legacy))).toMatchObject({ type: 'payment.refund_failed', providerRef: 'pi_9', refundRef: 're_8', amountCents: 700n, failureReason: 'canceled' });
+    const fine = event('refund.updated', { id: 're_7', object: 'refund', payment_intent: 'pi_9', amount: 700, status: 'succeeded' }, 'evt_rs');
+    const settled = provider().verifyWebhook(fine, header(fine));
+    expect(settled).toMatchObject({ valid: true, type: 'stripe.refund.updated' });
+    expect(settled.refundRef).toBeUndefined();
     const other = event('customer.created', { id: 'cus_1' }, 'evt_o');
     expect(provider().verifyWebhook(other, header(other))).toMatchObject({ valid: true, type: 'stripe.customer.created', providerRef: undefined });
   });
@@ -91,7 +100,15 @@ describe('StripeProvider with a mocked client (no network)', () => {
       capture: vi.fn(async () => intent('succeeded')),
       cancel: vi.fn(async () => intent('canceled')),
     },
-    refunds: { create: vi.fn(async () => ({ id: 're_1', status: 'succeeded', amount: 700, currency: 'sar' })) },
+    refunds: {
+      create: vi.fn(async () => ({ id: 're_1', status: 'succeeded', amount: 700, currency: 'sar' })),
+      list: vi.fn(() => ({
+        autoPagingToArray: vi.fn(async () => [
+          { id: 're_1', amount: 700, status: 'succeeded', metadata: { reference: 'pay1:a1' } },
+          { id: 're_0', amount: 300, status: 'failed', metadata: {} },
+        ]),
+      })),
+    },
   });
 
   it('createIntent sends the server amount, currency and an idempotency key', async () => {
@@ -137,13 +154,26 @@ describe('StripeProvider with a mocked client (no network)', () => {
     const client = mockClient();
     const p = provider(client);
     const r = await p.refund('pi_mock', 700n, 'pay1:0:700');
-    expect(client.refunds.create).toHaveBeenCalledWith({ payment_intent: 'pi_mock', amount: 700 }, { idempotencyKey: 'refund:pay1:0:700' });
+    expect(client.refunds.create).toHaveBeenCalledWith(
+      { payment_intent: 'pi_mock', amount: 700, metadata: { reference: 'pay1:0:700' } },
+      { idempotencyKey: 'refund:pay1:0:700' },
+    );
     expect(r).toMatchObject({ providerRef: 're_1', refundedCents: 700n });
     await p.cancel('pi_mock');
     expect(client.paymentIntents.cancel).toHaveBeenCalledWith('pi_mock', {}, { idempotencyKey: 'cancel:pi_mock' });
 
     client.refunds.create.mockResolvedValueOnce({ id: 're_2', status: 'failed', amount: 700, currency: 'sar' });
     await expect(p.refund('pi_mock', 700n)).rejects.toThrow(/failed/);
+  });
+
+  it('listRefunds returns every refund on the intent with the reference it was sent with (R4)', async () => {
+    const client = mockClient();
+    const refunds = await provider(client).listRefunds('pi_mock');
+    expect(client.refunds.list).toHaveBeenCalledWith({ payment_intent: 'pi_mock', limit: 100 });
+    expect(refunds).toEqual([
+      { providerRef: 're_1', amountCents: 700n, status: 'succeeded', reference: 'pay1:a1' },
+      { providerRef: 're_0', amountCents: 300n, status: 'failed', reference: undefined },
+    ]);
   });
 
   it('a declined attempt stays payable and reports its decline code', async () => {
