@@ -14,6 +14,7 @@ import {
   downloadReportCsv, useBookingReport, useFinanceReport, useHotelReport, useOverviewReport, usePilgrimReport,
   useTransportReport, useVisaReport,
 } from './report-queries';
+import { plural } from '@/components/social/social-utils';
 
 const COLORS = ['#0F3D37', '#C8A96B', '#2A7A6B', '#112234', '#B08D57', '#B54747', '#3b82f6', '#8b5cf6'];
 
@@ -162,7 +163,7 @@ export function ReportsView() {
             </PieChart>
           </ResponsiveContainer>
           </ChartFigure>
-          {visa.data && <p className="text-xs text-gray-600 mt-2">{visa.data.decided ? `${visa.data.successRate}% of ${visa.data.decided} decided applications approved` : 'No decisions yet'} · {visa.data.total} applications</p>}
+          {visa.data && <p className="text-xs text-gray-600 mt-2">{visa.data.decided ? `${visa.data.successRate}% of ${plural(visa.data.decided, 'decided application')} approved` : 'No decisions yet'} · {plural(visa.data.total, 'application')}</p>}
         </Section>
       </div>
 

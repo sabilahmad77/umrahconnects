@@ -75,7 +75,7 @@ export function GroupsList() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Trip Groups</h1>
-          <p className="mt-0.5 text-sm text-gray-600">{groups.isLoading ? 'Loading…' : `${total.toLocaleString()} groups`}</p>
+          <p className="mt-0.5 text-sm text-gray-600">{groups.isLoading ? 'Loading…' : `${total.toLocaleString()} ${total === 1 ? 'group' : 'groups'}`}</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="quiet" aria-label="Refresh groups" onClick={() => groups.refetch()} className="rounded-xl border border-gray-200 p-2 text-gray-600 transition-colors hover:bg-gray-50">

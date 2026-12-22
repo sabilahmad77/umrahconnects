@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
-import { BadgeCheck, BookmarkPlus, Heart, Link2, Lock, MessageCircle, MoreHorizontal, Pencil, Share2, Trash2, Users } from 'lucide-react';
+import { BadgeCheck, BookmarkPlus, Flag, Heart, Link2, Lock, MessageCircle, MoreHorizontal, Pencil, Share2, ShieldOff, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Select, Textarea } from '@/components/ui/system';
 import { apiErrorMessage } from '@/lib/api-error';
@@ -25,6 +25,7 @@ import {
   type PostVisibility,
 } from './social-utils';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { useSafetyActions } from './safety-actions';
 
 const TYPE_COLORS: Record<string, string> = {
   UPDATE: 'bg-gray-100 text-gray-600',
@@ -46,6 +47,7 @@ export function PostCard({ post, commentsOpen = false }: { post: SocialPost; com
   const setLike = useSetLike();
   const setSaved = useSetSaved();
   const remove = useDeletePost();
+  const safety = useSafetyActions();
 
   // While a like/save is in flight, show the requested state; the server's answer
   // then replaces it in every cached copy of the post (or the error reverts it).
@@ -54,6 +56,7 @@ export function PostCard({ post, commentsOpen = false }: { post: SocialPost; com
   const saved = setSaved.isPending && setSaved.variables ? setSaved.variables.saved : post.savedByMe;
   const name = post.author?.displayName ?? 'Community member';
   const owner = post.isMine && canWrite;
+  const authorUserId = post.author?.userId;
 
   const toggleLike = async () => {
     try {
@@ -92,6 +95,7 @@ export function PostCard({ post, commentsOpen = false }: { post: SocialPost; com
   return (
     <>
     {confirmDialog}
+    {safety.dialogs}
     <article aria-label={`Post by ${name}`} data-post-id={post.id} className="overflow-hidden rounded-xl border border-gray-200 bg-white transition-shadow hover:shadow-sm">
       <header className="flex items-start justify-between px-5 pb-3 pt-4">
         <div className="flex min-w-0 items-center gap-3">
@@ -138,6 +142,18 @@ export function PostCard({ post, commentsOpen = false }: { post: SocialPost; com
                   <Dropdown.Item onSelect={destroy} className="uc-menu-item text-red-700">
                     <Trash2 aria-hidden="true" className="h-4 w-4" /> Delete post
                   </Dropdown.Item>
+                </>
+              )}
+              {!post.isMine && (
+                <>
+                  <Dropdown.Item onSelect={() => safety.openReport({ targetType: 'post', targetId: post.id, name })} className="uc-menu-item">
+                    <Flag aria-hidden="true" className="h-4 w-4" /> Report post
+                  </Dropdown.Item>
+                  {authorUserId && (
+                    <Dropdown.Item onSelect={() => safety.block(authorUserId, name)} className="uc-menu-item text-red-700">
+                      <ShieldOff aria-hidden="true" className="h-4 w-4" /> Block {name}
+                    </Dropdown.Item>
+                  )}
                 </>
               )}
             </Dropdown.Content>

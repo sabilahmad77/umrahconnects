@@ -16,7 +16,7 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
-import { apiErrorMessage } from '@/lib/api-error';
+import { invoiceWriteProblem } from '@/lib/money-errors';
 import { cn } from '@/lib/utils';
 import { INVOICE_STATUS_META as INV_STATUS, INVOICE_STATUSES } from '@/lib/statuses';
 import { useFinanceInvoices, useFinanceStats } from '@/hooks/use-api';
@@ -31,6 +31,7 @@ import {
   Textarea,
 } from '@/components/ui/system';
 import { formatAmount, parseMajorToCents } from './money';
+import { plural } from '@/components/social/social-utils';
 
 // FIX-04: every backend invoice state is reachable in the filter bar.
 const FILTERS = ['ALL', ...INVOICE_STATUSES];
@@ -105,7 +106,7 @@ export function FinanceView() {
             label="Collected"
             loading={stats.isLoading}
             value={summary ? formatAmount(summary.paid?.amountCents, currency) : '—'}
-            sub={summary ? `${summary.paid?.count ?? 0} invoices paid in full` : 'Unavailable'}
+            sub={summary ? `${plural(summary.paid?.count ?? 0, 'invoice')} paid in full` : 'Unavailable'}
             foot={
               <span className="inline-flex items-center gap-1.5">
                 <TrendingUp aria-hidden="true" className="h-3.5 w-3.5" /> Net of refunds
@@ -326,7 +327,7 @@ export function FinanceView() {
             {totalPages > 1 && (
               <div className="flex items-center justify-between border-t border-gray-200 px-5 py-3">
                 <p className="text-xs text-gray-600">
-                  Page {page} of {totalPages} · {total} results
+                  Page {page} of {totalPages} · {plural(total, 'result')}
                 </p>
                 <div className="flex gap-1.5">
                   <Button
@@ -473,7 +474,7 @@ function CreateInvoiceModal({
       onCreated();
       if (created?.id) router.push(`/finance/invoices/${created.id}`);
     } catch (err) {
-      setError(apiErrorMessage(err, 'The invoice could not be created.'));
+      setError(invoiceWriteProblem(err, 'The invoice could not be created.'));
     } finally {
       inFlight.current = false;
     }

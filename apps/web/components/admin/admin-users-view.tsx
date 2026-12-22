@@ -16,6 +16,7 @@ import {
 import { useAuthContext } from '@/components/providers/auth-provider';
 import { USER_STATUSES, USER_STATUS_META } from '@/lib/statuses';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
+import { plural } from '@/components/social/social-utils';
 
 const FILTERS = ['ALL', ...USER_STATUSES] as const;
 const PAGE_SIZE = 20;
@@ -110,7 +111,7 @@ export function AdminUsersView() {
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             aria-label="Search"
             placeholder="Search email / name…"
-            className="text-sm bg-transparent flex-1 outline-none placeholder:text-gray-600"
+            className="text-sm bg-transparent flex-1 outline-none border-0 p-0 min-h-0 placeholder:text-gray-600"
           />
         </div>
         <Select
@@ -277,7 +278,7 @@ export function AdminUsersView() {
           </div>
           {totalPages > 1 && (
             <div className="flex items-center justify-between px-5 py-3 border-t border-gray-200">
-              <p className="text-xs text-gray-600">Page {page} of {totalPages} · {total} users</p>
+              <p className="text-xs text-gray-600">Page {page} of {totalPages} · {plural(total, 'user')}</p>
               <div className="flex gap-1.5">
                 <Button variant="quiet" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Prev</Button>
                 <Button variant="quiet" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Next</Button>

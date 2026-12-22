@@ -12,6 +12,7 @@ import { useBookingReport, useOverviewReport, useVisaReport } from '@/components
 import { VISA_STATUS_META } from '@/hooks/use-visa';
 import { humanize, sar } from './workflow-ui';
 import { ReadOnlyNotice } from './read-only-notice';
+import { plural } from '@/components/social/social-utils';
 
 /*
  * The operator home. Every widget reads one API area, so each is shown only
@@ -216,7 +217,7 @@ function VisaPipeline() {
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-5">
       <h2 className="font-semibold text-gray-900">Visa pipeline</h2>
-      <p className="text-xs text-gray-600 mt-0.5 mb-4">{data ? `${data.total} applications` : ' '}</p>
+      <p className="text-xs text-gray-600 mt-0.5 mb-4">{data ? plural(data.total, 'application') : ' '}</p>
       {error ? <QueryFailure error={error} onRetry={() => refetch()} /> : isLoading ? <div className="h-40 bg-gray-50 rounded-xl animate-pulse" /> : rows.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-8 text-gray-600"><CheckCircle2 className="h-8 w-8 mb-2 opacity-40" /><p className="text-sm">No visa applications yet</p></div>
       ) : (

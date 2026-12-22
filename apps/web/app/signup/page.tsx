@@ -1,7 +1,7 @@
 'use client';
 import { PASSWORD_HINT, passwordProblem } from '@/lib/password-policy';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Input, Button } from '@/components/ui/system';
+import { Input, Button, Checkbox } from '@/components/ui/system';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -16,6 +16,7 @@ import { acceptSession } from '@/lib/session';
 import { googleStartUrl } from '@/lib/google-sign-in';
 import { useGoogleSignInStatus } from '@/hooks/use-auth';
 import { useAuthContext } from '@/components/providers/auth-provider';
+import { apiErrorCode } from '@/lib/account-deletion';
 import { landingPathFor } from '@/lib/workspace-access';
 import { GoogleButton, OrDivider, StubGoogleNotice } from '@/components/settings/google-button';
 
@@ -36,6 +37,9 @@ export default function SignupPage() {
   const [step, setStep] = useState<1 | 2>(1);
   const [role, setRole] = useState('');
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '' });
+  // Registration requires agreeing to the Terms and Privacy Policy (API: acceptTerms, 400 TERMS_REQUIRED).
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [termsRefused, setTermsRefused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -57,15 +61,16 @@ export default function SignupPage() {
     firstName: form.firstName.trim() ? '' : 'First name is required.',
     email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email) ? '' : 'Enter a valid email address.',
     password: passwordProblem(form.password),
+    terms: acceptTerms && !termsRefused ? '' : 'Agree to the Terms and Privacy Policy to create an account.',
   };
   const fieldErr = (k: string) => (touched[k] ? fieldErrors[k] : '');
   const roleMeta = ROLES.find((r) => r.id === role);
 
   const submit = async () => {
     setErr('');
-    setTouched({ firstName: true, email: true, password: true });
+    setTouched({ firstName: true, email: true, password: true, terms: true });
     // Nothing else changes on screen near the button: a keyboard or screen-reader user has to be taken to the problem.
-    const invalid = (['firstName', 'email', 'password'] as const).find((field) => fieldErrors[field]);
+    const invalid = (['firstName', 'email', 'password', 'terms'] as const).find((field) => fieldErrors[field]);
     if (invalid) {
       document.getElementById(`signup-${invalid}`)?.focus();
       return;
@@ -79,9 +84,16 @@ export default function SignupPage() {
         email: form.email.trim(),
         password: form.password,
         roleInterest: role,
+        acceptTerms: true,
       });
       accessToken = data?.data?.accessToken;
     } catch (e: any) {
+      if (apiErrorCode(e) === 'TERMS_REQUIRED') {
+        setTermsRefused(true);
+        setBusy(false);
+        document.getElementById('signup-terms')?.focus();
+        return;
+      }
       setErr(apiErrorMessage(e, 'Could not create your account. This email may already be registered.'));
       setBusy(false);
       return;
@@ -166,6 +178,7 @@ export default function SignupPage() {
                   <div className="mb-1">
                     {/* Google always creates a Traveler account, like the form below. */}
                     <GoogleButton href={googleStartUrl(null)} label="Sign up with Google" />
+                    <p className="mt-2 text-[11px] text-gray-600 text-center">Signing up with Google means you agree to our <Link href="/terms" className="text-brand-600 underline">Terms</Link> and <Link href="/privacy" className="text-brand-600 underline">Privacy Policy</Link>.</p>
                     {google.data.mode === 'local-stub' && <StubGoogleNotice />}
                     <OrDivider />
                   </div>
@@ -187,11 +200,17 @@ export default function SignupPage() {
                     <p id="signup-password-hint" className="text-xs text-gray-600 mt-1">{PASSWORD_HINT}</p>
                     {fieldErr('password') && <p id="signup-password-error" className="text-sm text-red-700 mt-1">{fieldErr('password')}</p>}
                   </div>
+                  <div>
+                    <div className="flex items-start gap-2.5">
+                      <Checkbox id="signup-terms" name="acceptTerms" checked={acceptTerms} onChange={(e) => { setAcceptTerms(e.target.checked); setTermsRefused(false); touch('terms'); }} aria-invalid={!!fieldErr('terms')} aria-describedby={fieldErr('terms') ? 'signup-terms-error' : undefined} className="mt-0.5 shrink-0" />
+                      <label htmlFor="signup-terms" className="text-sm text-gray-700">I agree to the <Link href="/terms" className="text-brand-600 underline">Terms</Link> and the <Link href="/privacy" className="text-brand-600 underline">Privacy Policy</Link>.</label>
+                    </div>
+                    {fieldErr('terms') && <p id="signup-terms-error" className="text-sm text-red-700 mt-1">{fieldErr('terms')}</p>}
+                  </div>
                   {err && <p role="alert" className="text-[13px] text-red-600">{err}</p>}
                   <Button variant="quiet" type="submit" disabled={busy} className="w-full inline-flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-white font-semibold text-sm py-3 rounded-xl transition-colors disabled:opacity-60">
                     {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />} Create account
                   </Button>
-                  <p className="text-[11px] text-gray-600 text-center">By continuing you agree to our <Link href="/terms" className="text-brand-600 underline">Terms</Link> and <Link href="/privacy" className="text-brand-600 underline">Privacy Policy</Link>.</p>
                 </form>
               </div>
             </div>

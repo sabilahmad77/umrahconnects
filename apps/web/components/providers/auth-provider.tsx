@@ -46,7 +46,7 @@ const PUBLIC_PATHS = [
   '/', '/login', '/register', '/signup', '/forgot-password', '/reset-password', '/pilgrim',
   // Public marketing & guest-browse website (Step 1)
   '/solutions', '/pricing', '/about', '/workflow', '/resources', '/security', '/integrations',
-  '/help', '/api-docs', '/careers', '/partners', '/contact', '/privacy', '/terms',
+  '/help', '/api-docs', '/careers', '/partners', '/contact', '/privacy', '/terms', '/account/delete',
   '/marketplace-preview', '/social-preview', '/verify-email', '/auth/callback',
 ];
 

@@ -152,13 +152,14 @@ export function useRefundPayment() {
       id: string;
       amount?: number;
       reason?: string;
-      expectedRefundedCents?: number;
-      idempotencyKey?: string;
+      expectedRefundedCents: number;
+      idempotencyKey: string;
     }) => {
       const response = await apiClient.post(
         `/finance/payments/${id}/refund`,
         { amount, reason },
-        { params: { expectedRefundedCents }, ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) },
+        // Both are required: without them the API refuses a refund with 400 REFUND_PROTECTION_REQUIRED.
+        { params: { expectedRefundedCents }, headers: { 'Idempotency-Key': idempotencyKey } },
       );
       return { ...response.data.data, replayed: isIdempotentReplay(response) };
     },

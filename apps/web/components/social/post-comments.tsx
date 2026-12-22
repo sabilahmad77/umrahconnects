@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CornerDownRight, Loader2, Pencil, Send, Trash2 } from 'lucide-react';
+import { CornerDownRight, Flag, Loader2, Pencil, Send, ShieldOff, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Input, QueryFailure, Textarea } from '@/components/ui/system';
 import { apiErrorMessage } from '@/lib/api-error';
@@ -10,6 +10,7 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { useAddComment, useDeleteComment, useEditComment, usePostComments, type SocialComment } from '@/hooks/use-social';
 import { dedupeById, formatTimeAgo, initialsOf, MAX_COMMENT_LENGTH, plural } from './social-utils';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { useSafetyActions } from './safety-actions';
 
 /**
  * A post's comments: newest top-level comments first with "View more", one
@@ -121,7 +122,9 @@ function CommentItem({ comment, postId, canWrite, isReply = false }: { comment: 
   const [showReplies, setShowReplies] = useState(false);
   const edit = useEditComment();
   const remove = useDeleteComment();
+  const safety = useSafetyActions();
   const name = comment.author?.displayName ?? 'Member';
+  const authorUserId = comment.author?.userId;
   const replyCount = comment.replyCount ?? 0;
 
   const save = async () => {
@@ -149,6 +152,7 @@ function CommentItem({ comment, postId, canWrite, isReply = false }: { comment: 
   return (
     <>
     {confirmDialog}
+    {safety.dialogs}
     <li className="flex items-start gap-2.5" data-comment-id={comment.id}>
       <div
         aria-hidden="true"
@@ -214,6 +218,26 @@ function CommentItem({ comment, postId, canWrite, isReply = false }: { comment: 
               className="inline-flex items-center gap-1 font-semibold text-red-700 hover:text-red-800 disabled:opacity-50"
             >
               <Trash2 aria-hidden="true" className="h-3 w-3" /> Delete
+            </button>
+          )}
+          {!comment.isMine && (
+            <button
+              type="button"
+              aria-label={`Report comment by ${name}`}
+              onClick={() => safety.openReport({ targetType: 'comment', targetId: comment.id, name })}
+              className="inline-flex items-center gap-1 font-semibold hover:text-red-700"
+            >
+              <Flag aria-hidden="true" className="h-3 w-3" /> Report
+            </button>
+          )}
+          {!comment.isMine && authorUserId && (
+            <button
+              type="button"
+              aria-label={`Block ${name}`}
+              onClick={() => safety.block(authorUserId, name)}
+              className="inline-flex items-center gap-1 font-semibold hover:text-red-700"
+            >
+              <ShieldOff aria-hidden="true" className="h-3 w-3" /> Block
             </button>
           )}
           {!isReply && replyCount > 0 && (

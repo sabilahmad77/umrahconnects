@@ -13,6 +13,13 @@ vi.mock('../hooks/use-capabilities', () => ({
   useCapabilities: () => ({ ready: true, permissions: state.caps, can: (c: string) => state.caps.includes(c) }),
 }));
 
+// Report and block (C15) are covered in safety.test.tsx; here they only need to render.
+vi.mock('../hooks/use-safety', () => ({
+  useReport: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useBlockUser: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUnblockUser: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useBlocks: () => ({ data: [], isLoading: false, error: null, refetch: vi.fn() }),
+}));
 vi.mock('../hooks/use-social', () => {
   const mutation = () => ({ mutateAsync: vi.fn(), isPending: false, variables: undefined });
   return {

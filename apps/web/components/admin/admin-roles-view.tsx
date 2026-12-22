@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Cog, RefreshCw, Loader2, AlertCircle, Users, KeyRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAdminRoles, useAdminPermissions, useAdminRole } from '@/hooks/use-admin';
+import { plural } from '@/components/social/social-utils';
 
 export function AdminRolesView() {
   const { data: roles = [], isLoading: rl, refetch , error: adminRolesError} = useAdminRoles();
@@ -27,7 +28,7 @@ export function AdminRolesView() {
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Roles &amp; permissions</h1>
-          <p className="text-sm text-gray-600 mt-0.5">{roles.length} roles · {permissions.length} platform permissions</p>
+          <p className="text-sm text-gray-600 mt-0.5">{plural(roles.length, 'role')} · {plural(permissions.length, 'platform permission')}</p>
         </div>
         <Button variant="quiet" type="button" aria-label="Refresh information" onClick={() => refetch()} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600">
           <RefreshCw className={cn('h-4 w-4', rl && 'animate-spin')} />

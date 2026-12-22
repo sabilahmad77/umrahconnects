@@ -8,6 +8,8 @@ import type { PostVisibility } from '@/components/social/social-utils';
 
 export interface SocialAuthor {
   id: string;
+  /** The author's user id: blocks are keyed by it. */
+  userId?: string;
   displayName: string;
   avatarUrl?: string | null;
   isVerified?: boolean;

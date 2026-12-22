@@ -11,6 +11,7 @@ import { HOTEL_STATUSES, useCreateHotel, useHotelList, useHotelOwnerStats } from
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { cn } from '@/lib/utils';
 import { HotelFormFields, emptyHotelForm, hotelFormErrors, hotelPayload, type HotelForm } from './hotel-form';
+import { plural } from '@/components/social/social-utils';
 
 const CITIES = ['ALL', 'MAKKAH', 'MADINAH', 'JEDDAH', 'RIYADH', 'TAIF'];
 const PAGE_SIZE = 20;
@@ -146,7 +147,7 @@ export function HotelsList() {
                     <div className={cn('h-full rounded-full', h.occupancy > 80 ? 'bg-red-400' : h.occupancy > 50 ? 'bg-yellow-400' : 'bg-green-400')} style={{ width: `${h.occupancy}%` }} />
                   </div>
                   <div className="flex items-center justify-between text-xs text-gray-600">
-                    <span>{h.totalRooms} rooms · {h.bookedRooms} occupied</span>
+                    <span>{plural(h.totalRooms ?? 0, 'room')} · {h.bookedRooms} occupied</span>
                     <span>{h.availableRooms} available</span>
                   </div>
                 </div>

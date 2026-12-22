@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { MapPin, MessageSquare, Search, TrendingUp, UserPlus, Users, Users2 } from 'lucide-react';
+import * as Dropdown from '@radix-ui/react-dropdown-menu';
+import { Flag, MapPin, MessageSquare, MoreHorizontal, Search, ShieldOff, TrendingUp, UserPlus, Users, Users2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Input, QueryFailure } from '@/components/ui/system';
 import { tablistKeys } from '@/components/ui/tablist';
@@ -14,6 +15,7 @@ import { useDiscoverGroups, useDiscoverPeople, useSetFollow, useTrendingPosts, t
 import { useOpenConversation, useRequestConnection } from '@/hooks/use-platform';
 import { PostCard } from '@/components/social/post-card';
 import { initialsOf, plural } from '@/components/social/social-utils';
+import { useSafetyActions } from '@/components/social/safety-actions';
 
 type TabKey = 'people' | 'groups' | 'trending';
 
@@ -85,6 +87,7 @@ function People({ search }: { search: string }) {
   const setFollow = useSetFollow();
   const requestConnection = useRequestConnection();
   const openConversation = useOpenConversation();
+  const safety = useSafetyActions();
   const [busy, setBusy] = useState<string | null>(null);
 
   const run = async (key: string, action: () => Promise<unknown>, fallback: string) => {
@@ -104,6 +107,7 @@ function People({ search }: { search: string }) {
 
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+      {safety.dialogs}
       {people.data.map((p: DiscoverPerson) => {
         const status = p.connection?.status ?? 'NONE';
         return (
@@ -122,6 +126,23 @@ function People({ search }: { search: string }) {
                   </p>
                 )}
               </div>
+              <Dropdown.Root>
+                <Dropdown.Trigger asChild>
+                  <Button variant="quiet" aria-label={`Options for ${p.displayName}`} className="rounded-lg p-1.5 hover:bg-gray-50">
+                    <MoreHorizontal aria-hidden="true" className="h-4 w-4 text-gray-600" />
+                  </Button>
+                </Dropdown.Trigger>
+                <Dropdown.Portal>
+                  <Dropdown.Content align="end" sideOffset={6} className="z-[60] min-w-44 rounded-lg border border-gray-200 bg-white p-1.5 shadow-lg">
+                    <Dropdown.Item onSelect={() => safety.openReport({ targetType: 'user', targetId: p.userId, name: p.displayName })} className="uc-menu-item">
+                      <Flag aria-hidden="true" className="h-4 w-4" /> Report profile
+                    </Dropdown.Item>
+                    <Dropdown.Item onSelect={() => safety.block(p.userId, p.displayName)} className="uc-menu-item text-red-700">
+                      <ShieldOff aria-hidden="true" className="h-4 w-4" /> Block {p.displayName}
+                    </Dropdown.Item>
+                  </Dropdown.Content>
+                </Dropdown.Portal>
+              </Dropdown.Root>
             </div>
             {p.bio && <p className="mt-2 line-clamp-2 text-xs text-gray-600">{p.bio}</p>}
             {(p.travelInterests ?? []).length > 0 && (
