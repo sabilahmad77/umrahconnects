@@ -7,12 +7,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CheckCircle2, Clock, FileText, Plus, X } from 'lucide-react-native';
 import { Card, ScreenTitle, StatusBadge } from '@/components/UI';
-import { ErrorState, ListState, num, RequireModule, useRefresh } from '@/components/States';
+import { ErrorState, ListState, RequireModule, useRefresh } from '@/components/States';
 import { FilterChips, PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { useApiGet, useCreateInvoice, usePagedList } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
+import { countLabel } from '@/lib/pure/lists';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
 
 export const INVOICE_STATUS_TONE: Record<string, any> = {
@@ -69,7 +70,7 @@ function FinanceScreen() {
                       <Text style={s.heroLabel}>Collected ({stats.data?.currency ?? 'SAR'})</Text>
                     </View>
                     <Text style={s.heroValue}>{stats.isLoading ? '…' : fmtSAR(stats.data?.paid?.amountCents)}</Text>
-                    <Text style={s.heroSub}>{num(stats.data?.paid?.count)} invoices paid</Text>
+                    <Text style={s.heroSub}>{countLabel(stats.data?.paid?.count, 'invoice')} paid</Text>
                   </View>
                   <View style={{ flexDirection: 'row', gap: spacing.md }}>
                     <Card style={{ flex: 1 }}>
@@ -78,7 +79,7 @@ function FinanceScreen() {
                         <Text style={s.statLabel}>Outstanding</Text>
                       </View>
                       <Text style={s.statValue}>{fmtSAR(stats.data?.outstanding?.amountCents)}</Text>
-                      <Text style={s.statSub}>{num(stats.data?.outstanding?.count)} invoices</Text>
+                      <Text style={s.statSub}>{countLabel(stats.data?.outstanding?.count, 'invoice')}</Text>
                     </Card>
                     <Card style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -86,7 +87,7 @@ function FinanceScreen() {
                         <Text style={s.statLabel}>Draft</Text>
                       </View>
                       <Text style={s.statValue}>{fmtSAR(stats.data?.draft?.amountCents)}</Text>
-                      <Text style={s.statSub}>{num(stats.data?.draft?.count)} drafts</Text>
+                      <Text style={s.statSub}>{countLabel(stats.data?.draft?.count, 'draft')}</Text>
                     </Card>
                   </View>
                 </>

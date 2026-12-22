@@ -11,8 +11,9 @@ import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { API_URL } from '@/lib/config';
 import { fetchGoogleAvailability, signInWithGoogle } from '@/lib/google';
-import type { GoogleAvailability } from '@/lib/pure/google-callback';
+import { GOOGLE_TERMS_MESSAGE, googleButtonDisabled, type GoogleAvailability } from '@/lib/pure/google-callback';
 import { PrimaryButton } from '@/components/brand';
+import { TermsCheckbox } from '@/components/TermsCheckbox';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 
 const LOGO = require('../../assets/logo-mark.png');
@@ -41,6 +42,9 @@ export default function LoginScreen() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [google, setGoogle] = useState<GoogleAvailability | null>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
+  // Google can create a new account, so the terms box comes first and every start sends
+  // acceptTerms=true; the API ignores it for existing accounts.
+  const [googleTerms, setGoogleTerms] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -76,7 +80,9 @@ export default function LoginScreen() {
     clearNotice();
     setGoogleBusy(true);
     try {
-      const result = await signInWithGoogle();
+      const result = await signInWithGoogle(googleTerms);
+      // Fallback: the API still says the terms are missing (for example, an older API build).
+      if (result.kind === 'terms-required') { setGoogleTerms(false); setError(GOOGLE_TERMS_MESSAGE); }
       if (result.kind === 'failed') setError(result.message);
       if (result.kind === 'session') await establish(result.tokens);
     } catch (err) {
@@ -87,7 +93,7 @@ export default function LoginScreen() {
   };
 
   // Only offered when the server says it is configured; unknown (server unreachable) is not offered either.
-  const googleDisabled = google?.kind !== 'available';
+  const googleDisabled = googleButtonDisabled(google, googleTerms);
   const googleStub = google?.kind === 'available' && google.stub;
 
   return (
@@ -163,6 +169,7 @@ export default function LoginScreen() {
 
               <PrimaryButton title="Log In" loading={login.isPending} onPress={() => submit()} style={{ marginTop: 4 }} />
 
+              {google?.kind === 'available' ? <TermsCheckbox checked={googleTerms} onChange={setGoogleTerms} /> : null}
               <Pressable
                 style={[s.google, (googleDisabled || googleBusy) && { opacity: 0.55 }]}
                 onPress={continueWithGoogle}

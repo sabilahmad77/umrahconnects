@@ -6,11 +6,13 @@ import {
 import { Building2, MapPin, Plus, Star, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
+import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 
-import { useCreateHotel, useHotels, useHotelStats } from '@/hooks/use-api';
+import { countLabel, searchParam } from '@/lib/pure/lists';
+import { useCreateHotel, useHotelStats, usePagedList } from '@/hooks/use-api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
 export default function HotelsRoute() {
@@ -21,9 +23,12 @@ function HotelsScreen() {
   const canManage = hasCapability(useAuthStore((st) => st.profile), 'hotel:allotment:manage');
   const [open, setOpen] = useState(false);
 
-  const list = useHotels({ page: 1, limit: 50 });
+  const [search, setSearch] = useState('');
+  const query = searchParam(useDebounced(search));
+  // The server searches and pages, so a hotel past the first page is still found.
+  const list = usePagedList(['hotels', 'list'], '/hotels', { search: query });
   const stats = useHotelStats();
-  const items: any[] = list.data?.items ?? [];
+  const items: any[] = list.items;
   const { refreshing, onRefresh } = useRefresh(list, stats);
 
   return (
@@ -32,16 +37,20 @@ function HotelsScreen() {
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: 120 }}
         data={items}
         keyExtractor={(it) => it.id}
+        keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
-          <View style={{ flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md }}>
-            <Card style={{ flex: 1 }}>
-              <Text style={s.statLabel}>Total properties</Text>
-              <Text style={s.statValue}>{num(stats.data?.hotels?.total)}</Text>
-            </Card>
-            <Card style={{ flex: 1 }}>
-              <Text style={s.statLabel}>Rooms available</Text>
-              <Text style={[s.statValue, { color: colors.green600 }]}>{num(stats.data?.rooms?.available)}</Text>
-            </Card>
+          <View style={{ gap: spacing.md, marginBottom: spacing.md }}>
+            <View style={{ flexDirection: 'row', gap: spacing.md }}>
+              <Card style={{ flex: 1 }}>
+                <Text style={s.statLabel}>Total properties</Text>
+                <Text style={s.statValue}>{num(stats.data?.hotels?.total)}</Text>
+              </Card>
+              <Card style={{ flex: 1 }}>
+                <Text style={s.statLabel}>Rooms available</Text>
+                <Text style={[s.statValue, { color: colors.green600 }]}>{num(stats.data?.rooms?.available)}</Text>
+              </Card>
+            </View>
+            <SearchField value={search} onChangeText={setSearch} placeholder="Search hotels by name…" />
           </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
@@ -67,7 +76,7 @@ function HotelsScreen() {
                   <Text style={s.meta}>{item.city ?? '—'}</Text>
                 </View>
                 {item.distanceToHaram != null && (
-                  <Text style={s.distance}>{item.distanceToHaram}m from Haram · {num(item.availableRooms)} of {num(item.totalRooms)} rooms free</Text>
+                  <Text style={s.distance}>{item.distanceToHaram}m from Haram · {num(item.availableRooms)} of {countLabel(item.totalRooms, 'room')} free</Text>
                 )}
               </View>
               <StatusBadge label={item.status ? String(item.status).replace(/_/g, ' ') : '—'} tone={item.status === 'ACTIVE' ? 'green' : 'gray'} />
@@ -75,7 +84,10 @@ function HotelsScreen() {
           </Card>
         )}
         ListEmptyComponent={
-          <ListState query={list} empty={{ icon: <Building2 color={colors.gray300} size={40} />, title: 'No hotels yet', subtitle: canManage ? 'Tap + to add your first hotel.' : undefined }} />
+          <ListState query={list} empty={{ icon: <Building2 color={colors.gray300} size={40} />, title: query ? 'No hotels match your search' : 'No hotels yet', subtitle: !query && canManage ? 'Tap + to add your first hotel.' : undefined }} />
+        }
+        ListFooterComponent={
+          <PagedFooter loaded={items.length} total={list.total} hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} failed={list.isFetchNextPageError} onMore={() => void list.fetchNextPage()} />
         }
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />

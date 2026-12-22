@@ -4,13 +4,15 @@ import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
   Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
 } from 'react-native';
-import { MessageSquare, Plus, Send, X } from 'lucide-react-native';
+import { MessageSquare, MoreHorizontal, Plus, Send, X } from 'lucide-react-native';
 import { GreenHeader } from '@/components/brand';
 import { ErrorState, ListState, RequireModule, useRefresh } from '@/components/States';
+import { ModerationSheet, type ModerationTarget } from '@/components/Moderation';
 import {
   useConversations, useDiscoverPeople, useMessages, useOpenConversation, useSendMessage,
 } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
+import { BLOCKED_MESSAGE, isBlockedError } from '@/lib/pure/moderation';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 
 const initial = (n?: string) => (n ?? 'C').trim().slice(0, 2).toUpperCase();
@@ -72,6 +74,7 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
   const msgs = useMessages(conversationId);
   const send = useSendMessage();
   const [text, setText] = useState('');
+  const [modTarget, setModTarget] = useState<ModerationTarget | null>(null);
   const listRef = useRef<FlatList>(null);
   const items: any[] = (Array.isArray(msgs.data) ? msgs.data : msgs.data?.items) ?? [];
 
@@ -80,7 +83,11 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
   const submit = async () => {
     if (!text.trim()) return;
     try { await send.mutateAsync({ conversationId, body: text.trim() }); setText(''); }
-    catch (e) { Alert.alert('Send failed', describeApiError(e).message); }
+    catch (e) {
+      const err = describeApiError(e);
+      // 403 BLOCKED: one of the two people has blocked the other.
+      Alert.alert('Send failed', isBlockedError(err.status, err.code) ? BLOCKED_MESSAGE : err.message);
+    }
   };
 
   return (
@@ -96,9 +103,14 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
           const mine = item.isMine === true;
           return (
             <View style={[s.bubbleWrap, mine && { alignItems: 'flex-end' }]}>
-              <View style={[s.bubble, mine ? s.bubbleMine : s.bubbleTheirs]}>
+              {/* Long-press someone else's message to report it or block them. */}
+              <Pressable
+                disabled={mine || !item.id}
+                onLongPress={() => setModTarget({ type: 'message', id: String(item.id), name: item.sender?.displayName, item })}
+                accessibilityHint={mine ? undefined : 'Long press to report or block'}
+                style={[s.bubble, mine ? s.bubbleMine : s.bubbleTheirs]}>
                 <Text style={[s.bubbleTxt, mine && { color: colors.white }]}>{item.body ?? item.content}</Text>
-              </View>
+              </Pressable>
               <Text style={s.bubbleTime}>{item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</Text>
             </View>
           );
@@ -116,6 +128,7 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
           {send.isPending ? <ActivityIndicator color={colors.white} size="small" /> : <Send color={colors.white} size={18} />}
         </Pressable>
       </View>
+      <ModerationSheet target={modTarget} onClose={() => setModTarget(null)} />
     </KeyboardAvoidingView>
   );
 }
@@ -123,6 +136,7 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
 function NewMessage({ onClose, onOpened }: { onClose: () => void; onOpened: (id: string) => void }) {
   const people = useDiscoverPeople();
   const open = useOpenConversation();
+  const [modTarget, setModTarget] = useState<ModerationTarget | null>(null);
   const items: any[] = people.data?.items ?? people.data ?? [];
 
   const start = async (p: any) => {
@@ -145,13 +159,23 @@ function NewMessage({ onClose, onOpened }: { onClose: () => void; onOpened: (id:
           {people.isLoading ? <ActivityIndicator color={colors.brand500} /> :
             items.length === 0 ? <Text style={{ color: colors.gray400, fontFamily: font.body }}>No one to message yet.</Text> :
             items.map((p: any) => (
-              <Pressable key={p.id} style={s.personRow} onPress={() => start(p)} disabled={open.isPending}>
-                <View style={s.avatar}><Text style={s.avatarTxt}>{initial(p.displayName ?? p.name)}</Text></View>
-                <Text style={s.name}>{p.displayName ?? p.name ?? 'Member'}</Text>
-              </Pressable>
+              <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Pressable style={[s.personRow, { flex: 1 }]} onPress={() => start(p)} disabled={open.isPending}>
+                  <View style={s.avatar}><Text style={s.avatarTxt}>{initial(p.displayName ?? p.name)}</Text></View>
+                  <Text style={s.name}>{p.displayName ?? p.name ?? 'Member'}</Text>
+                </Pressable>
+                {/* A profile is reported and blocked by user id; without one there is nothing to send. */}
+                {typeof p.userId === 'string' && p.userId ? (
+                  <Pressable onPress={() => setModTarget({ type: 'user', id: p.userId, name: p.displayName ?? p.name, item: p })} hitSlop={10}
+                    accessibilityRole="button" accessibilityLabel={`Options for ${p.displayName ?? p.name ?? 'member'}`}>
+                    <MoreHorizontal color={colors.gray400} size={18} />
+                  </Pressable>
+                ) : null}
+              </View>
             ))}
         </View>
       </View>
+      <ModerationSheet target={modTarget} onClose={() => setModTarget(null)} />
     </Modal>
   );
 }

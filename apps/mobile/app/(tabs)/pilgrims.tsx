@@ -11,6 +11,7 @@ import { ListState, num, RequireModule, useRefresh } from '@/components/States';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
+import { countLabel } from '@/lib/pure/lists';
 
 import { PagedFooter, useDebounced } from '@/components/ListControls';
 import { useCreatePilgrim, usePagedList, usePilgrimStats } from '@/hooks/use-api';
@@ -49,7 +50,7 @@ function PilgrimsScreen() {
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ gap: spacing.md }}>
-            <ScreenTitle title="Pilgrims" subtitle={typeof list.total === 'number' ? `${list.total} records · CRM` : 'CRM'} />
+            <ScreenTitle title="Pilgrims" subtitle={typeof list.total === 'number' ? `${countLabel(list.total, 'record')} · CRM` : 'CRM'} />
             {/* stat cards */}
             <View style={{ flexDirection: 'row', gap: spacing.md }}>
               <Card style={{ flex: 1 }}>

@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import Constants from 'expo-constants';
+import * as WebBrowser from 'expo-web-browser';
+import type { AxiosError } from 'axios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Globe, Save, UserRound } from 'lucide-react-native';
+import { Ban, ExternalLink, Globe, Save, Trash2, UserRound } from 'lucide-react-native';
+import { useBlocks, useUnblockUser } from '@/hooks/use-api';
+import { blockedUsers } from '@/lib/pure/moderation';
 import { apiClient, describeApiError } from '@/lib/api';
-import { API_URL } from '@/lib/config';
+import { API_URL, WEB_URL } from '@/lib/config';
+import { accountDeletionWebUrl, deletionBody, deletionOutcome } from '@/lib/pure/account';
+import { signInWithGoogle } from '@/lib/google';
 import { canOpen, DASHBOARD_LABEL, displayName as displayNameOf } from '@/lib/pure/access';
 import { ErrorState, useRefresh } from '@/components/States';
 import { useAuthStore } from '@/lib/auth-store';
@@ -96,9 +102,163 @@ export default function SettingsScreen() {
         </View>
       ) : null}
 
+      {canSocial ? <BlockedUsersCard /> : null}
+
+      <DeleteAccountCard />
+
       {__DEV__ ? <Text style={s.hint}>Development API: {API_URL}</Text> : null}
       <Text style={s.version}>Umrah Connect · v{Constants.expoConfig?.version ?? ''}</Text>
     </ScrollView>
+  );
+}
+
+/** People you blocked (`GET /social/blocks`), each with Unblock (`DELETE /social/blocks/:userId`). */
+function BlockedUsersCard() {
+  const blocks = useBlocks();
+  const unblock = useUnblockUser();
+  const rows = blockedUsers(blocks.data);
+
+  const confirm = (userId: string, name: string) => Alert.alert(
+    `Unblock ${name}?`,
+    'They will be able to see your posts and message you again.',
+    [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Unblock', onPress: () => unblock.mutate(userId, { onError: (e) => Alert.alert('Could not unblock', describeApiError(e).message) }) },
+    ],
+  );
+
+  return (
+    <View style={s.card}>
+      <View style={s.cardHead}>
+        <Ban color={colors.brand500} size={18} />
+        <Text style={s.cardTitle}>Blocked people</Text>
+      </View>
+      {blocks.isLoading ? <ActivityIndicator color={colors.brand500} /> : blocks.isError ? (
+        <ErrorState error={blocks.error} onRetry={() => void blocks.refetch()} compact />
+      ) : rows.length === 0 ? (
+        <Text style={s.body}>You haven&apos;t blocked anyone.</Text>
+      ) : rows.map((r) => (
+        <View key={r.userId} style={s.row}>
+          <Text style={s.rowValue} numberOfLines={1}>{r.name}</Text>
+          <Pressable onPress={() => confirm(r.userId, r.name)} disabled={unblock.isPending} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Unblock ${r.name}`}>
+            <Text style={s.link}>Unblock</Text>
+          </Pressable>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Deletes the account (`DELETE /auth/me` with the password). Only the server's 2xx ends the
+ * session here; the sign-out then clears SecureStore and returns to sign-in.
+ */
+function DeleteAccountCard() {
+  const signOut = useAuthStore((st) => st.signOut);
+  const establish = useAuthStore((st) => st.establish);
+  // Google-only accounts have no password: they send `{}` and may be asked to sign in again.
+  const hasPassword = useAuthStore((st) => st.profile?.hasPassword !== false);
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [needsReauth, setNeedsReauth] = useState(false);
+  const webPage = accountDeletionWebUrl(WEB_URL);
+
+  /** REAUTH_REQUIRED: a fresh Google sign-in replaces the session, then the deletion is retried. */
+  const reauthenticate = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await signInWithGoogle();
+      if (result.kind === 'session') {
+        await establish(result.tokens);
+        setNeedsReauth(false);
+        await submit();
+        return;
+      }
+      if (result.kind === 'failed') setMessage(result.message);
+    } catch (e) {
+      setMessage(describeApiError(e).message);
+    }
+    setBusy(false);
+  };
+
+  const submit = async () => {
+    const body = deletionBody(password, hasPassword);
+    if (!body) { setMessage('Enter your password to confirm.'); return; }
+    setBusy(true);
+    setMessage(null);
+    let status: number | undefined;
+    let code: string | undefined;
+    let failure: unknown = null;
+    try {
+      status = (await apiClient.delete('/auth/me', { data: body })).status;
+    } catch (e) {
+      failure = e;
+      const res = (e as AxiosError<{ error?: { code?: string } }>)?.response;
+      status = res?.status;
+      code = res?.data?.error?.code;
+    }
+    const outcome = deletionOutcome(status, code);
+    if (outcome.kind === 'deleted') {
+      setPassword('');
+      await signOut('Your account has been deleted.');
+      return;
+    }
+    setBusy(false);
+    if (outcome.kind === 'reauth-required') setNeedsReauth(true);
+    setMessage(outcome.kind === 'failed' ? describeApiError(failure).message : outcome.message);
+  };
+
+  const confirm = () => Alert.alert(
+    'Delete your account?',
+    'Your Umrah Connect account and profile are deleted. This cannot be undone.',
+    [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete account', style: 'destructive', onPress: () => void submit() }],
+  );
+
+  return (
+    <View style={s.card}>
+      <View style={s.cardHead}>
+        <Trash2 color={colors.red600} size={18} />
+        <Text style={s.cardTitle}>Delete account</Text>
+      </View>
+      {!open ? (
+        <Pressable onPress={() => setOpen(true)} style={s.dangerOutline} accessibilityRole="button">
+          <Text style={s.dangerOutlineText}>Delete my account</Text>
+        </Pressable>
+      ) : (
+        <>
+          {hasPassword ? (
+            <>
+              <Text style={s.body}>Enter your password to permanently delete your account. You will be signed out on this device.</Text>
+              <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false}
+                textContentType="password" placeholder="Your password" accessibilityLabel="Password to confirm deletion" />
+            </>
+          ) : (
+            <Text style={s.body}>You sign in with Google, so no password is needed. If you last signed in a while ago, we will ask you to sign in with Google again. You will be signed out on this device.</Text>
+          )}
+          {message ? <Text style={s.error} accessibilityRole="alert">{message}</Text> : null}
+          {needsReauth ? (
+            <Pressable onPress={() => void reauthenticate()} disabled={busy} style={[s.dangerOutline, busy && { opacity: 0.6 }]} accessibilityRole="button">
+              {busy ? <ActivityIndicator color={colors.red600} /> : <Text style={s.dangerOutlineText}>Sign in with Google again and delete</Text>}
+            </Pressable>
+          ) : (
+            <Pressable onPress={confirm} disabled={busy} style={[s.danger, busy && { opacity: 0.6 }]} accessibilityRole="button">
+              {busy ? <ActivityIndicator color={colors.white} /> : <Text style={s.dangerText}>Delete account permanently</Text>}
+            </Pressable>
+          )}
+          <Pressable onPress={() => { setOpen(false); setPassword(''); setMessage(null); setNeedsReauth(false); }} disabled={busy} style={{ alignSelf: 'center', padding: spacing.sm }} accessibilityRole="button">
+            <Text style={s.link}>Cancel</Text>
+          </Pressable>
+        </>
+      )}
+      <Pressable onPress={() => void WebBrowser.openBrowserAsync(webPage).catch(() => undefined)} style={s.webLink} accessibilityRole="link">
+        <ExternalLink color={colors.brand600} size={14} />
+        <Text style={s.link}>Delete your account on the website instead</Text>
+      </Pressable>
+      <Text style={s.hint}>{webPage}</Text>
+    </View>
   );
 }
 
@@ -130,4 +290,12 @@ const s = StyleSheet.create({
   rowValue: { fontSize: fontSize.sm, color: colors.gray800, fontFamily: font.bodyMedium, maxWidth: '60%' },
   hint: { fontSize: 11, color: colors.gray400, fontFamily: font.body, marginTop: 8, lineHeight: 16 },
   version: { textAlign: 'center', fontSize: 11, color: colors.gray400, fontFamily: font.body },
+  body: { fontSize: fontSize.sm, color: colors.gray700, fontFamily: font.body, lineHeight: 20, marginBottom: spacing.md },
+  error: { fontSize: fontSize.sm, color: colors.red600, fontFamily: font.bodyMedium, marginBottom: spacing.md, lineHeight: 20 },
+  danger: { backgroundColor: colors.red600, borderRadius: radius.lg, paddingVertical: 14, alignItems: 'center' },
+  dangerText: { color: colors.white, fontFamily: font.bodySemi, fontSize: fontSize.sm },
+  dangerOutline: { borderWidth: 1, borderColor: colors.red600, borderRadius: radius.lg, paddingVertical: 12, alignItems: 'center' },
+  dangerOutlineText: { color: colors.red600, fontFamily: font.bodySemi, fontSize: fontSize.sm },
+  webLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.md },
+  link: { fontSize: fontSize.sm, color: colors.brand600, fontFamily: font.bodySemi },
 });

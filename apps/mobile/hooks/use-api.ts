@@ -4,6 +4,7 @@ import { apiClient } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { documentUploadPart, type PickedFile, uploadPercent } from '@/lib/pure/documents';
 import { nextPageOf } from '@/lib/pure/workflow';
+import type { ReportBody } from '@/lib/pure/moderation';
 import { tokensFromResponse } from '@/lib/session';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -237,6 +238,46 @@ export function useAddComment() {
     onSuccess: (_d, vars) => {
       qc.invalidateQueries({ queryKey: ['social', 'post', vars.postId, 'comments'] });
       qc.invalidateQueries({ queryKey: ['social', 'feed'] });
+    },
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Report and block (posts, comments, messages and profiles)
+// ─────────────────────────────────────────────────────────────────────────────
+export function useReport() {
+  return useMutation({
+    mutationFn: async (body: ReportBody) => (await apiClient.post('/social/reports', body)).data?.data,
+  });
+}
+
+export function useBlocks(enabled = true) {
+  return useQuery({
+    queryKey: ['social', 'blocks'],
+    enabled,
+    queryFn: async () => (await apiClient.get('/social/blocks')).data?.data,
+  });
+}
+
+/** Blocking hides the person's posts and conversations, so everything social is re-read. */
+export function useBlockUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: string) => (await apiClient.post('/social/blocks', { userId })).data?.data,
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['social'] });
+      qc.invalidateQueries({ queryKey: ['conversations'] });
+    },
+  });
+}
+
+export function useUnblockUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: string) => (await apiClient.delete(`/social/blocks/${encodeURIComponent(userId)}`)).data?.data,
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['social'] });
+      qc.invalidateQueries({ queryKey: ['conversations'] });
     },
   });
 }

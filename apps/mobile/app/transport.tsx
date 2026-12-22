@@ -6,16 +6,23 @@ import {
 import { Bus, MapPin, Plus, UserCircle, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
+import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
+import { countLabel, searchParam } from '@/lib/pure/lists';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import {
-  useCreateDriver, useCreateRoute, useCreateVehicle,
-  useTransportDrivers, useTransportRoutes, useTransportStats, useTransportVehicles,
+  useCreateDriver, useCreateRoute, useCreateVehicle, usePagedList, useTransportStats,
 } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
 type Tab = 'vehicles' | 'drivers' | 'routes';
+
+const SEARCH_HINT: Record<Tab, string> = {
+  vehicles: 'Search plate, name or model…',
+  drivers: 'Search name, phone or licence…',
+  routes: 'Search route or city…',
+};
 
 export default function TransportRoute() {
   return <RequireModule module="transport"><TransportScreen /></RequireModule>;
@@ -27,13 +34,16 @@ function TransportScreen() {
   const [tab, setTab] = useState<Tab>('vehicles');
   const [open, setOpen] = useState(false);
 
-  const vehicles = useTransportVehicles();
-  const drivers = useTransportDrivers();
-  const routes = useTransportRoutes();
+  const [search, setSearch] = useState('');
+  const query = searchParam(useDebounced(search));
+  // Each tab is searched and paged by the server; only the open tab loads.
+  const vehicles = usePagedList(['transport', 'vehicles'], '/transport/vehicles', { search: query }, { enabled: tab === 'vehicles' });
+  const drivers = usePagedList(['transport', 'drivers'], '/transport/drivers', { search: query }, { enabled: tab === 'drivers' });
+  const routes = usePagedList(['transport', 'routes'], '/transport/routes', { search: query }, { enabled: tab === 'routes' });
   const stats = useTransportStats();
 
-  const data: any = tab === 'vehicles' ? vehicles : tab === 'drivers' ? drivers : routes;
-  const items: any[] = Array.isArray(data.data?.items) ? data.data.items : Array.isArray(data.data) ? data.data : [];
+  const data = tab === 'vehicles' ? vehicles : tab === 'drivers' ? drivers : routes;
+  const items: any[] = data.items;
   const { refreshing, onRefresh } = useRefresh(data, stats);
 
   return (
@@ -42,6 +52,7 @@ function TransportScreen() {
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: 120 }}
         data={items}
         keyExtractor={(it, idx) => String(it?.id ?? idx)}
+        keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View>
             <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
@@ -69,6 +80,9 @@ function TransportScreen() {
                 </Pressable>
               ))}
             </View>
+            <View style={{ marginBottom: spacing.md }}>
+              <SearchField value={search} onChangeText={setSearch} placeholder={SEARCH_HINT[tab]} />
+            </View>
           </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
@@ -78,7 +92,10 @@ function TransportScreen() {
                                <RouteCard item={item} />
         }
         ListEmptyComponent={
-          <ListState query={data} empty={{ icon: <Bus color={colors.gray300} size={40} />, title: `No ${tab} yet`, subtitle: canManage ? `Tap + to add a ${tab.slice(0, -1)}.` : undefined }} />
+          <ListState query={data} empty={{ icon: <Bus color={colors.gray300} size={40} />, title: query ? `No ${tab} match your search` : `No ${tab} yet`, subtitle: !query && canManage ? `Tap + to add a ${tab.slice(0, -1)}.` : undefined }} />
+        }
+        ListFooterComponent={
+          <PagedFooter loaded={items.length} total={data.total} hasMore={!!data.hasNextPage} loading={data.isFetchingNextPage} failed={data.isFetchNextPageError} onMore={() => void data.fetchNextPage()} />
         }
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
@@ -105,7 +122,7 @@ function VehicleCard({ item }: { item: any }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.name}>{item.name || [item.brand ?? item.make, item.model].filter(Boolean).join(' ') || String(item.type ?? 'Vehicle').replace(/_/g, ' ')}</Text>
-          <Text style={s.meta}>{item.plateNumber ?? item.licensePlate ?? '—'} · {num(item.capacity)} seats</Text>
+          <Text style={s.meta}>{item.plateNumber ?? item.licensePlate ?? '—'} · {countLabel(item.capacity, 'seat')}</Text>
         </View>
         <StatusBadge label={item.status ? String(item.status).replace(/_/g, ' ') : '—'} tone={item.status === 'AVAILABLE' ? 'green' : 'gray'} />
       </View>

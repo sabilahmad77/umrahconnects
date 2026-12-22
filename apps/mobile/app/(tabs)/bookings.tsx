@@ -7,6 +7,7 @@ import { Card, ScreenTitle, StatusBadge } from '@/components/UI';
 import { ListState, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { usePagedList } from '@/hooks/use-api';
+import { countLabel } from '@/lib/pure/lists';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
 
 // The API's booking statuses (platform/api BookingStatus).
@@ -38,7 +39,7 @@ function BookingsScreen() {
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ gap: spacing.md }}>
-            <ScreenTitle title="Bookings" subtitle={typeof list.total === 'number' ? `${list.total} bookings` : undefined} />
+            <ScreenTitle title="Bookings" subtitle={typeof list.total === 'number' ? countLabel(list.total, 'booking') : undefined} />
             <SearchField value={search} onChangeText={setSearch} placeholder="Search booking reference…" />
             {/* Filters */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterRow}>
