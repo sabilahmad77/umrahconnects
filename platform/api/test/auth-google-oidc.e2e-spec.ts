@@ -49,8 +49,12 @@ describe('Google Sign-In end to end against a local OIDC stub (stubbed Google �
   }
 
   /** start (API) → consent page (stub) → decision (stub) → callback (API); returns the web redirect. */
-  const signIn = async (person: Person, opts: { decision?: 'allow' | 'deny'; returnTo?: string; intent?: string } = {}) => {
-    const qs = new URLSearchParams({ ...(opts.returnTo ? { returnTo: opts.returnTo } : {}), ...(opts.intent ? { intent: opts.intent } : {}) });
+  const signIn = async (person: Person, opts: { decision?: 'allow' | 'deny'; returnTo?: string; intent?: string; acceptTerms?: boolean } = {}) => {
+    const qs = new URLSearchParams({
+      ...(opts.returnTo ? { returnTo: opts.returnTo } : {}),
+      ...(opts.intent ? { intent: opts.intent } : {}),
+      ...(opts.acceptTerms === false ? {} : { acceptTerms: 'true' }),
+    });
     const start = await ctx.http().get(api(`/auth/google/start?${qs}`));
     expect(start.status).toBe(302);
     const authorize = new URL(start.headers.location);

@@ -366,6 +366,9 @@ model User {
   lockedUntil       DateTime? @map("locked_until") @db.Timestamptz
   // Access tokens issued before this instant are rejected (lock, force-logout, password change).
   sessionsRevokedAt DateTime? @map("sessions_revoked_at") @db.Timestamptz
+  // Terms of service accepted at sign-up (server time; version from TERMS_VERSION).
+  termsAcceptedAt   DateTime? @map("terms_accepted_at") @db.Timestamptz
+  termsVersion      String?   @map("terms_version") @db.VarChar(40)
 
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz

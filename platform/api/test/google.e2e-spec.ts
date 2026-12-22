@@ -9,7 +9,7 @@ vi.hoisted(() => {
 import * as bcrypt from 'bcryptjs';
 import { api, createTestApp, TestContext } from './app';
 import { bearer, buildWorld, World } from './fixtures';
-import { GoogleAuthService, GoogleProfile, GoogleSignInError } from '../src/modules/auth/google.service';
+import { GoogleAuthService, GoogleProfile, GoogleSignInError, MOBILE_RETURN_TO } from '../src/modules/auth/google.service';
 
 const uniq = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -38,9 +38,13 @@ describe('Google Sign-In (provider token exchange stubbed)', () => {
   afterAll(async () => ctx?.close());
 
   /** Runs start → callback and returns the redirect target. */
-  const signIn = async (profile: GoogleProfile | Error, opts: { returnTo?: string; intent?: string; tamperState?: boolean; dropCookie?: boolean } = {}) => {
+  const signIn = async (profile: GoogleProfile | Error, opts: { returnTo?: string; intent?: string; tamperState?: boolean; dropCookie?: boolean; acceptTerms?: boolean } = {}) => {
     nextProfile = profile;
-    const qs = new URLSearchParams({ returnTo: opts.returnTo ?? '/dashboard', ...(opts.intent ? { intent: opts.intent } : {}) });
+    const qs = new URLSearchParams({
+      returnTo: opts.returnTo ?? '/dashboard',
+      ...(opts.intent ? { intent: opts.intent } : {}),
+      ...(opts.acceptTerms === false ? {} : { acceptTerms: 'true' }),
+    });
     const start = await ctx.http().get(api(`/auth/google/start?${qs}`));
     expect(start.status).toBe(302);
     const location = new URL(start.headers.location);
@@ -70,6 +74,106 @@ describe('Google Sign-In (provider token exchange stubbed)', () => {
     expect(location.searchParams.get('nonce')).toBeTruthy();
     expect(start.headers.location).not.toContain('test-client-secret');
     expect(String(start.headers['set-cookie'])).toMatch(/uc_g_state=.*HttpOnly/i);
+  });
+
+  it('a new Google account needs the terms accepted first; existing accounts do not (item 9)', async () => {
+    const email = `g.terms.${uniq()}@gmail.test`;
+    const sub = `sub-${uniq()}`;
+    const refused = await signIn({ sub, email, emailVerified: true }, { acceptTerms: false });
+    expect(refused.callback!.href).toBe('http://web.test/login?error=google_terms_required');
+    expect(await ctx.prisma.user.count({ where: { email } })).toBe(0);
+
+    const accepted = await signIn({ sub, email, emailVerified: true });
+    expect(new URLSearchParams(accepted.callback!.hash.slice(1)).get('outcome')).toBe('created');
+    const user = await ctx.prisma.user.findFirstOrThrow({ where: { email } });
+    expect(user.termsAcceptedAt).toBeInstanceOf(Date);
+    expect(user.termsVersion).toBeTruthy();
+
+    // A returning Google user, and a Google link to an existing account, need no acceptance.
+    expect(new URLSearchParams((await signIn({ sub, email, emailVerified: true }, { acceptTerms: false })).callback!.hash.slice(1)).get('ticket')).toBeTruthy();
+    const linked = await signIn({ sub: `sub-${uniq()}`, email: w.opB.email, emailVerified: true }, { acceptTerms: false });
+    expect(new URLSearchParams(linked.callback!.hash.slice(1)).get('outcome')).toBe('linked');
+  });
+
+  it('acceptTerms=true is ignored for existing accounts: a returning Google user and a linked account keep their terms fields (item 9)', async () => {
+    const email = `g.keep.${uniq()}@gmail.test`;
+    const sub = `sub-${uniq()}`;
+    await signIn({ sub, email, emailVerified: true });
+    const created = await ctx.prisma.user.findFirstOrThrow({ where: { email } });
+    expect(created.termsAcceptedAt).toBeInstanceOf(Date);
+    await new Promise((r) => setTimeout(r, 20));
+    const again = await signIn({ sub, email, emailVerified: true }); // acceptTerms=true by default
+    expect(new URLSearchParams(again.callback!.hash.slice(1)).get('ticket')).toBeTruthy();
+    const after = await ctx.prisma.user.findUniqueOrThrow({ where: { id: created.id } });
+    expect(after.termsAcceptedAt?.getTime()).toBe(created.termsAcceptedAt!.getTime());
+    expect(after.termsVersion).toBe(created.termsVersion);
+
+    // An existing account that never accepted through this flow stays as it was when Google is linked.
+    const existing = `g.existing.${uniq()}@gmail.test`;
+    const hash = await bcrypt.hash('Existing-2026', 4);
+    const user = await ctx.prisma.user.create({ data: { tenantId: w.tenants.community, email: existing, passwordHash: hash, firstName: 'E', lastName: 'X', status: 'ACTIVE', emailVerifiedAt: new Date() } });
+    const linked = await signIn({ sub: `sub-${uniq()}`, email: existing, emailVerified: true });
+    expect(new URLSearchParams(linked.callback!.hash.slice(1)).get('outcome')).toBe('linked');
+    const untouched = await ctx.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    expect(untouched.termsAcceptedAt).toBeNull();
+    expect(untouched.termsVersion).toBeNull();
+  });
+
+  describe('errors in the mobile flow (returnTo=/auth/mobile) go back to the app (item 9)', () => {
+    const APP = 'umrahconnect://auth/google';
+    const mobile = (profile: GoogleProfile | Error, opts: { acceptTerms?: boolean } = {}) => signIn(profile, { ...opts, returnTo: MOBILE_RETURN_TO });
+
+    it('terms required: the app gets the error code; the web flow keeps its login page', async () => {
+      const profile = { sub: `sub-${uniq()}`, email: `m.terms.${uniq()}@gmail.test`, emailVerified: true };
+      const app = await mobile(profile, { acceptTerms: false });
+      expect(app.callback!.href).toBe(`${APP}?error=google_terms_required`);
+      expect(app.callback!.hash).toBe('');
+      const web = await signIn(profile, { acceptTerms: false, returnTo: '/marketplace' });
+      expect(web.callback!.href).toBe('http://web.test/login?error=google_terms_required');
+      expect(await ctx.prisma.user.count({ where: { email: profile.email } })).toBe(0);
+    });
+
+    it('account-resolution refusals, provider failures and unexpected errors all reach the app', async () => {
+      expect((await mobile({ sub: `sub-${uniq()}`, email: `m.u.${uniq()}@gmail.test`, emailVerified: false })).callback!.href)
+        .toBe(`${APP}?error=google_email_unverified`);
+      expect((await mobile({ sub: `sub-${uniq()}`, email: w.superAdmin.email, emailVerified: true })).callback!.href)
+        .toBe(`${APP}?error=google_privileged_account`);
+      expect((await mobile(new GoogleSignInError('google_failed'))).callback!.href).toBe(`${APP}?error=google_failed`);
+      // Something unexpected (here, a non-sign-in error from the token step) is still reported to the app…
+      expect((await mobile(new Error('boom'))).callback!.href).toBe(`${APP}?error=google_failed`);
+      // …while the web flow keeps its login page for the same failure.
+      expect((await signIn(new Error('boom'))).callback!.href).toBe('http://web.test/login?error=google_failed');
+    });
+
+    it('a cancel on Google\'s screen returns to the app when the state cookie names the mobile flow', async () => {
+      const start = await ctx.http().get(api(`/auth/google/start?returnTo=${encodeURIComponent(MOBILE_RETURN_TO)}&acceptTerms=true`));
+      const state = new URL(start.headers.location).searchParams.get('state')!;
+      const cookie = String(start.headers['set-cookie']).split(';')[0];
+      const cancelled = await ctx.http().get(api(`/auth/google/callback?error=access_denied&state=${encodeURIComponent(state)}`)).set('Cookie', cookie);
+      expect(cancelled.headers.location).toBe(`${APP}?error=google_cancelled`);
+    });
+
+    it('only the exact mobile returnTo selects the app; look-alikes and a forged state stay on the web', async () => {
+      const profile = () => ({ sub: `sub-${uniq()}`, email: `m.like.${uniq()}@gmail.test`, emailVerified: false });
+      for (const lookalike of ['/auth/mobile/', '/auth/mobile?x=1', '/auth/mobilex', '/Auth/Mobile', 'umrahconnect://auth/google', 'umrahconnect://evil']) {
+        const { callback } = await signIn(profile(), { returnTo: lookalike });
+        expect(callback!.href).toBe('http://web.test/login?error=google_email_unverified');
+      }
+      // Without a valid state cookie the API cannot tell the flow was mobile.
+      expect((await signIn(profile(), { returnTo: MOBILE_RETURN_TO, tamperState: true })).callback!.href).toBe('http://web.test/login?error=google_state');
+      // A link intent wins over the mobile returnTo.
+      expect(GoogleAuthService.flowFor(MOBILE_RETURN_TO, 'intent')).toBe('link');
+      // A google/start failure with the mobile returnTo goes to the app too.
+      expect(google.errorUrl(new Error('boom'), GoogleAuthService.flowFor(MOBILE_RETURN_TO))).toBe(`${APP}?error=google_failed`);
+      expect(google.errorUrl(new GoogleSignInError('google_unavailable', undefined, 'mobile'))).toBe(`${APP}?error=google_unavailable`);
+    });
+
+    it('success is unchanged: the ticket still goes to the web callback, which hands it to the app', async () => {
+      const { callback } = await mobile({ sub: `sub-${uniq()}`, email: `m.ok.${uniq()}@gmail.test`, emailVerified: true });
+      expect(callback!.origin + callback!.pathname).toBe('http://web.test/auth/callback');
+      expect(new URLSearchParams(callback!.hash.slice(1)).get('returnTo')).toBe(MOBILE_RETURN_TO);
+      expect(new URLSearchParams(callback!.hash.slice(1)).get('ticket')).toBeTruthy();
+    });
   });
 
   it('a new verified Google user becomes a Traveler; the ticket is single-use and not in the query string', async () => {
@@ -113,7 +217,7 @@ describe('Google Sign-In (provider token exchange stubbed)', () => {
 
   it('pre-registered unverified accounts lose their password and sessions when the real owner signs in (anti pre-hijack)', async () => {
     const email = `victim.${uniq()}@gmail.test`;
-    const reg = await ctx.http().post(api('/auth/register')).send({ email, password: 'Attacker-Pass-1', firstName: 'Evil', lastName: 'Twin' });
+    const reg = await ctx.http().post(api('/auth/register')).send({ email, password: 'Attacker-Pass-1', firstName: 'Evil', lastName: 'Twin', acceptTerms: true });
     const attackerToken = reg.body.data.accessToken;
     await new Promise((r) => setTimeout(r, 1100));
     const { callback } = await signIn({ sub: `sub-${uniq()}`, email, emailVerified: true });

@@ -9,6 +9,7 @@ const safe = (): Record<string, string | undefined> => ({
   WEB_URL: 'https://umrahconnect.io',
   CORS_ORIGINS: 'https://umrahconnect.io,https://www.umrahconnect.io',
   AUTH_REFRESH_TOKEN_IN_BODY: 'false',
+  PROXY_SHARED_SECRET: 'p'.repeat(64),
   PUBLIC_API_BASE_URL: 'https://umrahconnect.io/proxy-api',
   PAYMENT_PROVIDER: 'none',
   STORAGE_DRIVER: 'r2',
@@ -112,6 +113,20 @@ describe('production configuration check', () => {
     expect(productionConfigProblems(safe())).not.toContain(
       'AUTH_REFRESH_TOKEN_IN_BODY=false is required in production',
     );
+  });
+
+  it('requires a proxy shared secret of at least 32 characters in production (R1)', () => {
+    expect(productionConfigProblems({ ...safe(), PROXY_SHARED_SECRET: undefined })).toContain(
+      'PROXY_SHARED_SECRET is required',
+    );
+    expect(productionConfigProblems({ ...safe(), PROXY_SHARED_SECRET: '   ' })).toContain(
+      'PROXY_SHARED_SECRET is required',
+    );
+    expect(productionConfigProblems({ ...safe(), PROXY_SHARED_SECRET: 'short-secret' })).toContain(
+      'PROXY_SHARED_SECRET must be at least 32 characters',
+    );
+    expect(productionConfigProblems({ ...safe(), PROXY_SHARED_SECRET: 'a'.repeat(32) })).toEqual([]);
+    expect(productionConfigProblems({ NODE_ENV: 'development' })).toEqual([]);
   });
 
   it('refuses disabling all rate limits in production', () => {

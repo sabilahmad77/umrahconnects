@@ -70,6 +70,7 @@ describe('Google Sign-In configuration', () => {
       WEB_URL: 'https://umrahconnect.io',
       CORS_ORIGINS: 'https://umrahconnect.io',
       AUTH_REFRESH_TOKEN_IN_BODY: 'false',
+      PROXY_SHARED_SECRET: 'p'.repeat(40),
       STORAGE_DRIVER: 'r2',
       S3_BUCKET: 'b', S3_PUBLIC_BUCKET: 'public-b', S3_PUBLIC_BASE_URL: 'https://media.example.test',
       S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's', S3_ENDPOINT: 'https://r2.example.test',

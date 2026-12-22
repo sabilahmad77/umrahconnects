@@ -11,13 +11,12 @@ import { AuditInterceptor } from '../common/interceptors/audit.interceptor';
 import { IdempotencyInterceptor } from '../common/idempotency/idempotency.interceptor';
 import { resolveLocalStorageRoot } from '../modules/storage/storage.service';
 import { makeClientIpResolver } from './client-ip';
+import { allowedOrigins, isAllowedOrigin } from './allowed-origins';
 
 // BigInt → JSON string (money is stored as bigint minor units).
 (BigInt.prototype as any).toJSON = function () {
   return this.toString();
 };
-
-const DEV_ORIGINS = ['http://localhost:3000', 'http://127.0.0.1:3000'];
 
 /** Parses TRUST_PROXY: "false" | "true" | hop count | comma list of subnets/names. */
 export function trustProxySetting(raw: string | undefined): boolean | number | string {
@@ -28,17 +27,7 @@ export function trustProxySetting(raw: string | undefined): boolean | number | s
   return v;
 }
 
-export function allowedOrigins(config: ConfigService): { list: string[]; pattern?: RegExp } {
-  const production = config.get<string>('NODE_ENV') === 'production';
-  const configured = (config.get<string>('CORS_ORIGINS') ?? '')
-    .split(',')
-    .map((o) => o.trim().replace(/\/+$/, ''))
-    .filter((o) => o && o !== '*');
-  const web = config.get<string>('WEB_URL')?.replace(/\/+$/, '');
-  const list = [...new Set([...configured, ...(web ? [web] : []), ...(production ? [] : DEV_ORIGINS)])];
-  const rawPattern = config.get<string>('CORS_ORIGIN_REGEX');
-  return { list, pattern: rawPattern ? new RegExp(rawPattern) : undefined };
-}
+export { allowedOrigins };
 
 /** Everything main.ts and the integration tests share. */
 export function configureApp(app: INestApplication) {
@@ -102,9 +91,7 @@ export function configureApp(app: INestApplication) {
     origin: (origin, cb) => {
       // No Origin header: server-to-server, native apps, same-origin proxy → nothing for CORS to decide.
       if (!origin) return cb(null, true);
-      const normalized = origin.replace(/\/+$/, '');
-      if (origins.list.includes(normalized) || origins.pattern?.test(normalized)) return cb(null, true);
-      return cb(null, false);
+      return cb(null, isAllowedOrigin(origin, origins));
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],

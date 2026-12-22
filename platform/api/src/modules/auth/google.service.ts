@@ -24,10 +24,22 @@ export type GoogleErrorCode =
   | 'google_account_ambiguous'
   | 'google_privileged_account'
   | 'google_account_disabled'
-  | 'google_already_linked';
+  | 'google_already_linked'
+  // Item 9: Google would create a new account, and the person has not accepted the terms.
+  // Start again with google/start?acceptTerms=true once they tick the box.
+  | 'google_terms_required';
 
-/** Which screen the person started from, so a failure returns them there. */
-export type GoogleFlow = 'sign-in' | 'link';
+/**
+ * Which screen the person started from, so a failure returns them there.
+ * `mobile`: the app started sign-in with `returnTo=/auth/mobile`; failures go
+ * back to the app's fixed redirect URI, never to a caller-supplied address.
+ */
+export type GoogleFlow = 'sign-in' | 'link' | 'mobile';
+
+/** The `returnTo` the mobile app sends (apps/mobile/lib/pure/google-callback.ts). Matched exactly. */
+export const MOBILE_RETURN_TO = '/auth/mobile';
+/** The app's redirect URI; the auth session closes when the browser reaches it. Fixed, never built from input. */
+export const MOBILE_APP_REDIRECT = 'umrahconnect://auth/google';
 
 /**
  * What a successful Google sign-in did to the account, passed to the web in the
@@ -56,6 +68,8 @@ interface StatePayload {
   verifier: string;
   returnTo: string;
   linkUserId?: string;
+  /** The person ticked "I accept the Terms" before starting (google/start?acceptTerms=true). */
+  acceptTerms?: boolean;
 }
 
 export interface GoogleProfile {
@@ -180,19 +194,44 @@ export class GoogleAuthService {
     return /^\/(?![/\\])[\w\-./?=&%#]*$/.test(v) && v.length <= 200 ? v : '';
   }
 
-  /** Where to send the browser when a flow fails: back to sign-in, or back to account settings when linking. */
-  errorUrl(err: unknown): string {
+  /** The flow a google/start request begins: linking, the mobile app (exact returnTo match), or web sign-in. */
+  static flowFor(returnTo: unknown, linkIntent?: string): GoogleFlow {
+    if (linkIntent) return 'link';
+    return returnTo === MOBILE_RETURN_TO ? 'mobile' : 'sign-in';
+  }
+
+  /**
+   * Where to send the browser when a flow fails: back to sign-in, back to account
+   * settings when linking, or back to the app's fixed redirect URI for the mobile
+   * flow (the code carries no secret, so it needs no web handoff). `fallback` is
+   * the flow to use when the error does not carry one.
+   */
+  errorUrl(err: unknown, fallback: GoogleFlow = 'sign-in'): string {
     const known = err instanceof GoogleSignInError ? err : undefined;
     if (!known) this.logger.error(`Google sign-in failed: ${logSafe(err)}`);
     const code: GoogleErrorCode = known?.code ?? 'google_failed';
-    return known?.flow === 'link'
+    const flow = known?.flow ?? fallback;
+    if (flow === 'mobile') return `${MOBILE_APP_REDIRECT}?error=${code}`;
+    return flow === 'link'
       ? `${this.auth.webUrl}/settings?linkError=${code}`
       : `${this.auth.webUrl}/login?error=${code}`;
   }
 
+  /**
+   * The same failure, tagged with the flow it happened in. An unexpected error
+   * keeps propagating as-is on the web (errorUrl logs it); in the mobile flow it
+   * becomes `google_failed`, so the app is told rather than left on a web page.
+   */
+  private inFlow(err: unknown, flow: GoogleFlow): unknown {
+    if (err instanceof GoogleSignInError) return new GoogleSignInError(err.code, err.message, flow);
+    if (flow !== 'mobile') return err;
+    this.logger.error(`Google sign-in failed: ${logSafe(err)}`);
+    return new GoogleSignInError('google_failed', 'unexpected error', flow);
+  }
+
   /** Builds the Google authorization URL and the signed state cookie value. */
-  async start(returnTo: unknown, linkIntent?: string): Promise<{ url: string; stateCookie: string }> {
-    const flow: GoogleFlow = linkIntent ? 'link' : 'sign-in';
+  async start(returnTo: unknown, linkIntent?: string, acceptTerms = false): Promise<{ url: string; stateCookie: string }> {
+    const flow = GoogleAuthService.flowFor(returnTo, linkIntent);
     if (!this.configured) throw new GoogleSignInError('google_unavailable', undefined, flow);
 
     let linkUserId: string | undefined;
@@ -213,6 +252,7 @@ export class GoogleAuthService {
       verifier,
       returnTo: GoogleAuthService.safeReturnTo(returnTo),
       linkUserId,
+      ...(acceptTerms ? { acceptTerms: true } : {}),
     };
     const stateCookie = await this.jwt.signAsync(payload, { expiresIn: '10m', audience: 'umrah-connects-oauth' });
 
@@ -243,12 +283,12 @@ export class GoogleAuthService {
 
   /** Validates the callback and returns the web URL to redirect to (with a one-time ticket). */
   async callback(query: { code?: string; state?: string; error?: string }, stateCookie?: string): Promise<string> {
-    if (!this.configured) throw new GoogleSignInError('google_unavailable');
-
     // Recover the flow first so every failure, a cancel included, returns the
-    // person to the screen they started from (sign-in, or account settings).
+    // person to the screen they started from (sign-in, account settings, or the
+    // app). A missing or forged state cookie cannot name a flow: it goes to web sign-in.
     const saved = await this.readState(query.state, stateCookie);
-    const flow: GoogleFlow = saved?.linkUserId ? 'link' : 'sign-in';
+    const flow: GoogleFlow = saved?.linkUserId ? 'link' : saved?.returnTo === MOBILE_RETURN_TO ? 'mobile' : 'sign-in';
+    if (!this.configured) throw new GoogleSignInError('google_unavailable', undefined, flow);
 
     if (query.error) {
       // `access_denied` is what Google returns when the person cancels on its
@@ -262,8 +302,7 @@ export class GoogleAuthService {
     try {
       profile = await this.verifyCode(query.code, saved.verifier, saved.nonce);
     } catch (err) {
-      if (err instanceof GoogleSignInError) throw new GoogleSignInError(err.code, err.message, flow);
-      throw err;
+      throw this.inFlow(err, flow);
     }
 
     if (saved.linkUserId) {
@@ -276,8 +315,15 @@ export class GoogleAuthService {
       return `${this.auth.webUrl}/settings?linked=google`;
     }
 
-    const { userId, outcome } = await this.resolveUser(profile);
-    const ticket = await this.auth.issueOAuthTicket(userId);
+    let userId: string;
+    let outcome: GoogleOutcome | undefined;
+    let ticket: string;
+    try {
+      ({ userId, outcome } = await this.resolveUser(profile, { acceptTerms: saved.acceptTerms === true }));
+      ticket = await this.auth.issueOAuthTicket(userId);
+    } catch (err) {
+      throw this.inFlow(err, flow);
+    }
     // Fragment: never sent to any server, never written to access logs.
     const fragment = new URLSearchParams({ ticket });
     if (saved.returnTo) fragment.set('returnTo', saved.returnTo);
@@ -332,7 +378,10 @@ export class GoogleAuthService {
    * Platform (Super Admin) accounts can never sign in with Google. Google never
    * grants a role beyond Traveler.
    */
-  async resolveUser(profile: GoogleProfile): Promise<{ userId: string; outcome?: GoogleOutcome }> {
+  async resolveUser(
+    profile: GoogleProfile,
+    opts: { acceptTerms?: boolean } = {},
+  ): Promise<{ userId: string; outcome?: GoogleOutcome }> {
     const identity = await this.prisma.userIdentity.findUnique({
       where: { provider_providerSubject: { provider: 'google', providerSubject: profile.sub } },
       include: { user: { include: { tenant: true } } },
@@ -378,10 +427,16 @@ export class GoogleAuthService {
       return { userId: user.id, outcome: passwordCleared ? 'linked_password_removed' : 'linked' };
     }
 
+    // A new account, and only a new one, must accept the terms (item 9). Existing and
+    // linked accounts sign in as before.
+    if (opts.acceptTerms !== true) throw new GoogleSignInError('google_terms_required');
+
     const tenantId = await this.auth.communityTenantId();
     const user = await this.prisma.user.create({
       data: {
         tenantId,
+        termsAcceptedAt: new Date(),
+        termsVersion: this.auth.termsVersion,
         email: profile.email,
         firstName: (profile.givenName ?? profile.email.split('@')[0]).slice(0, 100),
         lastName: (profile.familyName ?? '').slice(0, 100),

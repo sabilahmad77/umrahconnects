@@ -9,10 +9,15 @@ export function productionConfigProblems(env: Record<string, string | undefined>
     if (!env[k]?.trim()) problems.push(`${k} is required`);
   };
 
-  ['DATABASE_URL', 'JWT_SECRET', 'WEB_URL', 'CORS_ORIGINS'].forEach(need);
+  ['DATABASE_URL', 'JWT_SECRET', 'WEB_URL', 'CORS_ORIGINS', 'PROXY_SHARED_SECRET'].forEach(need);
 
   if (env.JWT_SECRET && env.JWT_SECRET.length < 32)
     problems.push('JWT_SECRET must be at least 32 characters');
+  // Browsers reach the API through the web tier's /proxy-api rewrite. Without this secret the
+  // API cannot trust the forwarded client address, so every browser user shares the web tier's
+  // egress IP and one rate-limit bucket (login, refresh) for the whole user base.
+  if (env.PROXY_SHARED_SECRET?.trim() && env.PROXY_SHARED_SECRET.trim().length < 32)
+    problems.push('PROXY_SHARED_SECRET must be at least 32 characters');
   if (env.WEB_URL && !env.WEB_URL.startsWith('https://'))
     problems.push('WEB_URL must be an https:// URL');
   if ((env.CORS_ORIGINS ?? '').split(',').some((o) => o.trim() === '*'))

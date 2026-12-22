@@ -1,4 +1,4 @@
-import { IsEmail, IsString, MinLength, MaxLength, IsOptional, Matches, IsIn } from 'class-validator';
+import { IsEmail, IsString, MinLength, MaxLength, IsOptional, Matches, IsIn, IsBoolean } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -49,4 +49,14 @@ export class RegisterDto {
   @MinLength(1)
   @MaxLength(100)
   lastName!: string;
+
+  /**
+   * Must be `true`: the visitor ticked "I accept the Terms of Service and Privacy Policy".
+   * Optional here so that a missing or false value is answered with 400 TERMS_REQUIRED
+   * (a stable code the forms key on) rather than a generic validation message.
+   */
+  @ApiProperty({ example: true, description: 'Must be true; otherwise 400 TERMS_REQUIRED' })
+  @IsOptional()
+  @IsBoolean()
+  acceptTerms?: boolean;
 }

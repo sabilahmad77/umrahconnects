@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'crypto';
 import { api, createTestApp, TestContext } from './app';
 import { Actor, bearer, buildWorld, World } from './fixtures';
+import { bodyFingerprint, STALE_CLAIM_MS } from '../src/common/idempotency/idempotency.interceptor';
 
 /**
  * N-FORM-1 / A12-1 — duplicate submission is prevented by the SERVER.
@@ -172,5 +173,67 @@ describe('N-FORM-1: identical creates happen once', () => {
     );
     expect(results.map((r) => r.status)).toEqual(Array(5).fill(201));
     expect(await ctx.prisma.pilgrim.count({ where: { tenantId: w.tenants.opA, lastNameEn: lastName } })).toBe(5);
+  });
+
+  describe('R12: a claim whose request died does not block its key for 24 hours', () => {
+    /** What a request leaves behind when it dies after claiming (or cannot store its answer). */
+    const abandonedClaim = (a: Actor, path: string, body: Record<string, unknown>, key: string, ageMs = STALE_CLAIM_MS + 60_000) =>
+      ctx.prisma.idempotencyKey.create({
+        data: {
+          userId: a.id, key, method: 'POST', path, requestHash: bodyFingerprint(body),
+          createdAt: new Date(Date.now() - ageMs), expiresAt: new Date(Date.now() + 23 * 60 * 60_000),
+        },
+      });
+    const refundable = async () => {
+      const pkg = await ok(w.opA, '/packages', { name: `Stale ${uniq()}`, type: 'UMRAH', priceAdult: 1000 });
+      const booking = await ok(w.opA, '/bookings', { packageId: pkg.id, paxAdult: 1, depositAmount: 500 });
+      return ctx.prisma.payment.findFirstOrThrow({ where: { bookingId: booking.id } });
+    };
+
+    it('a retry takes over a stale claim and creates the record once', async () => {
+      const passportNumber = `STALE${uniq()}`;
+      const body = { firstName: 'Stale', lastName: 'Claim', passportNumber, nationality: 'SA' };
+      const key = randomUUID();
+      await abandonedClaim(w.opA, '/pilgrims', body, key);
+
+      const retries = await fiveTimes(w.opA, '/pilgrims', body, key);
+      expect(retries.map((r) => r.status)).toEqual(Array(5).fill(201));
+      expect(new Set(retries.map((r) => r.body.data.id)).size).toBe(1);
+      expect(retries.filter((r) => r.headers['idempotent-replay'] === 'false')).toHaveLength(1);
+      expect(await ctx.prisma.pilgrim.count({ where: { tenantId: w.tenants.opA, passportNumber } })).toBe(1);
+    });
+
+    it('the same key with a different body is still refused, stale or not', async () => {
+      const key = randomUUID();
+      await abandonedClaim(w.opA, '/pilgrims', { firstName: 'One' }, key);
+      const res = await post(w.opA, '/pilgrims', { firstName: 'Two', lastName: 'X', passportNumber: `S${uniq()}`, nationality: 'SA' }, key);
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    });
+
+    it('a stale refund claim is taken over when the payment has not been refunded since', async () => {
+      const payment = await refundable();
+      const path = `/finance/payments/${payment.id}/refund`;
+      const key = randomUUID();
+      await abandonedClaim(w.financeA, path, { amount: 100 }, key);
+      expect((await post(w.financeA, path, { amount: 100 }, key)).status).toBe(201);
+      const after = await ctx.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      expect(Number(after.refundedCents)).toBe(10_000);
+    });
+
+    it('a stale refund claim is NOT taken over once the payment was refunded after it: the caller must reload', async () => {
+      const payment = await refundable();
+      const path = `/finance/payments/${payment.id}/refund`;
+      const key = randomUUID();
+      // The first attempt claimed the key, refunded, then lost its answer.
+      await abandonedClaim(w.financeA, path, { amount: 100 }, key);
+      expect((await post(w.financeA, path, { amount: 100 }, randomUUID())).status).toBe(201);
+
+      const retry = await post(w.financeA, path, { amount: 100 }, key);
+      expect(retry.status).toBe(409);
+      expect(retry.body.error.code).toBe('REFUND_BALANCE_CHANGED');
+      const after = await ctx.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      expect(Number(after.refundedCents)).toBe(10_000);
+    });
   });
 });
