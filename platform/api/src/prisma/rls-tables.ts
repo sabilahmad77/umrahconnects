@@ -152,6 +152,8 @@ export const RLS_UNPROTECTED_TABLES: Readonly<Record<string, string>> = {
   'social.conversations': 'Direct messages: participant-private, enforced in the service (per-user policy is a follow-up).',
   'social.messages': 'Direct messages: participant-private, enforced in the service (per-user policy is a follow-up).',
   'social.post_reports': 'Moderation reports, read by platform moderation.',
+  'social.content_reports': 'Moderation reports by user id (no tenant dimension): the reporter creates, platform admins (platform:user:manage) read and resolve; checks in the service.',
+  'social.user_blocks': 'Per-user block list by user id (no tenant dimension); only the blocker reads or changes it (service-layer owner check).',
   'social.notifications': 'Per-user inbox written by OTHER users’ actions (fan-out); per-user policy needs a system-scoped writer (follow-up).',
 };
 

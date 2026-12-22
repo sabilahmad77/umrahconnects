@@ -5,6 +5,7 @@ import {
 import { Transform, Type } from 'class-transformer';
 import { PostType, PostVisibility } from '@prisma/client';
 import { ROLE_CODES } from '../../rbac/catalog';
+import { REPORT_REASONS, REPORT_STATUSES, REPORT_TARGET_TYPES, ReportTargetType } from '../social.service';
 
 export const REACTION_TYPES = ['LIKE', 'SAVE', 'SHARE'];
 export const AUDIENCE_LEVELS = ['PUBLIC', 'CONNECTIONS', 'PRIVATE'];
@@ -23,6 +24,12 @@ export class QueryFeedDto {
   followingOnly?: boolean;
   /** Only posts carrying this tag (with or without the leading #). */
   @IsOptional() @IsString() @MaxLength(50) tag?: string;
+  /** Free-text search over post text and tags (case-insensitive, trimmed). */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(100)
+  search?: string;
 }
 
 // ── Posts ───────────────────────────────────────────────────────────────────
@@ -120,4 +127,28 @@ export class SendMessageDto {
   @IsOptional() @IsString() @MaxLength(4000) body?: string;
   /** Alias of `body`. */
   @IsOptional() @IsString() @MaxLength(4000) content?: string;
+}
+
+// ── Safety: reports and blocks (Google Play User Generated Content policy) ──
+export class CreateReportDto {
+  @IsIn([...REPORT_TARGET_TYPES]) targetType: ReportTargetType;
+  @IsUUID() targetId: string;
+  @IsIn([...REPORT_REASONS]) reason: string;
+  @IsOptional() @IsString() @MaxLength(1000) note?: string;
+}
+
+export class QueryReportsDto {
+  @IsOptional() @IsIn([...REPORT_STATUSES]) status?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number = 1;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number = 20;
+}
+
+export class ResolveReportDto {
+  @IsIn(['actioned', 'dismissed']) status: 'actioned' | 'dismissed';
+  /** Actioned only: hide the post or comment, delete the message, or suspend the user's social account. */
+  @IsOptional() @IsBoolean() hideTarget?: boolean;
+}
+
+export class BlockUserDto {
+  @IsUUID() userId: string;
 }

@@ -381,6 +381,9 @@ model User {
   socialAccount SocialAccount?
   pilgrimLinks  PilgrimAccountLink[] // eng100-a07
   preferences   UserPreference? // eng100-a02
+  blocksMade     UserBlock[]     @relation("UserBlocksMade") // safety lane: Play UGC policy
+  blocksReceived UserBlock[]     @relation("UserBlocksReceived")
+  reportsFiled   ContentReport[] @relation("ContentReportsFiled")
 
   @@unique([tenantId, email])
   @@unique([tenantId, phone])
@@ -2269,6 +2272,49 @@ model PostReport {
   createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz
 
   @@map("post_reports")
+  @@schema("social")
+}
+
+// ─── Safety (Google Play User Generated Content policy) ──────────────────
+// A block is one user's decision about another, by user id (not social account,
+// which may not exist yet). The blocked user's posts, comments and messages are
+// hidden from the blocker, and direct messages between the two are refused.
+model UserBlock {
+  blockerUserId String   @map("blocker_user_id") @db.Uuid
+  blocker       User     @relation("UserBlocksMade", fields: [blockerUserId], references: [id], onDelete: Cascade)
+  blockedUserId String   @map("blocked_user_id") @db.Uuid
+  blocked       User     @relation("UserBlocksReceived", fields: [blockedUserId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@id([blockerUserId, blockedUserId])
+  @@index([blockedUserId])
+  @@map("user_blocks")
+  @@schema("social")
+}
+
+// A report of a post, comment, direct message or user. `openKey` is 'open' while
+// the report is open and NULL once resolved, so the unique index allows one open
+// report per reporter and target (NULLs never collide) and any number of closed ones.
+model ContentReport {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reporterUserId String    @map("reporter_user_id") @db.Uuid
+  reporter       User      @relation("ContentReportsFiled", fields: [reporterUserId], references: [id], onDelete: Cascade)
+  targetType     String    @map("target_type") @db.VarChar(20) // post, comment, message, user
+  targetId       String    @map("target_id") @db.Uuid
+  targetUserId   String?   @map("target_user_id") @db.Uuid // who wrote the content (or the reported user)
+  reason         String    @db.VarChar(30) // spam, abuse, inappropriate, impersonation, other
+  note           String?   @db.VarChar(1000)
+  status         String    @default("open") @db.VarChar(20) // open, actioned, dismissed
+  openKey        String?   @default("open") @map("open_key") @db.VarChar(10)
+  targetHidden   Boolean   @default(false) @map("target_hidden")
+  resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz
+  resolvedBy     String?   @map("resolved_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([reporterUserId, targetType, targetId, openKey], map: "content_reports_one_open_per_reporter_key")
+  @@index([status, createdAt], map: "content_reports_status_created_at_idx")
+  @@index([targetType, targetId], map: "content_reports_target_idx")
+  @@map("content_reports")
   @@schema("social")
 }
 
