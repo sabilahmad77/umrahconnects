@@ -1,7 +1,7 @@
 import { Search, GitCompare, FileSignature, CheckCircle2, CreditCard, Bell, Map, Users2 } from 'lucide-react';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
 
-export const metadata = { title: 'How It Works — Umrah Connect' };
+export const metadata = { title: 'How It Works' };
 
 const STEPS = [
   { Icon: Search, t: 'Search', d: 'Browse published hotel, transport, visa and package listings. Check the provider information on each service.' },

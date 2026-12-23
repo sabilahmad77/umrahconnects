@@ -196,7 +196,7 @@ export function BookingList() {
                   <tr>
                     <td colSpan={6} className="py-20 text-center">
                       <BookOpen className="h-10 w-10 mx-auto mb-3 text-gray-300" />
-                      <p className="text-sm text-gray-600">No bookings found</p>
+                      <p className="text-sm text-gray-600">{search || statusFilter !== 'ALL' ? 'No bookings match your search or filter' : 'No bookings yet'}</p>
                     </td>
                   </tr>
                 ) : items.map((b: any) => {
@@ -234,7 +234,7 @@ export function BookingList() {
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                          <Button variant="quiet" type="button" onClick={(e) => { e.stopPropagation(); setViewBooking(b); }} title="View" className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors">
+                          <Button variant="quiet" type="button" onClick={(e) => { e.stopPropagation(); setViewBooking(b); }} title="View" aria-label={`View booking ${b.bookingRef ?? b.id?.slice(0, 8)}`} className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors">
                             <Eye className="h-3.5 w-3.5 text-gray-600" />
                           </Button>
                         </div>
@@ -268,7 +268,7 @@ export function BookingList() {
               setShowCreate(false);
               refetch();
             } catch (e: any) {
-              toast.error(apiErrorMessage(e, 'Failed to create booking'));
+              toast.error(apiErrorMessage(e, 'The booking could not be created. Try again.'));
             }
           }}
           pending={createBooking.isPending}

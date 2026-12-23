@@ -190,7 +190,7 @@ function PublicGroups() {
                   <p className="text-xs text-gray-600">
                     {g.tripType ?? 'Group'} · {g.enrolledCount ?? 0}/{g.capacity ?? '—'} travelers
                   </p>
-                  {g.description && <p className="mt-2 line-clamp-2 text-xs text-gray-600">{g.description}</p>}
+                  {g.description && <p dir="auto" className="mt-2 line-clamp-2 text-xs text-gray-600">{g.description}</p>}
                   <div className="mt-3 flex-1" />
                   {memberOf.has(g.id) ? (
                     <Link href={`/social/groups/${g.id}`} className="text-xs font-semibold text-brand-700 hover:underline">

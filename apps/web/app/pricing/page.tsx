@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Check, ArrowRight } from 'lucide-react';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
 
-export const metadata = { title: 'Pricing — Umrah Connect' };
+export const metadata = { title: 'Pricing' };
 
 const PLANS = [
   {

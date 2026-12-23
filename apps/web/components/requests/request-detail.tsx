@@ -58,7 +58,7 @@ function DetailsCard({ r }: { r: any }) {
   return (
     <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 lg:col-span-1">
       <h2 className="text-sm font-bold text-gray-900">Request details</h2>
-      {r.description && <p className="whitespace-pre-wrap text-sm text-gray-700">{r.description}</p>}
+      {r.description && <p dir="auto" className="whitespace-pre-wrap text-sm text-gray-700">{r.description}</p>}
       <dl className="grid grid-cols-2 gap-3 border-t border-gray-50 pt-2 text-sm">
         <Field label="City" value={r.city ? <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-gray-600" aria-hidden="true" /> {r.city}</span> : null} />
         <Field label="Travelers" value={r.travelers != null ? String(r.travelers) : null} />

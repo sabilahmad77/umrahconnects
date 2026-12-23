@@ -29,8 +29,8 @@ export function ListingCard({ listing: l, href }: { listing: any; href: string }
     >
       <ListingMedia category={l.type ?? ''} image={Array.isArray(l.imageUrls) ? l.imageUrls[0] : undefined} priceLabel={listingPriceLabel(l)} verified={l.vendor?.verified} />
       <div className="p-4">
-        <p className="line-clamp-1 font-heading text-[15px] font-bold leading-snug text-gray-900 transition-colors group-hover:text-brand-600">{l.name}</p>
-        {l.description && <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-gray-600">{l.description}</p>}
+        <p dir="auto" className="line-clamp-1 font-heading text-[15px] font-bold leading-snug text-gray-900 transition-colors group-hover:text-brand-600">{l.name}</p>
+        {l.description && <p dir="auto" className="mt-1 line-clamp-2 text-xs leading-relaxed text-gray-600">{l.description}</p>}
         <div className="mt-3 flex items-center justify-between gap-2 border-t border-gray-50 pt-3 text-xs text-gray-600">
           <span className="flex min-w-0 items-center gap-1.5">
             {l.vendor?.name && (

@@ -18,6 +18,7 @@ import {
   RejectVisaDocumentDto,
   RejectVisaDto,
   QueryVisaDto,
+  QueryVisaDocumentsDto,
   UpdateVisaDocumentDto,
   UpdateVisaDto,
 } from './dto/compliance.dto';
@@ -67,16 +68,9 @@ export class ComplianceController {
   @RequirePermissions('visa:application:read')
   async allDocuments(
     @TenantId() tenantId: string,
-    @Query('status') status?: string,
-    @Query('expiringInDays') expiringInDays?: string,
+    @Query() query: QueryVisaDocumentsDto,
   ) {
-    return {
-      success: true,
-      data: await this.docs.listAll(tenantId, {
-        status,
-        expiringInDays: expiringInDays ? Number(expiringInDays) : undefined,
-      }),
-    };
+    return { success: true, data: await this.docs.listAll(tenantId, query) };
   }
 
   @Get('visas/documents/stats')

@@ -1,10 +1,16 @@
-import { PartialType } from '@nestjs/swagger';
+import { PartialType, PickType } from '@nestjs/swagger';
 import { CreateBookingDto } from './create-booking.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString, IsEnum, IsUUID, IsNumber, IsInt, Min, MaxLength } from 'class-validator';
 import { BookingStatus } from './create-booking.dto';
 
-export class UpdateBookingDto extends PartialType(CreateBookingDto) {}
+/**
+ * What PUT /bookings/:id changes. Status, money, package, group and travelers each have their
+ * own endpoint; sending them here is refused instead of being accepted and dropped.
+ */
+export class UpdateBookingDto extends PartialType(
+  PickType(CreateBookingDto, ['notes', 'departureDate', 'returnDate'] as const),
+) {}
 
 export class UpdateBookingStatusDto {
   @ApiPropertyOptional({ enum: BookingStatus })

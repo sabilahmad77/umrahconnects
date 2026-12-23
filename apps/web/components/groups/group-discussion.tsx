@@ -148,7 +148,7 @@ export function GroupDiscussion({ groupId, canPost, canPin }: { groupId: string;
                 )}
                 </div>
               </div>
-              <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-800">{p.body}</p>
+              <p dir="auto" className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-800">{p.body}</p>
               <GroupComments groupId={groupId} postId={p.id} count={p.commentCount ?? 0} canPost={canPost} onReport={openReport} />
             </li>
           ))}
@@ -217,7 +217,7 @@ function GroupComments({ groupId, postId, count, canPost, onReport }: { groupId:
                     <p className="mb-0.5 font-semibold text-gray-800">
                       {c.authorName ?? 'Member'} <span className="font-normal text-gray-600">· {formatTimeAgo(c.createdAt)}</span>
                     </p>
-                    <p className="whitespace-pre-wrap break-words">{c.body}</p>
+                    <p dir="auto" className="whitespace-pre-wrap break-words">{c.body}</p>
                   </div>
                   <div className="flex shrink-0 items-center">
                   {c.isMine === false && (

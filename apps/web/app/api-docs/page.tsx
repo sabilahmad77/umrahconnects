@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Code2, Webhook, KeyRound, BookOpen, ArrowRight } from 'lucide-react';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
 
-export const metadata = { title: 'API Docs — Umrah Connect' };
+export const metadata = { title: 'API Docs' };
 
 const PREVIEW = [
   { Icon: KeyRound, t: 'Authentication', d: 'OAuth-style API keys scoped per tenant and role.' },
