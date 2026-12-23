@@ -1378,7 +1378,15 @@ async function rolesJourney(browser) {
       await open(page, '/settings');
       const shown = (await page.locator('#workspace-main').innerText()).toLowerCase();
       check(`${r.role}: account settings names this account`, shown.includes(r.email.toLowerCase()), r.email);
-      await page.getByRole('button', { name: 'Sign out' }).first().click();
+      const beyond = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+      check(`${r.role}: account settings does not scroll past its end`, beyond <= 1, `${beyond}px`);
+      const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+      if (await signOut.count()) await signOut.first().click();
+      else {
+        // At phone width the sidebar is closed, so sign out from the account menu.
+        await page.getByRole('button', { name: 'Account menu' }).click();
+        await page.getByRole('menuitem', { name: 'Sign out' }).click();
+      }
       await page.waitForURL((u) => u.pathname === '/login', { timeout: 30_000 }).catch(() => {});
       check(`${r.role}: sign out`, path_(page) === '/login', path_(page));
       check(`${r.role}: no uncaught page errors`, !errors.length, errors.join(' | '));
