@@ -9,6 +9,7 @@ import { Prisma, TenantType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { withSystemScope } from '../../prisma/db-context';
 import { formatMoney, statusWords } from '../../common/display';
+import { IDEMPOTENCY_RETENTION_MS } from '../../common/idempotency/idempotency.interceptor';
 import type { NoticeEmail } from '../notifications/notice-emails';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MediaRegistryService } from '../storage/media-registry.service';
@@ -468,20 +469,28 @@ export class MarketplaceService {
       include: { vendor: true },
     });
     if (!listing) throw new NotFoundException('Listing not found');
-    const inq = await this.prisma.listingInquiry.create({
-      data: {
-        listingId: listing.id,
-        fromUserId: userId && userId.length === 36 ? userId : null,
-        fromName: dto.name ?? dto.fromName,
-        fromEmail: dto.email ?? dto.fromEmail,
-        fromPhone: dto.phone ?? dto.fromPhone,
-        message: dto.message ?? '',
-        partySize: dto.partySize,
-        startDate: dto.startDate ? new Date(dto.startDate) : undefined,
-        endDate: dto.endDate ? new Date(dto.endDate) : undefined,
-        status: 'NEW',
-      },
-    });
+    const details = {
+      listingId: listing.id,
+      fromUserId: userId && userId.length === 36 ? userId : null,
+      fromName: dto.name ?? dto.fromName ?? null,
+      fromEmail: dto.email ?? dto.fromEmail ?? null,
+      fromPhone: dto.phone ?? dto.fromPhone ?? null,
+      message: dto.message ?? '',
+      partySize: dto.partySize ?? null,
+      startDate: dto.startDate ? new Date(dto.startDate) : null,
+      endDate: dto.endDate ? new Date(dto.endDate) : null,
+      status: 'NEW',
+    };
+    // This route is open to visitors, so Idempotency-Key does not reach it. The same question sent
+    // again by the same person while it waits for an answer is a retry: the seller gets it once.
+    if (details.fromUserId) {
+      const waiting = await this.prisma.listingInquiry.findFirst({
+        where: { ...details, createdAt: { gt: new Date(Date.now() - IDEMPOTENCY_RETENTION_MS) } },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (waiting) return waiting;
+    }
+    const inq = await this.prisma.listingInquiry.create({ data: details });
     await this.notifications.notifyTeam(listing.vendor.tenantId, 'marketplace:listing:manage', {
       actorUserId: userId ?? undefined,
       type: 'REQUEST_OFFER',

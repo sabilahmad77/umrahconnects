@@ -21,6 +21,12 @@ export function rebaseDraft<D extends object>(opened: D, typed: D, latest: D): D
   return next;
 }
 
+/** The stored record already says what was typed: the save that got no answer did arrive. */
+export function alreadySaved<D extends object>(typed: D, stored: D): boolean {
+  const plain = (value: any) => (typeof value === 'string' ? value.trim() : value);
+  return (Object.keys(stored) as (keyof D)[]).every((key) => sameValue(plain(typed[key]), plain(stored[key])));
+}
+
 /** What the other person changed, split by whether the form now shows their value or the typed one. */
 export function changesBetween<D extends object>(opened: D, latest: D, shown: D): { taken: (keyof D)[]; kept: (keyof D)[] } {
   const changed = (Object.keys(latest) as (keyof D)[]).filter((key) => !sameValue(opened[key], latest[key]));

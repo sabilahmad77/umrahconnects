@@ -9,6 +9,7 @@ import {
 import { useBlockUser, useReport } from '@/hooks/use-api';
 import { testId } from '@/lib/pure/test-id';
 import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
+import { SignInAgain } from '@/components/SignInAgain';
 import { Text, TextInput } from '@/components/Type';
 
 export interface ModerationTarget {
@@ -107,6 +108,7 @@ export function ModerationSheet({ target, onClose }: { target: ModerationTarget 
             )}
           </Pressable>
         </Pressable>
+        <SignInAgain />
       </KeyboardAvoidingView>
     </Modal>
   );

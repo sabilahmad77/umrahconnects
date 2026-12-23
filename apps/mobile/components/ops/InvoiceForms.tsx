@@ -92,7 +92,7 @@ function RecordPaymentForm({ invoice: inv, onClose }: { invoice: any; onClose: (
     if ('problem' in result) return setError(result.problem);
     setError(null);
     record.mutate({ path: `/finance/invoices/${inv.id}/payments`, body: { ...result.body, idempotencyKey: key.current } }, {
-      onSuccess: (saved) => { onClose(); if (saved?.idempotentReplay) Alert.alert('Already recorded', 'This payment had already been recorded, so nothing was added.'); },
+      onSuccess: (saved) => { onClose(); if (saved?.idempotentReplay) Alert.alert('Already recorded', `Your earlier try had recorded ${formatMoney(saved.amountCents, saved.currency)} already, so nothing was added.`); },
       onError: (e) => setError(describeApiError(e).message),
     });
   };
