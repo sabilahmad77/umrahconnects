@@ -31,8 +31,17 @@ function interForWeight(weight: TextStyle['fontWeight']): string {
   }
 }
 
+/**
+ * How far text grows with the phone's text size. Without a limit the largest setting triples it, and
+ * names, labels and amounts no longer fit a row. Headings are large already, so they grow less.
+ */
+function growthLimit(style: StyleProp<TextStyle>): number {
+  const size = (StyleSheet.flatten(style) as TextStyle | undefined)?.fontSize ?? 14;
+  return size >= 20 ? 1.3 : 1.6;
+}
+
 export function Text({ style, ...rest }: TextProps & { ref?: Ref<RNText> }) {
-  return <RNText {...rest} style={branded(style)} />;
+  return <RNText maxFontSizeMultiplier={growthLimit(style)} {...rest} style={branded(style)} />;
 }
 
 /** Keyboards used for numbers and dates (`numbers-and-punctuation` is the ordinary keyboard on Android). */
@@ -43,6 +52,7 @@ export function TextInput({ style, onChangeText, ...rest }: TextInputProps & { r
   const numeric = NUMERIC_KEYBOARDS.has(String(rest.keyboardType));
   return (
     <RNTextInput
+      maxFontSizeMultiplier={growthLimit(style)}
       {...rest}
       style={branded(style)}
       onChangeText={numeric && onChangeText ? (value) => onChangeText(toWesternDigits(value)) : onChangeText}

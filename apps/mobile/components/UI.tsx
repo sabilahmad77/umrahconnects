@@ -1,5 +1,5 @@
 import React, { ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, TextProps, TextStyle, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { ActivityIndicator, StyleSheet, TextProps, TextStyle, TouchableOpacity, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
 import { testId } from '@/lib/pure/test-id';
 import { Text } from '@/components/Type';
@@ -67,10 +67,12 @@ export function StatusBadge({
     red:    { bg: colors.red50,     fg: colors.red600,     dot: colors.red500 },
     purple: { bg: colors.purple50,  fg: colors.purple600,  dot: colors.purple500 },
   }[tone];
+  // With large system text the label wraps, so it leaves room for the name beside it.
+  const large = useWindowDimensions().fontScale > 1.3;
   return (
-    <View style={[s.badge, { backgroundColor: map.bg }]}>
+    <View style={[s.badge, large && s.badgeLarge, { backgroundColor: map.bg }]}>
       <View style={[s.badgeDot, { backgroundColor: map.dot }]} />
-      <Text style={[s.badgeText, { color: map.fg }]}>{label}</Text>
+      <Text maxFontSizeMultiplier={1.3} style={[s.badgeText, large && s.badgeTextLarge, { color: map.fg }]}>{label}</Text>
     </View>
   );
 }
@@ -197,6 +199,8 @@ const s = StyleSheet.create({
     borderRadius: radius.full,
     alignSelf: 'flex-start',
   },
+  badgeLarge: { maxWidth: '45%', borderRadius: radius.md },
+  badgeTextLarge: { flexShrink: 1 },
   badgeDot: { width: 6, height: 6, borderRadius: 999 },
   badgeText: { fontSize: 11, fontFamily: font.bodySemi },
   btn: {
