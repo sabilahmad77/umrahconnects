@@ -2,7 +2,7 @@ import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import { getToken, setToken, clearAuth, isTokenExpired } from '@/lib/auth';
 import { publishSession } from '@/lib/session-channel';
 import { singleFlight, writeKey } from '@/lib/single-flight';
-import { idempotencyKeyFor } from '@/lib/idempotency-key';
+import { idempotencyKeyFor, settleAttempt } from '@/lib/idempotency-key';
 
 // Default to the same-origin proxy (see next.config rewrites) so the app works
 // on localhost AND through any tunnel/device without rebuilding when URLs rotate.
@@ -210,7 +210,11 @@ for (const method of ['post', 'put', 'patch'] as const) {
     const withKey = idempotencyKey
       ? { ...config, headers: { ...config?.headers, 'Idempotency-Key': idempotencyKey } }
       : config;
-    return singleFlight(writeKey(method, url, data), () => send(url, data, withKey));
+    return singleFlight(writeKey(method, url, data), async () => {
+      const response = await send(url, data, withKey);
+      settleAttempt(url, idempotencyKey);
+      return response;
+    });
   }) as typeof apiClient.post;
 }
 const sendDelete = apiClient.delete.bind(apiClient) as (
@@ -218,8 +222,10 @@ const sendDelete = apiClient.delete.bind(apiClient) as (
   config?: AxiosRequestConfig,
 ) => Promise<AxiosResponse>;
 apiClient.delete = ((url: string, config?: AxiosRequestConfig) =>
-  singleFlight(writeKey('delete', url, config?.data), () =>
-    sendDelete(url, config),
-  )) as typeof apiClient.delete;
+  singleFlight(writeKey('delete', url, config?.data), async () => {
+    const response = await sendDelete(url, config);
+    settleAttempt(url);
+    return response;
+  })) as typeof apiClient.delete;
 
 export type ApiResponse<T> = { success: true; data: T } | { success: false; error: { code: string; message: string } };

@@ -84,7 +84,7 @@ export function PilgrimDetail({ id }: { id: string }) {
         )}>{p.status?.replace(/_/g, ' ')}</span>
         {can('crm:pilgrim:delete') && <Button busy={remove.isPending} variant="quiet" type="button"
           onClick={async () => {
-            if (!(await ask({ title: 'Archive pilgrim', body: `Archive ${fullName}? The record is kept and can be restored.`, cta: 'Archive' }))) return;
+            if (!(await ask({ title: 'Archive pilgrim', body: `Archive ${fullName}? It moves to the archived list, where you can restore it or delete it permanently.`, cta: 'Archive' }))) return;
             try {
               await remove.mutateAsync(p.id);
               toast.success('Pilgrim archived');
@@ -276,7 +276,8 @@ function BookingsTab({ p, refetch }: { p: any; refetch: () => void }) {
   const bookings = bookingsData?.items ?? [];
   // GET /pilgrims/:id returns the linked Booking rows themselves (id, bookingRef, status, package).
   const inBookings = new Set((p.bookings ?? []).map((b: any) => b.id));
-  const available = bookings.filter((b: any) => !inBookings.has(b.id));
+  // A cancelled, completed or refunded booking is settled: the API refuses new travelers on it.
+  const available = bookings.filter((b: any) => !inBookings.has(b.id) && !['CANCELLED', 'COMPLETED', 'REFUNDED'].includes(b.status));
   const [selected, setSelected] = useState('');
 
   if (bookingsError) return <QueryFailure error={bookingsError} onRetry={() => { retryBookings(); }} />;

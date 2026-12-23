@@ -10,7 +10,7 @@ import { COMMUNITY_TENANT_SLUG, ORG_ADMIN_ROLE_BY_TENANT_TYPE } from '../rbac/ca
 import { AuthService } from './auth.service';
 import { normalizeEmail } from '../pilgrims/account-links/link-rules';
 import { withSystemScope } from '../../prisma/db-context';
-import { closeOwnRequests, handOverWork, lockRequestsOf } from './departing-member';
+import { closeOwnRequests, forgetNameInNotices, handOverWork, lockRequestsOf } from './departing-member';
 import { assertNothingOpen, takeOffSale } from './organization-closure';
 import { lockOrganizationMembers, lockUserSessions } from './session-lock';
 import type { Principal } from './principal';
@@ -28,12 +28,13 @@ export const deletedEmail = (userId: string) => `deleted+${userId}@invalid`;
  * with the customer's name and contact details removed where they were copied in. Everything
  * runs in the caller's own database scope: every table written is either the user's own
  * (owner-user policy), the user's own organization (tenant policy), or exempt from RLS and
- * filtered here on the user's id. One step crosses organizations: deleting the invitations
- * that organizations sent to this person's verified address.
+ * filtered here on the user's id. Two steps cross organizations: deleting the invitations
+ * that organizations sent to this person's verified address, and ending the links between this
+ * account and the traveler records operators hold.
  *
  * Left unchanged on purpose (the provider organization holds them as controller):
- * operator pilgrim records (passport, date of birth), pilgrim account links, hotel bookings
- * entered by a hotel, group memberships and posts, social posts, and content reports the
+ * operator pilgrim records (passport, date of birth), hotel bookings
+ * entered by a hotel, group memberships (a group's ownership is handed over) and posts, social posts, and content reports the
  * person filed (kept for moderation). See auth-fix.md.
  */
 @Injectable()
@@ -104,6 +105,9 @@ export class AccountDeletionService {
           sessionsRevokedAt: AuthService.revocationInstant(),
         },
       });
+      // Ended sessions stay (a reused token must still be recognised), without device or address.
+      await tx.refreshToken.updateMany({ where: { userId }, data: { userAgent: null, ipAddress: null } });
+      await forgetNameInNotices(tx, userId, DELETED_NAME);
       await tx.userIdentity.deleteMany({ where: { userId } });
       await tx.otpCode.deleteMany({ where: { userId } });
       await tx.userPreference.deleteMany({ where: { userId } });
@@ -146,6 +150,7 @@ export class AccountDeletionService {
       ? await this.afterClose(userId, 'KYC documents', () => this.removeOrganizationKyc(user.tenantId), { removed: 0, failed: 1 })
       : { removed: 0, failed: 0 };
     const invitationsReceived = await this.afterClose(userId, 'invitations received', () => this.removeInvitationsTo(user), -1);
+    const travelerLinks = await this.afterClose(userId, 'traveler links', () => this.endTravelerLinks(user, now), -1);
     // B29: the payment provider's copy of the person's details, after the commit (it calls
     // the provider, which a rollback cannot undo). Runs in the person's own request scope.
     // Never throws; counts only.
@@ -171,6 +176,8 @@ export class AccountDeletionService {
         requestsClosed,
         invitationsReceivedRemoved: Math.max(invitationsReceived, 0),
         invitationsReceivedFailed: invitationsReceived < 0,
+        travelerLinksEnded: Math.max(travelerLinks, 0),
+        travelerLinksFailed: travelerLinks < 0,
         kycDocumentsRemoved: kyc.removed,
         kycDocumentsFailed: kyc.failed,
         paymentCustomersRedacted: customers.redacted,
@@ -256,6 +263,25 @@ export class AccountDeletionService {
       (await this.prisma.organizationInvitation.deleteMany({ where: { invitedEmail } })).count);
   }
 
+  /**
+   * Links to traveler records that operators hold. The operator's record stays; this account's
+   * link to it ends, and the address the link was made with goes.
+   */
+  private async endTravelerLinks(user: { id: string; email: string | null; emailVerifiedAt: Date | null }, now: Date): Promise<number> {
+    const invitedEmail = user.emailVerifiedAt ? normalizeEmail(user.email) : null;
+    const mine = { OR: [{ userId: user.id }, ...(invitedEmail ? [{ invitedEmail }] : [])] };
+    return withSystemScope('travelers.linked-records', async () => {
+      const active = await this.prisma.pilgrimAccountLink.updateMany({
+        where: { ...mine, status: 'ACTIVE' }, data: { status: 'UNLINKED', unlinkedAt: now },
+      });
+      const invited = await this.prisma.pilgrimAccountLink.updateMany({
+        where: { ...mine, status: 'INVITED' }, data: { status: 'DECLINED', declinedAt: now },
+      });
+      await this.prisma.pilgrimAccountLink.updateMany({ where: mine, data: { invitedEmail: deletedEmail(user.id), tokenHash: null } });
+      return active.count + invited.count;
+    });
+  }
+
   /** Deletes one stored file, or throws: "removed" is only counted when the file is gone. */
   private async erase(o: { storageKey: string; driver: string; visibility: Visibility }) {
     if (o.driver !== this.storage.driver) throw new Error(`stored with the inactive driver "${o.driver}"`);
@@ -318,6 +344,11 @@ export class AccountDeletionService {
       }
       if (docs.length) await this.prisma.tenantKyc.update({ where: { id: kyc.id }, data: { documents: [] } });
     }
+    // Files that were uploaded but never sent for review are in no record.
+    const rest = await this.storage.removePrivateFolder(`kyc/${tenantId}`);
+    out.removed += rest.removed;
+    // A listed file that failed above is still in the folder: count it once.
+    out.failed = Math.max(out.failed, rest.failed);
     return out;
   }
 }

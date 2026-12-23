@@ -15,18 +15,46 @@ import {
   withoutProviderParams,
 } from '@/components/finance/checkout-machine';
 import { formatAmount } from '@/components/finance/money';
+import { sellerLabel } from '@/components/marketplace/listing-rules';
 import { BookingCheckout, CHECKOUT_PARAM } from './booking-checkout';
+import { mayRateSeller, RateSellerDialog } from './rate-seller';
 
 /** The server lets a customer cancel only a pending booking with no payment recorded or in progress. */
-export function customerMayCancel(b: { status?: string; paymentStatus?: string }): boolean {
-  return b.status === 'PENDING' && b.paymentStatus === 'UNPAID';
+export function customerMayCancel(b: { status?: string; paymentStatus?: string; heldCents?: number }): boolean {
+  return b.status === 'PENDING' && b.paymentStatus === 'UNPAID' && !Number(b.heldCents ?? 0);
 }
 
-/** Bookings that still take money: unpaid or part-paid, and not closed. */
-export function canPayBooking(b: { status?: string; paymentStatus?: string }): boolean {
+interface BookingMoney {
+  status?: string;
+  paymentStatus?: string;
+  totalAmountCents?: number;
+  /** Received, net of refunds and lost disputes. */
+  paidCents?: number;
+  refundedCents?: number;
+  /** Taken by the provider but not counted; waiting for its refund. */
+  heldCents?: number;
+}
+
+/** What the traveler still owes. Money the provider gave back is not asked for again. */
+export function bookingDueCents(b: BookingMoney): number {
+  return Math.max(0, Number(b.totalAmountCents ?? 0) - Number(b.paidCents ?? 0) - Number(b.refundedCents ?? 0));
+}
+
+/** Bookings that still take money: something is owed, nothing is on hold, and the booking is open. */
+export function canPayBooking(b: BookingMoney): boolean {
   return (
-    b.paymentStatus !== 'PAID' && !['CANCELLED', 'REFUNDED', 'COMPLETED'].includes(String(b.status))
+    b.paymentStatus !== 'PAID' &&
+    !['CANCELLED', 'REFUNDED', 'COMPLETED'].includes(String(b.status)) &&
+    !Number(b.heldCents ?? 0) &&
+    (b.paymentStatus !== 'PARTIAL' || bookingDueCents(b) > 0)
   );
+}
+
+/** The payment badge. "Part paid" would be wrong for money that is held or was given back. */
+export function paymentLabel(b: BookingMoney): string {
+  if (Number(b.heldCents ?? 0) > 0) return 'Refund pending';
+  if (b.paymentStatus === 'PARTIAL' && Number(b.refundedCents ?? 0) > 0 && bookingDueCents(b) === 0) return 'Partly refunded';
+  return PAYMENT_LABEL[String(b.paymentStatus)] ?? String(b.paymentStatus);
 }
 
 const STATUS_TONE: Record<string, string> = {
@@ -61,6 +89,7 @@ export function MyBookingsView() {
   const { data: bookings = [], isLoading, error, refetch } = useMyMarketplaceBookings();
   const [checkout, setCheckout] = useState<CheckoutTarget | null>(null);
   const [cancelling, setCancelling] = useState<any>(null);
+  const [rating, setRating] = useState<any>(null);
   const cancel = useCancelMarketplaceBooking();
 
   // A reload or a return from a bank page carries the attempt id: reopen it from the server.
@@ -109,6 +138,8 @@ export function MyBookingsView() {
           />
         )}
       </Dialog>
+
+      {rating && <RateSellerDialog booking={rating} onClose={() => setRating(null)} />}
 
       <Dialog
         open={!!cancelling}
@@ -177,6 +208,7 @@ export function MyBookingsView() {
                 })
               }
               onCancel={() => setCancelling(b)}
+              onRate={() => setRating(b)}
             />
           ))}
         </ul>
@@ -185,7 +217,7 @@ export function MyBookingsView() {
   );
 }
 
-function BookingCard({ booking: b, onPay, onCancel }: { booking: any; onPay: () => void; onCancel: () => void }) {
+function BookingCard({ booking: b, onPay, onCancel, onRate }: { booking: any; onPay: () => void; onCancel: () => void; onRate: () => void }) {
   const [open, setOpen] = useState(false);
   const type = b.listing?.type ?? 'other';
   const Icon = type === 'transport_service' ? Bus : type === 'hotel_room' ? Hotel : ListChecks;
@@ -202,6 +234,9 @@ function BookingCard({ booking: b, onPay, onCancel }: { booking: any; onPay: () 
             <p className="truncate text-sm font-semibold text-gray-900">
               {b.listing?.name ?? 'Listing'}
             </p>
+            {b.listing?.vendor?.name && (
+              <p className="text-xs text-gray-700">Seller: {sellerLabel(b.listing.vendor)}</p>
+            )}
             <p className="text-xs text-gray-600">
               {b.partySize} {b.partySize === 1 ? 'person' : 'people'}
               {b.startDate && ` · ${new Date(b.startDate).toLocaleDateString()}`}
@@ -230,16 +265,23 @@ function BookingCard({ booking: b, onPay, onCancel }: { booking: any; onPay: () 
               )}
               data-testid="booking-payment-status"
             >
-              {PAYMENT_LABEL[b.paymentStatus] ?? b.paymentStatus}
+              {paymentLabel(b)}
             </span>
           </div>
         </div>
       </div>
 
+      <BookingMoneyLine booking={b} />
+
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {payable && (
           <Button variant="secondary" onClick={onPay}>
             {b.paymentStatus === 'PARTIAL' ? 'Pay the balance' : 'Pay booking'}
+          </Button>
+        )}
+        {mayRateSeller(b) && (
+          <Button variant="secondary" onClick={onRate}>
+            {b.rating ? `Your rating: ${b.rating.score} of 5. Change` : 'Rate the seller'}
           </Button>
         )}
         {customerMayCancel(b) && (
@@ -268,7 +310,7 @@ function BookingCard({ booking: b, onPay, onCancel }: { booking: any; onPay: () 
             value={b.createdAt ? new Date(b.createdAt).toLocaleDateString() : '—'}
           />
           <Detail label="Total" value={formatAmount(b.totalAmountCents, b.currency)} />
-          <Detail label="Payment" value={PAYMENT_LABEL[b.paymentStatus] ?? b.paymentStatus} />
+          <Detail label="Payment" value={paymentLabel(b)} />
           {b.notes && <Detail label="Notes" value={b.notes} wide />}
           <p className="col-span-2 text-xs text-gray-600 sm:col-span-4">
             Changes and cancellations are handled by the provider.{' '}
@@ -287,6 +329,34 @@ function BookingCard({ booking: b, onPay, onCancel }: { booking: any; onPay: () 
         </dl>
       )}
     </li>
+  );
+}
+
+/** The amounts behind the badge, shown when the badge alone does not say how much. */
+function BookingMoneyLine({ booking: b }: { booking: any }) {
+  const paid = Number(b.paidCents ?? 0);
+  const refunded = Number(b.refundedCents ?? 0);
+  const held = Number(b.heldCents ?? 0);
+  const amount = (cents: number) => formatAmount(cents, b.currency);
+  if (held > 0) {
+    return (
+      <p className="mt-3 rounded-lg bg-yellow-50 px-3 py-2 text-xs text-yellow-900">
+        A payment of {formatAmount(held, b.heldCurrency ?? b.currency)} is on hold and does not count towards this booking. The provider
+        has to refund it. Do not pay again.
+      </p>
+    );
+  }
+  const heldRefunded = Number(b.heldRefundedCents ?? 0);
+  if (b.paymentStatus !== 'PARTIAL' && !refunded && !heldRefunded) return null;
+  const parts: string[] = [];
+  if (heldRefunded) parts.push(`${formatAmount(heldRefunded, b.heldCurrency ?? b.currency)} that was on hold has been refunded`);
+  if (paid || refunded) parts.push(`Paid ${amount(paid)}`);
+  if (refunded) parts.push(`Refunded ${amount(refunded)}`);
+  if (canPayBooking(b)) parts.push(`Left to pay ${amount(bookingDueCents(b))}`);
+  return (
+    <p className="mt-3 text-xs text-gray-700" data-testid="booking-money">
+      {parts.join(' · ')}
+    </p>
   );
 }
 

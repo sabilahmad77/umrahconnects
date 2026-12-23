@@ -25,16 +25,40 @@ const UNKNOWN_OUTCOME =
 export const isGatewayPayment = (p: { gateway?: string | null }) =>
   PROVIDER_GATEWAYS.includes(String(p?.gateway ?? '').toLowerCase());
 
+/** Why the money kept differs from the amount asked for: a lost dispute, or a different capture. */
+export function PaymentDifferences({ payment: p, fallbackCurrency = 'SAR' }: { payment: any; fallbackCurrency?: string }) {
+  const currency = p.capturedCurrency ?? p.currency ?? fallbackCurrency;
+  const captured = p.capturedCents == null ? null : Number(p.capturedCents);
+  const lost = Number(p.chargebackCents ?? 0);
+  const differs = captured !== null && (captured !== Number(p.amountCents) || currency !== (p.currency ?? currency));
+  return (
+    <>
+      {differs && (
+        <span className="block text-xs font-normal text-orange-800">
+          {formatAmount(captured, currency)} actually taken
+        </span>
+      )}
+      {lost > 0 && (
+        <span className="block text-xs font-normal text-red-700">
+          −{formatAmount(lost, currency)} lost in a dispute
+        </span>
+      )}
+    </>
+  );
+}
+
 /**
- * Money captured after its booking or invoice was closed (F1): held, never counted,
- * and waiting for exactly one thing — its refund.
+ * Money captured after its booking or invoice was closed (F1), or in another amount than the
+ * payment asked for: held, never counted, and waiting for exactly one thing — its refund.
  */
 export const isHeldForRefund = (p: { status?: string; gatewayStatus?: string | null }) =>
-  p.status === 'DISPUTED' && p.gatewayStatus === 'CAPTURED_AFTER_CANCEL';
+  p.status === 'DISPUTED' && ['CAPTURED_AFTER_CANCEL', 'AMOUNT_MISMATCH'].includes(String(p.gatewayStatus));
 
 /** Captured money that can still be returned. */
 export const refundableCents = (p: {
   amountCents?: number;
+  /** What the provider took, when that differs from the amount. */
+  capturedCents?: number | null;
   refundedCents?: number;
   /** Taken back by lost disputes, so no longer refundable. */
   chargebackCents?: number;
@@ -42,7 +66,7 @@ export const refundableCents = (p: {
   gatewayStatus?: string | null;
 }) =>
   ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(String(p.status)) || isHeldForRefund(p)
-    ? Math.max(0, Number(p.amountCents ?? 0) - Number(p.refundedCents ?? 0) - Number(p.chargebackCents ?? 0))
+    ? Math.max(0, Number(p.capturedCents ?? p.amountCents ?? 0) - Number(p.refundedCents ?? 0) - Number(p.chargebackCents ?? 0))
     : 0;
 
 /**
@@ -64,7 +88,7 @@ export function RefundDialog({
   const gatewayRefund = useGatewayRefund();
   const manualRefund = useManualRefund();
   const refundable = refundableCents(payment);
-  const currency = payment.currency ?? 'SAR';
+  const currency = payment.capturedCurrency ?? payment.currency ?? 'SAR';
   // An earlier attempt on this payment that never got a definite answer: only repeating it is safe.
   const owner = getStoredUser()?.id;
   const [held, setHeld] = useState(() => heldRefund(payment.id, owner));
@@ -170,7 +194,7 @@ export function RefundDialog({
       <form onSubmit={submit} className="space-y-4" noValidate>
         <p className="text-sm text-gray-700">
           Refundable: <span className="font-semibold">{formatAmount(refundable, currency)}</span> of{' '}
-          {formatAmount(payment.amountCents, currency)}
+          {formatAmount(payment.capturedCents ?? payment.amountCents, currency)}
         </p>
         <label className="block space-y-1 text-sm font-medium text-gray-700">
           <span>Amount ({currency})</span>

@@ -93,9 +93,11 @@ describe('public account deletion page (C14, Play web link)', () => {
 describe('privacy policy states what is collected (C13)', () => {
   const html = () => renderToStaticMarkup(<PrivacyPage />);
   it('names the sensitive fields, documents, messages and security logs', () => {
-    for (const fact of ['passport number', 'date of birth', 'passport scans', 'direct messages', 'IP address', 'medical notes', 'licence numbers']) {
+    for (const fact of ['passport number', 'date of birth', 'passport scans', 'direct messages', 'IP address', 'health', 'licence numbers']) {
       expect(html()).toContain(fact);
     }
+    // The traveler record has no such fields; the page must not claim them.
+    for (const absent of ['national ID', 'medical notes']) expect(html()).not.toContain(absent);
   });
   it('names the service providers and the deletion steps', () => {
     for (const fact of ['Vercel', 'Cloudflare R2', 'Stripe', 'Google', '“Delete account”', 'href="/account/delete"']) expect(html()).toContain(fact);
@@ -138,7 +140,7 @@ describe('signup requires agreeing to the terms (C14)', () => {
     expect(signup).toMatch(/<label htmlFor="signup-terms"/);
   });
   it('Google sign-up starts only after the box is ticked, and otherwise leads to it', () => {
-    expect(signup).toMatch(/<GoogleButton href=\{acceptTerms \? googleStartUrl\(null, \{ acceptTerms: true \}\) : undefined\} onClick=\{askForTerms\}/);
+    expect(signup).toMatch(/<GoogleButton href=\{acceptTerms \? googleStartUrl\(returnTo, \{ acceptTerms: true \}\) : undefined\} onClick=\{askForTerms\}/);
     expect(signup).toMatch(/const askForTerms = \(\) => \{\s*touch\('terms'\);\s*document\.getElementById\('signup-terms'\)\?\.focus\(\);/);
   });
 });

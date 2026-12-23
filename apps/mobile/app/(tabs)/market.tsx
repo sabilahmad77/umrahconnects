@@ -9,7 +9,7 @@ import { usePagedList } from '@/hooks/use-api';
 import { ListState, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, useDebounced } from '@/components/ListControls';
 import { marketCategoryOf, marketFiltersLocally, marketListingParams, type MarketCategory } from '@/lib/pure/lists';
-import { formatMoney } from '@/lib/pure/payments';
+import { formatMoney, sellerOrganization, sellerScore } from '@/lib/pure/payments';
 import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { Text, TextInput } from '@/components/Type';
 
@@ -52,7 +52,9 @@ function MarketScreen() {
         title: l.name ?? 'Listing',
         sub: `${l.attributes?.city ?? l.city ?? 'Saudi Arabia'}${l.starRating ? ` · ${l.starRating}★` : ''}`,
         price: Number(priceCents) > 0 ? formatMoney(priceCents, l.currency) : 'On request', unit,
-        rating: l.vendor?.rating ?? null,
+        rating: sellerScore(l.vendor),
+        seller: l.vendor?.name ?? null,
+        organization: sellerOrganization(l.vendor),
         cat: c, tone: CAT_TONE[c],
 
         image: Array.isArray(l.imageUrls) ? l.imageUrls[0] : undefined,
@@ -113,6 +115,8 @@ function MarketScreen() {
             <View style={{ padding: spacing.md, gap: 4 }}>
               <Text style={s.cardTitle} numberOfLines={1}>{item.title}</Text>
               <Text style={s.cardSub} numberOfLines={1}>{item.sub}</Text>
+              {item.seller ? <Text style={s.cardSub} numberOfLines={1}>{item.seller}</Text> : null}
+              {item.organization ? <Text style={s.cardSub} numberOfLines={2}>Organization: {item.organization}</Text> : null}
               <View style={s.cardFoot}>
                 <Text style={s.price}>{item.price}<Text style={s.unit}>{item.unit}</Text></Text>
                 {item.rating != null ? (

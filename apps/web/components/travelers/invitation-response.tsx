@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { CheckCircle2, Link2 } from 'lucide-react';
 import { Alert, Button, Card, LoadingState, PageHeader } from '@/components/ui/system';
 import { useAuthContext } from '@/components/providers/auth-provider';
+import { forgetInvitation, pendingInvitation, rememberInvitation } from '@/lib/pending-invitation';
 import { useAnswerInvitation, usePreviewInvitation, type InvitationPreview } from '@/hooks/use-traveler-links';
 import { formatDate, invitationProblem, readInvitationToken } from './link-presentation';
 
@@ -12,9 +13,10 @@ type Phase = 'reading' | 'no-token' | 'checking' | 'ready' | 'problem' | 'accept
 
 /**
  * The page a trip invitation email opens (P06, D-022). The token is taken out
- * of the address bar straight away and kept only in memory; the server checks
- * that the signed-in traveler account has verified exactly the invited address
- * before it shows who invited them, and again before it links anything.
+ * of the address bar straight away and kept in memory, or in this browser while
+ * a new account confirms its email; the server checks that the signed-in
+ * traveler account has verified exactly the invited address before it shows who
+ * invited them, and again before it links anything.
  */
 export function InvitationResponse() {
   const { user, logout } = useAuthContext();
@@ -28,20 +30,14 @@ export function InvitationResponse() {
 
   const fail = (error: unknown) => {
     const body = (error as any)?.response?.data?.error;
+    // A new account confirms its email in another tab: keep the invitation for when it comes back.
+    if (body?.code === 'EMAIL_NOT_VERIFIED' && user) rememberInvitation(user.id, { path: '/travel-plan/link', token: token.current });
+    else if (body?.code) forgetInvitation();
     setProblem(invitationProblem(body?.code, typeof body?.message === 'string' ? body.message : undefined));
     setPhase('problem');
   };
 
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    token.current = readInvitationToken(window.location.search);
-    // Keep the single-use token out of the address bar, history and any Referer.
-    if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
-    if (!token.current) {
-      setPhase('no-token');
-      return;
-    }
+  const check = () => {
     setPhase('checking');
     // Promise form on purpose: React StrictMode's development remount detaches the
     // mutation observer, and per-call mutate() callbacks would then never fire.
@@ -49,6 +45,20 @@ export function InvitationResponse() {
       .mutateAsync(token.current)
       .then((data) => { setDetails(data); setPhase('ready'); })
       .catch(fail);
+  };
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const saved = pendingInvitation(user?.id);
+    token.current = readInvitationToken(window.location.search) || (saved?.path === '/travel-plan/link' ? saved.token : '');
+    // Keep the single-use token out of the address bar, history and any Referer.
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
+    if (!token.current) {
+      setPhase('no-token');
+      return;
+    }
+    check();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -56,6 +66,7 @@ export function InvitationResponse() {
     try {
       await answer.mutateAsync({ action, token: token.current });
       token.current = '';
+      forgetInvitation();
       setPhase(action === 'accept' ? 'accepted' : 'declined');
     } catch (error) {
       fail(error);
@@ -83,7 +94,12 @@ export function InvitationResponse() {
               <Button variant="secondary" onClick={() => { void logout(); }}>Sign out</Button>
             </div>
           )}
-          {problem.action === 'verify-email' && <p className="mt-2">Use “Resend verification email” at the top of this page if you need a new message.</p>}
+          {problem.action === 'verify-email' && (
+            <div className="mt-2 space-y-3">
+              <p>Use “Resend verification email” at the top of this page if you need a new message.</p>
+              <Button variant="secondary" onClick={check}>I have confirmed my email</Button>
+            </div>
+          )}
           {problem.action === 'travel-plan' && <Link href="/travel-plan" className="mt-3 inline-flex min-h-11 items-center font-semibold underline">Go to my travel plan</Link>}
         </Alert>
       )}
