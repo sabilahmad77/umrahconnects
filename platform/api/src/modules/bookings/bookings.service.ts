@@ -18,6 +18,7 @@ import { assertAllOwned, findOwned, requireId } from '../../common/tenant-scope'
 import { assertDateOrder, calendarDay, saudiToday } from '../../common/dates';
 import { assertVersion, NEXT_VERSION } from '../../common/edit-version';
 import { lockRows } from '../../common/row-lock';
+import { SOLE_TRAVELER_FIELDS, soleTraveler } from '../travelers/invoice-access';
 import { addBookingTraveler, announceListing, changeBooking } from './booking-changes';
 import { bookingSeats, claimPackageSeats, seatsTaken } from './package-seats';
 import { assertBookingOpen, moveBookingToGroup, releaseGroupPlace } from '../groups/group-enrolment';
@@ -449,19 +450,22 @@ export class BookingsService {
       if (raced) return raced;
       const fresh = await tx.booking.findFirstOrThrow({
         where: { id: bookingId, tenantId },
-        select: { status: true, totalAmountCents: true, paidAmountCents: true, currency: true, bookingRef: true, notes: true },
+        select: { status: true, totalAmountCents: true, paidAmountCents: true, currency: true, bookingRef: true, notes: true, ...SOLE_TRAVELER_FIELDS },
       });
       if (['CANCELLED', 'REFUNDED'].includes(String(fresh.status))) {
         throw new BadRequestException(`A ${fresh.status} booking cannot be invoiced`);
       }
       await assertNoOpenDispute(tx, tenantId, bookingId);
       const totalCents = Number(fresh.totalAmountCents ?? 0);
+      // Never somebody else than the person whose name was read above.
+      const sole = soleTraveler(fresh);
       const created = await tx.invoice.create({
         data: {
           tenantId,
           invoiceRef,
           bookingId,
           type: 'CUSTOMER',
+          pilgrimId: sole === leadPilgrimId ? sole : null,
           issuedToName,
           issuedAt,
           dueAt,
@@ -524,6 +528,8 @@ export class BookingsService {
       assertBookingOpen(current.status);
       const removed = await tx.bookingPilgrim.deleteMany({ where: { bookingId, pilgrimId } });
       if (!removed.count) throw new NotFoundException('Pilgrim is not attached to this booking');
+      // A draft is not theirs any more. An invoice already issued to them stays theirs.
+      await tx.invoice.updateMany({ where: { tenantId, bookingId, pilgrimId, type: 'CUSTOMER', status: 'DRAFT' }, data: { pilgrimId: null, ...NEXT_VERSION } });
       return current.status;
     });
     if (status !== 'DRAFT') await announceListing(this.notifications, tenantId, pilgrimId, false, actorUserId);

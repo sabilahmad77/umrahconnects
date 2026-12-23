@@ -48,8 +48,8 @@ describe('invoices on a traveler’s travel plan', () => {
 describe('who sees an invoice, as staff read it', () => {
   const [a, b] = [{ id: 'a', name: 'Amina' }, { id: 'b', name: 'Bilal' }];
   it('says why nobody sees it, or who does', () => {
-    expect(travelerNote({ traveler: null, chosen: false, linked: false, visible: false, choices: [a, b] }, 'ISSUED')).toMatch(/choose who it is for/);
-    const one = { traveler: a, chosen: true, linked: true, visible: true, choices: [a, b] };
+    expect(travelerNote({ traveler: null, linked: false, visible: false, choices: [a, b] }, 'ISSUED')).toMatch(/Choose who it is for/);
+    const one = { traveler: a, linked: true, visible: true, choices: [a, b] };
     expect(travelerNote(one, 'ISSUED')).toBe('Amina sees it in their own account.');
     expect(travelerNote({ ...one, visible: false }, 'DRAFT')).toMatch(/once it is issued/);
     expect(travelerNote({ ...one, visible: false }, 'VOID')).toMatch(/because it is void/);

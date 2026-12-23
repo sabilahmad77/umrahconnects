@@ -516,22 +516,16 @@ export function applicantBody(d: ReturnType<typeof applicantDraft>, opened: Retu
 
 export interface InvoiceTravelerView {
   traveler: { id: string; name: string } | null;
-  /** Chosen by the organization, or simply the booking's only traveler. */
-  chosen: boolean;
   linked: boolean;
   visible: boolean;
   choices: { id: string; name: string }[];
 }
 
-/** With one traveler there is nothing to choose, unless the booking alone does not settle it. */
-export const canChooseTraveler = (t: InvoiceTravelerView): boolean =>
-  t.choices.length > 1 || (t.choices.length === 1 && (t.chosen || !t.traveler));
-
 /** What staff read about who sees an invoice; the same words as on the website. */
 export function travelerNote(t: InvoiceTravelerView, status: string): string {
   if (!t.traveler) {
     return t.choices.length
-      ? 'No traveler sees it. The booking is for more than one person or was sold through a sub-agent, so choose who it is for.'
+      ? 'No traveler sees it. Choose who it is for.'
       : 'No traveler sees it, because no traveler is tied to it.';
   }
   if (!t.linked) return `It is for ${t.traveler.name}, who has not linked an account yet. Invite them from their traveler record.`;

@@ -28,7 +28,7 @@ import { saudiToday } from '../../common/dates';
 import { CUSTOMER_INVOICE, invoiceTotals, isOverdueInvoice, overdueInvoice } from './invoice-totals';
 import { LineItemDto } from './dto/finance.dto';
 import { displayName } from '../pilgrims/account-links/link-rules';
-import { isShownInvoice, soleTraveler } from '../travelers/invoice-access';
+import { isShownInvoice, SOLE_TRAVELER_FIELDS, soleTraveler } from '../travelers/invoice-access';
 
 /** Gateways driven by the payments module — refunds/edits must go through it. */
 const PROVIDER_GATEWAYS = new Set(['sandbox', 'stripe']);
@@ -250,18 +250,17 @@ export class FinanceService {
     return { ...this.normalizeInvoice(inv), issuer };
   }
 
-  /** The traveler an invoice belongs to, by the rule in invoice-access.ts, and the travelers on its booking. */
-  private async invoiceOwner(tenantId: string, inv: { bookingId: string | null; pilgrimId: string | null }) {
-    const booking = inv.bookingId
-      ? await this.prisma.booking.findFirst({
-          where: { id: inv.bookingId, tenantId },
-          select: { travelerCount: true, subAgentId: true, pilgrims: { select: { pilgrimId: true }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }] } },
-        })
-      : null;
-    return {
-      listed: booking?.pilgrims.map((p) => p.pilgrimId) ?? [],
-      travelerId: inv.pilgrimId ?? (booking ? soleTraveler(booking) : null),
-    };
+  /** The booking's travelers, and the one its invoice is for when it can only be one (invoice-access.ts). */
+  private async bookingTravelers(db: Pick<Tx, 'booking'>, tenantId: string, bookingId: string) {
+    const booking = await db.booking.findFirst({ where: { id: bookingId, tenantId }, select: SOLE_TRAVELER_FIELDS });
+    return { listed: booking?.pilgrims.map((p) => p.pilgrimId) ?? [], sole: booking ? soleTraveler(booking) : null };
+  }
+
+  /** Whom an invoice names after it moves to another booking, when the edit does not say. */
+  private async namedAfterMove(tenantId: string, current: { status: string; bookingId: string | null; pilgrimId: string | null }, bookingId: string) {
+    const { listed, sole } = await this.bookingTravelers(this.prisma, tenantId, bookingId);
+    if (current.pilgrimId) return listed.includes(current.pilgrimId) ? current.pilgrimId : null;
+    return current.status === 'DRAFT' && !current.bookingId ? sole : null;
   }
 
   /**
@@ -270,11 +269,10 @@ export class FinanceService {
    * issued again. A lost notice must not fail the change, which is already saved.
    */
   private async tellInvoiceTraveler(tenantId: string, before: any, after: any, actorUserId?: string) {
-    const given = ['type', 'bookingId', 'pilgrimId'].some((field) => before[field] !== after[field]);
-    if (!isShownInvoice(after) || (isShownInvoice(before) && !given)) return;
+    const travelerId: string | null = after.pilgrimId;
+    if (!travelerId || !isShownInvoice(after) || (isShownInvoice(before) && before.pilgrimId === travelerId)) return;
     try {
-      const { travelerId } = await this.invoiceOwner(tenantId, after);
-      if (!travelerId || !(await this.prisma.pilgrim.count({ where: { id: travelerId, tenantId, deletedAt: null } }))) return;
+      if (!(await this.prisma.pilgrim.count({ where: { id: travelerId, tenantId, deletedAt: null } }))) return;
       const issuer = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
       await this.notifications.notifyLinkedTravelers(tenantId, [travelerId], {
         actorUserId, type: 'BOOKING_STATUS', title: 'You have a new invoice',
@@ -293,7 +291,7 @@ export class FinanceService {
       select: { type: true, status: true, bookingId: true, pilgrimId: true },
     });
     if (!inv) throw new NotFoundException('Invoice not found');
-    const { listed, travelerId } = await this.invoiceOwner(tenantId, inv);
+    const listed = inv.bookingId ? (await this.bookingTravelers(this.prisma, tenantId, inv.bookingId)).listed : [];
     const people = await this.prisma.pilgrim.findMany({
       where: { tenantId, deletedAt: null, id: { in: inv.pilgrimId ? [...listed, inv.pilgrimId] : listed } },
       select: { id: true, firstNameEn: true, lastNameEn: true },
@@ -301,12 +299,10 @@ export class FinanceService {
     const choices = people
       .sort((a, b) => listed.indexOf(a.id) - listed.indexOf(b.id))
       .map((p) => ({ id: p.id, name: displayName(p.firstNameEn, p.lastNameEn) }));
-    const traveler = choices.find((c) => c.id === travelerId) ?? null;
+    const traveler = choices.find((c) => c.id === inv.pilgrimId) ?? null;
     const linked = !!traveler && (await this.prisma.pilgrimAccountLink.count({ where: { tenantId, pilgrimId: traveler.id, status: 'ACTIVE' } })) > 0;
     return {
       traveler,
-      /** Chosen by the organization, or simply the booking's only traveler. */
-      chosen: !!inv.pilgrimId,
       linked,
       visible: linked && isShownInvoice(inv),
       choices: inv.type === 'CUSTOMER' ? choices : [],
@@ -428,7 +424,8 @@ export class FinanceService {
           select: { id: true },
         });
         if (live) throw FinanceService.liveInvoiceConflict(live.id);
-        const created = await tx.invoice.create({ data });
+        const pilgrimId = dto.pilgrimId === undefined ? (await this.bookingTravelers(tx, tenantId, bookingId)).sole : dto.pilgrimId;
+        const created = await tx.invoice.create({ data: { ...data, pilgrimId } });
         return this.takeBookingMoney(tx, created, bookingId, createdBy);
       }, LOCKED_TX),
     );
@@ -794,6 +791,9 @@ export class FinanceService {
       bookingId: data.bookingId !== undefined ? data.bookingId : current.bookingId,
       type: data.type ?? current.type,
     };
+    if (next.bookingId && next.bookingId !== current.bookingId && data.pilgrimId === undefined) {
+      data.pilgrimId = await this.namedAfterMove(tenantId, current, next.bookingId);
+    }
     const relinked =
       next.bookingId !== current.bookingId ||
       (!!next.bookingId &&

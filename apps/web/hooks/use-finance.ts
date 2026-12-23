@@ -19,8 +19,6 @@ export function useInvoice(id?: string) {
 // ── Update invoice fields (customer, dates, notes; amounts while DRAFT) ──
 export interface InvoiceTraveler {
   traveler: { id: string; name: string } | null;
-  /** Chosen by the organization, or simply the booking's only traveler. */
-  chosen: boolean;
   linked: boolean;
   visible: boolean;
   choices: { id: string; name: string }[];

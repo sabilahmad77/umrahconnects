@@ -9,7 +9,7 @@ import { useApiAction, useInvoiceTraveler } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
-import { canChooseTraveler, travelerNote } from '@/lib/pure/operations';
+import { travelerNote } from '@/lib/pure/operations';
 import { colors, fontSize, spacing } from '@/lib/theme';
 
 /** Which traveler sees this invoice in their own account, and the choice of one for a booking with several. */
@@ -35,14 +35,14 @@ export function InvoiceTraveler({ invoice: inv }: { invoice: any }) {
       {!t ? <ErrorState compact error={query.error} onRetry={() => void query.refetch()} /> : (
         <>
           <Text style={s.meta}>{travelerNote(t, String(inv.status))}</Text>
-          {hasCapability(profile, 'finance:invoice:create') && canChooseTraveler(t)
-            ? <SmallButton title="Choose traveler" tone="quiet" onPress={() => { setError(null); setPicked(t.chosen ? (t.traveler?.id ?? '') : ''); }} /> : null}
+          {hasCapability(profile, 'finance:invoice:create') && t.choices.length
+            ? <SmallButton title="Choose traveler" tone="quiet" onPress={() => { setError(null); setPicked(t.traveler?.id ?? ''); }} /> : null}
         </>
       )}
       {t && picked !== null ? (
         <FormSheet title="Choose traveler" cta="Save" busy={save.isPending} error={error} onClose={() => setPicked(null)} onSubmit={submit}>
-          <Text style={s.meta}>They see the amounts and lines in their own account, never your notes. If their account is linked, they are told once, in the app and by email, when the invoice is issued.</Text>
-          <ChipPicker label="Traveler" options={['', ...names.keys()]} value={picked} onChange={setPicked} format={(id) => names.get(id) ?? 'Nobody chosen'} />
+          <Text style={s.meta}>They see the billed name, amounts and lines in their own account, never your notes. If their account is linked, they are told once, in the app and by email, when the invoice is issued.</Text>
+          <ChipPicker label="Traveler" options={['', ...names.keys()]} value={picked} onChange={setPicked} format={(id) => names.get(id) ?? 'Nobody'} />
         </FormSheet>
       ) : null}
     </Card>

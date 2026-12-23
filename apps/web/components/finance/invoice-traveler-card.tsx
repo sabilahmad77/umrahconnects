@@ -12,7 +12,7 @@ export function InvoiceTravelerCard({ inv, canEdit }: { inv: any; canEdit: boole
   const { data, error } = useInvoiceTraveler(inv.id);
   const update = useUpdateInvoice();
   const [picked, setPicked] = useState<string | null>(null);
-  const saved = data?.chosen ? (data.traveler?.id ?? '') : '';
+  const saved = data?.traveler?.id ?? '';
   const value = picked ?? saved;
 
   const save = async () => {
@@ -34,16 +34,16 @@ export function InvoiceTravelerCard({ inv, canEdit }: { inv: any; canEdit: boole
         : !data ? <p className="text-xs text-gray-600">Loading…</p> : (
           <div className="space-y-3">
             <p className="text-xs text-gray-700">{travelerNote(data, String(inv.status))}</p>
-            {canEdit && data.choices.length > 0 && (data.choices.length > 1 || data.chosen || !data.traveler) && (
+            {canEdit && data.choices.length > 0 && (
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-gray-600">
                   Choose the traveler
                   <Select className="mt-1" value={value} disabled={update.isPending} onChange={(e) => setPicked(e.target.value)}>
-                    <option value="">{data.choices.length > 1 || !data.traveler ? 'Nobody chosen' : 'Not chosen by hand'}</option>
+                    <option value="">Nobody</option>
                     {data.choices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </Select>
                 </label>
-                <p className="text-xs text-gray-600">They see the amounts and lines, never your notes. A traveler with a linked account is told once, in the app and by email, when the invoice is issued.</p>
+                <p className="text-xs text-gray-600">They see the billed name, amounts and lines, never your notes. A traveler with a linked account is told once, in the app and by email, when the invoice is issued.</p>
                 {value !== saved && <Button busy={update.isPending} onClick={() => { void save(); }}>Save traveler</Button>}
               </div>
             )}
@@ -57,7 +57,7 @@ export function InvoiceTravelerCard({ inv, canEdit }: { inv: any; canEdit: boole
 export function travelerNote(t: InvoiceTraveler, status: string): string {
   if (!t.traveler) {
     return t.choices.length
-      ? 'No traveler sees it. The booking is for more than one person or was sold through a sub-agent, so choose who it is for.'
+      ? 'No traveler sees it. Choose who it is for.'
       : 'No traveler sees it, because no traveler is tied to it.';
   }
   if (!t.linked) return `It is for ${t.traveler.name}, who has not linked an account yet. Invite them from their traveler record.`;
