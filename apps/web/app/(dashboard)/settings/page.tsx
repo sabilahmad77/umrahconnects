@@ -14,6 +14,7 @@ import { LinkedAccounts } from '@/components/settings/linked-accounts';
 import { PreferencesSection } from '@/components/settings/preferences-section';
 import { DeleteAccountSection } from '@/components/settings/delete-account';
 import { BlockedAccountsSection } from '@/components/settings/blocked-accounts';
+import { canOpenRoute } from '@/lib/workspace-access';
 
 const COMMUNITY_SLUG = 'umrah-connect-travelers';
 
@@ -102,6 +103,11 @@ export default function SettingsPage() {
             </div>
           ))}
         </dl>
+        {ready && canOpenRoute(user, '/team') && (
+          <Link href="/team" className="uc-button uc-button-secondary mr-3 mt-5">
+            Team and invitations
+          </Link>
+        )}
         {ready && can('core:tenant:update') && (
           <Link href="/onboarding" className="uc-button uc-button-secondary mt-5">
             Organization profile and verification

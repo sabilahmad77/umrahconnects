@@ -1,11 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertTriangle, CheckCircle2, ChevronLeft, Mail } from 'lucide-react-native';
 import { apiClient, describeApiError } from '@/lib/api';
 import { PrimaryButton } from '@/components/brand';
 import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
+import { FormScreen, FormScroll } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 /**
  * `POST /auth/forgot-password`. The confirmation is the same whether or not an
@@ -43,8 +45,8 @@ export default function ForgotPasswordScreen() {
 
   return (
     <SafeAreaView style={s.container} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+      <FormScreen>
+        <FormScroll contentContainerStyle={s.scroll}>
           <Pressable onPress={toSignIn} hitSlop={10} style={s.back} accessibilityRole="button" accessibilityLabel="Back">
             <ChevronLeft color={colors.gray700} size={22} />
             <Text style={s.backText}>Sign in</Text>
@@ -81,8 +83,8 @@ export default function ForgotPasswordScreen() {
             </>
           )}
           {sent ? <PrimaryButton title="Back to sign in" onPress={toSignIn} /> : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScroll>
+      </FormScreen>
     </SafeAreaView>
   );
 }

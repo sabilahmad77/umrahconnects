@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { CalendarCheck2 } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, RequireModule, useRefresh } from '@/components/States';
@@ -9,6 +9,7 @@ import { describeApiError } from '@/lib/api';
 import { humanize } from '@/lib/pure/documents';
 import { formatMoney, providerBookingMoves } from '@/lib/pure/payments';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 const STATUSES = ['PENDING', 'CONFIRMED', 'PAID', 'COMPLETED', 'CANCELLED', 'REFUNDED'];
 const STATUS_TONE: Record<string, any> = { PENDING: 'yellow', CONFIRMED: 'blue', PAID: 'green', COMPLETED: 'purple', CANCELLED: 'red', REFUNDED: 'gray' };

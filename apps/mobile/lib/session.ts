@@ -13,6 +13,8 @@ import { parseProfile, type Profile } from './pure/access';
 const ACCESS_KEY = 'uc.session.accessToken';
 const REFRESH_KEY = 'uc.session.refreshToken';
 const PROFILE_KEY = 'uc.session.profile';
+/** Written on the first start of an install. AsyncStorage goes away with the app; the iOS Keychain does not. */
+const INSTALL_KEY = 'uc.install';
 
 /** Keys written by earlier builds (tokens in plain AsyncStorage, a client-side persona, an API override). */
 const LEGACY_ASYNC_KEYS = ['umrah.accessToken', 'umrah.refreshToken', 'umrah.currentUser', 'uc.apiBaseUrl'];
@@ -39,6 +41,28 @@ export async function purgeLegacyStorage(): Promise<void> {
     await AsyncStorage.multiRemove(LEGACY_ASYNC_KEYS);
   } catch {
     // Nothing to remove, or storage unavailable; neither blocks start-up.
+  }
+}
+
+/**
+ * iOS keeps Keychain items when an app is deleted, so without this a reinstalled app would open
+ * signed in as whoever used it before. Tokens with no trace of this install beside them are deleted.
+ * A cached profile counts as a trace: it keeps people signed in when they update from a build
+ * that did not write the marker.
+ */
+export async function dropTokensOfDeletedInstall(): Promise<void> {
+  try {
+    const entries = await AsyncStorage.multiGet([INSTALL_KEY, PROFILE_KEY]);
+    if (entries[0]?.[1]) return;
+    if (!entries[1]?.[1]) {
+      await Promise.all([
+        SecureStore.deleteItemAsync(ACCESS_KEY, SECURE_OPTIONS),
+        SecureStore.deleteItemAsync(REFRESH_KEY, SECURE_OPTIONS),
+      ]);
+    }
+    await AsyncStorage.setItem(INSTALL_KEY, '1');
+  } catch {
+    // Storage unavailable: nothing was marked, so the next start checks again.
   }
 }
 

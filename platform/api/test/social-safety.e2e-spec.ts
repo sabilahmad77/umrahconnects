@@ -1,11 +1,11 @@
 import { randomUUID } from 'crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { api, createTestApp, TestContext } from './app';
 import { Actor, bearer, buildWorld, World } from './fixtures';
 
 /**
  * Safety (Google Play User Generated Content policy), end to end over HTTP:
- * reports of posts, comments, messages and users; user blocks; the platform
+ * reports of posts, comments, messages, group discussions and users; user blocks; the platform
  * moderation queue; feed search; and the user ids clients need to block or
  * report. Every refusal is followed by a database read proving nothing changed.
  */
@@ -19,6 +19,7 @@ describe('social safety: reports, blocks, moderation queue and feed search', () 
   let w: World;
   /** Staff of another organization who never used the community: no social account. */
   let outsiderId: string;
+  const startedAt = new Date();
 
   beforeAll(async () => {
     ctx = await createTestApp();
@@ -36,7 +37,11 @@ describe('social safety: reports, blocks, moderation queue and feed search', () 
 
   afterAll(async () => {
     if (ctx) {
-      // Leave no block or suspension behind for the next spec file.
+      // Leave no block, suspension or direct message behind for the next spec file.
+      const mine = { createdAt: { gte: startedAt } };
+      await ctx.prisma.notification.deleteMany({ where: { ...mine, type: 'MESSAGE' } });
+      await ctx.prisma.message.deleteMany({ where: mine });
+      await ctx.prisma.conversation.deleteMany({ where: mine });
       const ids = [w.travelerA.id, w.travelerB.id, w.opA.id, w.hotelA.id];
       await ctx.prisma.userBlock.deleteMany({ where: { OR: [{ blockerUserId: { in: ids } }, { blockedUserId: { in: ids } }] } });
       await ctx.prisma.socialAccount.updateMany({ where: { userId: { in: ids } }, data: { isSuspended: false } });
@@ -404,6 +409,195 @@ describe('social safety: reports, blocks, moderation queue and feed search', () 
       await ok(w.travelerA, 'delete', `/social/posts/${p.id}`);
       expect((await restore(w.superAdmin, id)).status).toBe(201);
       expect((await call(w.travelerB, 'get', `/social/posts/${p.id}`)).status).toBe(404);
+    });
+  });
+
+  describe('group discussions', () => {
+    let group: { id: string };
+    let groupPost: { id: string };
+    let groupComment: { id: string };
+    const postsSeenBy = (a: Actor) => ok(a, 'get', `/groups/${group.id}/posts?limit=50`);
+    const commentIds = async (a: Actor) => (await ok(a, 'get', `/groups/posts/${groupPost.id}/comments`)).map((c: any) => c.id);
+    const decide = (id: string, body: Record<string, unknown>) => ok(w.superAdmin, 'patch', `/social/reports/${id}`, body);
+
+    beforeEach(async () => {
+      group = await ok(w.opA, 'post', '/groups', { name: `Safety ${uniq()}`, visibility: 'PRIVATE' });
+      await ctx.prisma.groupMember.createMany({
+        data: [w.travelerA, w.travelerB].map((a) => ({ groupId: group.id, userId: a.id, role: 'MEMBER', status: 'ACTIVE' })),
+      });
+      groupPost = await ok(w.travelerA, 'post', `/groups/${group.id}/posts`, { body: `rude post ${uniq()}` });
+      groupComment = await ok(w.travelerA, 'post', `/groups/posts/${groupPost.id}/comments`, { body: `rude comment ${uniq()}` });
+    });
+
+    it('members and the managing organization report; repeats return the open report; own content is refused', async () => {
+      for (const [targetType, targetId] of [['group_post', groupPost.id], ['group_comment', groupComment.id]]) {
+        const body = { targetType, targetId, reason: 'abuse' };
+        const first = await report(w.travelerB, body);
+        expect(first.status).toBe(201);
+        expect(first.body.data).toMatchObject({ targetType, targetId, status: 'open' });
+        expect((await report(w.travelerB, body)).body.data.id).toBe(first.body.data.id);
+        expect((await report(w.opA, body)).status).toBe(201);
+        expect((await report(w.travelerA, body)).status).toBe(400);
+        const [row] = await reportsBy(w.travelerB, targetId);
+        expect(row.targetUserId).toBe(w.travelerA.id);
+        expect(await reportsBy(w.travelerA, targetId)).toHaveLength(0);
+      }
+    });
+
+    it('answers 404 to anyone who cannot read the group, to a former member, and to a mismatched type', async () => {
+      const refused = async (a: Actor, targetType: string, targetId: string) => {
+        expect((await report(a, { targetType, targetId, reason: 'spam' })).status, `${a.email} ${targetType}`).toBe(404);
+        expect(await reportsBy(a, targetId)).toHaveLength(0);
+      };
+      for (const a of [w.opB, w.hotelA]) {
+        await refused(a, 'group_post', groupPost.id);
+        await refused(a, 'group_comment', groupComment.id);
+      }
+      await ctx.prisma.groupMember.updateMany({ where: { groupId: group.id, userId: w.travelerB.id }, data: { status: 'REMOVED' } });
+      await refused(w.travelerB, 'group_post', groupPost.id);
+      await refused(w.travelerB, 'group_comment', groupComment.id);
+      await refused(w.opA, 'group_comment', groupPost.id);
+      await refused(w.opA, 'post', groupPost.id);
+      await refused(w.opA, 'group_post', randomUUID());
+    });
+
+    it('a moderator removes a group comment and post for everyone, then restores them', async () => {
+      const onComment = (await report(w.travelerB, { targetType: 'group_comment', targetId: groupComment.id, reason: 'abuse' })).body.data;
+      const onPost = (await report(w.travelerB, { targetType: 'group_post', targetId: groupPost.id, reason: 'abuse' })).body.data;
+      const second = (await report(w.opA, { targetType: 'group_post', targetId: groupPost.id, reason: 'spam' })).body.data;
+      const queued = async (id: string) =>
+        (await ok(w.superAdmin, 'get', '/social/reports?limit=100')).items.find((r: any) => r.id === id);
+      expect(await queued(onComment.id)).toMatchObject({
+        target: { excerpt: expect.stringContaining('rude comment'), hidden: false }, targetUser: { userId: w.travelerA.id },
+      });
+
+      await decide(onComment.id, { status: 'actioned', hideTarget: true });
+      for (const a of [w.travelerA, w.travelerB, w.opA]) expect(await commentIds(a), a.email).toEqual([]);
+      expect((await postsSeenBy(w.travelerB)).items[0].commentCount).toBe(0);
+
+      await decide(onPost.id, { status: 'actioned', hideTarget: true });
+      expect((await queued(second.id)).status).toBe('actioned');
+      expect((await queued(onPost.id)).target).toMatchObject({ hidden: true });
+      for (const a of [w.travelerA, w.travelerB, w.opA]) {
+        expect(await postsSeenBy(a), a.email).toMatchObject({ items: [], total: 0 });
+        expect((await call(a, 'get', `/groups/posts/${groupPost.id}/comments`)).status).toBe(404);
+        expect((await call(a, 'post', `/groups/posts/${groupPost.id}/comments`, { body: 'still here?' })).status).toBe(404);
+      }
+      expect((await ok(w.opA, 'get', `/groups/${group.id}`))._count.posts).toBe(0);
+
+      await ok(w.superAdmin, 'post', `/social/reports/${onPost.id}/restore`, { reason: 'Removed by mistake' });
+      await ok(w.superAdmin, 'post', `/social/reports/${onComment.id}/restore`, { reason: 'Removed by mistake' });
+      expect((await postsSeenBy(w.travelerB)).items).toEqual([expect.objectContaining({ id: groupPost.id, commentCount: 1 })]);
+      expect(await commentIds(w.travelerB)).toEqual([groupComment.id]);
+    });
+
+    it('dismissing leaves the group post in place', async () => {
+      const filed = (await report(w.travelerB, { targetType: 'group_post', targetId: groupPost.id, reason: 'other' })).body.data;
+      expect((await decide(filed.id, { status: 'dismissed' })).status).toBe('dismissed');
+      expect((await postsSeenBy(w.travelerB)).total).toBe(1);
+    });
+
+    it('a suspended member reads the group but cannot write in it', async () => {
+      await ctx.prisma.socialAccount.updateMany({ where: { userId: w.travelerA.id }, data: { isSuspended: true } });
+      try {
+        for (const path of [`/groups/${group.id}/posts`, `/groups/posts/${groupPost.id}/comments`]) {
+          const res = await call(w.travelerA, 'post', path, { body: 'again' });
+          expect(res.status, path).toBe(403);
+          expect(JSON.stringify(res.body)).toContain('ACCOUNT_SUSPENDED');
+        }
+        expect((await postsSeenBy(w.travelerA)).total).toBe(1);
+        expect(await ctx.prisma.groupPostComment.count({ where: { postId: groupPost.id } })).toBe(1);
+      } finally {
+        await ctx.prisma.socialAccount.updateMany({ where: { userId: w.travelerA.id }, data: { isSuspended: false } });
+      }
+    });
+
+    it('a block hides that person in the discussion from the blocker only, and they can still be reported', async () => {
+      const reply = await ok(w.travelerB, 'post', `/groups/posts/${groupPost.id}/comments`, { body: 'mine' });
+      const other = await ok(w.opA, 'post', `/groups/${group.id}/posts`, { body: 'Bus leaves at 6' });
+      await ok(w.travelerA, 'post', `/groups/posts/${other.id}/comments`, { body: 'rude again' });
+      await ok(w.travelerB, 'post', '/social/blocks', { userId: w.travelerA.id });
+      await ok(w.opA, 'post', '/social/blocks', { userId: w.travelerA.id });
+      try {
+        const seen = await postsSeenBy(w.travelerB);
+        expect(seen).toMatchObject({ total: 1, items: [{ id: other.id, commentCount: 0 }] });
+        expect(await commentIds(w.travelerB)).toEqual([reply.id]);
+        // The group's managers keep seeing everything, whoever they blocked.
+        expect((await postsSeenBy(w.opA)).total).toBe(2);
+        expect((await postsSeenBy(w.travelerA)).total).toBe(2);
+        expect((await report(w.travelerB, { targetType: 'group_post', targetId: groupPost.id, reason: 'abuse' })).status).toBe(201);
+      } finally {
+        await unblockAll(w.travelerB);
+        await unblockAll(w.opA);
+      }
+    });
+  });
+
+  describe('word filter', () => {
+    const insults = ['you BITCH', 'يا شَرموطة'];
+    const refusedText = async (a: Actor, method: Method, path: string, body: Record<string, unknown>) => {
+      const res = await call(a, method, path, body);
+      expect(res.status, `${method} ${path}`).toBe(400);
+      expect(res.body.error).toMatchObject({ code: 'CONTENT_NOT_ALLOWED', message: expect.stringContaining('Please edit it and try again') });
+    };
+
+    it('refuses a blocked word in new and edited posts, tags and comments, and stores nothing', async () => {
+      const mine = await post(w.travelerA, { content: 'Umrah tips' });
+      const comment = await ok(w.travelerA, 'post', `/social/posts/${mine.id}/comments`, { content: 'More soon' });
+      const count = () => Promise.all([ctx.prisma.post.count(), ctx.prisma.comment.count()]);
+      const before = await count();
+      for (const text of insults) {
+        await refusedText(w.travelerA, 'post', '/social/posts', { type: 'UPDATE', content: text });
+        await refusedText(w.travelerA, 'put', `/social/posts/${mine.id}`, { content: text });
+        await refusedText(w.travelerA, 'post', `/social/posts/${mine.id}/comments`, { content: text });
+        await refusedText(w.travelerA, 'put', `/social/posts/${mine.id}/comments/${comment.id}`, { content: text });
+      }
+      await refusedText(w.travelerA, 'post', '/social/posts', { type: 'UPDATE', content: 'fine', tags: ['bitch'] });
+      expect(await count()).toEqual(before);
+      expect((await ctx.prisma.post.findUniqueOrThrow({ where: { id: mine.id } })).body).toBe('Umrah tips');
+      expect((await ctx.prisma.comment.findUniqueOrThrow({ where: { id: comment.id } })).body).toBe('More soon');
+    });
+
+    it('refuses a blocked word in group discussions, from managers too', async () => {
+      const group = await ok(w.opA, 'post', '/groups', { name: `Filter ${uniq()}`, visibility: 'PRIVATE' });
+      const first = await ok(w.opA, 'post', `/groups/${group.id}/posts`, { body: 'الحافلة بعد صلاة الفجر' });
+      for (const body of insults) {
+        await refusedText(w.opA, 'post', `/groups/${group.id}/posts`, { body });
+        await refusedText(w.opA, 'post', `/groups/posts/${first.id}/comments`, { body });
+      }
+      expect(await ctx.prisma.groupPost.count({ where: { groupId: group.id } })).toBe(1);
+      expect(await ctx.prisma.groupPostComment.count({ where: { postId: first.id } })).toBe(0);
+    });
+
+    it('platform administrators maintain the list; a change applies at once and is audited', async () => {
+      const word = `zz${uniq()}`;
+      const old = await post(w.travelerA, { content: `before ${word}` });
+      const added = await ok(w.superAdmin, 'post', '/social/blocked-terms', { term: ` ${word.toUpperCase()} ` });
+      expect((await ok(w.superAdmin, 'get', '/social/blocked-terms')).map((t: any) => t.id)).toContain(added.id);
+      expect((await call(w.superAdmin, 'post', '/social/blocked-terms', { term: word })).status).toBe(409);
+      await refusedText(w.travelerB, 'post', '/social/posts', { type: 'UPDATE', content: `a ${word}!` });
+      // An older post keeps its text, and its other settings can still change.
+      await ok(w.travelerA, 'put', `/social/posts/${old.id}`, { content: `before ${word}`, visibility: 'PUBLIC' });
+
+      await ok(w.superAdmin, 'delete', `/social/blocked-terms/${added.id}`);
+      expect((await call(w.superAdmin, 'delete', `/social/blocked-terms/${added.id}`)).status).toBe(404);
+      await post(w.travelerB, { content: `a ${word}!` });
+      const log = await ctx.prisma.auditLog.findMany({ where: { resource: 'blocked_term', resourceId: added.id } });
+      expect(log.map((l) => l.action).sort()).toEqual(['CREATE', 'DELETE']);
+    });
+
+    it('nobody else reads or changes the list, and unusable terms are refused', async () => {
+      const [any] = await ok(w.superAdmin, 'get', '/social/blocked-terms');
+      const before = await ctx.prisma.blockedTerm.count();
+      for (const a of [w.travelerA, w.opA, w.hotelA]) {
+        expect((await call(a, 'get', '/social/blocked-terms')).status).toBe(403);
+        expect((await call(a, 'post', '/social/blocked-terms', { term: 'umrah' })).status).toBe(403);
+        expect((await call(a, 'delete', `/social/blocked-terms/${any.id}`)).status).toBe(403);
+      }
+      for (const term of ['', ' a ', '!!!', 'aaaa', 'x'.repeat(101)]) {
+        expect((await call(w.superAdmin, 'post', '/social/blocked-terms', { term })).status, term).toBe(400);
+      }
+      expect(await ctx.prisma.blockedTerm.count()).toBe(before);
     });
   });
 
