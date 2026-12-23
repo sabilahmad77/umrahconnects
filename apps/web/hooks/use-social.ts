@@ -146,11 +146,16 @@ export function useSocialPost(postId?: string) {
   });
 }
 
-export function useSavedPosts(enabled = true) {
-  return useQuery({
+/** Saved posts as pages ("Load more"), newest save first. */
+export function useSavedPosts(limit = 20) {
+  return useInfiniteQuery({
     queryKey: ['social', 'saved'],
-    enabled,
-    queryFn: async () => (await apiClient.get('/social/saved-posts')).data.data as SocialPost[],
+    queryFn: async ({ pageParam }) => {
+      const { data } = await apiClient.get('/social/saved-posts', { params: { page: pageParam, limit } });
+      return { items: data.data, ...data.meta } as Paged<SocialPost>;
+    },
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
   });
 }
 

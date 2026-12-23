@@ -646,6 +646,8 @@ model Pilgrim {
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([tenantId, familyGroupId])
+  @@index([tenantId, createdAt])
+  @@index([familyGroupId])
   @@map("pilgrims")
   @@schema("plugin_crm")
 }
@@ -842,6 +844,8 @@ model Booking {
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([bookingRef])
+  @@index([tenantId, createdAt])
+  @@index([packageId])
   @@map("bookings")
   @@schema("plugin_booking")
 }
@@ -970,6 +974,7 @@ model Room {
 
   @@index([hotelId])
   @@index([hotelId, status])
+  @@index([roomTypeId])
   @@map("rooms")
   @@schema("plugin_hotel")
 }
@@ -1005,6 +1010,7 @@ model HotelBooking {
   @@index([tenantId])
   @@index([hotelId, status])
   @@index([tenantId, checkIn])
+  @@index([tenantId, createdAt])
   @@map("hotel_bookings")
   @@schema("plugin_hotel")
 }
@@ -1114,6 +1120,7 @@ model VisaApplication {
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([pilgrimId])
+  @@index([tenantId, createdAt])
   @@map("visa_applications")
   @@schema("plugin_visa")
 }
@@ -1625,6 +1632,7 @@ model Payment {
   @@index([gateway, gatewayRef])
   @@index([listingBookingId])
   @@index([payerUserId])
+  @@index([invoiceId])
   @@map("payments")
   @@schema("plugin_finance")
 }
@@ -2165,6 +2173,7 @@ model SavedPost {
 
   @@unique([accountId, postId])
   @@index([accountId, savedAt(sort: Desc)])
+  @@index([postId])
   @@map("saved_posts")
   @@schema("social")
 }
@@ -2256,6 +2265,8 @@ model Reaction {
 
   @@unique([accountId, postId, type])
   @@unique([accountId, commentId, type])
+  @@index([postId, type])
+  @@index([commentId])
   @@map("reactions")
   @@schema("social")
 }
@@ -2268,6 +2279,7 @@ model Follow {
   createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz
 
   @@id([followerId, followedId])
+  @@index([followedId])
   @@map("follows")
   @@schema("social")
 }
@@ -2283,6 +2295,7 @@ model Conversation {
 
   messages Message[]
 
+  @@index([participants(ops: JsonbPathOps)], type: Gin)
   @@map("conversations")
   @@schema("social")
 }
@@ -2300,6 +2313,7 @@ model Message {
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz
 
   @@index([conversationId, createdAt])
+  @@index([senderId])
   @@map("messages")
   @@schema("social")
 }
@@ -2317,6 +2331,8 @@ model PostReport {
   resolution String?       @db.VarChar(50) // REMOVED, NO_ACTION, SHADOW_BAN, SUSPEND
   createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz
 
+  @@index([postId])
+  @@index([reporterId])
   @@map("post_reports")
   @@schema("social")
 }
@@ -2596,6 +2612,7 @@ model AuditLog {
   @@index([tenantId, occurredAt])
   @@index([actorId])
   @@index([resource, resourceId])
+  @@index([occurredAt])
   @@map("audit_logs")
   @@schema("audit")
 }

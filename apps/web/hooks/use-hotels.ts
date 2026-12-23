@@ -188,14 +188,31 @@ export function useRoomAvailability(hotelId?: string, stay?: { checkIn?: string;
 }
 
 // ── Hotel bookings ──
-export function useHotelBookings(params?: { hotelId?: string; status?: string }) {
+export interface HotelBookingFilter { hotelId?: string; status?: string; search?: string; page?: number; limit?: number }
+export interface HotelBookingPage { items: any[]; total: number; page: number; limit: number; totalPages: number }
+
+async function fetchHotelBookings(params?: HotelBookingFilter): Promise<HotelBookingPage> {
+  const { data } = await apiClient.get('/hotels/bookings', { params });
+  return { items: data.data, ...data.meta };
+}
+
+/** One page of bookings, newest first; the previous page stays on screen while the next loads. */
+export function useHotelBookings(params?: HotelBookingFilter) {
   return useQuery({
     queryKey: ['hotels', 'bookings', params],
-    queryFn: async () => {
-      const { data } = await apiClient.get('/hotels/bookings', { params });
-      return data.data as any[];
-    },
+    queryFn: () => fetchHotelBookings(params),
+    placeholderData: (previous) => previous,
   });
+}
+
+/** Every booking that matches, for the CSV export. */
+export async function fetchAllHotelBookings(filter: Omit<HotelBookingFilter, 'page' | 'limit'>) {
+  const items: any[] = [];
+  for (let page = 1; ; page += 1) {
+    const result = await fetchHotelBookings({ ...filter, page, limit: 200 });
+    items.push(...result.items);
+    if (page >= result.totalPages) return items;
+  }
 }
 
 export function useHotelBooking(id?: string) {
