@@ -15,10 +15,10 @@ const sources = ['app', 'components'].flatMap((dir) =>
     .map((name) => ({ file: `${dir}/${name}`, text: readFileSync(new URL(`${dir}/${name}`, ROOT), 'utf8') })),
 );
 
-/** Every opening tag of the named components, with its attributes and whether it closes itself. */
+/** Every opening tag of the named components, with its attributes. A type such as `useRef<FlatList>` is not a tag. */
 function openingTags(text: string, names: string[]): { attributes: string; end: number; name: string; line: number }[] {
   const tags: { attributes: string; end: number; name: string; line: number }[] = [];
-  for (const match of text.matchAll(new RegExp(`<(${names.join('|')})(?=[\\s>])`, 'g'))) {
+  for (const match of text.matchAll(new RegExp(`(?<!\\w)<(${names.join('|')})(?=[\\s>])`, 'g'))) {
     const start = match.index + match[0].length;
     let depth = 0;
     let end = start;
@@ -63,6 +63,16 @@ test('every text field has a label that stays once it is filled in', () => {
         .filter(({ attributes }) => !attributes.includes('accessibilityLabel'))
         .map(({ line }) => `${file}:${line}`),
     );
+  assert.deepEqual(missing, []);
+});
+
+test('the first tap works while the keyboard is open', () => {
+  // Without this, any list or page around the button, even one behind an open form, takes the first tap to close the keyboard.
+  const missing = sources.flatMap(({ file, text }) =>
+    openingTags(text, ['(?:Animated\\.)?(?:ScrollView|FlatList|SectionList|VirtualizedList)'])
+      .filter(({ attributes }) => !attributes.includes('keyboardShouldPersistTaps="handled"'))
+      .map(({ line }) => `${file}:${line}`),
+  );
   assert.deepEqual(missing, []);
 });
 

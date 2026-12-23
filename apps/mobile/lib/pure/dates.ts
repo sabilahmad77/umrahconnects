@@ -52,6 +52,15 @@ export function typedMoment(day: string, time: string): string | undefined | nul
   return new Date(year, month - 1, date, Number(m[1]), Number(m[2])).toISOString();
 }
 
+/** The end of a typed day on this phone, as an ISO moment: something valid until a day still counts all through it. */
+export function endOfDay(day: string): string {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date, 23, 59, 59).toISOString();
+}
+
+/** Today on this phone, as YYYY-MM-DD. */
+export const todayLocal = (now = new Date()): string => momentFields(now.toISOString()).day;
+
 /** The local day and time of an API moment, for form fields. */
 export function momentFields(iso?: string | null): { day: string; time: string } {
   const date = new Date(iso ?? '');

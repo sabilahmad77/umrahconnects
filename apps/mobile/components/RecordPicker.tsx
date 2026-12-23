@@ -54,6 +54,8 @@ function PickerSheet({ label, value, onChange, describe, path, params, items: gi
   const query = useDebounced(search.trim());
   const list = usePagedList(['picker', path], path ?? '', { ...params, ...(searchable && query ? { search: query } : {}) }, { enabled: !!path });
   const rows = (given ?? list.items).filter((item: any) => !usable || usable(item) || item.id === value?.id);
+  // Counting records that cannot be chosen would promise rows that are not on the list.
+  const hidden = given ? 0 : list.items.length - rows.length;
   const choose = (item: any | null) => { onChange(item); onClose(); };
   return (
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
@@ -76,7 +78,7 @@ function PickerSheet({ label, value, onChange, describe, path, params, items: gi
           }
           renderItem={({ item }) => <Row {...describe(item)} selected={item.id === value?.id} onPress={() => choose(item)} />}
           ListEmptyComponent={given ? <Text style={s.empty}>{empty}</Text> : <ListState query={list} empty={{ title: query ? 'Nothing matches your search' : empty }} />}
-          ListFooterComponent={given ? null : <PagedFooter loaded={list.items.length} total={list.total} hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} failed={list.isFetchNextPageError} onMore={() => void list.fetchNextPage()} />}
+          ListFooterComponent={given ? null : <PagedFooter loaded={rows.length} total={list.total == null ? list.total : list.total - hidden} hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} failed={list.isFetchNextPageError} onMore={() => void list.fetchNextPage()} />}
         />
       </SheetBody>
     </Modal>

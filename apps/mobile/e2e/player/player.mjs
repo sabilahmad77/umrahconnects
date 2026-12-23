@@ -3,7 +3,8 @@
  * commands the flows use, with Maestro's meaning, and refuses any other.
  *
  * A driver offers: size, tree(), tapAt(x, y), type(text), key('Enter'), erase(count), swipe(from, to, ms),
- * launch({ clear }), screenshot(file). tree() lists what is on the screen from back to front:
+ * launch({ clear }), screenshot(file), check(). check() and tree() throw when the app has closed since launch(), so that
+ * a crash never passes for a fresh start. tree() lists what is on the screen from back to front:
  * { id, text, box: [left, top, right, bottom], field, keyboard, depth }, each parent before its children.
  */
 import { dirname, resolve } from 'node:path';
@@ -180,6 +181,8 @@ export async function playFlow(file, driver, startEnv, log = () => {}) {
   const env = { ...startEnv };
   for (const [k, v] of Object.entries(flow.settings.env ?? {})) env[k] = fill(v, env);
   await steps(flow.steps, env, file);
+  // The last steps may only have looked for something that a closed app does not show either.
+  await driver.check?.();
 }
 
 /** Everything wrong with a flow that shows without a device: unreadable files, unknown commands, missing shared steps. */

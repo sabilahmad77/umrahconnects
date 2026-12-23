@@ -97,6 +97,8 @@ describe('notifications reach the people they concern', () => {
     expect(await inbox(w.travelerB)).toEqual(['Your trip booking is confirmed → /travel-plan', 'Your visa application was rejected → /travel-plan']);
     const told = await ctx.prisma.notification.findMany({ where: { recipientId: w.travelerB.id, createdAt: { gte: start } } });
     expect(JSON.stringify(told)).not.toContain('photo unreadable');
+    // Other files share this traveler and expect no linked trips.
+    await ctx.prisma.pilgrimAccountLink.deleteMany({ where: { pilgrimId: pilgrim.id } });
   });
 
   it('a former colleague is told they were removed and hears nothing more; the team does', async () => {
