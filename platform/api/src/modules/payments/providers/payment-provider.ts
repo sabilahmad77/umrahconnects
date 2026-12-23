@@ -91,6 +91,8 @@ export interface WebhookVerification {
   reference?: string;
   /** refund_failed only: the provider's id of the refund that failed. */
   refundRef?: string;
+  /** disputed / dispute_closed: the provider's id of the dispute; `amountCents` is the disputed part. */
+  disputeRef?: string;
   /** dispute_closed only: the provider's outcome, e.g. `won` or `lost`. */
   disputeStatus?: string;
   raw: Record<string, unknown>;

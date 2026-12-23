@@ -1603,6 +1603,8 @@ model Payment {
   failureReason  String?   @map("failure_reason")
   refundedCents  BigInt    @default(0) @map("refunded_cents")
   refundedAt     DateTime? @map("refunded_at") @db.Timestamptz
+  /// Taken back by lost disputes. Net received = amount - refunded - chargeback.
+  chargebackCents BigInt   @default(0) @map("chargeback_cents")
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -2620,6 +2622,10 @@ model PaymentCustomer {
   providerCustomerId String   @map("provider_customer_id") @db.VarChar(200)
   livemode           Boolean  @default(false)
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
+  /// Set once a deleted person's details are gone at the provider; until then it is retried.
+  redactedAt         DateTime? @map("redacted_at") @db.Timestamptz
+  redactionAttempts  Int       @default(0) @map("redaction_attempts")
+  redactionNextAt    DateTime? @map("redaction_next_at") @db.Timestamptz
 
   @@unique([userId, provider, livemode])
   @@map("payment_customers")

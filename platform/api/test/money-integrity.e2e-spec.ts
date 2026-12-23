@@ -736,6 +736,126 @@ describe('money integrity (B6–B14, R2–R5)', () => {
       const other = await booking(2000);
       expect((await call(w.opA, 'put', `/finance/invoices/${loose.id}`, { bookingId: other.id })).status).toBe(400);
     });
+
+    it('losing a dispute over part of a payment takes that part, and the rest can still be refunded', async () => {
+      const { b, inv, p, pi } = await stripeOnBooking();
+      const dispute = { id: `dp_${uniq()}`, object: 'dispute', payment_intent: pi, amount: 15_000, currency: 'sar' };
+      await stripeEvent('charge.dispute.created', { ...dispute, status: 'needs_response' });
+      await stripeEvent('charge.dispute.closed', { ...dispute, status: 'lost' });
+      const after = await paymentRow(p.id);
+      expect([after.status, after.gatewayStatus, Number(after.chargebackCents), Number(after.refundedCents)]).toEqual(['COMPLETED', 'DISPUTE_LOST', 15_000, 0]);
+      expect([await bookingPaid(b.id), Number((await invoiceRow(inv.id)).paidCents)]).toEqual([25_000, 25_000]);
+
+      // The same closing event under another event id changes nothing.
+      expect((await stripeEvent('charge.dispute.closed', { ...dispute, status: 'lost' })).body.data?.result).toMatch(/^ignored/);
+      expect(await bookingPaid(b.id)).toBe(25_000);
+
+      // Refunds are limited to what is left; returning all of it closes the payment.
+      const synced = await stripeEvent('charge.refunded', {
+        id: `ch_${uniq()}`, object: 'charge', payment_intent: pi, amount: 40_000, amount_refunded: 25_000, amount_captured: 40_000, captured: true, currency: 'sar',
+      });
+      expect(synced.body.data?.result).toMatch(/refund/);
+      expect((await paymentRow(p.id)).status).toBe('REFUNDED');
+      expect([await bookingPaid(b.id), Number((await invoiceRow(inv.id)).paidCents)]).toEqual([0, 0]);
+    });
+
+    it('a refund cannot return money a lost dispute already took', async () => {
+      const { card } = await paidByCard(1000, 300);
+      await ctx.prisma.payment.update({ where: { id: card.id }, data: { chargebackCents: BigInt(10_000) } });
+      const over = await call(w.financeA, 'post', `/payments/${card.id}/refund`, { amount: 250 }, key());
+      expect(over.status).toBe(400);
+      const rest = await ok(w.financeA, 'post', `/payments/${card.id}/refund`, {}, key());
+      expect([rest.status, rest.refundedCents, rest.chargebackCents]).toEqual(['REFUNDED', 20_000, 10_000]);
+    });
+
+    it('the hold lasts until every dispute on the payment is closed', async () => {
+      const { b, p, pi } = await stripeOnBooking();
+      const one = { id: `dp_${uniq()}`, object: 'dispute', payment_intent: pi, amount: 10_000, currency: 'sar' };
+      const two = { ...one, id: `dp_${uniq()}`, amount: 5_000 };
+      await stripeEvent('charge.dispute.created', { ...one, status: 'needs_response' });
+      await stripeEvent('charge.dispute.created', { ...two, status: 'needs_response' });
+      await stripeEvent('charge.dispute.closed', { ...one, status: 'lost' });
+      let row = await paymentRow(p.id);
+      expect([row.status, row.gatewayStatus, await bookingPaid(b.id)]).toEqual(['DISPUTED', 'DISPUTE_OPEN', 30_000]);
+      await stripeEvent('charge.dispute.closed', { ...two, status: 'won' });
+      row = await paymentRow(p.id);
+      expect([row.status, Number(row.chargebackCents), await bookingPaid(b.id)]).toEqual(['COMPLETED', 10_000, 30_000]);
+    });
+
+    it('a dispute whose closing event arrives before its opening event is settled once and leaves no hold', async () => {
+      const { b, p, pi } = await stripeOnBooking();
+      const dispute = { id: `dp_${uniq()}`, object: 'dispute', payment_intent: pi, amount: 15_000, currency: 'sar' };
+      expect((await stripeEvent('charge.dispute.closed', { ...dispute, status: 'lost' })).body.data?.result).toBe('dispute lost');
+      expect((await stripeEvent('charge.dispute.created', { ...dispute, status: 'needs_response' })).body.data?.result).toMatch(/^ignored/);
+      expect([(await paymentRow(p.id)).status, await bookingPaid(b.id)]).toEqual(['COMPLETED', 25_000]);
+    });
+
+    it('open card attempts on a booking and on its invoice reserve the same balance', async () => {
+      const b = await booking(1000);
+      const early = await ok(w.opA, 'post', '/payments/intents', { bookingId: b.id, amount: 600 });
+      const inv = await ok(w.opA, 'post', `/bookings/${b.id}/generate-invoice`);
+      await ok(w.opA, 'put', `/finance/invoices/${inv.id}/issue`);
+      expect((await call(w.opA, 'post', '/payments/intents', { invoiceId: inv.id, amount: 500 })).status).toBe(400);
+      await ok(w.opA, 'post', '/payments/intents', { invoiceId: inv.id, amount: 400 });
+      expect((await call(w.opA, 'post', '/payments/intents', { bookingId: b.id, amount: 1 })).status).toBe(400);
+      // Abandoning the first attempt frees its part again.
+      await ok(w.opA, 'post', `/payments/intents/${early.id}/cancel`, {});
+      await ok(w.opA, 'post', '/payments/intents', { bookingId: b.id, amount: 600 });
+    });
+
+    it('simultaneous attempts on a booking and its invoice cannot both take the full balance', async () => {
+      const b = await booking(1000);
+      const inv = await ok(w.opA, 'post', `/bookings/${b.id}/generate-invoice`);
+      await ok(w.opA, 'put', `/finance/invoices/${inv.id}/issue`);
+      // The provider answers slowly, so the second request arrives while the first is still open.
+      const real = SandboxProvider.prototype.createIntent;
+      const spy = vi.spyOn(SandboxProvider.prototype, 'createIntent').mockImplementation(async function (this: SandboxProvider, input) {
+        await sleep(500);
+        return real.call(this, input);
+      });
+      try {
+        const results = await Promise.all([
+          call(w.opA, 'post', '/payments/intents', { bookingId: b.id }).then((r) => r.status),
+          call(w.opA, 'post', '/payments/intents', { invoiceId: inv.id }).then((r) => r.status),
+        ]);
+        expect(results.sort()).toEqual([201, 400]);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('a deleted person whose details could not be removed at the provider is retried until they are', async () => {
+      const service = ctx.app.get(PaymentsService);
+      const gone = await ctx.prisma.user.findUniqueOrThrow({ where: { id: w.travelerA.id } });
+      const { id: _id, createdAt: _c, updatedAt: _u, ...copy } = gone;
+      const user = await ctx.prisma.user.create({
+        data: { ...copy, email: `gone-${uniq()}@example.test`, phone: null, deletedAt: new Date(Date.now() - 3_600_000) } as any,
+      });
+      const customer = (userId: string) =>
+        ctx.prisma.paymentCustomer.create({ data: { userId, provider: 'stripe', providerCustomerId: `cus_${uniq()}`, livemode: false } });
+      const due = await customer(user.id);
+      const active = await customer(w.financeA.id);
+      const spy = vi.spyOn(service.stripe, 'redactCustomer').mockRejectedValueOnce(new Error('Stripe is down')).mockResolvedValue();
+      const row = () => ctx.prisma.paymentCustomer.findUniqueOrThrow({ where: { id: due.id } });
+      try {
+        expect(await service.retryCustomerRedactions()).toEqual({ redacted: 0, failed: 1, skipped: 0 });
+        expect([(await row()).redactedAt, (await row()).redactionAttempts]).toEqual([null, 1]);
+        // Not again before its time.
+        expect(await service.retryCustomerRedactions()).toEqual({ redacted: 0, failed: 0, skipped: 0 });
+        await ctx.prisma.paymentCustomer.update({ where: { id: due.id }, data: { redactionNextAt: new Date(Date.now() - 1000) } });
+        const both = await Promise.all([service.retryCustomerRedactions(), service.retryCustomerRedactions()]);
+        expect(both.map((r) => r.redacted).sort()).toEqual([0, 1]);
+        expect((await row()).redactedAt).not.toBeNull();
+        expect(await service.retryCustomerRedactions()).toEqual({ redacted: 0, failed: 0, skipped: 0 });
+        // Someone who still has an account is never touched.
+        expect(spy.mock.calls.map(([id]) => id)).not.toContain(active.providerCustomerId);
+      } finally {
+        spy.mockRestore();
+        // Other files look people up in the same database.
+        await ctx.prisma.paymentCustomer.deleteMany({ where: { id: { in: [due.id, active.id] } } });
+        await ctx.prisma.user.delete({ where: { id: user.id } });
+      }
+    });
   });
 
   describe('B13: money moved by generate-invoice is in the payment ledger', () => {
@@ -800,5 +920,22 @@ describe('money integrity (B6–B14, R2–R5)', () => {
       const cleared = await ctx.prisma.auditLog.findFirstOrThrow({ where: { action: 'UPDATE', resource: 'visa_document', resourceId: v.id } });
       expect([(cleared.metadata as any)?.legacyDocumentsCleared, cleared.actorId]).toEqual([true, w.visaA.id]);
     });
+  });
+
+  it('an invoice sent with only its lines totals them; a given subtotal still wins', async () => {
+    const make = (body: Record<string, unknown>) => ok(w.financeA, 'post', '/finance/invoices', { clientName: 'Lines', currency: 'SAR', ...body });
+    const cents = async (body: Record<string, unknown>) => Number((await invoiceRow((await make(body)).id)).totalCents);
+    // Exactly what the mobile form sends.
+    expect(await cents({ lineItems: [{ description: 'Service', quantity: 1, unitPriceCents: 150_050 }] })).toBe(150_050);
+    expect(
+      await cents({
+        taxCents: 500,
+        lineItems: [
+          { description: 'Rooms', qty: 3, unitPrice: 19.99 },
+          { description: 'Guide', totalCents: 2_000 },
+        ],
+      }),
+    ).toBe(5_997 + 2_000 + 500);
+    expect(await cents({ subtotalCents: 900, lineItems: [{ description: 'Service', qty: 1, unitPriceCents: 700 }] })).toBe(900);
   });
 });

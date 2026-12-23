@@ -45,7 +45,7 @@ export function FinancePaymentsView() {
   const collected = items.reduce<Record<string, number>>((acc, p: any) => {
     if (['COMPLETED', 'PARTIALLY_REFUNDED'].includes(p.status)) {
       acc[p.currency ?? 'SAR'] =
-        (acc[p.currency ?? 'SAR'] ?? 0) + Number(p.amountCents) - Number(p.refundedCents ?? 0);
+        (acc[p.currency ?? 'SAR'] ?? 0) + Number(p.amountCents) - Number(p.refundedCents ?? 0) - Number(p.chargebackCents ?? 0);
     }
     return acc;
   }, {});
