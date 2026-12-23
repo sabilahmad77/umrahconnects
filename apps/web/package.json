@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "crawl": "node scripts/route-crawl.mjs",
+    "test:typed-text": "node scripts/typed-text.mjs",
     "crawl:clicks": "node scripts/click-reach.mjs",
     "test:browser": "node scripts/browser-tests.mjs",
     "clean": "rm -rf .next"
