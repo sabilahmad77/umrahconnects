@@ -33,7 +33,7 @@ export function SearchField({ value, onChangeText, placeholder, testID = 'search
 export function FilterChips({ options, value, onChange, allLabel = 'All' }: { options: readonly string[]; value: string | null; onChange: (v: string | null) => void; allLabel?: string }) {
   const chips: (string | null)[] = [null, ...options];
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+    <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
       {chips.map((option) => {
         const active = option === value;
         return (

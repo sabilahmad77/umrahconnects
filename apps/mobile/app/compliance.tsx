@@ -215,7 +215,7 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
         <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
           <View>
             <Text style={s.fieldLabel}>Pilgrim *</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               {pilgrimList.length === 0 ? (
                 <Text style={s.meta}>{pilgrims.isLoading ? 'Loading…' : pilgrims.isError ? 'Your pilgrims could not be loaded. Close this form and try again.' : 'No pilgrims yet — add one first.'}</Text>
               ) : pilgrimList.map(p => {
@@ -245,7 +245,7 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.fieldLabel}>System</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                 {['NUSUK_MASAR', 'SISKOPATUH', 'NAHCON', 'DIYANET', 'TABUNG_HAJI', 'MOTAC'].map(opt => (
                   <Pressable key={opt} accessibilityRole="button" accessibilityState={{ selected: system === opt }} onPress={() => setSystem(opt)} style={[s.chip, system === opt && s.chipActive]}>
                     <Text style={[s.chipText, system === opt && s.chipTextActive]}>{opt.replace('_', ' ')}</Text>
