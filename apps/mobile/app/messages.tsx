@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, BackHandler, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { MessageSquare, MoreHorizontal, Plus, Send, X } from 'lucide-react-native';
 import { GreenHeader } from '@/components/brand';
 import { ErrorState, ListState, RequireModule, useRefresh } from '@/components/States';
@@ -12,7 +12,6 @@ import { describeApiError } from '@/lib/api';
 import { BLOCKED_MESSAGE, conversationName, isBlockedError } from '@/lib/pure/moderation';
 import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { ChatScreen, useBarInset } from '@/components/Keyboard';
-import { Popup } from '@/components/Popup';
 import { SearchField, useDebounced } from '@/components/ListControls';
 import { searchParam } from '@/lib/pure/lists';
 import { Text, TextInput } from '@/components/Type';
@@ -179,31 +178,36 @@ function NewMessage({ onClose, onOpened }: { onClose: () => void; onOpened: (id:
   };
 
   return (
-    <Popup place="center" onClose={onClose} over={<ModerationSheet target={modTarget} onClose={() => setModTarget(null)} />}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text style={s.modalTitle}>New message</Text>
-        <Pressable testID="sheet-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X color={colors.gray500} size={20} /></Pressable>
-      </View>
-      <SearchField value={search} onChangeText={setSearch} placeholder="Search by name or city" />
-      {people.isLoading ? <ActivityIndicator color={colors.brand500} accessibilityLabel="Loading people" /> :
-        people.isError ? <ErrorState error={people.error} onRetry={() => void people.refetch()} compact /> :
-        items.length === 0 ? <Text style={{ color: colors.gray500, fontFamily: font.body }}>{search.trim() ? 'No one matches your search.' : 'No one to message yet.'}</Text> :
-        <ScrollView keyboardShouldPersistTaps="handled">{items.map((p: any) => (
-          <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Pressable testID="person-row" accessibilityRole="button" style={[s.personRow, { flex: 1 }]} onPress={() => start(p)} disabled={open.isPending}>
-              <View style={s.avatar}><Text style={s.avatarTxt}>{initial(p.displayName ?? p.name)}</Text></View>
-              <Text style={s.name}>{p.displayName ?? p.name ?? 'Member'}</Text>
-            </Pressable>
-            {/* A profile is reported and blocked by user id; without one there is nothing to send. */}
-            {typeof p.userId === 'string' && p.userId ? (
-              <Pressable testID="person-options" onPress={() => setModTarget({ type: 'user', id: p.userId, name: p.displayName ?? p.name, item: p })} hitSlop={10}
-                accessibilityRole="button" accessibilityLabel={`Options for ${p.displayName ?? p.name ?? 'member'}`}>
-                <MoreHorizontal color={colors.gray400} size={18} />
-              </Pressable>
-            ) : null}
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View style={s.modalBackdrop}>
+        <View style={s.modalCard}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md }}>
+            <Text style={s.modalTitle}>New message</Text>
+            <Pressable testID="sheet-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X color={colors.gray500} size={20} /></Pressable>
           </View>
-        ))}</ScrollView>}
-    </Popup>
+          <View style={{ marginBottom: spacing.md }}><SearchField value={search} onChangeText={setSearch} placeholder="Search by name or city" /></View>
+          {people.isLoading ? <ActivityIndicator color={colors.brand500} accessibilityLabel="Loading people" /> :
+            people.isError ? <ErrorState error={people.error} onRetry={() => void people.refetch()} compact /> :
+            items.length === 0 ? <Text style={{ color: colors.gray500, fontFamily: font.body }}>{search.trim() ? 'No one matches your search.' : 'No one to message yet.'}</Text> :
+            <ScrollView keyboardShouldPersistTaps="handled">{items.map((p: any) => (
+              <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Pressable testID="person-row" accessibilityRole="button" style={[s.personRow, { flex: 1 }]} onPress={() => start(p)} disabled={open.isPending}>
+                  <View style={s.avatar}><Text style={s.avatarTxt}>{initial(p.displayName ?? p.name)}</Text></View>
+                  <Text style={s.name}>{p.displayName ?? p.name ?? 'Member'}</Text>
+                </Pressable>
+                {/* A profile is reported and blocked by user id; without one there is nothing to send. */}
+                {typeof p.userId === 'string' && p.userId ? (
+                  <Pressable testID="person-options" onPress={() => setModTarget({ type: 'user', id: p.userId, name: p.displayName ?? p.name, item: p })} hitSlop={10}
+                    accessibilityRole="button" accessibilityLabel={`Options for ${p.displayName ?? p.name ?? 'member'}`}>
+                    <MoreHorizontal color={colors.gray400} size={18} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ))}</ScrollView>}
+        </View>
+      </View>
+      <ModerationSheet target={modTarget} onClose={() => setModTarget(null)} />
+    </Modal>
   );
 }
 
@@ -229,6 +233,8 @@ const s = StyleSheet.create({
   input: { flex: 1, backgroundColor: colors.gray100, borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: 11, fontSize: fontSize.sm, fontFamily: font.body, color: colors.gray900 },
   sendBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.brand500, alignItems: 'center', justifyContent: 'center' },
 
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
+  modalCard: { backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg, width: '100%', maxWidth: 420, maxHeight: '80%' },
   modalTitle: { fontSize: fontSize.base, fontFamily: font.heading, color: colors.gray900 },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10 },
 });
