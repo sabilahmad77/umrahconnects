@@ -323,6 +323,48 @@ function Field({ label: name, value }: { label: string; value: React.ReactNode }
   );
 }
 
+/** How many people the booking is for. It holds that many package seats, also for people who are not listed yet. */
+function TravelerCount({ b, refetch }: { b: any; refetch: () => void }) {
+  const update = useUpdateBooking();
+  const version = useEditVersion(b);
+  const listed = b.pilgrims?.length ?? 0;
+  const held = Math.max(b.travelerCount ?? 1, listed);
+  const [count, setCount] = useState(String(held));
+  const [error, setError] = useState('');
+  const least = Math.max(1, listed);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (update.isPending) return;
+    const travelerCount = /^\d+$/.test(count) ? Number(count) : 0;
+    if (travelerCount < least || travelerCount > 1000)
+      return setError(`Enter between ${least} and 1000 travelers.${listed > 1 ? ' To go lower, remove a pilgrim first.' : ''}`);
+    setError('');
+    try {
+      const saved = await update.mutateAsync({ id: b.id, rowVersion: version.opened, travelerCount });
+      version.saved(saved);
+      toast.success('Saved');
+      refetch();
+    } catch (err) {
+      version.refused(err);
+      setError(apiErrorMessage(err, 'The number of travelers could not be saved.'));
+    }
+  };
+  return (
+    <form onSubmit={save} className="rounded-xl border border-gray-200 bg-white p-5">
+      <label htmlFor="traveler-count" className="block text-sm font-bold text-gray-900">Number of travelers</label>
+      <p id="traveler-count-hint" className="mb-3 mt-1 text-xs text-gray-600">
+        The booking holds this many seats in its package. Lower it when somebody drops out. The total price does not change.
+      </p>
+      <div className="flex gap-2">
+        <Input id="traveler-count" type="number" min={least} max={1000} value={count} className="w-28"
+          aria-describedby="traveler-count-hint" aria-invalid={!!error} onChange={(e) => setCount(e.target.value)} />
+        <Button type="submit" variant="secondary" busy={update.isPending} disabled={count === String(held)}>Save</Button>
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+    </form>
+  );
+}
+
 function PilgrimsTab({
   b,
   canUpdate,
@@ -376,6 +418,9 @@ function PilgrimsTab({
             </Button>
           </div>
         </div>
+      )}
+      {canUpdate && !['CANCELLED', 'REFUNDED', 'COMPLETED'].includes(b.status) && (
+        <TravelerCount key={`${b.rowVersion}-${b.pilgrims?.length ?? 0}`} b={b} refetch={refetch} />
       )}
       <div className="rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-200 p-4">

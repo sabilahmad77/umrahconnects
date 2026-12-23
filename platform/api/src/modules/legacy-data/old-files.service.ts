@@ -143,7 +143,7 @@ export class OldFilesService {
       const page = await this.prisma.visaDocumentVersion.findMany({
         where: { url: { startsWith: `${OLD_URL}${OLD_FOLDER}/` }, ...(after && { id: { gt: after } }) },
         orderBy: { id: 'asc' }, take: PAGE,
-        select: { id: true, documentId: true, url: true, storageKey: true, mimeType: true },
+        select: { id: true, documentId: true, url: true, storageKey: true, mimeType: true, document: { select: { applicationId: true } } },
       });
       if (!page.length) break;
       after = page[page.length - 1].id;
@@ -160,12 +160,14 @@ export class OldFilesService {
   }
 
   private async document(
-    v: { id: string; documentId: string; url: string; storageKey: string | null; mimeType: string | null },
+    v: { id: string; documentId: string; url: string; storageKey: string | null; mimeType: string | null; document: { applicationId: string } },
     apply: boolean,
     out: DocumentsReport,
   ) {
     const key = v.storageKey ?? v.url.slice(OLD_URL.length);
     if (!OLD_KEY.test(key)) throw new Error('its address is not one an older version wrote');
+    // Older versions let people type the address. A file belongs to the case whose folder it is in.
+    if (key.split('/')[1] !== v.document.applicationId) throw new Error('its address belongs to another case');
     if (!existsSync(this.oldPath(key))) {
       out.missing.push(v.documentId);
       return;

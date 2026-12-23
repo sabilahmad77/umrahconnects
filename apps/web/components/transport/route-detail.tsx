@@ -13,7 +13,7 @@ import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { dateTime, humanize, sar } from '@/components/dashboard/workflow-ui';
 import { RouteFormModal } from './fleet-forms';
 import { ROUTE_TONE, StatusPill } from './transport-tabs';
-import { TripStatusBadge } from './trip-shared';
+import { seatsText, TripStatusBadge } from './trip-shared';
 
 export function RouteDetail({ id }: { id: string }) {
   const router = useRouter();
@@ -26,7 +26,6 @@ export function RouteDetail({ id }: { id: string }) {
 
   if (error) return <UnavailablePage title="Route unavailable"><QueryFailure error={error} onRetry={() => refetch()} /></UnavailablePage>;
   if (isLoading || !r) return <LoadingState label="Loading route…" />;
-  const left = r.totalSeats != null ? Math.max(0, r.totalSeats - r.bookedSeats) : null;
 
   return (
     <div className="space-y-5 pb-10">
@@ -71,8 +70,8 @@ export function RouteDetail({ id }: { id: string }) {
         <div className="space-y-3">
           <div className="bg-white rounded-xl border border-gray-200 p-5">
             <p className="text-xs font-semibold text-gray-600 mb-1">Seats</p>
-            <p className="text-2xl font-bold text-gray-900">{r.bookedSeats}{r.totalSeats != null ? ` / ${r.totalSeats}` : ''}</p>
-            <p className="text-xs text-gray-600">{left == null ? 'sold · no seat limit' : `sold · ${left} left`} — counted from the trips</p>
+            <p className="text-2xl font-bold text-gray-900">{r.bookedSeats}{r.totalSeats != null && r.departureAt ? ` / ${r.totalSeats}` : ''}</p>
+            <p className="text-xs text-gray-600">{`sold · ${seatsText(r)}`} — counted from the trips</p>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-1.5 text-sm">
             <p className="text-xs font-semibold text-gray-600">Runs with</p>

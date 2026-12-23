@@ -91,7 +91,7 @@ function MarketScreen() {
           <View style={{ gap: spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, marginBottom: spacing.xs }}>
             <View style={s.search}>
               <Search color={colors.gray400} size={18} />
-              <TextInput value={q} onChangeText={setQ} placeholder="Search services…"
+              <TextInput testID="search" value={q} onChangeText={setQ} placeholder="Search services…"
                 placeholderTextColor={colors.gray400} style={s.searchInput} autoCapitalize="none" autoCorrect={false}
                 returnKeyType="search" clearButtonMode="while-editing" accessibilityLabel="Search services" />
             </View>

@@ -211,7 +211,7 @@ describe('business workflows: hotels, operators and transport', () => {
       d1 = await ok(w.transportA, 'post', '/transport/drivers', { firstName: 'Omar', lastName: 'One', phone: '+966500000011' });
       d2 = await ok(w.transportA, 'post', '/transport/drivers', { firstName: 'Omar', lastName: 'Two', phone: '+966500000012' });
       route = await ok(w.transportA, 'post', '/transport/routes', {
-        name: `JED → MAK ${uniq()}`, originCity: 'JEDDAH', destCity: 'MAKKAH', totalSeats: 6, durationMins: 90, vehicleId: bus.id,
+        name: `JED → MAK ${uniq()}`, originCity: 'JEDDAH', destCity: 'MAKKAH', totalSeats: 6, durationMins: 90, vehicleId: bus.id, departureAt: plus(0),
       });
     });
 

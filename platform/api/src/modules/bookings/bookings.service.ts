@@ -227,7 +227,7 @@ export class BookingsService {
 
   async updateBooking(tenantId: string, id: string, dto: any, actorUserId?: string) {
     let datesMoved = false;
-    const booking = await changeBooking(this.prisma, tenantId, id, (tx, current) => {
+    const booking = await changeBooking(this.prisma, tenantId, id, async (tx, current) => {
       assertVersion(current, dto.rowVersion, 'booking');
       const data: any = { ...NEXT_VERSION };
       if (dto.notes !== undefined) data.notes = dto.notes;
@@ -236,6 +236,16 @@ export class BookingsService {
       assertDateOrder(data.departureDate ?? current.departureDate, data.returnDate ?? current.returnDate);
       // Notes stay editable for good; the travel dates of a closed booking do not.
       if (data.departureDate || data.returnDate) assertBookingOpen(current.status);
+      const listed = current.pilgrims.length;
+      const seats = bookingSeats(current.travelerCount, listed);
+      if (dto.travelerCount !== undefined && dto.travelerCount !== seats) {
+        assertBookingOpen(current.status);
+        if (dto.travelerCount < listed) {
+          throw new ConflictException(`${listed} travelers are listed on this booking; remove a traveler first`);
+        }
+        if (current.packageId && dto.travelerCount > seats) await claimPackageSeats(tx, tenantId, current.packageId, dto.travelerCount - seats);
+        data.travelerCount = dto.travelerCount;
+      }
       datesMoved = (['departureDate', 'returnDate'] as const).some((key) => data[key] && data[key].getTime() !== current[key]?.getTime());
       return tx.booking.update({ where: { id }, data });
     });

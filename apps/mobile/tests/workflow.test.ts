@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appRouteForLink, conversionLink, nextPageOf, requestActions, ticketActions, visaDecisionWaiting, visaNextSteps } from '../lib/pure/workflow.ts';
+import { acceptOfferSummary, appRouteForLink, conversionLink, nextPageOf, requestActions, ticketActions, visaDecisionWaiting, visaNextSteps } from '../lib/pure/workflow.ts';
 
 const submit = { canSubmit: true, canManage: false };
 const manage = { canSubmit: false, canManage: true };
@@ -133,6 +133,22 @@ test('only the provider who won a transport request schedules it, once', () => {
   assert.equal(requestActions(r, { ...viewer, id: 'u1' }).scheduleOffer(won), false);
   assert.equal(requestActions({ ...r, serviceType: 'HOTEL' }, viewer).scheduleOffer(won), false);
   assert.equal(requestActions({ ...r, requirements: { _conversion: {} } }, viewer).scheduleOffer(won), false);
+});
+
+test('accepting an offer names the seller, the price and the dates first', () => {
+  const offer = { title: 'Coach', priceCents: 150000, currency: 'SAR', seller: { name: 'Rahala Coaches' } };
+  const request = { serviceType: 'TRANSPORT', dateFrom: '2027-03-01T00:00:00.000Z', dateTo: '2027-03-09T00:00:00.000Z' };
+  const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { timeZone: 'UTC' });
+  assert.deepEqual(acceptOfferSummary(offer, request).split('\n'), [
+    'Coach', 'Seller: Rahala Coaches', 'Price: SAR 1,500', `Dates: ${day(request.dateFrom)} – ${day(request.dateTo)}`, '',
+    'The other offers on this request are declined. The seller then schedules your trip.',
+  ]);
+});
+
+test('what is missing from an offer is said, not left out', () => {
+  const lines = acceptOfferSummary({ priceCents: 9900 }, { serviceType: 'HOTEL', currency: 'QAR' }).split('\n');
+  assert.deepEqual(lines.slice(0, 3), ['Seller: not named', 'Price: QAR 99', 'Dates: not set']);
+  assert.match(lines[4], /You can then create the booking here\.$/);
 });
 
 test('a visa still valid today is not offered as expired', () => {

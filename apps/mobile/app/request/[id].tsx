@@ -11,11 +11,11 @@ import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { acceptBody, acceptNotice, contactView, offerNotice, phoneLink } from '@/lib/pure/contact';
-import { endOfDay, momentFields, showMoment, todayLocal } from '@/lib/pure/dates';
+import { dayRange, endOfDay, momentFields, showMoment, todayLocal } from '@/lib/pure/dates';
 import { humanize, isIsoDate } from '@/lib/pure/documents';
 import { scheduleBody } from '@/lib/pure/operations';
 import { budgetText, formatMoney, toCents } from '@/lib/pure/payments';
-import { conversionLink, requestActions } from '@/lib/pure/workflow';
+import { acceptOfferSummary, conversionLink, requestActions } from '@/lib/pure/workflow';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { OFFER_STATUS_TONE, REQUEST_STATUS_TONE } from '../requests';
 import { Text } from '@/components/Type';
@@ -74,7 +74,7 @@ function RequestDetail() {
               <Row label="Service" value={humanize(r.serviceType)} />
               <Row label="City" value={r.city ?? '—'} />
               <Row label="Travelers" value={r.travelers != null ? String(r.travelers) : '—'} />
-              <Row label="Dates" value={`${date(r.dateFrom)} to ${date(r.dateTo)}`} />
+              <Row label="Dates" value={dayRange(r.dateFrom, r.dateTo) || '—'} />
               <Row label="Budget" value={budgetText(r.budgetMinCents, r.budgetMaxCents, r.currency)} />
               {r.trip ? <Row label="Pickup" value={showMoment(r.trip.scheduledAt)} /> : null}
               {r.trip ? <Row label="Vehicle" value={r.trip.vehicle?.plateNumber ?? '—'} /> : null}
@@ -123,7 +123,10 @@ function RequestDetail() {
                   {can.decideOffer(o) && acceptNotice(r, o.seller?.name) ? <Text style={s.body}>{acceptNotice(r, o.seller?.name)}</Text> : null}
                   {can.decideOffer(o) ? (
                     <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
-                      <Button title="Accept" style={{ flex: 1 }} loading={busy === `accept:${o.id}`} disabled={!!busy} onPress={() => void run(`accept:${o.id}`, () => offerAction.mutateAsync({ requestId: id, offerId: o.id, action: 'accept', body: acceptBody(acceptNotice(r, o.seller?.name)) }), 'Could not accept this offer')} />
+                      <Button title="Accept" style={{ flex: 1 }} loading={busy === `accept:${o.id}`} disabled={!!busy} onPress={() => Alert.alert('Accept this offer?', acceptOfferSummary(o, r), [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Accept offer', onPress: () => void run(`accept:${o.id}`, () => offerAction.mutateAsync({ requestId: id, offerId: o.id, action: 'accept', body: acceptBody(acceptNotice(r, o.seller?.name)) }), 'Could not accept this offer') },
+                      ])} />
                       <Button title="Decline" variant="secondary" style={{ flex: 1 }} loading={busy === `reject:${o.id}`} disabled={!!busy} onPress={() => void run(`reject:${o.id}`, () => offerAction.mutateAsync({ requestId: id, offerId: o.id, action: 'reject' }), 'Could not decline this offer')} />
                     </View>
                   ) : null}

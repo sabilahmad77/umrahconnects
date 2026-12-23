@@ -104,24 +104,36 @@ final class Driver: XCTestCase {
   /// Every element as one JSON object per line, back to front, each parent before its children, with its test id.
   /// Alerts that iOS itself shows belong to another process, so they come last.
   func tree() {
+    var lines: [String] = []
     func walk(_ s: XCUIElementSnapshot, _ depth: Int) {
       let f = s.frame
       if f.origin.x.isFinite, f.origin.y.isFinite, f.width.isFinite, f.height.isFinite {
         let n: [String: Any] = ["id": s.identifier, "label": s.label, "value": (s.value as? String) ?? "", "type": typeName(s.elementType),
           "x": Double(f.minX), "y": Double(f.minY), "w": Double(f.width), "h": Double(f.height), "depth": depth]
-        if let d = try? JSONSerialization.data(withJSONObject: n), let line = String(data: d, encoding: .utf8) { say(line) }
+        if let d = try? JSONSerialization.data(withJSONObject: n), let line = String(data: d, encoding: .utf8) { lines.append(line) }
       }
       if s.elementType != .keyboard { for c in s.children { walk(c, depth + 1) } }
     }
-    if let root = try? app.snapshot() { walk(root, 0) }
+    // iOS offers to save a password some seconds after signing in, over whatever is on the screen by then.
+    for _ in 0..<5 {
+      lines = []
+      if let root = try? app.snapshot() { walk(root, 0) }
+      guard lines.contains(where: { $0.contains("Save Password?") }) else { break }
+      let no = app.buttons["Not Now"].firstMatch
+      if no.exists { no.tap() }
+      Thread.sleep(forTimeInterval: 1)
+    }
     let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
     if alert.exists, let root = try? alert.snapshot() { walk(root, 0) }
+    lines.forEach { say($0) }
   }
   func step(_ st: String) -> Bool {
     let i = st.firstIndex(of: ":"); let op = i.map { String(st[..<$0]) } ?? st; let arg = i.map { String(st[st.index(after: $0)...]) } ?? ""
     func miss() -> Bool { say("FAIL \(st)"); dump(); shot("fail-\(Int(Date().timeIntervalSince1970))"); return false }
     // Before the window size is read: the flows close the app first, and asking a closed app for its frame ends the test.
     if op == "launch" { app.launch(); Thread.sleep(forTimeInterval: 5); return true }
+    // After "simctl launch". XCUITest's own launch ends the test when a busy Mac needs more than a minute.
+    if op == "launched" { if app.wait(for: .runningForeground, timeout: 150) { return true }; say("FAIL the app did not open"); return false }
     if op == "shot" { shot(arg); return true }
     let w = app.frame.width, h = app.frame.height
     switch op {
@@ -174,13 +186,13 @@ final class Driver: XCTestCase {
   }
   func run(_ steps: [String]) {
     for (i, st) in steps.enumerated() {
-      if st != "launch" && !st.hasPrefix("shot:") {
+      if !st.hasPrefix("launch") && !st.hasPrefix("shot:") {
         if closed() { return }
         // Not between steps: "open" may have brought another app to the front on purpose.
         if i == 0 && app.state != .runningForeground { app.activate() }
       }
       let done = step(st)
-      if st == "launch" || app.state == .runningForeground { started = true }
+      if st.hasPrefix("launch") || app.state == .runningForeground { started = true }
       if !done || closed() { return }
     }
   }
