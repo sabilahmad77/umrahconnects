@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Plus, RefreshCw, BookOpen, Search, Download } from 'lucide-react';
-import { Button, Input, LoadingState, QueryFailure } from '@/components/ui/system';
+import { Button, EmptyState, Input, LoadingState, QueryFailure } from '@/components/ui/system';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { ASSIGNMENT_STATUSES, useAssignments } from '@/hooks/use-transport';
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
@@ -11,6 +11,7 @@ import { downloadCsv } from '@/components/dashboard/csv';
 import { dateTime, humanize, sar } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
 import { TripActions, TripModal, TripStatusBadge } from './trip-shared';
+import { plural } from '@/components/social/social-utils';
 import { saudiToday } from '@/lib/dates';
 import { fetchAll } from '@/lib/fetch-all';
 import { tripRows } from '@/lib/export-rows';
@@ -55,7 +56,7 @@ export function TransportBookingsView() {
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Transport bookings</h1>
-          <p className="text-sm text-gray-600 mt-0.5">{(data?.total ?? 0).toLocaleString()} bookings — customers, prices and trip status</p>
+          <p className="text-sm text-gray-600 mt-0.5">{plural(data?.total ?? 0, 'booking')} — customers, prices and trip status</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="quiet" type="button" aria-label="Refresh bookings" onClick={() => refetch()} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600">
@@ -84,9 +85,17 @@ export function TransportBookingsView() {
       </div>
 
       {isLoading ? <LoadingState label="Loading bookings…" /> : items.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 py-16 text-center">
-          <BookOpen className="h-12 w-12 mx-auto mb-3 text-gray-300" />
-          <p className="text-sm font-semibold text-gray-700">No transport bookings in this view</p>
+        <div className="bg-white rounded-xl border border-gray-200">
+          {status !== 'ALL' || search ? (
+            <EmptyState icon={BookOpen} title="No transport bookings match this view" description="Clear the search or choose “All”." />
+          ) : (
+            <EmptyState
+              icon={BookOpen}
+              title="No transport bookings yet"
+              description="Record who booked a trip, the price and the pickup."
+              action={canManage ? <Button onClick={() => setCreating(true)}><Plus aria-hidden="true" className="h-4 w-4" /> New booking</Button> : undefined}
+            />
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-gray-200">

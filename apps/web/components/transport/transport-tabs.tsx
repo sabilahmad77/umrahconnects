@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Bus, User, Map, Plus, RefreshCw, Search } from 'lucide-react';
-import { Button, Input, LoadingState, QueryFailure } from '@/components/ui/system';
+import { Button, EmptyState, Input, LoadingState, QueryFailure } from '@/components/ui/system';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useDriverList, useRouteList, useVehicleList } from '@/hooks/use-transport';
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
@@ -11,6 +11,7 @@ import { dateTime, humanize, sar, shortDate } from '@/components/dashboard/workf
 import { cn } from '@/lib/utils';
 import { DriverFormModal, RouteFormModal, VehicleFormModal } from './fleet-forms';
 import { saudiToday } from '@/lib/dates';
+import { useOpenFromLink } from '@/hooks/use-open-from-link';
 
 type SectionKey = 'vehicles' | 'drivers' | 'routes';
 
@@ -51,6 +52,7 @@ export function TransportTabs({ fixedSection = 'vehicles' }: { fixedSection?: Se
   const canManage = can('transport:vehicle:manage');
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
+  useOpenFromLink(canManage, () => setAdding(true));
   const meta = SECTION_META[fixedSection];
 
   return (
@@ -69,9 +71,9 @@ export function TransportTabs({ fixedSection = 'vehicles' }: { fixedSection?: Se
         <Input aria-label={`Search ${meta.title.toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search…" className="text-sm bg-transparent flex-1 outline-none border-0 p-0 min-h-0" />
       </div>
 
-      {fixedSection === 'vehicles' && <VehiclesSection search={search.trim()} />}
-      {fixedSection === 'drivers' && <DriversSection search={search.trim()} />}
-      {fixedSection === 'routes' && <RoutesSection search={search.trim()} />}
+      {fixedSection === 'vehicles' && <VehiclesSection search={search.trim()} onAdd={canManage ? () => setAdding(true) : undefined} />}
+      {fixedSection === 'drivers' && <DriversSection search={search.trim()} onAdd={canManage ? () => setAdding(true) : undefined} />}
+      {fixedSection === 'routes' && <RoutesSection search={search.trim()} onAdd={canManage ? () => setAdding(true) : undefined} />}
 
       {adding && fixedSection === 'vehicles' && <VehicleFormModal onClose={() => setAdding(false)} />}
       {adding && fixedSection === 'drivers' && <DriverFormModal onClose={() => setAdding(false)} />}
@@ -91,7 +93,17 @@ function RefreshBar({ total, noun, onRefresh, loading }: { total: number; noun: 
   );
 }
 
-function VehiclesSection({ search }: { search: string }) {
+function NothingYet({ icon, noun, search, description, onAdd, addLabel }: { icon: typeof Bus; noun: string; search: string; description: string; onAdd?: () => void; addLabel: string }) {
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white">
+      {search
+        ? <EmptyState icon={icon} title={`No ${noun} match your search`} description="Check the spelling, or clear the search." />
+        : <EmptyState icon={icon} title={`No ${noun} yet`} description={onAdd ? description : `Your organization has not added any ${noun}.`} action={onAdd && <Button onClick={onAdd}><Plus aria-hidden="true" className="h-4 w-4" /> {addLabel}</Button>} />}
+    </div>
+  );
+}
+
+function VehiclesSection({ search, onAdd }: { search: string; onAdd?: () => void }) {
   const { data, isLoading, error, refetch, isFetching } = useVehicleList({ limit: 100, search: search || undefined });
   const items = data?.items ?? [];
   if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
@@ -100,7 +112,7 @@ function VehiclesSection({ search }: { search: string }) {
     <section className="space-y-3" aria-label="Vehicles">
       <RefreshBar total={data?.total ?? 0} noun="vehicle" onRefresh={() => refetch()} loading={isFetching} />
       {items.length === 0 ? (
-        <div className="py-16 text-center bg-white rounded-xl border border-gray-200"><Bus className="h-12 w-12 mx-auto mb-3 text-gray-300" /><p className="text-sm text-gray-600">{search ? 'No vehicles match your search' : 'No vehicles yet'}</p></div>
+        <NothingYet icon={Bus} noun="vehicles" search={search} description="Add each vehicle with its plate number and seats, so trips can be assigned to it." onAdd={onAdd} addLabel={SECTION_META.vehicles.add} />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {items.map((v: any) => {
@@ -128,7 +140,7 @@ function VehiclesSection({ search }: { search: string }) {
   );
 }
 
-function DriversSection({ search }: { search: string }) {
+function DriversSection({ search, onAdd }: { search: string; onAdd?: () => void }) {
   const { data, isLoading, error, refetch, isFetching } = useDriverList({ limit: 100, search: search || undefined });
   const items = data?.items ?? [];
   if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
@@ -137,7 +149,7 @@ function DriversSection({ search }: { search: string }) {
     <section className="space-y-3" aria-label="Drivers">
       <RefreshBar total={data?.total ?? 0} noun="driver" onRefresh={() => refetch()} loading={isFetching} />
       {items.length === 0 ? (
-        <div className="py-16 text-center bg-white rounded-xl border border-gray-200"><User className="h-12 w-12 mx-auto mb-3 text-gray-300" /><p className="text-sm text-gray-600">{search ? 'No drivers match your search' : 'No drivers yet'}</p></div>
+        <NothingYet icon={User} noun="drivers" search={search} description="Add each driver with their licence, so you are warned before it expires." onAdd={onAdd} addLabel={SECTION_META.drivers.add} />
       ) : (
         <div className="bg-white rounded-xl border border-gray-200">
           <div role="region" aria-label="Drivers table" tabIndex={0} className="max-w-full overflow-x-auto">
@@ -171,7 +183,7 @@ function DriversSection({ search }: { search: string }) {
   );
 }
 
-function RoutesSection({ search }: { search: string }) {
+function RoutesSection({ search, onAdd }: { search: string; onAdd?: () => void }) {
   const { data, isLoading, error, refetch, isFetching } = useRouteList({ limit: 100, search: search || undefined });
   const items = data?.items ?? [];
   if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
@@ -180,7 +192,7 @@ function RoutesSection({ search }: { search: string }) {
     <section className="space-y-3" aria-label="Routes">
       <RefreshBar total={data?.total ?? 0} noun="route" onRefresh={() => refetch()} loading={isFetching} />
       {items.length === 0 ? (
-        <div className="py-16 text-center bg-white rounded-xl border border-gray-200"><Map className="h-12 w-12 mx-auto mb-3 text-gray-300" /><p className="text-sm text-gray-600">{search ? 'No routes match your search' : 'No routes yet'}</p></div>
+        <NothingYet icon={Map} noun="routes" search={search} description="Add the routes you run, with their departures and seat prices." onAdd={onAdd} addLabel={SECTION_META.routes.add} />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {items.map((r: any) => (
@@ -193,7 +205,7 @@ function RoutesSection({ search }: { search: string }) {
                 <StatusPill status={r.status} tone={ROUTE_TONE} />
               </div>
               <dl className="grid grid-cols-3 gap-2 text-xs text-gray-700 pt-2 border-t border-gray-100">
-                <div><dt className="text-gray-600">Seats sold</dt><dd className="font-semibold">{r.bookedSeats}{r.totalSeats != null ? ` / ${r.totalSeats}` : ''}</dd></div>
+                <div><dt className="text-gray-600">Seats sold</dt><dd className="font-semibold">{r.bookedSeats}{r.totalSeats == null ? '' : r.departureAt ? ` / ${r.totalSeats}` : ` (${r.totalSeats} each departure)`}</dd></div>
                 <div><dt className="text-gray-600">Per seat</dt><dd className="font-semibold">{r.pricePerSeatCents != null ? sar(r.pricePerSeatCents, r.currency) : '—'}</dd></div>
                 <div><dt className="text-gray-600">Departure</dt><dd className="font-semibold">{r.departureAt ? dateTime(r.departureAt) : 'On request'}</dd></div>
               </dl>

@@ -12,6 +12,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { TENANT_STATUS_META, humanizeStatus } from '@/lib/statuses';
 import { cn } from '@/lib/utils';
 import { useAdminKyc, useApproveKyc, useRejectKyc, type KycDecision } from '@/hooks/use-admin';
+import { momentDateTime } from '@/lib/dates';
 
 const FILTERS = [
   { value: 'PENDING', label: 'Awaiting review' },
@@ -32,7 +33,7 @@ const REGISTRY_LABELS: Record<string, string> = {
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const when = (value?: string | null) => (value ? new Date(value).toLocaleString() : '');
+const when = (value?: string | null) => (value ? momentDateTime(value) : '');
 
 /**
  * Super Admin review of organization verification. Approving is the only way

@@ -77,6 +77,19 @@ describe('business rules at the same moment and in an awkward order', () => {
       expect((await ok(w.opA, 'get', `/packages/${pkg.id}`)).bookedCount).toBe(2);
     });
 
+    it('frees the seat of a traveler who drops out, and takes no more seats than are left', async () => {
+      const pkg = await newPackage(3);
+      const people = [await newPilgrim(), await newPilgrim()];
+      const b = await newBooking({ packageId: pkg.id, paxAdult: 3, pilgrimIds: people.map((p) => p.id) });
+      await refused(w.opA, 'put', `/bookings/${b.id}`, { travelerCount: 1 }, /2 travelers are listed/);
+      await refused(w.opA, 'put', `/bookings/${b.id}`, { travelerCount: 4 }, /./);
+      await ok(w.opA, 'put', `/bookings/${b.id}`, { travelerCount: 2 });
+      await newBooking({ packageId: pkg.id });
+      await refused(w.opA, 'put', `/bookings/${b.id}`, { travelerCount: 3 }, /./);
+      await ok(w.opA, 'post', `/bookings/${b.id}/cancel`, {});
+      await refused(w.opA, 'put', `/bookings/${b.id}`, { travelerCount: 3 }, /./);
+    });
+
     it('does not go below the seats already booked, also while somebody is booking', async () => {
       const pkg = await newPackage(4);
       await newBooking({ packageId: pkg.id, paxAdult: 3 });
@@ -193,6 +206,15 @@ describe('business rules at the same moment and in an awkward order', () => {
       await refused(w.hotelA, 'put', `/hotels/rooms/${room.id}`, { capacity: 2 }, /3 guests/);
       await ok(w.hotelA, 'put', `/hotels/bookings/${b.id}`, { status: 'CANCELLED' });
       await ok(w.hotelA, 'put', `/hotels/rooms/${room.id}`, { capacity: 2 });
+    });
+
+    it('saves a note on an old stay whose room is recorded as too small, sent with the whole form', async () => {
+      const room = await newRoom();
+      const b = await ok(w.hotelA, 'post', '/hotels/bookings', stay(room, 10, 13, { guests: 3 }));
+      await ctx.prisma.room.update({ where: { id: room.id }, data: { capacity: 2 } });
+      const form = { roomId: room.id, checkIn: day(10), checkOut: day(13), guests: 3 };
+      await ok(w.hotelA, 'put', `/hotels/bookings/${b.id}`, { ...form, notes: 'Late arrival' });
+      await refused(w.hotelA, 'put', `/hotels/bookings/${b.id}`, { ...form, checkOut: day(14) }, /./, 400);
     });
 
     it('checks nobody in while the last guest is still in the room', async () => {
@@ -353,6 +375,84 @@ describe('business rules at the same moment and in an awkward order', () => {
       expect((await trip({ vehicleId: v.id, driverId: d.id, scheduledAt: at(10, 9) })).status).toBe(201);
       // 22:00 UTC is 01:00 of the next day in Saudi Arabia.
       await refused(w.transportA, 'post', '/transport/assignments', { vehicleId: v.id, driverId: d.id, scheduledAt: at(10, 22) }, /licence expires/);
+    });
+
+    it('moving a trip to a later day looks at the licence again', async () => {
+      const [v, d] = [await vehicle(), await driver({ licenseExpiry: day(20) })];
+      const t = (await trip({ vehicleId: v.id, driverId: d.id })).body.data;
+      await refused(w.transportA, 'put', `/transport/assignments/${t.id}`, { scheduledAt: at(30, 9) }, /licence expires/);
+      await ok(w.transportA, 'put', `/transport/assignments/${t.id}`, { scheduledAt: at(19, 9) });
+    });
+
+    describe('honest changes that must stay possible', () => {
+      const edit = (id: string, body: Record<string, unknown>) => call(w.transportA, 'put', `/transport/assignments/${id}`, body);
+      const stored = (id: string) => ctx.prisma.transportAssignment.findUniqueOrThrow({ where: { id } });
+      const departure = async (v: any, d: any, r: any, counts: number[]) => {
+        const trips: any[] = [];
+        for (const passengerCount of counts) trips.push((await trip({ vehicleId: v.id, driverId: d?.id, routeId: r.id, passengerCount })).body.data);
+        return trips;
+      };
+
+      it('delays a shared departure for everybody on it, and says how when only one booking is moved', async () => {
+        const [v, d, r] = [await vehicle(), await driver(), await route({ durationMins: 120 })];
+        const trips = await departure(v, d, r, [4, 3, 2]);
+        const later = `${day(10)}T09:30:00.000Z`;
+        await refused(w.transportA, 'put', `/transport/assignments/${trips[0].id}`, { scheduledAt: later }, /change the whole departure/);
+        expect((await edit(trips[0].id, { scheduledAt: later, wholeDeparture: true })).status).toBe(200);
+        for (const t of trips) {
+          const now = await stored(t.id);
+          expect([now.scheduledAt.toISOString(), now.driverId, now.vehicleId]).toEqual([later, d.id, v.id]);
+          expect(now.rowVersion).toBeGreaterThan(t.rowVersion);
+        }
+        // Somebody who had another booking of this departure open does not overwrite the move.
+        await refused(w.transportA, 'put', `/transport/assignments/${trips[1].id}`, { notes: 'x', rowVersion: trips[1].rowVersion }, /CHANGED_MEANWHILE/);
+      });
+
+      it('moves a shared departure to another vehicle, but not to one that is too small or busy', async () => {
+        const [v, small, busy, other, d, r] = [await vehicle(), await vehicle(8), await vehicle(), await vehicle(), await driver(), await route()];
+        const trips = await departure(v, d, r, [4, 3, 2]);
+        expect((await trip({ vehicleId: busy.id })).status).toBe(201);
+        for (const x of [small, busy]) expect((await edit(trips[0].id, { vehicleId: x.id, wholeDeparture: true })).status).toBe(409);
+        expect((await stored(trips[1].id)).vehicleId).toBe(v.id);
+        expect((await edit(trips[0].id, { vehicleId: other.id, wholeDeparture: true })).status).toBe(200);
+        expect([await booked(v.id), await booked(other.id)]).toEqual([0, 9]);
+      });
+
+      it('leaves a cancelled booking of the departure alone, and keeps each other driver', async () => {
+        const [v, d, r] = [await vehicle(), await driver(), await route()];
+        const [a, b, gone] = await departure(v, d, r, [1, 1, 1]);
+        await ok(w.transportA, 'post', `/transport/assignments/${gone.id}/cancel`, {});
+        await ok(w.transportA, 'put', `/transport/assignments/${b.id}`, { driverId: null });
+        expect((await edit(a.id, { scheduledAt: at(10, 12), wholeDeparture: true })).status).toBe(200);
+        expect((await stored(gone.id)).scheduledAt.toISOString()).toBe(at(10, 9));
+        expect((await stored(b.id)).driverId).toBeNull();
+        expect((await stored(b.id)).scheduledAt.toISOString()).toBe(at(10, 12));
+      });
+
+      it('sells all seats of a repeating route again on the next departure, and those of a single one once', async () => {
+        const [v, daily, once] = [await vehicle(4), await route({ totalSeats: 4 }), await route({ totalSeats: 4, departureAt: at(12, 9) })];
+        expect((await trip({ vehicleId: v.id, routeId: daily.id, passengerCount: 4 })).status).toBe(201);
+        expect((await trip({ vehicleId: v.id, routeId: daily.id, passengerCount: 4, scheduledAt: at(11, 9) })).status).toBe(201);
+        const v2 = await vehicle(4);
+        await refused(w.transportA, 'post', '/transport/assignments',
+          { vehicleId: v2.id, routeId: daily.id, scheduledAt: at(11, 9) }, /Only 0 seat\(s\) left on route .* at that time/);
+        expect((await ctx.prisma.transportRoute.findUniqueOrThrow({ where: { id: daily.id } })).status).toBe('ACTIVE');
+        await refused(w.transportA, 'put', `/transport/routes/${daily.id}`, { totalSeats: 3 }, /4 seats already sold/, 400);
+        await refused(w.transportA, 'put', `/transport/routes/${daily.id}`, { departureAt: at(10, 9) }, /8 seats already sold/, 400);
+
+        expect((await trip({ vehicleId: v.id, routeId: once.id, passengerCount: 4, scheduledAt: at(12, 9) })).status).toBe(201);
+        expect((await trip({ vehicleId: v.id, routeId: once.id, scheduledAt: at(13, 9) })).status).toBe(409);
+        expect((await ctx.prisma.transportRoute.findUniqueOrThrow({ where: { id: once.id } })).status).toBe('FULLY_BOOKED');
+      });
+
+      it('renames and closes a route whose vehicle was made smaller', async () => {
+        const v = await vehicle(10);
+        const r = await route({ vehicleId: v.id, totalSeats: 10 });
+        await ok(w.transportA, 'put', `/transport/vehicles/${v.id}`, { capacity: 8 });
+        await ok(w.transportA, 'put', `/transport/routes/${r.id}`, { name: 'New name', totalSeats: 10, vehicleId: v.id });
+        await refused(w.transportA, 'put', `/transport/routes/${r.id}`, { totalSeats: 9 }, /./, 400);
+        await ok(w.transportA, 'put', `/transport/routes/${r.id}`, { status: 'COMPLETED' });
+      });
     });
   });
 

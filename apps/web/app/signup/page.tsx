@@ -20,6 +20,7 @@ import { apiErrorCode } from '@/lib/account-deletion';
 import { landingPathFor } from '@/lib/workspace-access';
 import { safeReturnPath } from '@/lib/safe-return-path';
 import { GoogleButton, OrDivider, StubGoogleNotice } from '@/components/settings/google-button';
+import { organizationTypeFor, registerOrganizationPath, rememberSignupInterest } from '@/lib/signup-interest';
 
 // Role interest is sent to registration; it does not assign permissions or activate a workspace.
 const ROLES = [
@@ -70,6 +71,14 @@ export default function SignupPage() {
   };
   const fieldErr = (k: string) => (touched[k] ? fieldErrors[k] : '');
   const roleMeta = ROLES.find((r) => r.id === role);
+  const organizationType = organizationTypeFor(role);
+  // An invitation goes first; otherwise a company continues with registering its organization.
+  const destination = returnTo ?? (organizationType ? registerOrganizationPath(organizationType) : null);
+  const nextStep = organizationType
+    ? 'Next, you confirm your email address and register your organization. Its workspace opens once we have checked its documents.'
+    : role === 'finance'
+      ? 'Your organization gives you finance access: after signing up, ask its administrator to invite this email address from their Team page.'
+      : '';
 
   /** Google sign-up needs the same agreement: without it, take the person to the box. */
   const askForTerms = () => {
@@ -115,8 +124,9 @@ export default function SignupPage() {
     try {
       const user = await acceptSession(accessToken ?? '');
       setUser(user);
+      if (organizationType) rememberSignupInterest(user.id, organizationType);
       toast.success('Account created. We sent you an email to confirm your address.');
-      router.push(returnTo ?? landingPathFor(user));
+      router.push(destination ?? landingPathFor(user));
     } catch {
       toast.success('Account created. Sign in to continue.');
       router.push(loginHref);
@@ -143,7 +153,7 @@ export default function SignupPage() {
             <div>
               <div className="text-center mb-7">
                 <h1 ref={stepHeading} tabIndex={-1} className="font-heading text-3xl font-extrabold text-brand-600 outline-none">Get started with Umrah Connect</h1>
-                <p className="text-[15px] text-gray-600 mt-2">Tell us which workspace you’re interested in. Workspace access depends on the roles assigned to your account.</p>
+                <p className="text-[15px] text-gray-600 mt-2">Choose what describes you best. Companies register their organization right after creating the account.</p>
               </div>
               <div className="grid sm:grid-cols-2 gap-3">
                 {ROLES.map(({ id, label, desc, Icon }) => (
@@ -179,16 +189,16 @@ export default function SignupPage() {
                     <p className="text-[12px] text-gray-600">Signing up as <span className="text-brand-600 font-semibold">{roleMeta?.label}</span></p>
                   </div>
                 </div>
-                {role && (
+                {nextStep && (
                   <div className="flex items-start gap-2 bg-gold-50 border border-gold-200 rounded-xl p-3 mb-4">
                     <CheckCircle2 className="h-4 w-4 text-gold-800 shrink-0 mt-0.5" />
-                    <p className="text-[12px] text-gold-800">Every new account starts as a Traveler. Provider workspaces require verified email and organization onboarding. Finance access is assigned by your organization.</p>
+                    <p className="text-[12px] text-gold-800">{nextStep}</p>
                   </div>
                 )}
                 {google.data?.enabled && (
                   <div className="mb-1">
                     {/* Google always creates a Traveler account, like the form below. */}
-                    <GoogleButton href={acceptTerms ? googleStartUrl(returnTo, { acceptTerms: true }) : undefined} onClick={askForTerms} label="Sign up with Google" />
+                    <GoogleButton href={acceptTerms ? googleStartUrl(destination, { acceptTerms: true }) : undefined} onClick={askForTerms} label="Sign up with Google" />
                     <p className="mt-2 text-[11px] text-gray-600 text-center">To sign up with Google, first agree to the Terms and Privacy Policy below.</p>
                     {google.data.mode === 'local-stub' && <StubGoogleNotice />}
                     <OrDivider />
@@ -219,7 +229,7 @@ export default function SignupPage() {
                     {fieldErr('terms') && <p id="signup-terms-error" className="text-sm text-red-700 mt-1">{fieldErr('terms')}</p>}
                   </div>
                   {err && <p role="alert" className="text-[13px] text-red-600">{err}</p>}
-                  <Button variant="quiet" type="submit" disabled={busy} className="w-full inline-flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-white font-semibold text-sm py-3 rounded-xl transition-colors disabled:opacity-60">
+                  <Button type="submit" disabled={busy} className="w-full">
                     {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />} Create account
                   </Button>
                 </form>

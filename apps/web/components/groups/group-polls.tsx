@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { useCloseGroupPoll, useCreateGroupPoll, useGroupPolls, useVoteGroupPoll } from '@/hooks/use-groups';
 import { plural } from '@/components/social/social-utils';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { momentDateTime } from '@/lib/dates';
 
 /**
  * Group polls. The organization creates and closes them; members (and the
@@ -104,10 +105,9 @@ function CreatePoll({ groupId }: { groupId: string }) {
           </label>
         </div>
         <Button
-          variant="quiet"
+         
           onClick={submit}
           busy={create.isPending}
-          className="flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm text-white disabled:opacity-50"
         >
           {!create.isPending && <Plus aria-hidden="true" className="h-4 w-4" />} Create poll
         </Button>
@@ -166,7 +166,7 @@ function PollCard({ groupId, poll }: { groupId: string; poll: any }) {
       <p className="mb-3 mt-1 text-xs text-gray-600">
         {plural(voters, 'voter')}
         {poll.isMultiple ? ' · several choices allowed' : ''}
-        {poll.closesAt && !poll.isClosed ? ` · closes ${new Date(poll.closesAt).toLocaleString()}` : ''}
+        {poll.closesAt && !poll.isClosed ? ` · closes ${momentDateTime(poll.closesAt)}` : ''}
       </p>
       <ul className="space-y-2">
         {options.map((opt: any) => {

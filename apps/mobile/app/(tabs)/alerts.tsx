@@ -6,6 +6,7 @@ import {
 } from 'lucide-react-native';
 import { GreenHeader, ChipTabs } from '@/components/brand';
 import { useMarkAllRead, useMarkNotificationsRead, useNotifications } from '@/hooks/use-api';
+import { PagedFooter } from '@/components/ListControls';
 import { ListState, useRefresh } from '@/components/States';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, type ModuleKey } from '@/lib/pure/access';
@@ -17,15 +18,16 @@ type Group = 'all' | 'bookings' | 'payments' | 'offers';
 
 type Note = {
   id: string; group: Exclude<Group, 'all'> | 'social'; title: string; body: string;
-  time: string; read?: boolean; route: string | null; kind: 'success' | 'payment' | 'doc' | 'offer' | 'like' | 'comment' | 'connect';
+  time: string; read?: boolean; route: string | null; kind: 'success' | 'payment' | 'doc' | 'offer' | 'like' | 'comment' | 'connect' | 'info';
 };
 
 /** The module a notification's screen belongs to: the API re-checks anyway, but a doomed link is not offered. */
 const ROUTE_MODULE: readonly [string, ModuleKey][] = [
   ['/visa/', 'compliance'], ['/visa-request/', 'compliance'], ['/booking/', 'bookings'], ['/request/', 'requests'],
-  ['/listing/', 'marketplace'], ['/invoice/', 'finance'], ['/(tabs)/finance', 'finance'], ['/messages', 'messages'],
+  ['/listing/', 'marketplace'], ['/(tabs)/market', 'marketplace'], ['/my-listings', 'myListings'], ['/invoice/', 'finance'], ['/(tabs)/finance', 'finance'], ['/messages', 'messages'],
   ['/social', 'social'], ['/group/', 'myGroups'], ['/connections', 'social'],
   ['/hotel-bookings', 'hotels'], ['/trips', 'transport'], ['/my-bookings', 'myBookings'], ['/my-trips', 'myTrips'],
+  ['/pilgrim/', 'pilgrims'], ['/my-listings', 'myListings'], ['/settings', 'settings'],
 ];
 
 const ICONS: Record<Note['kind'], { Icon: any; bg: string; fg: string }> = {
@@ -35,6 +37,7 @@ const ICONS: Record<Note['kind'], { Icon: any; bg: string; fg: string }> = {
   offer:   { Icon: Tag,          bg: '#F7E7E7', fg: colors.red500 },
   like:    { Icon: Heart,        bg: '#F7E7E7', fg: colors.red500 },
   comment: { Icon: MessageCircle,bg: '#E6EEFB', fg: colors.blue500 },
+  info:    { Icon: Bell,         bg: '#E7EFEC', fg: colors.brand500 },
   connect: { Icon: UserPlus,     bg: '#E7EFEC', fg: colors.brand500 },
 };
 
@@ -46,7 +49,7 @@ export default function AlertsScreen() {
   const markAll = useMarkAllRead();
   const markOne = useMarkNotificationsRead();
   const { refreshing, onRefresh } = useRefresh(notifs);
-  const unread: number | undefined = notifs.data?.unread;
+  const unread = notifs.unread;
 
   // Map backend notifications → Note shape (REAL data only; no fake samples)
   const kindOf = (type?: string): Note['kind'] => {
@@ -57,7 +60,7 @@ export default function AlertsScreen() {
     if (v.includes('OFFER')) return 'offer';
     if (v.includes('LIKE') || v.includes('REACT')) return 'like';
     if (v.includes('COMMENT')) return 'comment';
-    return 'connect';
+    return v.includes('CONNECTION') ? 'connect' : 'info';
   };
   const groupOf = (type?: string): Note['group'] => {
     const v = (type ?? '').toUpperCase();
@@ -67,8 +70,7 @@ export default function AlertsScreen() {
     return 'social';
   };
   const items = useMemo<Note[]>(() => {
-    const raw = Array.isArray(notifs.data?.items) ? notifs.data.items : [];
-    const real: Note[] = raw.map((n: any, i: number) => ({
+    const real: Note[] = notifs.items.map((n: any, i: number) => ({
       id: n.id ?? `r${i}`,
       group: groupOf(n.type),
       kind: kindOf(n.type),
@@ -83,7 +85,7 @@ export default function AlertsScreen() {
       })(),
     }));
     return tab === 'all' ? real : real.filter((n) => n.group === tab);
-  }, [notifs.data, tab, profile]);
+  }, [notifs.items, tab, profile]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
@@ -145,6 +147,7 @@ export default function AlertsScreen() {
           <ListState query={notifs} skeletonHeight={64} skeletons={5}
             empty={{ icon: <Bell color={colors.gray300} size={40} />, title: tab === 'all' ? "You're all caught up" : 'Nothing in this category' }} />
         }
+        ListFooterComponent={<PagedFooter loaded={notifs.items.length} total={tab === 'all' ? notifs.total : undefined} hasMore={!!notifs.hasNextPage} loading={notifs.isFetchingNextPage} failed={notifs.isFetchNextPageError} onMore={() => void notifs.fetchNextPage()} />}
       />
     </View>
   );

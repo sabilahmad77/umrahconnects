@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
+import { atMost, newKey } from '@/lib/pure/attempts';
 import { documentUploadPart, type PickedFile, uploadPercent } from '@/lib/pure/documents';
 import { uniqueById } from '@/lib/pure/lists';
 import { nextPageOf } from '@/lib/pure/workflow';
@@ -370,10 +371,9 @@ export function useRequestConnection() {
 // Notifications
 // ─────────────────────────────────────────────────────────────────────────────
 export function useNotifications() {
-  return useQuery({
-    queryKey: ['notifications'],
-    queryFn: async () => (await apiClient.get('/notifications', { params: { limit: 50 } })).data?.data,
-  });
+  const list = usePagedList(['notifications'], '/notifications');
+  // Every page carries the count for the whole inbox; the last one was read last.
+  return { ...list, unread: (list.data?.pages.at(-1) as { unread?: number } | undefined)?.unread };
 }
 
 export function useMarkAllRead() {
@@ -637,13 +637,15 @@ export function useApiAction<T = any>(...invalidates: string[]) {
     mutationFn: async ({ method = 'post', path, body }: { method?: 'post' | 'put' | 'patch' | 'delete'; path: string; body?: unknown }): Promise<T> => {
       if (method !== 'post') return (await apiClient.request({ method, url: path, data: body })).data?.data;
       const what = `${path} ${JSON.stringify(body ?? null)}`;
-      if (attempt.current?.what !== what) attempt.current = { what, key: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}` };
+      if (attempt.current?.what !== what) attempt.current = { what, key: newKey() };
       const mine = attempt.current;
       const res = await apiClient.post(path, body, { headers: { 'Idempotency-Key': mine.key } });
       if (attempt.current === mine) attempt.current = null;
       return res.data?.data;
     },
-    onSettled: () => Promise.all(invalidates.map((key) => qc.invalidateQueries({ queryKey: [key] }))),
+    // The caller goes on once the lists are up to date, but a slow connection must not hold back
+    // the answer, least of all an error: the lists then finish loading by themselves.
+    onSettled: (_data, error) => atMost(Promise.all(invalidates.map((key) => qc.invalidateQueries({ queryKey: [key] }))), error ? 500 : 4_000),
   });
 }
 

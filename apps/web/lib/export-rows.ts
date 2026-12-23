@@ -1,4 +1,4 @@
-import { keptCents } from '@/components/finance/refund-dialog';
+import { isHeldForRefund, keptCents, refundableCents } from '@/components/finance/refund-dialog';
 import { saudiDateTime } from './dates';
 
 /**
@@ -16,12 +16,14 @@ export const bookingRows = (bookings: any[]): unknown[][] => [
 
 export const paymentRows = (payments: any[], counterparty: (p: any) => string): unknown[][] => [
   [
-    'Reference', 'Invoice', 'Counterparty', 'Method', 'Direction', 'Currency', 'Amount', 'Refunded', 'Lost in dispute', 'Kept',
-    'Captured', 'Captured currency', 'Status', 'Paid at (Saudi time)',
+    'Reference', 'Invoice', 'Counterparty', 'Method', 'Direction', 'Currency', 'Amount', 'Kept',
+    'Refunded', 'Lost in dispute', 'Held for refund', 'Refund currency', 'Captured', 'Captured currency', 'Status', 'Paid at (Saudi time)',
   ],
   ...payments.map((p) => [
     p.gatewayRef ?? '', p.invoice?.invoiceRef ?? '', counterparty(p), p.gateway ?? '', isOutgoing(p) ? 'Paid out' : 'Received',
-    p.currency ?? '', major(p.amountCents), major(p.refundedCents), major(p.chargebackCents), major(keptCents(p)),
+    p.currency ?? '', major(p.amountCents), major(keptCents(p)),
+    // These move in the currency the provider took, which can differ from the one asked for.
+    major(p.refundedCents), major(p.chargebackCents), major(isHeldForRefund(p) ? refundableCents(p) : 0), p.capturedCurrency ?? p.currency ?? '',
     p.capturedCents == null ? '' : major(p.capturedCents), p.capturedCents == null ? '' : (p.capturedCurrency ?? p.currency ?? ''),
     p.status, saudiDateTime(p.paidAt),
   ]),
@@ -35,11 +37,30 @@ export const hotelBookingRows = (bookings: any[]): unknown[][] => [
   ]),
 ];
 
+/** Where a trip starts and ends: its own place, or else the usual point of its route. */
+export const pickupPoint = (trip: any): string => trip.pickupLocation || trip.route?.pickupPoint || '';
+export const dropoffPoint = (trip: any): string => trip.dropoffLocation || trip.route?.dropoffPoint || '';
+
 export const tripRows = (trips: any[]): unknown[][] => [
-  ['Customer', 'Type', 'Phone', 'Route', 'Vehicle', 'Driver', 'Pickup (Saudi time)', 'Passengers', 'Currency', 'Price', 'Status'],
+  ['Customer', 'Type', 'Phone', 'Route', 'Vehicle', 'Driver', 'Driver phone', 'Pickup (Saudi time)', 'Pickup point', 'Drop-off point', 'Passengers', 'Currency', 'Price', 'Status'],
   ...trips.map((a) => [
     a.customerName ?? '', a.customerType ?? '', a.customerPhone ?? '', a.route?.name ?? '', a.vehicle?.plateNumber ?? '',
-    a.driver ? `${a.driver.firstName} ${a.driver.lastName}` : '', saudiDateTime(a.scheduledAt), a.passengerCount,
+    a.driver ? `${a.driver.firstName} ${a.driver.lastName}` : '', a.driver?.phone ?? '', saudiDateTime(a.scheduledAt),
+    pickupPoint(a), dropoffPoint(a), a.passengerCount,
     a.currency ?? 'SAR', major(a.priceCents), a.status,
   ]),
+];
+
+/** One row for each traveler in a contracted room, for the hotel's front desk. Passport numbers stay out. */
+export const roomingRows = (hotel: string, assignments: any[], people: Map<string, any>): unknown[][] => [
+  ['Hotel', 'Booking', 'Room', 'Check-in', 'Check-out', 'Traveler', 'Name in Arabic'],
+  ...assignments.flatMap((r) => {
+    const room = [hotel, r.booking?.bookingRef ?? '', r.roomNumber ?? '', r.checkIn?.slice(0, 10) ?? '', r.checkOut?.slice(0, 10) ?? ''];
+    const guests: string[] = r.pilgrims ?? [];
+    if (!guests.length) return [[...room, '', '']];
+    return guests.map((id) => {
+      const p = people.get(id);
+      return [...room, p ? [p.firstNameEn, p.lastNameEn].filter(Boolean).join(' ') : 'Archived traveler', [p?.firstNameAr, p?.lastNameAr].filter(Boolean).join(' ')];
+    });
+  }),
 ];

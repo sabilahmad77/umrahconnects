@@ -38,7 +38,7 @@ bad() {
 
 # 1. Containers: running, and healthy where a health check exists.
 services="uc-postgres uc-api"
-case "$(env_get COMPOSE_FILE)" in *bundled-proxy*) services="$services uc-caddy" ;; esac
+case "$(env_get COMPOSE_FILE)" in *bundled-proxy* | *host-proxy*) services="$services uc-caddy" ;; esac
 for svc in $services; do
   id="$(compose ps -q "$svc" 2> /dev/null | head -n 1)"
   if [ -z "$id" ]; then
@@ -77,7 +77,7 @@ else
   ok "uc-api errors in 5 minutes: $error_count"
 fi
 
-# 3. This host's HTTPS edge (bundled Caddy or the shared proxy) for API_DOMAIN, including the certificate.
+# 3. This host's HTTPS edge (bundled Caddy or the host's own web server) for API_DOMAIN, including the certificate.
 DOMAIN="$(env_get API_DOMAIN)"
 if [ -n "$EDGE" ] && [ -n "$DOMAIN" ]; then
   if out="$(UPTIME_API_URL="https://$DOMAIN:$EDGE_PORT" UPTIME_WEB_URL="" UPTIME_CONNECT_TO="$EDGE" UPTIME_ATTEMPTS=2 \

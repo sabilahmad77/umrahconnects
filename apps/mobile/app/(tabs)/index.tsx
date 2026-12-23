@@ -79,7 +79,7 @@ function Dashboard() {
       { label: 'Visa approval rate', value: pct(visaReport.data?.successRate), icon: <TrendingUp />, tint: 'purple' },
     ];
     if (o?.financeIncluded) {
-      kpis.push({ label: 'Revenue collected', value: formatMoney(o?.revenuePaidCents, o?.currency), icon: <DollarSign />, tint: 'brand' });
+      kpis.push({ label: 'Collected on invoices', value: formatMoney(o?.revenuePaidCents, o?.currency), icon: <DollarSign />, tint: 'brand' });
       kpis.push({ label: 'Outstanding', value: formatMoney(o?.revenueOutstandingCents, o?.currency), icon: <Wallet />, tint: 'red' });
     }
   } else if (dashboard === 'hotel') {
@@ -96,7 +96,7 @@ function Dashboard() {
       { label: 'Vehicles', value: num(t?.vehicles?.total), icon: <Bus />, tint: 'purple' },
       { label: 'Available now', value: num(t?.vehicles?.available), icon: <Bus />, tint: 'green' },
       { label: 'Drivers', value: num(t?.drivers?.total), icon: <Users />, tint: 'blue' },
-      { label: 'Scheduled trips', value: num(t?.assignments?.scheduled), icon: <BookOpen />, tint: 'yellow' },
+      { label: 'Trips ahead', value: num(t?.assignments ? (t.assignments.scheduled ?? 0) + (t.assignments.confirmed ?? 0) : undefined), icon: <BookOpen />, tint: 'yellow' },
     ];
   } else if (dashboard === 'compliance') {
     const v = visas.data;
@@ -120,7 +120,7 @@ function Dashboard() {
   if (finance.data && dashboard !== 'operator') {
     const f = finance.data;
     kpis.push(
-      { label: 'Collected', value: formatMoney(f.paid?.amountCents, f.currency), icon: <DollarSign />, tint: 'brand' },
+      { label: 'Collected on invoices', value: formatMoney(f.paid?.amountCents, f.currency), icon: <DollarSign />, tint: 'brand' },
       { label: `Outstanding (${f.outstanding?.count ?? '—'})`, value: formatMoney(f.outstanding?.amountCents, f.currency), icon: <Wallet />, tint: 'red' },
     );
     if (dashboard === 'finance') kpis.push({ label: `Drafts (${f.draft?.count ?? '—'})`, value: formatMoney(f.draft?.amountCents, f.currency), icon: <FileCheck2 />, tint: 'yellow' });

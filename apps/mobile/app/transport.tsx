@@ -3,14 +3,13 @@ import { useRouter } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Bus, ClipboardList, MapPin, Plus, UserCircle } from 'lucide-react-native';
 import { SmallButton } from '@/components/Actions';
-import { driverName } from '@/components/ops/pickers';
 import { FLEET_NOUN, FleetForm, type FleetKind } from '@/components/ops/FleetForm';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { countLabel, searchParam } from '@/lib/pure/lists';
 import { humanize } from '@/lib/pure/documents';
-import { seatsLeft } from '@/lib/pure/operations';
+import { licenseWarning, routeSeatsText } from '@/lib/pure/operations';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { usePagedList, useTransportStats } from '@/hooks/use-api';
@@ -98,7 +97,7 @@ function TransportScreen() {
         }
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
         renderItem={({ item }) => (
-          <Pressable disabled={!canManage} onPress={() => setForm({ item })} accessibilityLabel={`${item.plateNumber ?? item.name ?? driverName(item)}, ${humanize(item.status)}`} accessibilityRole={canManage ? 'button' : undefined} accessibilityHint={canManage ? `Edit this ${FLEET_NOUN[tab]}` : undefined}>
+          <Pressable disabled={!canManage} onPress={() => setForm({ item })} accessibilityRole={canManage ? 'button' : undefined} accessibilityHint={canManage ? `Edit this ${FLEET_NOUN[tab]}` : undefined}>
             {tab === 'vehicles' ? <VehicleCard item={item} /> : tab === 'drivers' ? <DriverCard item={item} /> : <RouteCard item={item} />}
           </Pressable>
         )}
@@ -139,6 +138,7 @@ function VehicleCard({ item }: { item: any }) {
   );
 }
 function DriverCard({ item }: { item: any }) {
+  const license = licenseWarning(item.licenseExpiry);
   return (
     <Card>
       <View style={{ flexDirection: 'row', gap: spacing.md }}>
@@ -148,6 +148,7 @@ function DriverCard({ item }: { item: any }) {
         <View style={{ flex: 1 }}>
           <Text style={s.name}>{item.firstName} {item.lastName}</Text>
           <Text style={s.meta}>{item.licenseNumber ?? '—'} · {item.phone ?? ''}</Text>
+          {license ? <Text style={[s.meta, { color: colors.red600 }]}>{license}</Text> : null}
         </View>
         <StatusBadge label={item.status ? String(item.status).replace(/_/g, ' ') : '—'} tone={item.status === 'AVAILABLE' ? 'green' : 'gray'} />
       </View>
@@ -163,7 +164,7 @@ function RouteCard({ item }: { item: any }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.name}>{item.name}</Text>
-          <Text style={s.meta}>{[item.originCity, item.destCity].filter(Boolean).join(' to ') || '—'}{seatsLeft(item) === null ? '' : ` · ${countLabel(seatsLeft(item), 'seat')} left`}</Text>
+          <Text style={s.meta}>{[item.originCity, item.destCity].filter(Boolean).join(' to ') || '—'}{routeSeatsText(item) ? ` · ${routeSeatsText(item)}` : ''}</Text>
         </View>
         <StatusBadge label={item.status ? humanize(item.status) : '—'} tone={item.status === 'ACTIVE' ? 'green' : 'gray'} />
       </View>

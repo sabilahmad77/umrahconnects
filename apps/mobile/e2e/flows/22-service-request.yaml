@@ -1,0 +1,133 @@
+appId: com.umrahconnects.mobile
+name: A service request from assignment to reopening
+tags:
+  - records
+env:
+  SUBJECT: "E2E desk ${MAESTRO_RUN}"
+  NOTE: "Called the traveler ${MAESTRO_RUN}"
+  WHY: "No answer from the ministry ${MAESTRO_RUN}"
+  DONE: "Papers received ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_ADMIN_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_ADMIN_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-visa-compliance"
+- extendedWaitUntil:
+    visible:
+      id: tab-requests
+    timeout: 30000
+- tapOn:
+    id: tab-requests
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-subject"
+      TEXT: "${SUBJECT}"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${SUBJECT}"
+- scrollUntilVisible:
+    element: "Idris Malik"
+    timeout: 30000
+- tapOn: "Idris Malik"
+- scrollUntilVisible:
+    element: "Assignee: Unassigned . Idris Malik"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: note-text
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: note-text
+- inputText: ${NOTE}
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "note-send"
+- scrollUntilVisible:
+    element: "${NOTE}"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: button-escalate
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: button-escalate
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-why-is-this-being-escalated"
+      TEXT: "${WHY}"
+      MULTILINE: "yes"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "Escalation: ${WHY}"
+    direction: UP
+    timeout: 30000
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-resolve"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-how-was-this-resolved"
+      TEXT: "${DONE}"
+      MULTILINE: "yes"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "Resolution: ${DONE}"
+    direction: UP
+    timeout: 30000
+# A closed request takes no notes until it is reopened, and reopening needs a reason.
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-close"
+- extendedWaitUntil:
+    visible:
+      id: field-closing-note
+    timeout: 30000
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "The ticket is closed; reopen it to add notes."
+    timeout: 30000
+- assertNotVisible:
+    id: note-text
+- scrollUntilVisible:
+    element:
+      id: button-reopen
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: button-reopen
+- extendedWaitUntil:
+    visible:
+      id: field-why-is-this-being-reopened
+    timeout: 30000
+- runFlow:
+    file: ../steps/refused.yaml
+    env:
+      REASON: "Enter at least 3 characters."
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-why-is-this-being-reopened"
+      TEXT: "${WHY}"
+      MULTILINE: "yes"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element:
+      id: note-text
+    timeout: 30000

@@ -466,7 +466,9 @@ model WaitingEmail {
   id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId        String    @map("user_id") @db.Uuid
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind          String    @db.VarChar(40) // VERIFY_EMAIL, PASSWORD_RESET
+  kind          String    @db.VarChar(40) // VERIFY_EMAIL, PASSWORD_RESET, NOTICE, RECEIPT
+  /// What it is about: a notification (NOTICE) or a payment ledger row (RECEIPT); all zeros for account emails.
+  reference     String    @default(dbgenerated("'00000000-0000-0000-0000-000000000000'::uuid")) @db.Uuid
   requestedAt   DateTime  @default(now()) @map("requested_at") @db.Timestamptz
   attempts      Int       @default(0)
   nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz
@@ -476,7 +478,7 @@ model WaitingEmail {
   /// Given up. Kept for 30 days so that somebody can see it.
   failedAt      DateTime? @map("failed_at") @db.Timestamptz
 
-  @@unique([userId, kind])
+  @@unique([userId, kind, reference])
   @@index([nextAttemptAt])
   @@map("waiting_emails")
   @@schema("core")
@@ -2475,6 +2477,7 @@ enum NotificationType {
   REQUEST_OFFER_ACCEPTED
   REQUEST_OFFER_REJECTED
   GROUP_INVITE
+  GROUP_UPDATE
   BOOKING_CREATED
   BOOKING_STATUS
   PAYMENT_RECEIVED
@@ -2608,20 +2611,21 @@ model MarketplaceRequest {
 }
 
 model RequestOffer {
-  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  requestId   String             @map("request_id") @db.Uuid
-  request     MarketplaceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  providerId  String             @map("provider_id") @db.Uuid // user.id of provider
-  vendorId    String?            @map("vendor_id") @db.Uuid // optional link to marketplace.Vendor
-  title       String             @db.VarChar(200)
-  description String?
-  priceCents  BigInt             @map("price_cents")
-  currency    String             @default("SAR") @db.VarChar(8)
-  validUntil  DateTime?          @map("valid_until") @db.Timestamptz
-  status      OfferStatus        @default(PENDING)
-  respondedAt DateTime?          @map("responded_at") @db.Timestamptz
-  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+  id              String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestId       String             @map("request_id") @db.Uuid
+  request         MarketplaceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  providerId      String             @map("provider_id") @db.Uuid // user.id of provider
+  vendorId        String?            @map("vendor_id") @db.Uuid // optional link to marketplace.Vendor
+  title           String             @db.VarChar(200)
+  description     String?
+  priceCents      BigInt             @map("price_cents")
+  currency        String             @default("SAR") @db.VarChar(8)
+  validUntil      DateTime?          @map("valid_until") @db.Timestamptz
+  status          OfferStatus        @default(PENDING)
+  respondedAt     DateTime?          @map("responded_at") @db.Timestamptz
+  contactSharedAt DateTime?          @map("contact_shared_at") @db.Timestamptz // accepted after being told that contact details are shared
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([requestId, status])
   @@index([providerId, status])

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appRouteForLink, nextPageOf, requestActions, ticketActions, visaDecisionWaiting, visaNextSteps } from '../lib/pure/workflow.ts';
+import { acceptOfferSummary, appRouteForLink, conversionLink, nextPageOf, requestActions, ticketActions, visaDecisionWaiting, visaNextSteps } from '../lib/pure/workflow.ts';
 
 const submit = { canSubmit: true, canManage: false };
 const manage = { canSubmit: false, canManage: true };
@@ -96,7 +96,11 @@ test('notification links map to the matching screen, or to nothing', () => {
   assert.equal(appRouteForLink('/social/groups/abc'), '/group/abc');
   assert.equal(appRouteForLink('/groups/abc'), '/group/abc');
   assert.equal(appRouteForLink('/connections'), '/connections');
-  for (const none_ of ['/admin-kyc', '/groups/a/b', 'https://evil.example.com/compliance/abc', '//evil.example.com', '', null, undefined, 42]) {
+  assert.equal(appRouteForLink('/pilgrims/abc'), '/pilgrim/abc');
+  assert.equal(appRouteForLink('/settings'), '/settings');
+  assert.equal(appRouteForLink('/marketplace?tab=quotes'), '/my-listings?tab=received');
+  assert.equal(appRouteForLink('/marketplace?tab=quotes&side=requested'), '/my-listings?tab=requested');
+  for (const none_ of ['/admin-kyc', '/marketplace', '/groups/a/b', 'https://evil.example.com/compliance/abc', '//evil.example.com', '', null, undefined, 42]) {
     assert.equal(appRouteForLink(none_), null, String(none_));
   }
 });
@@ -108,4 +112,55 @@ test('paging: another page only while the server has more', () => {
   assert.equal(nextPageOf([{ items: [], total: 5 }]), undefined);
   assert.equal(nextPageOf([{ items: [1] }]), undefined);
   assert.equal(nextPageOf([]), undefined);
+});
+
+test('an expired offer can no longer be answered', () => {
+  const now = Date.parse('2026-12-23T12:00:00Z');
+  const can = requestActions({ status: 'OPEN', serviceType: 'HOTEL', travelerId: 'u1', tenantId: 't1' }, { id: 'u1', tenantId: 't1', canManageListings: false }, now);
+  const past = { status: 'PENDING', validUntil: '2026-12-22T00:00:00Z' };
+  assert.equal(can.offerExpired(past), true);
+  assert.equal(can.decideOffer(past), false);
+  assert.equal(can.decideOffer({ status: 'PENDING', validUntil: '2026-12-24T00:00:00Z' }), true);
+  assert.equal(can.offerExpired({ ...past, status: 'ACCEPTED' }), false);
+});
+
+test('only the provider who won a transport request schedules it, once', () => {
+  const r = { status: 'FULFILLED', serviceType: 'TRANSPORT', travelerId: 'u1', tenantId: 't1' };
+  const won = { status: 'ACCEPTED', providerId: 'p1' };
+  const viewer = { id: 'p1', tenantId: 't2', canManageListings: true, canScheduleTrips: true };
+  assert.equal(requestActions(r, viewer).scheduleOffer(won), true);
+  assert.equal(requestActions(r, { ...viewer, canScheduleTrips: false }).scheduleOffer(won), false);
+  assert.equal(requestActions(r, { ...viewer, id: 'u1' }).scheduleOffer(won), false);
+  assert.equal(requestActions({ ...r, serviceType: 'HOTEL' }, viewer).scheduleOffer(won), false);
+  assert.equal(requestActions({ ...r, requirements: { _conversion: {} } }, viewer).scheduleOffer(won), false);
+});
+
+test('accepting an offer names the seller, the price and the dates first', () => {
+  const offer = { title: 'Coach', priceCents: 150000, currency: 'SAR', seller: { name: 'Rahala Coaches' } };
+  const request = { serviceType: 'TRANSPORT', dateFrom: '2027-03-01T00:00:00.000Z', dateTo: '2027-03-09T00:00:00.000Z' };
+  const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { timeZone: 'UTC' });
+  assert.deepEqual(acceptOfferSummary(offer, request).split('\n'), [
+    'Coach', 'Seller: Rahala Coaches', 'Price: SAR 1,500', `Dates: ${day(request.dateFrom)} – ${day(request.dateTo)}`, '',
+    'The other offers on this request are declined. The seller then schedules your trip.',
+  ]);
+});
+
+test('what is missing from an offer is said, not left out', () => {
+  const lines = acceptOfferSummary({ priceCents: 9900 }, { serviceType: 'HOTEL', currency: 'QAR' }).split('\n');
+  assert.deepEqual(lines.slice(0, 3), ['Seller: not named', 'Price: QAR 99', 'Dates: not set']);
+  assert.match(lines[4], /You can then create the booking here\.$/);
+});
+
+test('a visa still valid today is not offered as expired', () => {
+  const caps = { canSubmit: true, canManage: false };
+  const has = (until: string | null) => visaNextSteps(['EXPIRED', 'CANCELLED'], caps, until, '2026-12-23').includes('EXPIRED');
+  assert.deepEqual([has('2026-12-24T00:00:00.000Z'), has('2026-12-23T00:00:00.000Z'), has('2026-12-22T00:00:00.000Z'), has(null)], [false, false, true, true]);
+});
+
+test('a converted offer leads each side to its own screen', () => {
+  assert.equal(conversionLink({ kind: 'LISTING_BOOKING' }, true)?.route, '/my-bookings');
+  assert.equal(conversionLink({ kind: 'LISTING_BOOKING' }, false)?.route, '/received-bookings');
+  assert.equal(conversionLink({ kind: 'VISA_APPLICATION', resultId: 'v1' }, false)?.route, '/visa/v1');
+  assert.equal(conversionLink({ kind: 'VISA_APPLICATION', resultId: 'v1' }, true), null);
+  assert.equal(conversionLink(undefined, true), null);
 });

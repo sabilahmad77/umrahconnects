@@ -69,7 +69,7 @@ function GroupsScreen() {
           const enrolled = typeof item.enrolledCount === 'number' ? item.enrolledCount : null;
           const pct = item.capacity && enrolled != null ? Math.min(100, Math.round((enrolled / item.capacity) * 100)) : 0;
           return (
-            <Pressable onPress={() => router.push({ pathname: '/group/[id]', params: { id: item.id } })} accessibilityRole="button" accessibilityLabel={`Open ${item.name}`}>
+            <Pressable onPress={() => router.push({ pathname: '/group/[id]', params: { id: item.id } })} accessibilityRole="button">
             <Card>
               <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' }}>
                 <View style={s.iconBox}><UsersRound color={colors.brand600} size={22} /></View>
@@ -151,10 +151,10 @@ function AddGroupModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
+    <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={() => { if (!createM.isPending) onClose(); }}>
       <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable testID="sheet-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable testID="sheet-close" onPress={onClose} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>New group</Text>
           <Pressable testID="sheet-submit" onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save group" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}

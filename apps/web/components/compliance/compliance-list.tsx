@@ -6,16 +6,17 @@ import { FileCheck2, Plus, RefreshCw, Search, CheckCircle2, XCircle, Clock, File
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Alert, Button, Input, LoadingState, ModalSurface, QueryFailure, Select } from '@/components/ui/system';
+import { Alert, Button, EmptyState, Input, LoadingState, ModalSurface, QueryFailure, Select } from '@/components/ui/system';
 import { useCapabilities } from '@/hooks/use-capabilities';
-import { usePilgrims } from '@/hooks/use-api';
 import { VISA_STATUSES, VISA_STATUS_META, useCreateVisa, useVisaList, useVisaStats } from '@/hooks/use-visa';
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { ModalFooter, ModalHeader, shortDate } from '@/components/dashboard/workflow-ui';
 import { FormField } from '@/components/hotels/hotel-form';
+import { RecordSelect, travelerChoice } from '@/components/ui/record-select';
 import { cn } from '@/lib/utils';
 import { VisaFormFields, emptyVisaForm, visaFormErrors, visaPayload, type VisaForm } from './visa-form';
 import { plural } from '@/components/social/social-utils';
+import { useOpenFromLink } from '@/hooks/use-open-from-link';
 
 const PAGE_SIZE = 20;
 
@@ -38,6 +39,7 @@ export function ComplianceList() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
+  useOpenFromLink(canSubmit, () => setCreating(true));
 
   const { data, isLoading, error, refetch } = useVisaList({
     page, limit: PAGE_SIZE, status: statusFilter !== 'ALL' ? statusFilter : undefined, search: search.trim() || undefined,
@@ -86,7 +88,7 @@ export function ComplianceList() {
       <p className="text-xs text-gray-600">Regulator integrations (Nusuk / Masar, SISKOPATUH …) are planned: applications are tracked here and filed on the official portals, then the outcome is recorded with its visa number.</p>
 
       <div className="flex flex-col lg:flex-row gap-3">
-        <div className="flex items-center gap-2 bg-white border border-gray-500 rounded-xl px-3 py-2.5 w-full lg:w-80">
+        <div className="flex items-center gap-2 bg-white border border-gray-500 rounded-xl px-3 py-2.5 w-full lg:w-80 lg:shrink-0 lg:self-start">
           <Search className="h-4 w-4 text-gray-600 shrink-0" />
           <Input aria-label="Search applications" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Applicant, passport or application #" className="text-sm bg-transparent flex-1 outline-none border-0 p-0 min-h-0" />
         </div>
@@ -102,9 +104,17 @@ export function ComplianceList() {
 
       <div className="bg-white rounded-xl border border-gray-200">
         {isLoading ? <LoadingState label="Loading applications…" /> : items.length === 0 ? (
-          <div className="py-16 text-center">
-            <FileCheck2 className="h-10 w-10 mx-auto mb-3 text-gray-300" />
-            <p className="text-sm font-semibold text-gray-700">No visa applications match this view</p>
+          <div>
+          {statusFilter !== 'ALL' || search ? (
+            <EmptyState icon={FileCheck2} title="No visa applications match this view" description="Clear the search or choose “All”." />
+          ) : (
+            <EmptyState
+              icon={FileCheck2}
+              title="No visa applications yet"
+              description="Create one per applicant, collect the documents in it and record the decision."
+              action={canSubmit ? <Button onClick={() => setCreating(true)}><Plus aria-hidden="true" className="h-4 w-4" /> New application</Button> : undefined}
+            />
+          )}
           </div>
         ) : (
           <div role="region" aria-label="Visa applications" tabIndex={0} className="max-w-full overflow-x-auto">
@@ -185,28 +195,16 @@ function NewVisaModal({ canLinkTravelers, onClose }: { canLinkTravelers: boolean
       <form noValidate onSubmit={(e) => { e.preventDefault(); save(); }} className="bg-white rounded-xl w-full max-w-2xl p-5 shadow-xl max-h-[90vh] overflow-y-auto">
         <ModalHeader title="New visa application" onClose={onClose} busy={create.isPending} />
         {serverError && <div className="mb-3"><Alert title={serverError} /></div>}
-        {canLinkTravelers && <TravelerPicker value={pilgrimId} onPick={pick} />}
+        {/* Accounts that may not read traveler records never trigger the request. */}
+        {canLinkTravelers && (
+          <div className="mb-3">
+            <RecordSelect resource="pilgrims" label="Traveler record (optional)" noun="traveler" empty="Not linked — external applicant"
+              value={pilgrimId} onPick={pick} describe={travelerChoice} hint="Fills the applicant details from your traveler records" />
+          </div>
+        )}
         <VisaFormFields form={form} setForm={setForm} errors={touched ? errors : {}} isEdit={false} canManage={false} />
         <ModalFooter onClose={onClose} pending={create.isPending} cta="Create application" />
       </form>
     </ModalSurface>
-  );
-}
-
-/** Only rendered for accounts that may read traveler records, so nobody else triggers the request. */
-function TravelerPicker({ value, onPick }: { value: string; onPick: (id: string, pilgrim?: any) => void }) {
-  const pilgrims = usePilgrims({ limit: 100 });
-  const list = pilgrims.data?.items ?? [];
-  return (
-    <div className="mb-3">
-      <FormField label="Traveler record (optional)" hint={pilgrims.error ? 'Traveler records could not be loaded; enter the applicant below.' : 'Fills the applicant details from your CRM'}>{(p) => (
-        <Select {...p} value={value} onChange={(e) => onPick(e.target.value, list.find((x: any) => x.id === e.target.value))} disabled={!!pilgrims.error}>
-          <option value="">{pilgrims.isLoading ? 'Loading travelers…' : 'Not linked — external applicant'}</option>
-          {list.map((x: any) => (
-            <option key={x.id} value={x.id}>{[x.firstNameEn, x.lastNameEn].filter(Boolean).join(' ') || x.firstNameAr || 'Traveler'}{x.passportNumber ? ` · ${x.passportNumber}` : ''}</option>
-          ))}
-        </Select>
-      )}</FormField>
-    </div>
   );
 }

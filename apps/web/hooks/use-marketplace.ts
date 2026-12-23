@@ -324,8 +324,9 @@ export function useRespondQuote() {
 export function useDecideQuote() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, decision }: { id: string; decision: 'accept' | 'reject' }) =>
-      (await apiClient.put(`/marketplace/quotes/${id}/${decision}`)).data.data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['marketplace', 'quotes'] }),
+    mutationFn: async ({ id, decision, offeredPriceCents }: { id: string; decision: 'accept' | 'reject'; offeredPriceCents?: number }) =>
+      (await apiClient.put(`/marketplace/quotes/${id}/${decision}`, decision === 'accept' ? { offeredPriceCents } : undefined)).data.data,
+    // Also after a refusal: the price may have changed, and the new one must show.
+    onSettled: () => qc.invalidateQueries({ queryKey: ['marketplace', 'quotes'] }),
   });
 }

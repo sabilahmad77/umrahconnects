@@ -48,3 +48,10 @@ test('an expired quote cannot be accepted but can be declined or priced again', 
   assert.equal(quoteActions({ status: 'PENDING' }, now).decline, 'Withdraw');
   assert.deepEqual(quoteActions({ status: 'ACCEPTED' }, now), { accept: false, decline: null, price: false, expired: false });
 });
+
+test('a typed price of zero is questioned, an empty one means on request', () => {
+  const draft = { ...listingDraft(), title: 'Room' };
+  assert.ok('problem' in listingBody({ ...draft, price: '0' }));
+  const free = listingBody({ ...draft, price: '' });
+  assert.equal('body' in free && free.body.priceCents, 0);
+});

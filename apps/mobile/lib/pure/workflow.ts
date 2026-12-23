@@ -5,6 +5,9 @@
  *
  * Pure (no React Native imports) so it can be unit tested with node.
  */
+import { dayField, dayRange, saudiToday } from './dates.ts';
+import { formatMoney } from './payments.ts';
+
 export interface VisaCaps {
   canSubmit: boolean;
   canManage: boolean;
@@ -24,10 +27,11 @@ const STEP_ORDER: readonly { step: VisaStep; needs: keyof VisaCaps }[] = [
   { step: 'CANCELLED', needs: 'canSubmit' },
 ];
 
-/** The moves the server allows (`allowedTransitions`) that this account may make. */
-export function visaNextSteps(allowed: unknown, caps: VisaCaps): VisaStep[] {
+/** The moves the server allows (`allowedTransitions`) that this account may make. A visa still valid today is not offered as expired. */
+export function visaNextSteps(allowed: unknown, caps: VisaCaps, validUntil?: string | null, today = saudiToday()): VisaStep[] {
   const moves = Array.isArray(allowed) ? allowed : [];
-  return STEP_ORDER.filter(({ step, needs }) => moves.includes(step) && caps[needs]).map(({ step }) => step);
+  const valid = !!validUntil && dayField(validUntil) >= today;
+  return STEP_ORDER.filter(({ step, needs }) => moves.includes(step) && caps[needs] && !(step === 'EXPIRED' && valid)).map(({ step }) => step);
 }
 
 /** A decision the server would accept, but this account may not make. */
@@ -70,19 +74,47 @@ export interface MarketplaceRequestLike {
 }
 
 /** A marketplace request, as seen by the signed-in user. */
-export function requestActions(r: MarketplaceRequestLike, viewer: { id?: string | null; tenantId?: string | null; canManageListings: boolean }) {
+export function requestActions(r: MarketplaceRequestLike, viewer: { id?: string | null; tenantId?: string | null; canManageListings: boolean; canScheduleTrips?: boolean }, now = Date.now()) {
   const accepting = ACCEPTING_OFFERS.includes(String(r.status));
   const isOwner = !!viewer.id && r.travelerId === viewer.id;
   const converted = !!r.requirements?._conversion;
+  /** The server refuses both answers to an offer past its date. */
+  const offerExpired = (offer: { status?: string; validUntil?: string | null }) =>
+    offer.status === 'PENDING' && !!offer.validUntil && new Date(offer.validUntil).getTime() < now;
   return {
     isOwner,
     accepting,
+    offerExpired,
     close: isOwner && accepting,
     makeOffer: viewer.canManageListings && accepting && !isOwner && r.tenantId !== viewer.tenantId,
-    decideOffer: (offer: { status?: string }) => isOwner && accepting && offer.status === 'PENDING',
-    // A transport offer is scheduled by the provider, who picks a vehicle (on the web).
+    decideOffer: (offer: { status?: string; validUntil?: string | null }) => isOwner && accepting && offer.status === 'PENDING' && !offerExpired(offer),
     convertOffer: (offer: { status?: string }) => isOwner && !converted && r.serviceType !== 'TRANSPORT' && offer.status === 'ACCEPTED',
+    // A transport offer is scheduled by the provider who made it, because only they know their vehicles.
+    scheduleOffer: (offer: { status?: string; providerId?: string | null }) =>
+      !!viewer.canScheduleTrips && !converted && r.serviceType === 'TRANSPORT' && offer.status === 'ACCEPTED' && !!viewer.id && offer.providerId === viewer.id,
   };
+}
+
+/** What the traveler agrees to when accepting an offer: who sells it, for how much and for which dates. */
+export function acceptOfferSummary(
+  offer: { title?: string | null; priceCents?: number | null; currency?: string | null; seller?: { name?: string | null } | null },
+  request: { currency?: string | null; serviceType?: string | null; dateFrom?: string | null; dateTo?: string | null },
+): string {
+  return [
+    offer.title,
+    `Seller: ${offer.seller?.name || 'not named'}`,
+    `Price: ${formatMoney(offer.priceCents, offer.currency ?? request.currency)}`,
+    `Dates: ${dayRange(request.dateFrom, request.dateTo) || 'not set'}`,
+    `\nThe other offers on this request are declined. ${request.serviceType === 'TRANSPORT' ? 'The seller then schedules your trip.' : 'You can then create the booking here.'}`,
+  ].filter(Boolean).join('\n');
+}
+
+/** Where the booking made from an accepted offer is found, for the side that is looking; null when it has no screen for them. */
+export function conversionLink(conversion: { kind?: string; resultId?: string } | null | undefined, isOwner: boolean): { label: string; route: string } | null {
+  if (conversion?.kind === 'LISTING_BOOKING') return isOwner ? { label: 'Open My bookings', route: '/my-bookings' } : { label: 'Open bookings received', route: '/received-bookings' };
+  if (conversion?.kind === 'VISA_APPLICATION' && !isOwner && conversion.resultId) return { label: 'Open the visa application', route: `/visa/${conversion.resultId}` };
+  if (conversion?.kind === 'TRANSPORT_ASSIGNMENT' && !isOwner) return { label: 'Open trips', route: '/trips' };
+  return null;
 }
 
 /**
@@ -103,6 +135,7 @@ export function appRouteForLink(link: unknown): string | null {
     [new RegExp(`^/compliance/${id}$`), (m) => `/visa/${m[1]}`],
     [new RegExp(`^/visa-requests/${id}$`), (m) => `/visa-request/${m[1]}`],
     [new RegExp(`^/bookings/${id}$`), (m) => `/booking/${m[1]}`],
+    [new RegExp(`^/pilgrims/${id}$`), (m) => `/pilgrim/${m[1]}`],
     [new RegExp(`^/requests/${id}$`), (m) => `/request/${m[1]}`],
     [new RegExp(`^/marketplace/${id}$`), (m) => `/listing/${m[1]}`],
     [new RegExp(`^/finance/invoices/${id}$`), (m) => `/invoice/${m[1]}`],
@@ -115,7 +148,12 @@ export function appRouteForLink(link: unknown): string | null {
     [/^\/transport\/(assignments|bookings)$/, () => '/trips'],
     [/^\/my-bookings$/, () => '/my-bookings'],
     [/^\/travel-plan$/, () => '/my-trips'],
+    [/^\/settings$/, () => '/settings'],
   ];
+  // The website keeps quotes in a tab of the marketplace; the app beside the seller's listings.
+  if (path === '/marketplace' && /(?:^|&)tab=quotes(?:&|$)/.test(query)) {
+    return `/my-listings?tab=${/(?:^|&)side=requested(?:&|$)/.test(query) ? 'requested' : 'received'}`;
+  }
   for (const [re, to] of table) {
     const m = re.exec(path);
     if (m) return to(m);

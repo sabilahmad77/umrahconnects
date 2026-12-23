@@ -84,10 +84,16 @@ server() {
   save ACME_EMAIL "Your email address, for notices about the security certificate" "$ADDRESS" "an email address"
 }
 email() {
-  echo "== Email (Hostinger: smtp.hostinger.com)"
-  save SMTP_HOST "Mail server name" '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' "a name such as smtp.hostinger.com"
-  save SMTP_USER "Full address of the mailbox" "$ADDRESS" "an email address"
-  save SMTP_PASS "Password of the mailbox (not shown)" '^.{6,}$' "at least 6 characters" secret
+  echo "== Email (Resend: smtp.resend.com, or a Hostinger mailbox: smtp.hostinger.com)"
+  save SMTP_HOST "Mail server name" '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' "a name such as smtp.resend.com"
+  if [ "$(env_get SMTP_HOST)" = smtp.resend.com ]; then
+    # Resend has one fixed user name; the API key is the password.
+    printf resend | env_set SMTP_USER
+    save SMTP_PASS "Resend API key (not shown)" '^re_[A-Za-z0-9_]{10,}$' "starts with re_" secret
+  else
+    save SMTP_USER "Full address of the mailbox" "$ADDRESS" "an email address"
+    save SMTP_PASS "Password of the mailbox (not shown)" '^.{6,}$' "at least 6 characters" secret
+  fi
 }
 files() {
   echo "== Files (Cloudflare R2)"

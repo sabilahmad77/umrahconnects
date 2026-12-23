@@ -19,7 +19,10 @@ import {
   useRejectOffer,
 } from '@/hooks/use-marketplace-requests';
 import { formatMoney, toCents } from '@/components/marketplace/listing-rules';
+import { AcceptNotice, sharesContact } from './offer-contact';
 import { cn } from '@/lib/utils';
+import { calendarDate } from '@/lib/dates';
+import { useOpenFromLink } from '@/hooks/use-open-from-link';
 
 export const SERVICE_TYPE_META: Record<string, { label: string; Icon: any; tint: string }> = {
   HOTEL: { label: 'Hotel room', Icon: Building2, tint: 'bg-blue-50 text-blue-700' },
@@ -70,7 +73,7 @@ function RequestSummary({ r }: { r: any }) {
           {(r.dateFrom || r.dateTo) && (
             <span className="inline-flex items-center gap-1.5">
               <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-              {r.dateFrom ? new Date(r.dateFrom).toLocaleDateString() : '—'} → {r.dateTo ? new Date(r.dateTo).toLocaleDateString() : '—'}
+              {r.dateFrom ? calendarDate(r.dateFrom) : '—'} → {r.dateTo ? calendarDate(r.dateTo) : '—'}
             </span>
           )}
           {r.travelers != null && (
@@ -114,6 +117,7 @@ function MyRequestCard({ request: r }: { request: any }) {
                   <OfferSeller offer={o} />
                   {o.description && <p className="mt-0.5 text-xs text-gray-600">{o.description}</p>}
                   <p className="mt-1.5 text-xs font-bold text-brand-700">{formatMoney(o.priceCents, o.currency ?? r.currency)}</p>
+                  {o.status === 'PENDING' && accepting && <AcceptNotice request={r} offer={o} />}
                 </div>
                 {o.status === 'PENDING' && accepting ? (
                   <div className="flex shrink-0 flex-col gap-1.5">
@@ -123,7 +127,7 @@ function MyRequestCard({ request: r }: { request: any }) {
                       disabled={accept.isPending || reject.isPending}
                       onClick={async () => {
                         try {
-                          await accept.mutateAsync({ requestId: r.id, offerId: o.id });
+                          await accept.mutateAsync({ requestId: r.id, offerId: o.id, shareContact: sharesContact(r) });
                           toast.success('Offer accepted — convert it to a booking from the request page');
                         } catch (e) {
                           toast.error(apiErrorMessage(e, 'The offer could not be accepted.'));
@@ -386,10 +390,11 @@ type Tab = 'mine' | 'open' | 'sent';
  * (marketplace:listing:manage) also browse open requests and track their offers.
  */
 export function RequestsView() {
-  const { can } = useCapabilities();
+  const { ready, can } = useCapabilities();
   const isProvider = can('marketplace:listing:manage');
   const [tab, setTab] = useState<Tab>('mine');
   const [creating, setCreating] = useState(false);
+  useOpenFromLink(ready, () => setCreating(true));
   const active: Tab = isProvider ? tab : 'mine';
   const tabs: { key: Tab; label: string }[] = [
     { key: 'mine', label: 'My requests' },

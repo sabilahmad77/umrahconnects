@@ -1,0 +1,297 @@
+appId: com.umrahconnects.mobile
+name: Accept a transport offer, schedule its trip and tell the traveler
+tags:
+  - smoke
+  - market
+env:
+  TITLE: "E2E ride ${MAESTRO_RUN}"
+  PLATE: "R${MAESTRO_RUN}"
+  QUESTION: ".*Seller: Rahala Coaches.*Price: SAR 1,500.*Dates: .*[0-9].*"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRANSPORT_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRANSPORT_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-transport"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-plate-number"
+      TEXT: "${PLATE}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-seats"
+      TEXT: "4"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+# The traveler asks for a ride.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-requests"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "option-what-do-you-need-transport"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-title"
+      TEXT: "${TITLE}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-city"
+      TEXT: "Jeddah"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-from"
+      TEXT: "${MAESTRO_START}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-to"
+      TEXT: "${MAESTRO_END}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-travelers"
+      TEXT: "3"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: ".*${TITLE}.*"
+    timeout: 30000
+# The transport company makes an offer.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRANSPORT_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRANSPORT_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-requests"
+- extendedWaitUntil:
+    visible:
+      id: tab-open
+    timeout: 30000
+- tapOn:
+    id: tab-open
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "filter-transport"
+- scrollUntilVisible:
+    element: ".*${TITLE}.*"
+    timeout: 30000
+- tapOn: ".*${TITLE}.*"
+- scrollUntilVisible:
+    element: "Send an offer"
+    timeout: 30000
+- tapOn: "Send an offer"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-title"
+      TEXT: "Coach ${MAESTRO_RUN}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-price"
+      TEXT: "1500"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-valid-until"
+      TEXT: "${MAESTRO_START}"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: "Coach ${MAESTRO_RUN}"
+    timeout: 30000
+# Accepting names the seller, the price and the dates first, and Cancel changes nothing.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-requests"
+- scrollUntilVisible:
+    element: ".*${TITLE}.*"
+    timeout: 30000
+- tapOn: ".*${TITLE}.*"
+- scrollUntilVisible:
+    element: "If you accept, Rahala Coaches will see your name.*"
+    timeout: 30000
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-accept"
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "${QUESTION}"
+      BUTTON: "Cancel"
+- extendedWaitUntil:
+    notVisible: "${QUESTION}"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: button-accept
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: button-decline
+    timeout: 30000
+- tapOn:
+    id: button-accept
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "${QUESTION}"
+      BUTTON: "Accept offer"
+- extendedWaitUntil:
+    notVisible:
+      id: button-accept
+    timeout: 30000
+- scrollUntilVisible:
+    element: "The provider now schedules the vehicle.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Contact the provider"
+    timeout: 30000
+# The trip form refuses too many passengers and keeps what was typed while a picker is open over it.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRANSPORT_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRANSPORT_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-requests"
+- extendedWaitUntil:
+    visible:
+      id: tab-offers
+    timeout: 30000
+- tapOn:
+    id: tab-offers
+- scrollUntilVisible:
+    element: ".*${TITLE}.*"
+    timeout: 30000
+- tapOn: ".*${TITLE}.*"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-schedule-trip"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-pickup-time"
+      TEXT: "10:15"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-passengers"
+      TEXT: "9"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/pick.yaml
+    env:
+      ID: "pick-vehicle"
+      NAME: "${PLATE}"
+      SEARCH: "yes"
+- assertVisible:
+    id: field-pickup-time
+    text: "10:15"
+- assertVisible:
+    id: field-passengers
+    text: "9"
+- assertVisible:
+    id: field-pickup-day
+    text: "${MAESTRO_START}"
+- runFlow:
+    file: ../steps/refused.yaml
+    env:
+      REASON: "Vehicle ${PLATE} seats 4."
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-passengers"
+      TEXT: "3"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "It is now in your trips.*"
+      BUTTON: "OK"
+- scrollUntilVisible:
+    element: "${PLATE}"
+    timeout: 30000
+- assertNotVisible:
+    id: button-schedule-trip
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-transport"
+- extendedWaitUntil:
+    visible:
+      id: button-open
+    timeout: 30000
+- tapOn:
+    id: button-open
+- extendedWaitUntil:
+    visible:
+      id: button-new-trip
+    timeout: 30000
+- scrollUntilVisible:
+    element: "${PLATE}"
+    timeout: 30000
+# The traveler is told, and the notification opens the request.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- tapOn:
+    id: tab-alerts
+- extendedWaitUntil:
+    visible: "Your trip is scheduled.*"
+    timeout: 30000
+- tapOn:
+    text: "Your trip is scheduled.*"
+    index: 0
+- extendedWaitUntil:
+    visible: "${TITLE}"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "${PLATE}"
+    timeout: 30000

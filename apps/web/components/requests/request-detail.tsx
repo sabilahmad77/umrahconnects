@@ -23,7 +23,9 @@ import {
   useRejectOffer,
 } from '@/hooks/use-marketplace-requests';
 import { formatMoney, toCents } from '@/components/marketplace/listing-rules';
+import { AcceptNotice, ContactCard, OfferNotice, sharesContact } from './offer-contact';
 import { OfferSeller, REQUEST_STATUS_META, SERVICE_TYPE_META } from './requests-view';
+import { calendarDate, momentDate } from '@/lib/dates';
 
 const OFFER_STATUS_META: Record<string, { label: string; color: string }> = {
   PENDING: { label: 'Pending', color: 'bg-yellow-50 text-yellow-700' },
@@ -52,9 +54,18 @@ function Field({ label, value, full }: { label: string; value: React.ReactNode; 
   );
 }
 
-function DetailsCard({ r }: { r: any }) {
+/** Where each side finds the booking made from an accepted offer; null when it has no page for them. */
+export function conversionLink(conversion: { kind?: string; resultId?: string } | null | undefined, isOwner: boolean): { label: string; href: string } | null {
+  if (conversion?.kind === 'LISTING_BOOKING') return isOwner ? { label: 'Open My bookings', href: '/my-bookings' } : { label: 'Open bookings received', href: '/marketplace?tab=bookings' };
+  if (conversion?.kind === 'VISA_APPLICATION' && !isOwner && conversion.resultId) return { label: 'Open the visa application', href: `/compliance/${conversion.resultId}` };
+  if (conversion?.kind === 'TRANSPORT_ASSIGNMENT' && !isOwner) return { label: 'Open trips', href: '/transport/assignments' };
+  return null;
+}
+
+function DetailsCard({ r, isOwner }: { r: any; isOwner: boolean }) {
   const requirements = Object.entries(r.requirements ?? {}).filter(([k]) => !k.startsWith('_'));
   const conversion = r.requirements?._conversion;
+  const booked = conversionLink(conversion, isOwner);
   return (
     <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 lg:col-span-1">
       <h2 className="text-sm font-bold text-gray-900">Request details</h2>
@@ -62,8 +73,8 @@ function DetailsCard({ r }: { r: any }) {
       <dl className="grid grid-cols-2 gap-3 border-t border-gray-50 pt-2 text-sm">
         <Field label="City" value={r.city ? <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-gray-600" aria-hidden="true" /> {r.city}</span> : null} />
         <Field label="Travelers" value={r.travelers != null ? String(r.travelers) : null} />
-        <Field label="From" value={r.dateFrom ? <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-gray-600" aria-hidden="true" />{new Date(r.dateFrom).toLocaleDateString()}</span> : null} />
-        <Field label="To" value={r.dateTo ? <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-gray-600" aria-hidden="true" />{new Date(r.dateTo).toLocaleDateString()}</span> : null} />
+        <Field label="From" value={r.dateFrom ? <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-gray-600" aria-hidden="true" />{calendarDate(r.dateFrom)}</span> : null} />
+        <Field label="To" value={r.dateTo ? <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-gray-600" aria-hidden="true" />{calendarDate(r.dateTo)}</span> : null} />
         <Field
           label="Budget"
           full
@@ -76,7 +87,7 @@ function DetailsCard({ r }: { r: any }) {
             ) : null
           }
         />
-        <Field label="Posted" value={r.createdAt ? new Date(r.createdAt).toLocaleDateString() : null} />
+        <Field label="Posted" value={r.createdAt ? momentDate(r.createdAt) : null} />
       </dl>
       {requirements.length > 0 && (
         <dl className="grid grid-cols-2 gap-2 border-t border-gray-50 pt-3 text-xs">
@@ -88,9 +99,17 @@ function DetailsCard({ r }: { r: any }) {
           ))}
         </dl>
       )}
+      {r.trip && (
+        <dl className="grid grid-cols-2 gap-3 rounded-lg bg-saudi-50 p-3 text-sm">
+          <Field label="Pickup" value={new Date(r.trip.scheduledAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} />
+          <Field label="Vehicle" value={r.trip.vehicle?.plateNumber ?? null} />
+        </dl>
+      )}
       {conversion && (
         <p className="rounded-lg bg-saudi-50 p-3 text-xs text-saudi-700">
-          Converted into a {String(conversion.kind).replace(/_/g, ' ').toLowerCase()} on {new Date(conversion.at).toLocaleDateString()}.
+          Converted into a {String(conversion.kind).replace(/_/g, ' ').toLowerCase()} on {momentDate(conversion.at)}.
+          {isOwner && conversion.kind === 'VISA_APPLICATION' && ' The agency now prepares the application and needs the passport details of each applicant.'}
+          {booked && <> <Link href={booked.href} className="font-semibold underline">{booked.label}</Link></>}
         </p>
       )}
     </div>
@@ -222,7 +241,7 @@ function OfferCard({ request, offer, viewerId, isOwner, accepting }: { request: 
 
   const decide = async (decision: 'accept' | 'reject') => {
     try {
-      if (decision === 'accept') await accept.mutateAsync({ requestId: request.id, offerId: offer.id });
+      if (decision === 'accept') await accept.mutateAsync({ requestId: request.id, offerId: offer.id, shareContact: sharesContact(request) });
       else await reject.mutateAsync({ requestId: request.id, offerId: offer.id });
       toast.success(decision === 'accept' ? 'Offer accepted' : 'Offer declined');
     } catch (e) {
@@ -241,21 +260,24 @@ function OfferCard({ request, offer, viewerId, isOwner, accepting }: { request: 
             <span className="inline-flex items-center gap-1 text-sm font-bold text-brand-700">
               <Wallet className="h-3.5 w-3.5" aria-hidden="true" /> {formatMoney(offer.priceCents, offer.currency ?? request.currency)}
             </span>
-            {offer.validUntil && <span>Valid until {new Date(offer.validUntil).toLocaleDateString()}</span>}
+            {offer.validUntil && <span>Valid until {momentDate(offer.validUntil)}</span>}
           </div>
         </div>
         <span className={cn('shrink-0 rounded-full px-2 py-1 text-xs font-bold', status.color)}>{status.label}</span>
       </div>
 
       {isOwner && offer.status === 'PENDING' && accepting && (
-        <div className="flex gap-2 pt-1">
-          <Button className="px-3 py-1.5 text-xs" disabled={accept.isPending || reject.isPending} busy={accept.isPending} onClick={() => void decide('accept')}>
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Accept
-          </Button>
-          <Button variant="secondary" className="px-3 py-1.5 text-xs" disabled={accept.isPending || reject.isPending} busy={reject.isPending} onClick={() => void decide('reject')}>
-            <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> Decline
-          </Button>
-        </div>
+        <>
+          <AcceptNotice request={request} offer={offer} />
+          <div className="flex gap-2 pt-1">
+            <Button className="px-3 py-1.5 text-xs" disabled={accept.isPending || reject.isPending} busy={accept.isPending} onClick={() => void decide('accept')}>
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Accept
+            </Button>
+            <Button variant="secondary" className="px-3 py-1.5 text-xs" disabled={accept.isPending || reject.isPending} busy={reject.isPending} onClick={() => void decide('reject')}>
+              <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> Decline
+            </Button>
+          </div>
+        </>
       )}
       {offer.status === 'ACCEPTED' && !converted && isOwner && !transport && (
         <Button className="px-3 py-1.5 text-xs" onClick={() => setModal('convert')}>
@@ -335,6 +357,7 @@ function CreateOfferModal({ request, onClose }: { request: any; onClose: () => v
             <Input className="mt-1" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
           </label>
         </div>
+        <OfferNotice request={request} />
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose} disabled={create.isPending}>Cancel</Button>
@@ -397,8 +420,9 @@ export function RequestDetail({ id }: { id: string }) {
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <DetailsCard r={r} />
+        <DetailsCard r={r} isOwner={isOwner} />
         <div className="space-y-3 lg:col-span-2">
+          <ContactCard contact={r.contact} isOwner={isOwner} />
           <div className="rounded-xl border border-gray-200 bg-white">
             <div className="flex items-center justify-between border-b border-gray-200 p-4">
               <h2 className="inline-flex items-center gap-2 text-sm font-bold text-gray-900">

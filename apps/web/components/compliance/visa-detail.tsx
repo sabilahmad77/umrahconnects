@@ -99,7 +99,8 @@ function WorkflowBar({ v, canSubmit, canManage }: { v: any; canSubmit: boolean; 
     onClick: () => run('DOCUMENTS_COLLECTING', () => update.mutateAsync({ id: v.id, status: 'DOCUMENTS_COLLECTING' }), 'Collecting documents'),
   });
   if (canSubmit && moves.includes('NOT_STARTED')) buttons.push({ key: 'NOT_STARTED', label: 'Back to not started', onClick: () => run('NOT_STARTED', () => update.mutateAsync({ id: v.id, status: 'NOT_STARTED' }), 'Moved back to not started') });
-  if (canSubmit && moves.includes('EXPIRED')) buttons.push({
+  // A visa still valid today has not expired; the server refuses it too.
+  if (canSubmit && moves.includes('EXPIRED') && !(v.expiresAt && String(v.expiresAt).slice(0, 10) >= saudiToday())) buttons.push({
     key: 'EXPIRED', label: 'Mark visa expired',
     onClick: () => setConfirm({ title: 'Mark this visa expired?', body: 'The application is closed as expired. This cannot be undone.', cta: 'Mark expired', tone: 'danger', onConfirm: () => run('EXPIRED', () => update.mutateAsync({ id: v.id, status: 'EXPIRED' }), 'Marked expired') }),
   });

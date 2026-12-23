@@ -121,35 +121,22 @@ export class VisaRequestsService {
     });
   }
 
-  /**
-   * Notify the current assignee (never the actor themselves).
-   * Dispatch is a side effect: a notification fault is logged loudly but must
-   * never turn an already-committed ticket change into a 5xx for the caller.
-   */
-  private async notifyAssignee(
+  /** Tells the assignee, or everyone who manages visa work when nobody (any more) has the ticket. Never throws. */
+  private notifyAssignee(
     tenantId: string,
     ticket: { id: string; ticketNumber: string; subject: string; assigneeId: string | null },
     actor: Actor,
     title: string,
     body: string,
   ) {
-    if (!ticket.assigneeId) return;
-    try {
-      await this.notifications.fire({
-        tenantId,
-        recipientUserId: ticket.assigneeId,
-        actorUserId: actor?.sub,
-        type: 'VISA_REQUEST',
-        title,
-        body,
-        link: `/visa-requests/${ticket.id}`,
-        data: { ticketId: ticket.id, ticketNumber: ticket.ticketNumber, subject: ticket.subject },
-      });
-    } catch (err) {
-      this.logger.error(
-        `Notification dispatch failed for ticket ${ticket.ticketNumber}: ${(err as Error).message}`,
-      );
-    }
+    return this.notifications.notifyMember(tenantId, ticket.assigneeId, 'visa:application:manage', {
+      actorUserId: actor?.sub,
+      type: 'VISA_REQUEST',
+      title,
+      body,
+      link: `/visa-requests/${ticket.id}`,
+      data: { ticketId: ticket.id, ticketNumber: ticket.ticketNumber, subject: ticket.subject },
+    });
   }
 
   /**
@@ -209,7 +196,7 @@ export class VisaRequestsService {
     const [items, total] = await Promise.all([
       this.prisma.visaServiceRequest.findMany({
         where,
-        orderBy: [{ createdAt: 'desc' }],
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
         include: { _count: { select: { notes: true, events: true } } },
@@ -393,8 +380,8 @@ export class VisaRequestsService {
     await this.addEvent(ticket.id, actor, 'CREATED', `Ticket ${ticket.ticketNumber} created`, null, ticket.status);
     if (assignee) {
       await this.addEvent(ticket.id, actor, 'ASSIGNED', `Assigned to ${VisaRequestsService.fullName(assignee)}`, null, assignee.id);
-      await this.notifyAssignee(tenantId, ticket, actor, `New visa request ${ticket.ticketNumber}`, ticket.subject);
     }
+    await this.notifyAssignee(tenantId, ticket, actor, `New visa request ${ticket.ticketNumber}`, ticket.subject);
     await this.trail(tenantId, actor, 'CREATE', ticket, undefined, ticket);
     return ticket;
   }
@@ -448,6 +435,9 @@ export class VisaRequestsService {
     await this.addEvent(id, actor, 'ASSIGNED', `Assignee: ${before.assigneeName ?? 'Unassigned'} → ${label}`, before.assigneeId, ticket.assigneeId);
     if (assignee && assignee.id !== before.assigneeId) {
       await this.notifyAssignee(tenantId, ticket, actor, `Visa request ${ticket.ticketNumber} assigned to you`, ticket.subject);
+    }
+    if (before.assigneeId && ticket.assigneeId !== before.assigneeId) {
+      await this.notifyAssignee(tenantId, { ...ticket, assigneeId: before.assigneeId }, actor, `Visa request ${ticket.ticketNumber} is no longer assigned to you`, ticket.subject);
     }
     await this.trail(tenantId, actor, 'UPDATE', ticket, before, ticket);
     return ticket;

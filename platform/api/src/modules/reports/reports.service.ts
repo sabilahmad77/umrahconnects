@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { toCsv } from '../../common/csv';
 import { saudiMonths } from '../../common/saudi-time';
 import { invoiceTotals } from '../finance/invoice-totals';
+import { routeSeats } from '../transport/transport-workflow';
 
 /** Bookings past the draft stage and not called off. */
 const LIVE_BOOKING_STATUSES: BookingStatus[] = ['CONFIRMED', 'PARTIALLY_PAID', 'FULLY_PAID', 'VISA_PROCESSING', 'TRAVELING'];
@@ -127,10 +128,7 @@ export class ReportsService {
       this.prisma.vehicle.count({ where: { tenantId, isActive: true, status: { not: 'INACTIVE' } } }),
       this.prisma.transportAssignment.groupBy({ by: ['status'], where: { tenantId }, _count: true, _sum: { passengerCount: true } }),
       this.prisma.transportAssignment.count({ where: { tenantId, status: { in: OPEN_TRIP_STATUSES }, scheduledAt: { gte: now, lte: in30 } } }),
-      this.prisma.transportRoute.aggregate({
-        where: { tenantId, status: { in: ['ACTIVE', 'FULLY_BOOKED'] }, totalSeats: { not: null } },
-        _sum: { totalSeats: true, bookedSeats: true },
-      }),
+      routeSeats(this.prisma, tenantId),
     ]);
     const vehiclesByStatus = zeroes(['AVAILABLE', 'BOOKED', 'IN_SERVICE', 'UNDER_MAINTENANCE', 'INACTIVE']);
     vehicleRows.forEach((r) => { vehiclesByStatus[r.status] = r._count; });
@@ -140,8 +138,7 @@ export class ReportsService {
       tripsByStatus[r.status] = r._count;
       if (r.status === 'COMPLETED') passengersCarried = r._sum.passengerCount ?? 0;
     });
-    const offered = seats._sum.totalSeats ?? 0;
-    const sold = seats._sum.bookedSeats ?? 0;
+    const { offered, sold } = seats;
     return {
       vehicles: { total: Object.values(vehiclesByStatus).reduce((a, b) => a + b, 0), active: activeVehicles, byStatus: vehiclesByStatus },
       trips: { total: Object.values(tripsByStatus).reduce((a, b) => a + b, 0), byStatus: tripsByStatus, next30Days: upcoming, passengersCarried },
@@ -191,7 +188,7 @@ export class ReportsService {
     for (const t of opts.includeFinance ? await invoiceTotals(this.prisma, { tenantId }) : []) {
       const money = (metric: string, cents: number) => rows.push(['Finance', metric, (cents / 100).toFixed(2), t.currency]);
       const count = (metric: string, value: number) => rows.push(['Finance', metric, String(value), t.currency]);
-      money('Collected', t.collectedCents);
+      money('Collected on invoices', t.collectedCents);
       money('Invoices paid in full', t.paidCents);
       count('Number of invoices paid in full', t.paidCount);
       money('Still owed', t.outstandingCents);

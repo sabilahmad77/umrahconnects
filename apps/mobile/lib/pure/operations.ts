@@ -5,7 +5,7 @@
  *
  * Pure (no React Native imports) so it can be unit tested with node.
  */
-import { dayField, momentFields, typedDay, typedMoment } from './dates.ts';
+import { dayField, momentFields, showDay, todayLocal, typedDay, typedMoment } from './dates.ts';
 import { countLabel } from './lists.ts';
 import { plainAmount, toWesternDigits } from './numbers.ts';
 import { toCents } from './payments.ts';
@@ -50,15 +50,23 @@ export const bookingMoves = (status: unknown): readonly string[] => BOOKING_MOVE
 export const bookingCancellable = (status: unknown): boolean => !['CANCELLED', 'COMPLETED', 'REFUNDED'].includes(String(status));
 
 /** `current` is the booking being edited. Dates go only when changed: a closed booking takes notes but no new dates. */
-export function bookingEditBody(d: { departure: string; ret: string; notes: string }, current: any = {}): FormResult {
+/** People the booking is for: it holds that many package seats, also for people who are not listed yet. */
+export const bookingTravelers = (b: any): number => Math.max(b?.travelerCount ?? 1, b?.pilgrims?.length ?? 0);
+
+export function bookingEditBody(d: { departure: string; ret: string; notes: string; travelers?: string }, current: any = {}): FormResult {
   const departureDate = typedDay(d.departure);
   const returnDate = typedDay(d.ret);
   if (departureDate === null || returnDate === null) return { problem: 'Enter dates as YYYY-MM-DD.' };
   if (departureDate && returnDate && returnDate < departureDate) return { problem: 'The return date cannot be before the departure date.' };
   const was = { departure: dayField(current?.departureDate), ret: dayField(current?.returnDate) };
   if ((was.departure && !departureDate) || (was.ret && !returnDate)) return { problem: 'A date can be changed but not removed.' };
+  const travelers = d.travelers === undefined ? undefined : wholeNumber(d.travelers, 1, 1000);
+  if (d.travelers !== undefined && !travelers) return { problem: 'Enter between 1 and 1000 travelers.' };
+  const listed = current?.pilgrims?.length ?? 0;
+  if (travelers && travelers < listed) return { problem: `${countLabel(listed, 'traveler')} are listed on this booking. Remove a traveler first.` };
   return {
     body: {
+      ...(!travelers || travelers === bookingTravelers(current) ? {} : { travelerCount: travelers }),
       departureDate: departureDate === was.departure ? undefined : departureDate,
       returnDate: returnDate === was.ret ? undefined : returnDate, notes: d.notes,
     },
@@ -185,8 +193,20 @@ export const tripOpen = (status: unknown): boolean => !['COMPLETED', 'CANCELLED'
 export const vehicleUsable = (v: any): boolean => v?.isActive !== false && !['INACTIVE', 'UNDER_MAINTENANCE'].includes(v?.status);
 export const driverUsable = (d: any): boolean => d?.isActive !== false && d?.status !== 'INACTIVE';
 export const routeBookable = (r: any): boolean => ['ACTIVE', 'FULLY_BOOKED'].includes(r?.status);
-/** Seats still free on a shared route; null when it does not count seats. */
-export const seatsLeft = (r: any): number | null => (r?.totalSeats == null ? null : Math.max(0, r.totalSeats - (r.bookedSeats ?? 0)));
+/** Seats still free on a shared route. Null without a seat limit, and for a route without a departure time: that one runs again and again, with all its seats each time. */
+export const seatsLeft = (r: any): number | null => (r?.totalSeats == null || !r.departureAt ? null : Math.max(0, r.totalSeats - (r.bookedSeats ?? 0)));
+
+/** What to show about a route's seats; null when it does not count them. */
+export const routeSeatsText = (r: any): string | null =>
+  (r?.totalSeats != null && !r.departureAt ? `${countLabel(r.totalSeats, 'seat')} each departure` : leftText(seatsLeft(r), 'seat'));
+
+/** Whether an edit changes what the booking shares with the others on its departure. That can be done for all of them together. */
+export function departureChanged(d: TripDraft, trip?: any): boolean {
+  if (!trip?.routeId || !d.route || trip.status === 'IN_PROGRESS') return false;
+  const was = momentFields(trip.scheduledAt);
+  return d.vehicle?.id !== trip.vehicleId || (d.driver?.id ?? null) !== (trip.driverId ?? null) || d.route.id !== trip.routeId
+    || text(d.day) !== was.day || text(d.time) !== was.time;
+}
 
 export interface TripDraft {
   vehicle: any | null; driver: any | null; route: any | null; day: string; time: string; passengers: string;
@@ -194,7 +214,7 @@ export interface TripDraft {
 }
 
 /** `trip` is the trip being edited. One under way keeps its vehicle, driver, route, time and passengers. */
-export function tripBody(d: TripDraft, trip?: any): FormResult {
+export function tripBody(d: TripDraft, trip?: any, wholeDeparture = false): FormResult {
   const underWay = trip?.status === 'IN_PROGRESS';
   if (text(d.customerEmail) && !EMAIL.test(text(d.customerEmail))) return { problem: 'Enter a valid email address.' };
   const priceCents = centsOrZero(d.price);
@@ -210,6 +230,7 @@ export function tripBody(d: TripDraft, trip?: any): FormResult {
   const passengerCount = wholeNumber(d.passengers, 1, 500);
   if (!passengerCount) return { problem: 'Enter between 1 and 500 passengers.' };
   if (d.vehicle.capacity && passengerCount > d.vehicle.capacity) return { problem: `Vehicle ${d.vehicle.plateNumber} seats ${d.vehicle.capacity}.` };
+  if (d.route?.totalSeats != null && !d.route.departureAt && passengerCount > d.route.totalSeats) return { problem: `This route has ${countLabel(d.route.totalSeats, 'seat')} on each departure.` };
   const left = d.route ? seatsLeft(d.route) : null;
   // A trip being edited already holds its own seats on its route.
   const room = left === null ? null : left + (trip && trip.routeId === d.route.id ? trip.passengerCount ?? 0 : 0);
@@ -217,9 +238,31 @@ export function tripBody(d: TripDraft, trip?: any): FormResult {
   return {
     body: {
       ...body, vehicleId: d.vehicle.id, driverId: d.driver?.id ?? null, routeId: d.route?.id ?? null, scheduledAt, passengerCount,
-      ...(trip ? {} : { status: d.status }),
+      ...(trip ? {} : { status: d.status }), ...(wholeDeparture && departureChanged(d, trip) ? { wholeDeparture: true } : {}),
     },
   };
+}
+
+/** The trip a provider plans for a transport offer that was accepted. */
+export function scheduleBody(d: { vehicle: any | null; route: any | null; day: string; time: string; passengers: string; notes: string }): FormResult {
+  if (!d.vehicle) return { problem: 'Choose the vehicle.' };
+  const scheduledAt = typedMoment(d.day, d.time);
+  if (!scheduledAt) return { problem: 'Enter the pickup day as YYYY-MM-DD and the time as 14:30.' };
+  const passengerCount = wholeNumber(d.passengers, 1, 500);
+  if (!passengerCount) return { problem: 'Enter between 1 and 500 passengers.' };
+  if (d.vehicle.capacity && passengerCount > d.vehicle.capacity) return { problem: `Vehicle ${d.vehicle.plateNumber} seats ${d.vehicle.capacity}.` };
+  if (d.route?.totalSeats != null && !d.route.departureAt && passengerCount > d.route.totalSeats) return { problem: `This route has ${countLabel(d.route.totalSeats, 'seat')} on each departure.` };
+  const left = d.route ? seatsLeft(d.route) : null;
+  if (left !== null && passengerCount > left) return { problem: `Only ${left} seats are left on this route.` };
+  return { body: { vehicleId: d.vehicle.id, routeId: d.route?.id, scheduledAt, passengerCount, notes: text(d.notes) || undefined } };
+}
+
+/** What to say about a driver's license, or null when nothing is wrong. The server refuses a trip after it expires. */
+export function licenseWarning(expiry?: string | null, now = Date.now()): string | null {
+  const at = new Date(expiry ?? '').getTime();
+  if (!expiry || Number.isNaN(at)) return null;
+  if (at < now) return `License expired ${showDay(expiry)}`;
+  return at - now <= 30 * 86_400_000 ? `License expires ${showDay(expiry)}` : null;
 }
 
 /** Local pickup times of the open trips in `trips` on one day, earliest first. */
@@ -387,12 +430,14 @@ export const TRAVELER_STATUSES = [
 export interface TravelerDraft {
   firstName: string; lastName: string; firstNameAr: string; lastNameAr: string; passport: string; passportExpiry: string; birth: string; nationality: string; gender: string; phone: string; email: string; address: string; status: string; notes: string;
 }
+const BORN_LATER = 'The date of birth cannot be in the future.';
 export function travelerBody(d: TravelerDraft): FormResult {
   if (!text(d.firstName) || !text(d.lastName)) return { problem: 'Enter the first and last name.' };
   if (text(d.email) && !EMAIL.test(text(d.email))) return { problem: 'Enter a valid email address.' };
   const passportExpiry = typedDay(d.passportExpiry);
   const dateOfBirth = typedDay(d.birth);
   if (passportExpiry === null || dateOfBirth === null) return { problem: 'Enter dates as YYYY-MM-DD.' };
+  if (dateOfBirth && dateOfBirth > todayLocal()) return { problem: BORN_LATER };
   if (text(d.nationality) && !/^[A-Za-z]{2}$/.test(text(d.nationality))) return { problem: 'Use the 2-letter country code for the nationality.' };
   return {
     body: {
@@ -408,6 +453,7 @@ export function newTravelerBody(d: { firstName: string; lastName: string; passpo
   if (!text(d.firstName) || !text(d.lastName) || !text(d.passport)) return { problem: 'Enter the first name, last name and passport number.' };
   const dateOfBirth = typedDay(d.birth);
   if (dateOfBirth === null) return { problem: 'Enter the date of birth as YYYY-MM-DD.' };
+  if (dateOfBirth && dateOfBirth > todayLocal()) return { problem: BORN_LATER };
   if (text(d.nationality) && !/^[A-Za-z]{2}$/.test(text(d.nationality))) return { problem: 'Use the 2-letter country code for the nationality.' };
   if (text(d.email) && !EMAIL.test(text(d.email))) return { problem: 'Enter a valid email address.' };
   return {
@@ -448,4 +494,22 @@ export function newBookingBody(d: NewBookingDraft): FormResult {
       currency: d.pkg.currency ?? 'SAR', departureDate: dates.body.departureDate, returnDate: dates.body.returnDate, status: d.status, notes: text(d.notes) || undefined,
     },
   };
+}
+
+// ── Visa applicant ───────────────────────────────────────────────────────
+
+export const applicantDraft = (v: any) => ({
+  name: v.applicantName ?? '', passport: v.applicantPassport ?? '', nationality: v.applicantNationality ?? '', visaType: v.visaType ?? '',
+});
+
+/** Only what was changed, so an older copy of the application on this phone does not undo a colleague's edit. */
+export function applicantBody(d: ReturnType<typeof applicantDraft>, opened: ReturnType<typeof applicantDraft>): FormResult {
+  if (!d.name.trim()) return { problem: 'Enter the name of the applicant.' };
+  const nationality = d.nationality.trim().toUpperCase();
+  if (nationality && !/^[A-Z]{2}$/.test(nationality)) return { problem: 'Enter the nationality as a 2-letter code, such as PK.' };
+  const next = { name: d.name.trim(), passport: d.passport.trim().toUpperCase(), nationality, visaType: d.visaType.trim() };
+  const names = { name: 'applicantName', passport: 'applicantPassport', nationality: 'applicantNationality', visaType: 'visaType' } as const;
+  const body: Record<string, string> = {};
+  for (const key of Object.keys(names) as (keyof typeof names)[]) if (next[key] !== opened[key]) body[names[key]] = next[key];
+  return { body };
 }

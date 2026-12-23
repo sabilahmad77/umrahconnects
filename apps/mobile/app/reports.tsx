@@ -1,11 +1,11 @@
 import { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { BookOpen, DollarSign, FileCheck2, TrendingUp, Users } from 'lucide-react-native';
+import { BookOpen, Building2, Bus, DollarSign, FileCheck2, TrendingUp, Users } from 'lucide-react-native';
 import { Card, KpiCard, Skeleton } from '@/components/UI';
 import { useApiGet } from '@/hooks/use-api';
 import { ErrorState, num, RequireModule, useRefresh } from '@/components/States';
 import { useAuthStore } from '@/lib/auth-store';
-import { hasCapability } from '@/lib/pure/access';
+import { canOpen, hasCapability } from '@/lib/pure/access';
 import { formatMoney, otherCurrencyLines } from '@/lib/pure/payments';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
@@ -15,14 +15,19 @@ export default function ReportsRoute() {
 }
 
 function ReportsScreen() {
-  const canFinance = hasCapability(useAuthStore((st) => st.profile), 'finance:report:read');
+  const profile = useAuthStore((st) => st.profile);
+  const canFinance = hasCapability(profile, 'finance:report:read');
+  // A section is shown to accounts that work with those records: a hotel has no visa pipeline.
+  const show = { pilgrims: canOpen(profile, 'pilgrims'), bookings: canOpen(profile, 'bookings'), visa: canOpen(profile, 'compliance'), hotels: canOpen(profile, 'hotels'), transport: canOpen(profile, 'transport') };
   const overview = useApiGet('/reports/overview');
-  const pilgrims = useApiGet('/reports/pilgrims');
-  const bookings = useApiGet('/reports/bookings');
-  const visa = useApiGet('/reports/visa');
+  const pilgrims = useApiGet('/reports/pilgrims', undefined, show.pilgrims);
+  const bookings = useApiGet('/reports/bookings', undefined, show.bookings);
+  const visa = useApiGet('/reports/visa', undefined, show.visa);
+  const hotels = useApiGet('/reports/hotels', undefined, show.hotels);
+  const transport = useApiGet('/reports/transport', undefined, show.transport);
   // Only /reports/finance needs finance:report:read; the other reports are open on reporting:report:read.
   const finance = useApiGet('/reports/finance', undefined, canFinance);
-  const { refreshing, onRefresh } = useRefresh(overview, pilgrims, bookings, visa, ...(canFinance ? [finance] : []));
+  const { refreshing, onRefresh } = useRefresh(overview, ...(show.pilgrims ? [pilgrims] : []), ...(show.bookings ? [bookings] : []), ...(show.visa ? [visa] : []), ...(show.hotels ? [hotels] : []), ...(show.transport ? [transport] : []), ...(canFinance ? [finance] : []));
   const section = (q: { isLoading: boolean; isError: boolean; error: unknown; refetch: () => Promise<unknown> }, body: () => ReactNode) =>
     q.isLoading ? <Skeleton h={120} /> : q.isError ? <ErrorState error={q.error} onRetry={() => void q.refetch()} compact /> : body();
 
@@ -61,44 +66,78 @@ function ReportsScreen() {
           [0,1,2,3].map(i => <View key={i} style={s.kpiCell}><Skeleton h={120} style={{ borderRadius: radius.xl }} /></View>)
         ) : (
           <>
-            <View style={s.kpiCell}><KpiCard label="Total Pilgrims" value={num(overview.data?.totalPilgrims)} icon={<Users />} tint="blue" /></View>
-            <View style={s.kpiCell}><KpiCard label="Confirmed" value={num(overview.data?.confirmedBookings)} icon={<BookOpen />} tint="green" /></View>
-            {overview.data?.financeIncluded ? <View style={s.kpiCell}><KpiCard label="Revenue collected" value={formatMoney(overview.data?.revenuePaidCents, overview.data?.currency)} icon={<DollarSign />} tint="brand" /></View> : null}
-            <View style={s.kpiCell}>
+            {show.pilgrims ? <View style={s.kpiCell}><KpiCard label="Total Pilgrims" value={num(overview.data?.totalPilgrims)} icon={<Users />} tint="blue" /></View> : null}
+            {show.bookings ? <View style={s.kpiCell}><KpiCard label="Confirmed" value={num(overview.data?.confirmedBookings)} icon={<BookOpen />} tint="green" /></View> : null}
+            {show.hotels ? <View style={s.kpiCell}><KpiCard label="Hotels" value={num(overview.data?.hotelCount)} icon={<Building2 />} tint="blue" /></View> : null}
+            {show.transport ? <View style={s.kpiCell}><KpiCard label="Vehicles" value={num(overview.data?.vehicleCount)} icon={<Bus />} tint="purple" /></View> : null}
+            {overview.data?.financeIncluded ? <View style={s.kpiCell}><KpiCard label="Collected on invoices" value={formatMoney(overview.data?.revenuePaidCents, overview.data?.currency)} icon={<DollarSign />} tint="brand" /></View> : null}
+            {show.visa ? <View style={s.kpiCell}>
               <KpiCard
                 label="Visa Approval"
                 value={visa.data?.successRate != null ? `${Number(visa.data.successRate).toFixed(1)}%` : '—'}
                 icon={<FileCheck2 />}
                 tint="purple"
               />
-            </View>
+            </View> : null}
           </>
         )}
       </View>
 
-      <Card>
+      {show.pilgrims ? <Card>
         <View style={s.titleRow}>
           <Users color={colors.blue600} size={18} />
           <Text style={s.title}>Pilgrim status</Text>
         </View>
         {section(pilgrims, () => renderBars(pilgrims.data?.byStatus, [colors.brand500, colors.green500, colors.blue500, colors.purple500, colors.yellow500, colors.red500]))}
-      </Card>
+      </Card> : null}
 
-      <Card>
+      {show.bookings ? <Card>
         <View style={s.titleRow}>
           <BookOpen color={colors.green600} size={18} />
           <Text style={s.title}>Bookings by status</Text>
         </View>
         {section(bookings, () => renderBars(bookings.data?.byStatus, [colors.green500, colors.brand500, colors.purple500, colors.blue500, colors.yellow500, colors.red500]))}
-      </Card>
+      </Card> : null}
 
-      <Card>
+      {show.visa ? <Card>
         <View style={s.titleRow}>
           <FileCheck2 color={colors.yellow600} size={18} />
           <Text style={s.title}>Visa pipeline</Text>
         </View>
         {section(visa, () => renderBars(visa.data?.byStatus, [colors.yellow500, colors.green500, colors.brand500, colors.blue500, colors.red500, colors.purple500]))}
-      </Card>
+      </Card> : null}
+
+      {show.hotels && hotels.data?.totalHotels !== 0 ? <Card>
+        <View style={s.titleRow}>
+          <Building2 color={colors.blue600} size={18} />
+          <Text style={s.title}>Rooms by status</Text>
+        </View>
+        {section(hotels, () => renderBars(hotels.data?.rooms?.byStatus, [colors.brand500, colors.blue500, colors.green500, colors.yellow500, colors.purple500, colors.red500]))}
+      </Card> : null}
+
+      {show.hotels && hotels.data?.totalHotels !== 0 ? <Card>
+        <View style={s.titleRow}>
+          <BookOpen color={colors.green600} size={18} />
+          <Text style={s.title}>Hotel stays by status</Text>
+        </View>
+        {section(hotels, () => renderBars(hotels.data?.bookings?.byStatus, [colors.brand500, colors.blue500, colors.green500, colors.yellow500, colors.purple500, colors.red500]))}
+      </Card> : null}
+
+      {show.transport && transport.data?.vehicles?.total !== 0 ? <Card>
+        <View style={s.titleRow}>
+          <Bus color={colors.purple600} size={18} />
+          <Text style={s.title}>Vehicles by status</Text>
+        </View>
+        {section(transport, () => renderBars(transport.data?.vehicles?.byStatus, [colors.brand500, colors.blue500, colors.green500, colors.yellow500, colors.purple500, colors.red500]))}
+      </Card> : null}
+
+      {show.transport && transport.data?.vehicles?.total !== 0 ? <Card>
+        <View style={s.titleRow}>
+          <BookOpen color={colors.green600} size={18} />
+          <Text style={s.title}>Trips by status</Text>
+        </View>
+        {section(transport, () => renderBars(transport.data?.trips?.byStatus, [colors.brand500, colors.blue500, colors.green500, colors.yellow500, colors.purple500, colors.red500]))}
+      </Card> : null}
 
       {canFinance ? <Card>
         <View style={s.titleRow}>
@@ -108,7 +147,7 @@ function ReportsScreen() {
         {section(finance, () => (
           <View style={{ gap: spacing.sm }}>
             {[
-              { label: 'Collected',   cents: finance.data?.collectedCents,           color: colors.brand500 },
+              { label: 'Collected on invoices', cents: finance.data?.collectedCents,           color: colors.brand500 },
               { label: 'Outstanding', cents: finance.data?.outstanding?.amountCents, color: colors.yellow500 },
               { label: 'Draft',       cents: finance.data?.draft?.amountCents,       color: colors.gray400 },
             ].map((b) => (
@@ -124,7 +163,7 @@ function ReportsScreen() {
         ))}
       </Card> : null}
 
-      <Card>
+      {show.bookings ? <Card>
         <View style={s.titleRow}>
           <TrendingUp color={colors.red600} size={18} />
           <Text style={s.title}>Monthly booking trend (Saudi time)</Text>
@@ -145,7 +184,7 @@ function ReportsScreen() {
             )}
           </View>
         ))}
-      </Card>
+      </Card> : null}
     </ScrollView>
   );
 }

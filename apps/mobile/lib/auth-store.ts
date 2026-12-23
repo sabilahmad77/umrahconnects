@@ -1,8 +1,8 @@
 import { create } from 'zustand';
-import { apiClient, describeApiError, readProfileOf, revokeRefreshToken, setSessionExpiredHandler } from './api';
+import { apiClient, attempts, describeApiError, readProfileOf, revokeRefreshToken, setSessionExpiredHandler } from './api';
 import { dashboardFor, parseProfile, type DashboardType, type Profile } from './pure/access';
 import {
-  clearSession, dropTokensOfDeletedInstall, loadCachedProfile, loadTokens, purgeLegacyStorage, replaceTokens, saveCachedProfile, saveTokens, type Tokens,
+  clearSession, dropTokens, dropTokensOfDeletedInstall, loadAttempts, loadCachedProfile, loadTokens, purgeLegacyStorage, replaceTokens, saveCachedProfile, saveTokens, type Tokens,
 } from './session';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
@@ -14,6 +14,8 @@ type AuthState = {
   dashboard: DashboardType | null;
   /** Shown once on the sign-in screen (for example "Your session has expired"). */
   notice: string | null;
+  /** The session ended while the app was in use: SignInAgain covers the screens, which stay as they were. */
+  expired: boolean;
   hydrate: () => Promise<void>;
   /** Stores new tokens, loads the server profile and signs in; throws (and stores nothing) if the profile cannot be read. */
   establish: (tokens: Tokens) => Promise<Profile>;
@@ -46,10 +48,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   profile: null,
   dashboard: null,
   notice: null,
+  expired: false,
 
   hydrate: async () => {
     await purgeLegacyStorage();
     await dropTokensOfDeletedInstall();
+    attempts.restore(await loadAttempts());
     const tokens = await loadTokens();
     if (!tokens) {
       set({ status: 'signedOut', profile: null, dashboard: null });
@@ -99,6 +103,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!sameAccount) return false;
     const previous = await loadTokens();
     await replaceTokens(tokens);
+    set({ expired: false });
     if (previous) void revokeRefreshToken(previous.refreshToken);
     return true;
   },
@@ -113,7 +118,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const tokens = await loadTokens();
     await clearSession();
     signOutListeners.forEach((listener) => listener());
-    set({ status: 'signedOut', profile: null, dashboard: null, notice });
+    set({ status: 'signedOut', profile: null, dashboard: null, notice, expired: false });
     if (tokens) await revokeRefreshToken(tokens.refreshToken);
   },
 
@@ -121,7 +126,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 }));
 
 setSessionExpiredHandler(() => {
-  if (useAuthStore.getState().status === 'signedIn') {
-    void useAuthStore.getState().signOut('Your session has expired. Please sign in again.');
-  }
+  const { status, expired } = useAuthStore.getState();
+  if (status !== 'signedIn' || expired) return;
+  useAuthStore.setState({ expired: true });
+  void dropTokens();
 });
+
+// Something sent again after a lost answer keeps its key, but only for the person who sent it.
+useAuthStore.subscribe(({ profile }) => { if (profile) attempts.belongTo(profile.id); });

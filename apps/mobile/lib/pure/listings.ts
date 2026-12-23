@@ -3,6 +3,7 @@
  *
  * Pure (no React Native imports) so it can be unit tested with node.
  */
+import { plainAmount } from './numbers.ts';
 import { formatMoney, toCents } from './payments.ts';
 
 export const LISTING_CATEGORIES: Readonly<Record<string, string>> = {
@@ -101,8 +102,8 @@ export const splitList = (value: string) => value.split(',').map((x) => x.trim()
 /** The request body, or what has to be corrected first. */
 export function listingBody(d: ListingDraft): { problem: string } | { body: Record<string, unknown> } {
   if (!d.title.trim()) return { problem: 'Enter a title.' };
-  const free = !d.price.trim() || Number(d.price) === 0;
-  const priceCents = free ? 0 : toCents(d.price);
+  if (d.price.trim() && Number(plainAmount(d.price)) === 0) return { problem: 'Enter a price above zero, or leave it empty to show "Price on request".' };
+  const priceCents = d.price.trim() ? toCents(d.price) : 0;
   if (priceCents === null) return { problem: 'Enter the price as a number with at most two decimals, such as 1250.50.' };
   const capacity = d.capacity.trim() ? Number(d.capacity) : undefined;
   if (capacity !== undefined && (!Number.isInteger(capacity) || capacity < 1)) return { problem: 'Capacity must be a whole number of at least 1.' };
@@ -131,7 +132,7 @@ export function listingFacts(l: ListingLike): { label: string; value: string }[]
   return Object.entries(l.attributes ?? {})
     .filter(([k, v]) => !['city', 'source', 'requestId', 'offerId'].includes(k) && v !== null && (typeof v !== 'object' || Array.isArray(v)))
     .map(([k, v]) => ({
-      label: labels.get(k) ?? (k === 'maxCapacity' ? 'Largest party' : k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())),
+      label: labels.get(k) ?? (k === 'maxCapacity' ? 'Largest party' : k === 'distanceToHaramMeters' ? 'Distance to Haram (m)' : k.replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`).replace(/^./, (c) => c.toUpperCase())),
       value: v === true ? 'Yes' : v === false ? 'No' : text(v),
     }));
 }

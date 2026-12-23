@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Image, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { DetailRow, SmallButton, TabChips } from '@/components/Actions';
-import { type BuyerAsk, BuyerSheet } from '@/components/market/Buyer';
+import { type BuyerAsk, BuyerSheet, MyInquiries } from '@/components/market/Buyer';
 import { ListingForm } from '@/components/market/ListingForm';
 import { Inquiries, ListingMoves, ListingStatus, Quotes } from '@/components/market/Seller';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
@@ -88,6 +88,7 @@ function ListingDetail() {
               {bookable ? <Button title="Request a booking" onPress={() => setAsk('book')} /> : <Text style={s.note}>The seller confirms this price. Send an inquiry to book.</Text>}
               <Button title="Send an inquiry" variant={bookable ? 'secondary' : 'primary'} onPress={() => setAsk('inquire')} />
               {canManage ? <Button title="Request a quote" variant="secondary" onPress={() => setAsk('quote')} /> : null}
+              <MyInquiries listingId={l.id} />
             </Card>
           )}
           {ask ? <BuyerSheet ask={ask} listing={l} canSeeBookings={canOpen(profile, 'myBookings')} onClose={() => setAsk(null)} /> : null}

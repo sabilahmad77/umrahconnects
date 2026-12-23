@@ -46,6 +46,7 @@ const SECTIONS: Section[] = [
     list: [
       'Your organization: staff of the operator that holds a traveler record see it according to their role.',
       'Providers in your trip: booking details needed to deliver a service are shared with the hotel, transport company or visa agency involved.',
+      'Contact details after you accept an offer: when you accept a provider’s offer on a request you posted, that provider sees your name, phone number and email address, and you see the provider’s business phone and email. The screen says so before you accept. Other providers do not see them. This stops when the booking made from the offer is cancelled, when either account is deleted, or when one of you blocks the other.',
       'Travelers: a traveler who accepts an invitation from their operator sees their own booking, group and visa status, never passport, medical, payment or internal details.',
       'Our moderators: when someone reports a post, comment, message or profile, moderators see the report and what was reported, and can remove it. You can also block accounts. Posts, comments and profile texts are checked automatically against a list of offensive words.',
       'Community content: posts are visible to the audience chosen when posting (everyone, verified accounts, or a chosen group of roles or followers). Direct messages are visible to the people in the conversation. If one of them reports a message, our moderators see it.',
@@ -56,7 +57,7 @@ const SECTIONS: Section[] = [
     list: [
       'Website hosting: Vercel.',
       'Application server and database: Hostinger.',
-      'File storage for uploaded documents and images: Cloudflare R2. Documents are private; each one opens through a link that expires after a few minutes.',
+      'File storage for uploaded documents and images: Cloudflare R2. Uploaded documents are private; each one opens through a link that expires after a few minutes. Some older traveler records may hold a web link to an outside site instead of an upload, until staff replace it; we do not control that site.',
       'Card payments on the website: Stripe.',
       'Sign in with Google: Google.',
       'Email delivery: Hostinger.',
@@ -65,7 +66,7 @@ const SECTIONS: Section[] = [
   {
     h: '6. Security',
     p: [
-      'Data travels over encrypted connections (HTTPS). Access is limited by role and organization, and important actions are recorded in an audit log. A document opens only for someone allowed to see it, through a link that expires after a few minutes.',
+      'Data travels over encrypted connections (HTTPS). Access is limited by role and organization, and important actions are recorded in an audit log. An uploaded document opens only for someone allowed to see it, through a link that expires after a few minutes.',
     ],
   },
   {

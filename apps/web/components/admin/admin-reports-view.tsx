@@ -6,6 +6,7 @@ import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog'
 import { Badge, Button, Card, EmptyState, LoadingState, PageHeader, Pagination, QueryFailure } from '@/components/ui/system';
 import { BlockedTermsPanel } from './blocked-terms-panel';
 import { useContentReports, useResolveReport, useRestoreReport, type ContentReport, type ReportStatus } from '@/hooks/use-moderation';
+import { momentDateTime } from '@/lib/dates';
 
 const TABS: { value: ReportStatus; label: string; empty: string }[] = [
   { value: 'open', label: 'Open', empty: 'No reports are waiting for review.' },
@@ -138,6 +139,7 @@ function ReportDetails({ report: r }: { report: ContentReport }) {
         <h2 className="text-sm font-semibold text-gray-900">{REASON[r.reason] ?? r.reason}</h2>
         <Badge>Reported {NOUN[r.targetType]}</Badge>
         {r.target?.hidden && <Badge tone="danger">{r.targetType === 'user' ? 'Suspended' : 'Removed'}</Badge>}
+        {r.target?.editedAfterReport && <Badge>Edited after the report</Badge>}
       </div>
       <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-800">
         {r.target ? r.target.excerpt || '(No text)' : 'This content no longer exists.'}
@@ -145,7 +147,7 @@ function ReportDetails({ report: r }: { report: ContentReport }) {
       {r.note && <p className="mt-2 break-words text-sm text-gray-600">Reporter’s note: {r.note}</p>}
       <p className="mt-2 text-xs text-gray-600">
         {r.targetType !== 'user' && <>Written by {r.targetUser?.displayName ?? 'an unknown account'} · </>}
-        Reported by {reporter} · {new Date(r.createdAt).toLocaleString()}
+        Reported by {reporter} · {momentDateTime(r.createdAt)}
       </p>
     </>
   );

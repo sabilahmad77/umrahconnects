@@ -1,0 +1,370 @@
+appId: com.umrahconnects.mobile
+name: A trip group: poll, invitation, planning, incident, a member who votes and leaves, and deletion
+tags:
+  - records
+env:
+  NAME: "E2E circle ${MAESTRO_RUN}"
+  SPARE: "E2E spare ${MAESTRO_RUN}"
+  ASK: "When do we leave ${MAESTRO_RUN}"
+  NOTE: "Bus plan ${MAESTRO_RUN}"
+  LINK: "Flight list ${MAESTRO_RUN}"
+  EVENT: "Lost bag ${MAESTRO_RUN}"
+  DONE: "Bag found ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_ADMIN_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_ADMIN_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-trip-groups"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-group-name"
+      TEXT: "${NAME}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-departure"
+      TEXT: "${MAESTRO_START}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-return"
+      TEXT: "${MAESTRO_END}"
+- tapOn:
+    id: sheet-submit
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Group created"
+      BUTTON: "OK"
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${NAME}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "tab-polls"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-new-poll"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-question"
+      TEXT: "${ASK}"
+# Enter starts the next option in this field.
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-options"
+      TEXT: "At six"
+      MULTILINE: "yes"
+- pressKey: Enter
+- inputText: "At seven"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "${ASK}"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: tab-members
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: tab-members
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-invite"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-email"
+      TEXT: "${MAESTRO_TRAVELER_A_EMAIL}"
+- tapOn:
+    id: sheet-submit
+- extendedWaitUntil:
+    visible: ".*was invited and will see it in Umrah Connect."
+    timeout: 30000
+- tapOn:
+    id: sheet-close
+- extendedWaitUntil:
+    notVisible:
+      id: sheet-submit
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: tab-notes
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: tab-notes
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-add-note"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-title"
+      TEXT: "${NOTE}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-details"
+      TEXT: "Meet at the lobby"
+      MULTILINE: "yes"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "${NOTE}"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: tab-documents
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: tab-documents
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-add-link"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-name"
+      TEXT: "${LINK}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-link"
+      TEXT: "https://example.com/flights"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "${LINK}"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: tab-incidents
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: tab-incidents
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-report"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-what-happened"
+      TEXT: "${EVENT}"
+      MULTILINE: "yes"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-place"
+      TEXT: "Jeddah"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: ".*${EVENT}.*"
+    timeout: 30000
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-resolve"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-what-was-done"
+      TEXT: "${DONE}"
+      MULTILINE: "yes"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: ".*${DONE}.*"
+    timeout: 30000
+# The traveler accepts, sees only the member sections, votes, and the vote is there after a restart.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-social-hub"
+- extendedWaitUntil:
+    visible:
+      id: tab-groups
+    timeout: 30000
+- tapOn:
+    id: tab-groups
+- scrollUntilVisible:
+    element: "Open ${NAME}"
+    timeout: 30000
+- tapOn: "Open ${NAME}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-accept-invitation"
+- extendedWaitUntil:
+    visible:
+      id: button-leave
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: tab-polls
+    timeout: 30000
+- assertNotVisible:
+    id: tab-notes
+- assertNotVisible:
+    id: tab-incidents
+- assertNotVisible:
+    id: button-edit
+- assertNotVisible:
+    id: button-delete
+- tapOn:
+    id: tab-polls
+- scrollUntilVisible:
+    element: "At seven, 0 votes"
+    timeout: 30000
+- tapOn: "At seven, 0 votes"
+- extendedWaitUntil:
+    visible: "At seven, 1 vote"
+    timeout: 30000
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-social-hub"
+- extendedWaitUntil:
+    visible:
+      id: tab-groups
+    timeout: 30000
+- tapOn:
+    id: tab-groups
+- scrollUntilVisible:
+    element: "Open ${NAME}"
+    timeout: 30000
+- tapOn: "Open ${NAME}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "tab-polls"
+- scrollUntilVisible:
+    element: "At seven, 1 vote"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: button-leave
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: button-leave
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "You will no longer see its discussion.*"
+      BUTTON: "Leave"
+- extendedWaitUntil:
+    visible:
+      id: tab-groups
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: "Leave ${NAME}"
+    timeout: 30000
+# A group with an incident report is kept. Another one asks first, is deleted, and the list returns without it.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_ADMIN_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_ADMIN_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-trip-groups"
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${NAME}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-delete"
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Its members, posts, polls.*"
+      BUTTON: "Delete group"
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "This group has 1 incident report.*"
+      BUTTON: "OK"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-trip-groups"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-group-name"
+      TEXT: "${SPARE}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-departure"
+      TEXT: "${MAESTRO_START}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-return"
+      TEXT: "${MAESTRO_END}"
+- tapOn:
+    id: sheet-submit
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Group created"
+      BUTTON: "OK"
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${SPARE}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-delete"
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Its members, posts, polls.*"
+      BUTTON: "Delete group"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible:
+      text: ".*${SPARE}.*"
+      below:
+        id: search
+    timeout: 30000

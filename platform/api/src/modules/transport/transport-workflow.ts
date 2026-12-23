@@ -115,12 +115,51 @@ export interface Trip {
   seats: number;
 }
 
-export async function seatsSold(db: Db, tenantId: string, routeId: string, excludeId?: string) {
+/** Seats sold on a route: in all, or on the departure at `at`. */
+export async function seatsSold(db: Db, tenantId: string, routeId: string, opts: { at?: Date; excludeIds?: string[] } = {}) {
   const agg = await db.transportAssignment.aggregate({
-    where: { tenantId, routeId, status: { not: 'CANCELLED' }, ...(excludeId ? { id: { not: excludeId } } : {}) },
+    where: {
+      tenantId, routeId, status: { not: 'CANCELLED' },
+      ...(opts.at ? { scheduledAt: opts.at } : {}), ...(opts.excludeIds?.length ? { id: { notIn: opts.excludeIds } } : {}),
+    },
     _sum: { passengerCount: true },
   });
   return agg._sum.passengerCount ?? 0;
+}
+
+/**
+ * A route with a departure time runs once, so its seats are sold once. A route without one runs
+ * whenever trips are booked on it, and has all its seats again on every departure.
+ */
+export const runsOnce = (route: { departureAt: Date | string | null }) => route.departureAt != null;
+
+/** The fewest seats a route can offer without unseating somebody. Past departures of a repeating route no longer count. */
+export async function seatsNeeded(tx: Tx, tenantId: string, route: { id: string; departureAt: Date | string | null }) {
+  if (runsOnce(route)) return seatsSold(tx, tenantId, route.id);
+  const departures = await tx.transportAssignment.groupBy({
+    by: ['scheduledAt'], where: { tenantId, routeId: route.id, status: OPEN }, _sum: { passengerCount: true },
+  });
+  return Math.max(0, ...departures.map((d) => d._sum.passengerCount ?? 0));
+}
+
+/** Seats offered and sold on the routes that count them. A repeating route offers its seats on each departure booked so far. */
+export async function routeSeats(db: Pick<Tx, 'transportRoute' | 'transportAssignment'>, tenantId: string) {
+  const routes = await db.transportRoute.findMany({
+    where: { tenantId, status: { in: BOOKABLE_ROUTE_STATUSES }, totalSeats: { not: null } },
+    select: { id: true, totalSeats: true, bookedSeats: true, departureAt: true },
+  });
+  const repeating = routes.filter((r) => !runsOnce(r)).map((r) => r.id);
+  const booked = repeating.length
+    ? await db.transportAssignment.groupBy({
+        by: ['routeId', 'scheduledAt'], where: { tenantId, routeId: { in: repeating }, status: { not: 'CANCELLED' } },
+      })
+    : [];
+  const departures = new Map<string | null, number>();
+  for (const d of booked) departures.set(d.routeId, (departures.get(d.routeId) ?? 0) + 1);
+  return {
+    offered: routes.reduce((sum, r) => sum + r.totalSeats! * (runsOnce(r) ? 1 : Math.max(1, departures.get(r.id) ?? 0)), 0),
+    sold: routes.reduce((sum, r) => sum + r.bookedSeats, 0),
+  };
 }
 
 /**
@@ -128,7 +167,7 @@ export async function seatsSold(db: Db, tenantId: string, routeId: string, exclu
  * subtracting deltas, so they self-heal from any past drift:
  *  - vehicle.bookedSeats = passengers on its open trips;
  *  - route.bookedSeats = seats sold on it (every trip that was not cancelled),
- *    and ACTIVE ↔ FULLY_BOOKED follows those seats.
+ *    and ACTIVE ↔ FULLY_BOOKED follows those seats when the route runs once.
  */
 export async function recountSeats(tx: Tx, tenantId: string, vehicleIds: (string | null | undefined)[], routeIds: (string | null | undefined)[]) {
   for (const vehicleId of unique(vehicleIds)) {
@@ -137,11 +176,12 @@ export async function recountSeats(tx: Tx, tenantId: string, vehicleIds: (string
   }
   for (const routeId of unique(routeIds)) {
     const sold = await seatsSold(tx, tenantId, routeId);
-    const route = await tx.transportRoute.findFirst({ where: { id: routeId, tenantId }, select: { totalSeats: true, status: true } });
+    const route = await tx.transportRoute.findFirst({ where: { id: routeId, tenantId }, select: { totalSeats: true, status: true, departureAt: true } });
     if (!route) continue;
     const data: any = { bookedSeats: sold };
-    if (route.totalSeats != null && route.status === 'ACTIVE' && sold >= route.totalSeats) data.status = 'FULLY_BOOKED';
-    if (route.status === 'FULLY_BOOKED' && (route.totalSeats == null || sold < route.totalSeats)) data.status = 'ACTIVE';
+    const full = runsOnce(route) && route.totalSeats != null && sold >= route.totalSeats;
+    if (route.status === 'ACTIVE' && full) data.status = 'FULLY_BOOKED';
+    if (route.status === 'FULLY_BOOKED' && !full) data.status = 'ACTIVE';
     await tx.transportRoute.updateMany({ where: { id: routeId, tenantId }, data });
   }
 }
@@ -154,10 +194,18 @@ export async function recountSeats(tx: Tx, tenantId: string, vehicleIds: (string
  *  - the route is selling and has the seats left;
  *  - neither the vehicle nor the driver is already on another trip at that time.
  *    Passengers booked onto the same departure (same route, same time) share it.
+ *
+ * `excludeIds` are the bookings the check is made for. A departure that moves as a whole names
+ * all of its bookings there and counts all of their passengers in `trip.seats`.
  */
 export async function checkTrip(
   tx: Tx, tenantId: string, trip: Trip,
-  opts: { excludeId?: string; vehicleChanged: boolean; driverChanged: boolean; routeChanged: boolean; clashes: boolean; starting?: boolean },
+  opts: {
+    excludeIds?: string[]; vehicleChanged: boolean; driverChanged: boolean; routeChanged: boolean; scheduleChanged?: boolean;
+    clashes: boolean; starting?: boolean;
+    /** Where the booking being changed is now, to say what to do when only the rest of its own departure is in the way. */
+    from?: { routeId: string | null; scheduledAt: Date };
+  },
 ) {
   await lockFleet(tx, [trip.vehicleId], [trip.driverId], [trip.routeId]);
   const vehicle = await tx.vehicle.findFirst({
@@ -180,6 +228,8 @@ export async function checkTrip(
     const name = `${driver.firstName} ${driver.lastName}`.trim();
     if (opts.driverChanged || opts.starting) {
       if (!driver.isActive || driver.status === 'INACTIVE') throw new ConflictException(`Driver ${name} is archived`);
+    }
+    if (opts.driverChanged || opts.scheduleChanged || opts.starting) {
       if (driver.licenseExpiry && driver.licenseExpiry < saudiDay(trip.scheduledAt)) {
         throw new ConflictException(`Driver ${name}'s licence expires before this trip`);
       }
@@ -189,7 +239,7 @@ export async function checkTrip(
   let tripMinutes = DEFAULT_TRIP_MINUTES;
   if (trip.routeId) {
     const route = await tx.transportRoute.findFirst({
-      where: { id: trip.routeId, tenantId }, select: { name: true, status: true, totalSeats: true, durationMins: true },
+      where: { id: trip.routeId, tenantId }, select: { name: true, status: true, totalSeats: true, durationMins: true, departureAt: true },
     });
     if (!route) throw new NotFoundException('Route not found');
     if (opts.routeChanged && !BOOKABLE_ROUTE_STATUSES.includes(route.status)) {
@@ -197,9 +247,9 @@ export async function checkTrip(
     }
     tripMinutes = route.durationMins || DEFAULT_TRIP_MINUTES;
     if (route.totalSeats != null) {
-      const sold = await seatsSold(tx, tenantId, trip.routeId, opts.excludeId);
+      const sold = await seatsSold(tx, tenantId, trip.routeId, { excludeIds: opts.excludeIds, at: runsOnce(route) ? undefined : trip.scheduledAt });
       if (sold + trip.seats > route.totalSeats) {
-        throw new ConflictException(`Only ${Math.max(0, route.totalSeats - sold)} seat(s) left on route ${route.name}`);
+        throw new ConflictException(`Only ${Math.max(0, route.totalSeats - sold)} seat(s) left on route ${route.name}${runsOnce(route) ? '' : ' at that time'}`);
       }
     }
   }
@@ -207,7 +257,11 @@ export async function checkTrip(
   const sameDepartureAs = (o: { routeId: string | null; scheduledAt: Date }) =>
     !!trip.routeId && o.routeId === trip.routeId && o.scheduledAt.getTime() === trip.scheduledAt.getTime();
   const usesSameFleet = [{ vehicleId: trip.vehicleId }, ...(trip.driverId ? [{ driverId: trip.driverId }] : [])];
-  const notItself = opts.excludeId ? { id: { not: opts.excludeId } } : {};
+  const notItself = opts.excludeIds?.length ? { id: { notIn: opts.excludeIds } } : {};
+  const ownDeparture = (o: { routeId: string | null; scheduledAt: Date }) =>
+    !!opts.from?.routeId && o.routeId === opts.from.routeId && o.scheduledAt.getTime() === opts.from.scheduledAt.getTime();
+  const moveTogether = (o: { routeId: string | null; scheduledAt: Date }) =>
+    (ownDeparture(o) ? '. Other bookings share this departure: choose to change the whole departure to move them together' : '');
 
   if (opts.starting) {
     const underWay = await tx.transportAssignment.findMany({
@@ -243,10 +297,10 @@ export async function checkTrip(
     }
     if (!tripsOverlap(trip.scheduledAt, tripMinutes, o.scheduledAt, o.route?.durationMins || DEFAULT_TRIP_MINUTES)) continue;
     if (o.vehicleId === trip.vehicleId) {
-      throw new ConflictException(`Vehicle ${vehicle.plateNumber} already has a trip at ${saudiTime(o.scheduledAt)}`);
+      throw new ConflictException(`Vehicle ${vehicle.plateNumber} already has a trip at ${saudiTime(o.scheduledAt)}${moveTogether(o)}`);
     }
     if (trip.driverId && o.driverId === trip.driverId) {
-      throw new ConflictException(`This driver already has a trip at ${saudiTime(o.scheduledAt)}`);
+      throw new ConflictException(`This driver already has a trip at ${saudiTime(o.scheduledAt)}${moveTogether(o)}`);
     }
   }
   if (sharedPassengers + trip.seats > vehicle.capacity) {

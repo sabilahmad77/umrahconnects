@@ -86,17 +86,21 @@ describe('notifications reach the people they concern', () => {
     await ok(w.travelerB, 'post', '/travelers/me/links/accept', { token: tokenFromMail(mail.text) });
     const pkg = await ok(second, 'post', '/packages', { name: `P ${uniq()}`, type: 'UMRAH', priceAdult: 1000 });
     const booking = await ok(second, 'post', '/bookings', { packageId: pkg.id, pilgrimIds: [pilgrim.id] });
-    expect(await inbox(second)).toEqual([]);
+    expect(await inbox(second)).toEqual([`A traveler accepted your invitation → /pilgrims/${pilgrim.id}`]);
 
     await ok(w.opA, 'put', `/bookings/${booking.id}/status`, { status: 'CONFIRMED' });
     const visa = await ok(second, 'post', '/compliance/visas', { pilgrimId: pilgrim.id, regulatorySystem: 'NUSUK_MASAR', visaType: 'UMRAH' });
     await ok(second, 'put', `/compliance/visas/${visa.id}/submit`);
     await ok(w.opA, 'put', `/compliance/visas/${visa.id}/reject`, { reason: 'Internal: photo unreadable' });
 
-    expect(await inbox(second)).toEqual([`Booking confirmed → /bookings/${booking.id}`, `Visa rejected → /compliance/${visa.id}`]);
-    expect(await inbox(w.travelerB)).toEqual(['Your trip booking is confirmed → /travel-plan', 'Your visa application was rejected → /travel-plan']);
+    expect((await inbox(second)).slice(1)).toEqual([`Booking confirmed → /bookings/${booking.id}`, `Visa rejected → /compliance/${visa.id}`]);
+    expect(await inbox(w.travelerB)).toEqual([
+      'Your trip booking is confirmed → /travel-plan', 'Your visa application was submitted → /travel-plan', 'Your visa application was rejected → /travel-plan',
+    ]);
     const told = await ctx.prisma.notification.findMany({ where: { recipientId: w.travelerB.id, createdAt: { gte: start } } });
     expect(JSON.stringify(told)).not.toContain('photo unreadable');
+    // Other files share this traveler and expect no linked trips.
+    await ctx.prisma.pilgrimAccountLink.deleteMany({ where: { pilgrimId: pilgrim.id } });
   });
 
   it('a former colleague is told they were removed and hears nothing more; the team does', async () => {
@@ -104,7 +108,7 @@ describe('notifications reach the people they concern', () => {
     const booking = await ok(second, 'post', '/bookings', { packageId: pkg.id, pilgrimIds: [] });
     await ok(w.opA, 'delete', `/organization/members/${second.id}`);
     await ok(w.staffA, 'put', `/bookings/${booking.id}/status`, { status: 'CONFIRMED' });
-    expect(await inbox(second)).toEqual(['You are no longer a member of fx-operator-a → /dashboard']);
+    expect(await inbox(second)).toEqual(['You are no longer a member of fx-operator-a → /travel-plan']);
     expect(await inbox(w.opA)).toEqual([`Booking confirmed → /bookings/${booking.id}`]);
   });
 

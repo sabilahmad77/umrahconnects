@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Store } from 'lucide-react-native';
 import { SmallButton, TabChips } from '@/components/Actions';
 import { FilterChips, PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
@@ -24,7 +24,9 @@ export default function MyListingsRoute() {
 }
 
 function MyListings() {
-  const [tab, setTab] = useState<Tab>('listings');
+  // A quote notice opens its own tab.
+  const { tab: asked } = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<Tab>(TABS.find((t) => t.key === asked)?.key ?? 'listings');
   const received = useApiGet('/marketplace/quotes/incoming', undefined, tab === 'received');
   const requested = useApiGet('/marketplace/quotes', undefined, tab === 'requested');
   const { refreshing, onRefresh } = useRefresh(tab === 'received' ? received : requested);
@@ -90,7 +92,7 @@ function Listings() {
         }
         renderItem={({ item: l }) => (
           <Card style={{ gap: 4 }}>
-            <Pressable onPress={() => open(l.id)} accessibilityRole="button" accessibilityLabel={`Open ${l.name}`}>
+            <Pressable onPress={() => open(l.id)} accessibilityRole="button">
               <View style={s.head}><Text style={[s.name, { color: colors.brand600 }]}>{l.name}</Text><ListingStatus listing={l} /></View>
               <Text style={s.meta}>{[listingPrice(l), l.vendor?.name].filter(Boolean).join(' · ')}</Text>
               <Text style={s.meta}>{[countLabel(l._count?.inquiries, 'inquiry', 'inquiries'), countLabel(l._count?.quotes, 'quote'), countLabel(l._count?.bookings, 'booking')].join(' · ')}</Text>

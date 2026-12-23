@@ -89,7 +89,7 @@ function InviteSheet({ groupId, onClose }: { groupId: string; onClose: () => voi
   return (
     <FormSheet title="Invite to the group" cta="Invite" busy={invite.isPending} error={error} onClose={onClose} onSubmit={submit}>
       {done ? <Text style={s.done} accessibilityLiveRegion="polite">{done}</Text> : null}
-      <Text style={s.meta}>The invitation appears inside Umrah Connect for the account with this email. No email is sent.</Text>
+      <Text style={s.meta}>The invitation appears in Umrah Connect for the account with this email, and is emailed if that address is confirmed. Someone without an account gets no email.</Text>
       <Field label="Email" value={email} onChangeText={setEmail} placeholder="traveler@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
       <Field label="Message (optional)" value={message} onChangeText={setMessage} multiline maxLength={2000} />
     </FormSheet>
@@ -246,7 +246,7 @@ export function GroupRelated({ groupId }: { groupId: string }) {
     <View style={{ gap: spacing.md }}>
       <SectionHead title="Bookings" />
       {bookings.length === 0 ? <Text style={s.meta}>No bookings linked to this group yet.</Text> : bookings.map((b) => (
-        <Pressable key={b.id} disabled={!openBooking} onPress={() => router.push({ pathname: '/booking/[id]', params: { id: b.id } } as any)} accessibilityLabel={`${b.bookingRef ?? 'Booking'}, ${humanize(b.status)}`} accessibilityRole={openBooking ? 'button' : undefined}>
+        <Pressable key={b.id} disabled={!openBooking} onPress={() => router.push({ pathname: '/booking/[id]', params: { id: b.id } } as any)} accessibilityRole={openBooking ? 'button' : undefined}>
           <Item title={b.bookingRef ?? 'Booking'} meta={b.package?.name ?? 'No package'} badge={<StatusBadge label={humanize(b.status)} />} />
         </Pressable>
       ))}

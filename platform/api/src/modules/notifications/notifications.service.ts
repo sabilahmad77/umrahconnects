@@ -1,7 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { MailMessage } from '../mail/mail.service';
+import { MailService } from '../mail/mail.service';
+import { WaitingMailService } from '../mail/waiting-mail.service';
 import { PreferencesService } from '../preferences/preferences.service';
+import { NEW_WORK, NoticeEmail, noticeEmail } from './notice-emails';
 
 export interface NotificationInput {
   tenantId?: string;
@@ -12,6 +17,8 @@ export interface NotificationInput {
   body?: string;
   link?: string;
   data?: Record<string, unknown>;
+  /** Also email it, with this wording. Left out for what can wait until the person looks. */
+  email?: NoticeEmail;
 }
 
 /** A notice without its recipient, for the methods that work out who receives it. */
@@ -28,34 +35,63 @@ export class NotificationsService {
   constructor(
     private prisma: PrismaService,
     private preferences: PreferencesService,
+    private waitingMail: WaitingMailService,
+    private mail: MailService,
+    private config: ConfigService,
   ) {
+    waitingMail.define('NOTICE', (userId, noticeId) => this.composeEmail(userId, noticeId));
     // fire() consults each recipient's in-app preferences, so the settings page
     // may offer the per-category switches (they would do nothing otherwise).
     preferences.markInAppEnforced();
   }
 
-  /**
-   * Server-side trigger called by other services to fire a notification.
-   * No HTTP exposure — invoked via NotificationsService.fire(...) from
-   * SocialService, MarketplaceRequestsService, ConnectionsService, etc.
-   */
+  /** Stores one notice. It can throw: what follows a saved change uses the notify… methods below. */
   async fire(input: NotificationInput) {
     // Don't notify yourself
     if (input.actorUserId === input.recipientUserId) return null;
     // A category the recipient switched off is not stored at all (SYSTEM never mutes).
     if (!(await this.preferences.allowsInApp(input.recipientUserId, input.type))) return null;
-    return this.prisma.notification.create({
+    const notice = await this.prisma.notification.create({
       data: {
         tenantId: input.tenantId,
         recipientId: input.recipientUserId,
         actorId: input.actorUserId,
         type: input.type as any,
-        title: input.title,
+        title: input.title.slice(0, 200),
         body: input.body,
         link: input.link,
-        data: (input.data ?? {}) as any,
+        data: { ...input.data, ...(input.email ? { email: input.email } : {}) } as any,
       },
     });
+    if (input.email && this.mail.status.configured) await this.waitingMail.add('NOTICE', input.recipientUserId, notice.id);
+    return notice;
+  }
+
+  /** The email of a notice, or null when it is no longer wanted: read or removed meanwhile, or no confirmed address. */
+  private async composeEmail(userId: string, noticeId: string): Promise<MailMessage | null> {
+    const notice = await this.prisma.notification.findFirst({ where: { id: noticeId, recipientId: userId, readAt: null } });
+    const data = (notice?.data ?? {}) as { email?: NoticeEmail; reference?: string };
+    if (!notice || !data.email) return null;
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null, status: 'ACTIVE', emailVerifiedAt: { not: null } },
+      select: { email: true, locale: true },
+    });
+    if (!user?.email) return null;
+    if (NEW_WORK.includes(data.email)) {
+      // A busy seller gets one email an hour until they look, not one for every inquiry. Only
+      // notices that were emailed count, or steady work would never be announced again.
+      const announced = await this.prisma.notification.count({
+        where: {
+          recipientId: userId, readAt: null, id: { not: notice.id },
+          AND: [{ data: { path: ['email'], equals: data.email } }, { data: { path: ['emailed'], equals: true } }],
+          createdAt: { lte: notice.createdAt, gt: new Date(notice.createdAt.getTime() - 60 * 60_000) },
+        },
+      });
+      if (announced) return null;
+      await this.prisma.notification.update({ where: { id: notice.id }, data: { data: { ...data, emailed: true } as any } });
+    }
+    const web = (this.config.get<string>('WEB_URL') ?? 'http://localhost:3000').replace(/\/+$/, '');
+    return { to: user.email, ...noticeEmail(user.locale, data.email, { url: notice.link ? `${web}${notice.link}` : undefined, reference: data.reference }) };
   }
 
   // ── Who receives it. These never throw: a lost notice must not fail the action behind it. ──
@@ -85,11 +121,11 @@ export class NotificationsService {
       if (!member) return await this.notifyTeam(tenantId, permission, notice);
       await this.deliver(notice, tenantId, async () => [{ id: userId }]);
     } catch (error) {
-      this.logger.warn(`notification ${notice.type} failed: ${(error as Error).message}`);
+      this.failed(notice, error);
     }
   }
 
-  /** One person outside the organization, such as the customer of a booking. */
+  /** One person, whichever organization they are in, such as the customer of a booking. */
   async notifyUser(userId: string | null | undefined, notice: Notice): Promise<void> {
     if (userId) await this.deliver(notice, undefined, async () => [{ id: userId }]);
   }
@@ -98,13 +134,15 @@ export class NotificationsService {
   async notifyLinkedTravelers(tenantId: string, pilgrimIds: (string | null | undefined)[], notice: Notice): Promise<void> {
     const ids = pilgrimIds.filter((id): id is string => !!id);
     if (!ids.length) return;
-    await this.deliver(notice, undefined, async () => {
-      const links = await this.prisma.pilgrimAccountLink.findMany({
-        where: { tenantId, pilgrimId: { in: ids }, status: 'ACTIVE', userId: { not: null } },
-        select: { userId: true },
-      });
-      return [...new Set(links.map((l) => l.userId as string))].map((id) => ({ id }));
+    await this.deliver(notice, undefined, () => this.linkedTravelers(tenantId, ids));
+  }
+
+  private async linkedTravelers(tenantId: string, pilgrimIds: string[]) {
+    const links = await this.prisma.pilgrimAccountLink.findMany({
+      where: { tenantId, pilgrimId: { in: pilgrimIds }, status: 'ACTIVE', userId: { not: null } },
+      select: { userId: true },
     });
+    return [...new Set(links.map((l) => l.userId as string))].map((id) => ({ id }));
   }
 
   /**
@@ -126,12 +164,48 @@ export class NotificationsService {
     });
   }
 
+  /** The travelers listed on a booking, once it is more than a draft and until it is closed. */
+  async notifyTripChange(booking: { id: string; tenantId: string; status: string }, actorUserId: string | undefined, body: string): Promise<void> {
+    if (['DRAFT', 'COMPLETED', 'CANCELLED', 'REFUNDED'].includes(booking.status)) return;
+    const listed = await this.prisma.bookingPilgrim.findMany({ where: { bookingId: booking.id }, select: { pilgrimId: true } }).catch(() => []);
+    await this.notifyLinkedTravelers(booking.tenantId, listed.map((p) => p.pilgrimId), {
+      actorUserId, type: 'BOOKING_STATUS', title: 'Your trip booking changed', body, link: '/travel-plan', email: 'booking-changed',
+    });
+  }
+
+  /**
+   * Everyone who travels with or runs a trip group, once each: its active members, and the
+   * travelers whose bookings are in it. The latter may not be members, so they are sent to their
+   * travel plan instead of the group's page.
+   */
+  async notifyGroup(group: { id: string; tenantId: string }, notice: Omit<Notice, 'link'>, link: string | undefined): Promise<void> {
+    const told = new Set<string>();
+    await this.deliver({ ...notice, link }, undefined, async () => {
+      const members = await this.prisma.groupMember.findMany({ where: { groupId: group.id, status: 'ACTIVE' }, select: { userId: true } });
+      members.forEach((m) => told.add(m.userId));
+      return members.map((m) => ({ id: m.userId }));
+    });
+    await this.deliver({ ...notice, link: '/travel-plan' }, undefined, async () => {
+      const listed = await this.prisma.bookingPilgrim.findMany({
+        where: { tenantId: group.tenantId, booking: { groupId: group.id, status: { notIn: ['DRAFT', 'CANCELLED', 'REFUNDED', 'COMPLETED'] } } },
+        select: { pilgrimId: true },
+      });
+      return (await this.linkedTravelers(group.tenantId, listed.map((p) => p.pilgrimId))).filter((t) => !told.has(t.id));
+    });
+  }
+
   private async deliver(notice: Notice, tenantId: string | undefined, recipients: () => Promise<{ id: string }[]>) {
     try {
-      for (const { id } of await recipients()) await this.fire({ ...notice, tenantId, recipientUserId: id });
+      for (const { id } of await recipients()) {
+        await this.fire({ ...notice, tenantId, recipientUserId: id }).catch((error) => this.failed(notice, error));
+      }
     } catch (error) {
-      this.logger.warn(`notification ${notice.type} failed: ${(error as Error).message}`);
+      this.failed(notice, error);
     }
+  }
+
+  private failed(notice: Notice, error: unknown) {
+    this.logger.warn(`notification ${notice.type} failed: ${(error as Error).message}`);
   }
 
   async findMine(userId: string, params: { page?: number; limit?: number; unreadOnly?: boolean }) {
@@ -142,7 +216,7 @@ export class NotificationsService {
     const [items, total, unread] = await Promise.all([
       this.prisma.notification.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
       }),

@@ -1,0 +1,146 @@
+appId: com.umrahconnects.mobile
+name: A hotel stay from booking to check-out
+tags:
+  - records
+env:
+  NAME: "E2E stay ${MAESTRO_RUN}"
+  GUEST: "Stay ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_HOTEL_A_EMAIL}"
+      PASSWORD: "${MAESTRO_HOTEL_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-hotels"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-hotel-name"
+      TEXT: "${NAME}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-city"
+      TEXT: "Makkah"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${NAME}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "add-room"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-room-number"
+      TEXT: "201"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-sleeps"
+      TEXT: "2"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "Room 201.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: button-bookings
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: button-bookings
+- extendedWaitUntil:
+    visible:
+      id: button-new-booking
+    timeout: 30000
+- tapOn:
+    id: button-new-booking
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-guest-name"
+      TEXT: "${GUEST}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-check-in"
+      TEXT: "${MAESTRO_START}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-check-out"
+      TEXT: "${MAESTRO_END}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-amount-in-sar"
+      TEXT: "900"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: "${GUEST}"
+    timeout: 30000
+# Each step shows at once. A guest cannot check in without a room.
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-confirm"
+- scrollUntilVisible:
+    element:
+      id: button-assign-room-to-check-in
+    timeout: 30000
+- tapOn:
+    id: button-assign-room-to-check-in
+- extendedWaitUntil:
+    visible:
+      id: sheet-error
+      text: "Assign a room before checking the guest in."
+    timeout: 30000
+- runFlow:
+    file: ../steps/pick.yaml
+    env:
+      ID: "pick-room"
+      NAME: "Room 201"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-check-in"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-check-out"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-complete"
+- extendedWaitUntil:
+    notVisible:
+      id: button-complete
+    timeout: 30000
+- assertNotVisible:
+    id: button-edit
+- assertNotVisible:
+    id: button-cancel-booking
+# The stay is still there after a restart, as completed.
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-hotels"
+- runFlow:
+    file: ../steps/find.yaml
+    env:
+      NAME: "${NAME}"

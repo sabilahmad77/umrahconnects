@@ -8,6 +8,7 @@ import { INCOMING_PAYMENT, invoiceTotals } from '../finance/invoice-totals';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { auditDetails } from '../audit/audit-details';
+import { roleNotice } from '../members/members.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MODERATION_CLEAR, MODERATION_TAKEN_DOWN } from '../marketplace/listing-rules';
 import { DocumentAccessService } from '../storage/document-access.service';
@@ -184,7 +185,7 @@ export class AdminService {
     const skip = (+page - 1) * +limit;
     const [rows, total] = await Promise.all([
       this.prisma.tenant.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           _count: { select: { users: true, kycRecords: { where: { verifiedAt: { not: null } } } } },
         },
@@ -329,6 +330,8 @@ export class AdminService {
       { status: tenant.status, deletedAt: tenant.deletedAt },
       { tenantName: tenant.name, reason, lifted: lifting || undefined }, id,
     );
+    if (status === TenantStatus.SUSPENDED) await this.announceAccess(id, actor, false);
+    else if (status === TenantStatus.ACTIVE) await this.announceAccess(id, actor, true);
     return tenant;
   }
 
@@ -363,7 +366,18 @@ export class AdminService {
       { status: before.status, deletedAt: before.deletedAt }, { status: tenant.status, deletedAt: tenant.deletedAt },
       { tenantName: tenant.name }, id,
     );
+    await this.announceAccess(id, actor, false);
     return tenant;
+  }
+
+  /** The members are signed out of a suspended organization, so the email is what reaches them. */
+  private announceAccess(tenantId: string, actor: AdminActor | undefined, open: boolean) {
+    return this.notifications.notifyTeam(tenantId, 'core:tenant:update', {
+      actorUserId: actor?.sub, type: 'SYSTEM',
+      title: open ? 'Your organization is active again' : 'Your organization’s access is suspended',
+      body: open ? 'Its members can use Umrah Connect again.' : 'Its members cannot use Umrah Connect for now. Write to us if you have questions.',
+      link: open ? '/onboarding' : '/contact', email: open ? 'organization-restored' : 'organization-suspended',
+    });
   }
 
   /** Flat CSV of the current tenant filter, for offline review. */
@@ -398,7 +412,7 @@ export class AdminService {
     const skip = (+page - 1) * +limit;
     const [items, total, roles] = await Promise.all([
       this.prisma.user.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         select: {
           ...AdminService.USER_FIELDS,
           tenant: { select: { id: true, name: true, type: true, status: true } },
@@ -507,6 +521,7 @@ export class AdminService {
       { roleId, roleName: role.name },
       { email: user.email, granted: role.name }, user.tenantId,
     );
+    await this.notifications.notifyUser(userId, roleNotice(role.name, true, actor?.sub));
     return created;
   }
 
@@ -542,6 +557,7 @@ export class AdminService {
       { roleId, roleName: existing.role?.name }, undefined,
       { email: user.email, revoked: existing.role?.name }, user.tenantId,
     );
+    await this.notifications.notifyUser(userId, roleNotice(existing.role.name, false, actor?.sub));
     return { success: true, revoked: existing.role?.name };
   }
 
@@ -678,6 +694,7 @@ export class AdminService {
         title: 'Your organization is verified',
         body: activates ? `${kyc.tenant.name} is active. You can publish listings now.` : `The documents of ${kyc.tenant.name} were approved.`,
         link: '/onboarding',
+        email: 'organization-approved',
       });
     }
     return { ...updated, tenantStatus };
@@ -721,27 +738,22 @@ export class AdminService {
         title: 'Your verification documents need changes',
         body: text,
         link: '/onboarding',
+        email: 'organization-changes-needed',
       });
     }
     return { ...updated, tenantStatus };
   }
 
-  /** Tells whoever asked for a change what was decided. The decision stands if this fails. */
-  private async tellRequester(
+  /** Tells whoever asked for a change what was decided, or their successors. Never throws. */
+  private tellRequester(
     kyc: { id: string; tenantId: string; requestedBy: string | null },
     actor: AdminActor | undefined,
     title: string,
     body: string,
   ) {
-    if (!kyc.requestedBy) return;
-    try {
-      await this.notifications.fire({
-        tenantId: kyc.tenantId, recipientUserId: kyc.requestedBy, actorUserId: actor?.sub,
-        type: 'SYSTEM', title, body, link: '/onboarding', data: { kycId: kyc.id },
-      });
-    } catch {
-      // The organization also sees the decision on its verification page.
-    }
+    return this.notifications.notifyMember(kyc.tenantId, kyc.requestedBy, 'core:tenant:update', {
+      actorUserId: actor?.sub, type: 'SYSTEM', title, body, link: '/onboarding', data: { kycId: kyc.id }, email: 'organization-details-decided',
+    });
   }
 
   async createKyc(tenantId: string, dto: { registrySource?: string; documents?: any[]; registryData?: any }, actor?: AdminActor) {
@@ -804,7 +816,7 @@ export class AdminService {
     const skip = (+page - 1) * +limit;
     const [items, total] = await Promise.all([
       this.prisma.listing.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: { vendor: { select: { id: true, name: true, status: true, tenantId: true } } },
       }),
       this.prisma.listing.count({ where }),
@@ -1027,7 +1039,7 @@ export class AdminService {
     if (actorId) where.actorId = actorId;
     const skip = (+page - 1) * +limit;
     const [items, total] = await Promise.all([
-      this.prisma.auditLog.findMany({ where, skip, take: +limit, orderBy: { occurredAt: 'desc' } }),
+      this.prisma.auditLog.findMany({ where, skip, take: +limit, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }] }),
       this.prisma.auditLog.count({ where }),
     ]);
     // Rows written before the log left out what records say about travelers still hold it.

@@ -1211,11 +1211,20 @@ export class SocialService {
     await this.prisma.conversation.update({ where: { id: conv.id }, data: { lastMessageAt: msg.createdAt } });
 
     for (const o of others) {
-      await this.notify({
-        tenantId, recipientUserId: o.userId, actorUserId: userId, type: 'MESSAGE',
+      const notice = {
         title: `New message from ${account.displayName}`, body: text.slice(0, 140),
-        link: `/messages?c=${conv.id}`, data: { conversationId: conv.id, messageId: msg.id },
-      });
+        data: { conversationId: conv.id, messageId: msg.id },
+      };
+      // A conversation has one unread notice, which shows the latest message.
+      const shown = await this.prisma.notification
+        .updateMany({
+          where: { recipientId: o.userId, actorId: userId, type: 'MESSAGE', readAt: null, data: { path: ['conversationId'], equals: conv.id } },
+          data: { ...notice, title: notice.title.slice(0, 200), createdAt: new Date() },
+        })
+        .catch(() => ({ count: 0 }));
+      if (!shown.count) {
+        await this.notify({ tenantId, recipientUserId: o.userId, actorUserId: userId, type: 'MESSAGE', link: `/messages?c=${conv.id}`, ...notice });
+      }
     }
     return { ...msg, isMine: true };
   }
@@ -1434,8 +1443,8 @@ export class SocialService {
     const idsOf = (t: ReportTargetType) => rows.filter((r) => r.targetType === t).map((r) => r.targetId);
     const userIds = [...new Set(rows.map((r) => r.targetUserId).filter((x): x is string => !!x))];
     const [posts, comments, messages, accounts, groupPosts, groupComments, users] = await Promise.all([
-      this.prisma.post.findMany({ where: { id: { in: idsOf('post') } }, select: { id: true, body: true, moderationStatus: true, deletedAt: true } }),
-      this.prisma.comment.findMany({ where: { id: { in: idsOf('comment') } }, select: { id: true, body: true, moderationStatus: true, deletedAt: true } }),
+      this.prisma.post.findMany({ where: { id: { in: idsOf('post') } }, select: { id: true, body: true, editedAt: true, moderationStatus: true, deletedAt: true } }),
+      this.prisma.comment.findMany({ where: { id: { in: idsOf('comment') } }, select: { id: true, body: true, editedAt: true, moderationStatus: true, deletedAt: true } }),
       this.prisma.message.findMany({ where: { id: { in: idsOf('message') } }, select: { id: true, body: true, deletedAt: true } }),
       this.prisma.socialAccount.findMany({ where: { userId: { in: userIds } }, select: { userId: true, displayName: true, isSuspended: true } }),
       this.prisma.groupPost.findMany({ where: { id: { in: idsOf('group_post') } }, select: { id: true, body: true, hiddenAt: true } }),
@@ -1453,13 +1462,15 @@ export class SocialService {
     };
     const preview = (r: (typeof rows)[number]) => {
       const excerpt = (body?: string | null) => (body ?? '').slice(0, 280);
+      // The queue shows the current text, so say when it is no longer the text that was reported.
+      const changed = (editedAt: Date | null) => !!editedAt && editedAt > r.createdAt;
       if (r.targetType === 'post') {
         const p = posts.find((x) => x.id === r.targetId);
-        return p ? { excerpt: excerpt(p.body), hidden: !!p.deletedAt || p.moderationStatus === 'REJECTED' } : null;
+        return p ? { excerpt: excerpt(p.body), hidden: !!p.deletedAt || p.moderationStatus === 'REJECTED', editedAfterReport: changed(p.editedAt) } : null;
       }
       if (r.targetType === 'comment') {
         const c = comments.find((x) => x.id === r.targetId);
-        return c ? { excerpt: excerpt(c.body), hidden: !!c.deletedAt || c.moderationStatus === 'REJECTED' } : null;
+        return c ? { excerpt: excerpt(c.body), hidden: !!c.deletedAt || c.moderationStatus === 'REJECTED', editedAfterReport: changed(c.editedAt) } : null;
       }
       if (r.targetType === 'message') {
         const m = messages.find((x) => x.id === r.targetId);
@@ -1503,6 +1514,7 @@ export class SocialService {
 
     const hide = dto.status === 'actioned' && !!dto.hideTarget;
     const now = new Date();
+    let reporters = [report.reporterUserId];
     await this.prisma.$transaction(async (tx) => {
       // Only an open row moves, so two moderators cannot both resolve the same report.
       const claimed = await tx.contentReport.updateMany({
@@ -1523,6 +1535,8 @@ export class SocialService {
           break;
         case 'message':
           await tx.message.updateMany({ where: { id: report.targetId, deletedAt: null }, data: { deletedAt: now } });
+          // Its notice quotes it.
+          await tx.notification.deleteMany({ where: { type: 'MESSAGE', data: { path: ['messageId'], equals: report.targetId } } });
           break;
         case 'user':
           await tx.socialAccount.updateMany({ where: { userId: report.targetId }, data: { isSuspended: true } });
@@ -1534,14 +1548,23 @@ export class SocialService {
           await tx.groupPostComment.updateMany({ where: { id: report.targetId }, data: { hiddenAt: now } });
           break;
       }
+      const others = { targetType: report.targetType, targetId: report.targetId, status: 'open' };
+      reporters = [...new Set([...reporters, ...(await tx.contentReport.findMany({ where: others, select: { reporterUserId: true } })).map((r) => r.reporterUserId)])];
       await tx.contentReport.updateMany({
-        where: { targetType: report.targetType, targetId: report.targetId, status: 'open' },
+        where: others,
         data: { status: 'actioned', openKey: null, resolvedAt: now, resolvedBy: adminUserId, targetHidden: true },
       });
     });
     await this.auditReport(moderator, report, { status: 'open', targetHidden: false }, { status: dto.status, targetHidden: hide }, {
       decision: hide ? 'hide_target' : dto.status,
     });
+    for (const reporter of reporters) {
+      await this.notifications.notifyUser(reporter, {
+        type: 'SYSTEM', title: 'We reviewed your report',
+        body: dto.status === 'actioned' ? 'We took action on what you reported. Thank you for telling us.' : 'We did not find that it breaks our community rules. You can still block the person.',
+      });
+    }
+    if (hide) await this.tellAuthor(report, true);
     return this.presentReport(await this.prisma.contentReport.findUniqueOrThrow({ where: { id } }));
   }
 
@@ -1596,7 +1619,19 @@ export class SocialService {
     await this.auditReport(moderator, report, { status: report.status, targetHidden: true }, { status: report.status, targetHidden: false }, {
       decision: 'restore_target', reason,
     });
+    await this.tellAuthor(report, false);
     return this.presentReport(await this.prisma.contentReport.findUniqueOrThrow({ where: { id } }));
+  }
+
+  /** Tells the author what happened to their content or profile. It never says who reported it, or who decided. */
+  private tellAuthor(report: { targetType: string; targetUserId: string | null }, removed: boolean) {
+    const what = report.targetType === 'user' ? 'community profile' : report.targetType.replace('group_', '');
+    const verb = report.targetType === 'user' ? (removed ? 'suspended' : 'active again') : removed ? 'removed' : 'visible again';
+    return this.notifications.notifyUser(report.targetUserId, {
+      type: 'SYSTEM', title: `Your ${what} ${removed ? 'was' : 'is'} ${verb}`,
+      body: removed ? 'It was reported and breaks our community rules. Write to us if you think this is a mistake.' : 'We looked at it again and changed our decision.',
+      link: removed ? '/contact' : undefined,
+    });
   }
 
   /** Who decided what about a report. The reported content itself is never copied into the log. */

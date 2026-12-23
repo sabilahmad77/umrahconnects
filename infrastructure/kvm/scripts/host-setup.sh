@@ -46,17 +46,20 @@ fi
 for f in scripts/*.sh api-entrypoint.sh; do [ "$f" = scripts/lib.sh ] || chmod 0755 "$f"; done
 
 if [ "$INSTALL_UNITS" = "1" ]; then
-  if [ "$KVM_DIR" != "/opt/umrah-connect/infrastructure/kvm" ] || [ "$DEPLOY_USER" != "deploy" ]; then
-    echo "WARNING: the units assume /opt/umrah-connect and user deploy; adjust them with 'systemctl edit' drop-ins" >&2
+  if [ "$KVM_DIR" != "/opt/umrah-connect/infrastructure/kvm" ]; then
+    echo "WARNING: the units assume /opt/umrah-connect; adjust them with 'systemctl edit' drop-ins" >&2
   fi
   if [ ! -d /run/systemd/system ]; then
     echo "note systemd is not running here; units not installed"
   else
     changed=0
+    rendered="$(mktemp)"
+    trap 'rm -f "$rendered"' EXIT
     for unit in systemd/*.service systemd/*.timer; do
       dest="/etc/systemd/system/$(basename "$unit")"
-      if ! cmp -s "$unit" "$dest"; then
-        install -o root -g root -m 0644 "$unit" "$dest"
+      sed "s/^User=deploy$/User=$DEPLOY_USER/" "$unit" > "$rendered"
+      if ! cmp -s "$rendered" "$dest"; then
+        install -o root -g root -m 0644 "$rendered" "$dest"
         changed=1
         echo "ok   installed $dest"
       fi

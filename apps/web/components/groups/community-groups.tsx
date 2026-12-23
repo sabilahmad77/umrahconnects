@@ -9,7 +9,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { useJoinGroup, useLeaveGroup, useMyGroupInvites, useMyGroups, usePublicGroups, useRespondGroupInvite } from '@/hooks/use-groups';
 import { plural } from '@/components/social/social-utils';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { calendarDate } from '@/lib/dates';
+import { calendarDate, momentDate } from '@/lib/dates';
 
 /**
  * Groups from a member's point of view (travelers included): invitations to
@@ -72,7 +72,7 @@ function Invitations() {
                 {inv.group.name}
               </Link>
               <p className="text-xs text-gray-600">
-                {inv.group.tripType ?? 'Group'} · invited {new Date(inv.createdAt).toLocaleDateString()}
+                {inv.group.tripType ?? 'Group'} · invited {momentDate(inv.createdAt)}
               </p>
               {inv.message && <p className="mt-1 text-xs italic text-gray-600">&ldquo;{inv.message}&rdquo;</p>}
             </div>

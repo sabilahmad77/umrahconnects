@@ -56,7 +56,7 @@ describe('F14: offer conversion uses the hotel / transport availability checks',
       van = await ok(w.transportA, 'post', '/transport/vehicles', { type: 'VAN', plateNumber: `F14V-${uniq()}`, capacity: 4 });
       bus = await ok(w.transportA, 'post', '/transport/vehicles', { type: 'BUS', plateNumber: `F14B-${uniq()}`, capacity: 12 });
       route = await ok(w.transportA, 'post', '/transport/routes', {
-        name: `F14 JED → MAK ${uniq()}`, originCity: 'JEDDAH', destCity: 'MAKKAH', totalSeats: 5, durationMins: 90, vehicleId: bus.id,
+        name: `F14 JED → MAK ${uniq()}`, originCity: 'JEDDAH', destCity: 'MAKKAH', totalSeats: 5, durationMins: 90, vehicleId: bus.id, departureAt: at(14, 7),
       });
     });
 
@@ -71,6 +71,19 @@ describe('F14: offer conversion uses the hotel / transport availability checks',
       // The provider can still convert it with a vehicle that fits.
       const trip = await ok(w.transportA, 'post', path, { vehicleId: bus.id, scheduledAt: at(10, 8) });
       expect([trip.vehicleId, trip.passengerCount, trip.status]).toEqual([bus.id, 6, 'CONFIRMED']);
+    });
+
+    it('tells the traveler when their trip is scheduled and shows them the pickup as it stands', async () => {
+      const { req, path } = await accepted('TRANSPORT', 2, w.transportA);
+      expect((await ok(w.travelerA, 'get', `/marketplace/requests/${req.id}`)).trip).toBeUndefined();
+      const trip = await ok(w.transportA, 'post', path, { vehicleId: bus.id, scheduledAt: at(30, 8) });
+      const notices = await ctx.prisma.notification.findMany({ where: { recipientId: w.travelerA.id, link: `/requests/${req.id}` } });
+      expect(notices.map((n) => n.title)).toContain('Your trip is scheduled');
+      await ok(w.transportA, 'put', `/transport/assignments/${trip.id}`, { scheduledAt: at(30, 10) });
+      for (const side of [w.travelerA, w.transportA]) {
+        const seen = (await ok(side, 'get', `/marketplace/requests/${req.id}`)).trip;
+        expect([seen.scheduledAt, seen.vehicle.plateNumber]).toEqual([at(30, 10), bus.plateNumber]);
+      }
     });
 
     it('refuses a vehicle that is already on another trip at that time, and counts the seats it books', async () => {

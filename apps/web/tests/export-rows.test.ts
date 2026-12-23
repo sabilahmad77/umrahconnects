@@ -4,7 +4,7 @@ const get = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api', () => ({ apiClient: { get } }));
 
 import { keptCents } from '@/components/finance/refund-dialog';
-import { bookingRows, hotelBookingRows, paymentRows, tripRows } from '@/lib/export-rows';
+import { bookingRows, hotelBookingRows, paymentRows, roomingRows, tripRows } from '@/lib/export-rows';
 import { fetchAll } from '@/lib/fetch-all';
 import { saudiToday, saudiDateTime } from '@/lib/dates';
 
@@ -35,6 +35,26 @@ describe('spreadsheets', () => {
     });
   });
 
+  it('a trip names the driver to call and where to pick up', () => {
+    const route = { name: 'Airport', pickupPoint: 'Terminal 1', dropoffPoint: 'Clock Tower' };
+    const driver = { firstName: 'Omar', lastName: 'Saleh', phone: '+966500000000' };
+    const [own, usual] = named(tripRows([{ route, driver, pickupLocation: 'Gate 4' }, { route }]));
+    expect(own).toMatchObject({ Driver: 'Omar Saleh', 'Driver phone': '+966500000000', 'Pickup point': 'Gate 4', 'Drop-off point': 'Clock Tower' });
+    expect(usual).toMatchObject({ Driver: '', 'Driver phone': '', 'Pickup point': 'Terminal 1' });
+  });
+
+  it('a rooming list has a row for each traveler and no passport number', () => {
+    const people = new Map([['p1', { firstNameEn: 'Aisha', lastNameEn: 'Khan', firstNameAr: 'عائشة', passportNumber: 'X123' }]]);
+    const stay = { booking: { bookingRef: 'B1' }, roomNumber: '204', checkIn: '2027-01-10T00:00:00Z', checkOut: '2027-01-14T00:00:00Z' };
+    const rows = roomingRows('Hotel A', [{ ...stay, pilgrims: ['p1', 'gone'] }, { ...stay, roomNumber: null, pilgrims: [] }], people);
+    expect(named(rows)).toEqual([
+      { Hotel: 'Hotel A', Booking: 'B1', Room: '204', 'Check-in': '2027-01-10', 'Check-out': '2027-01-14', Traveler: 'Aisha Khan', 'Name in Arabic': 'عائشة' },
+      expect.objectContaining({ Room: '204', Traveler: 'Archived traveler' }),
+      expect.objectContaining({ Room: '', Traveler: '' }),
+    ]);
+    expect(JSON.stringify(rows)).not.toContain('X123');
+  });
+
   it('keep a supplier payment and a capture in another currency recognisable', () => {
     const rows = named(paymentRows([
       { amountCents: 50000, currency: 'SAR', status: 'COMPLETED', paidAt: '2026-12-01T00:00:00Z', invoice: { type: 'VENDOR' } },
@@ -42,6 +62,21 @@ describe('spreadsheets', () => {
     ], () => 'x'));
     expect(rows[0]).toMatchObject({ Direction: 'Paid out', Kept: '0.00' });
     expect(rows[1]).toMatchObject({ Direction: 'Received', Kept: '0.00', Captured: '500.00', 'Captured currency': 'USD' });
+  });
+});
+
+describe('money that is refunded or held', () => {
+  const asked = { amountCents: 10000, currency: 'SAR' };
+  const held = { ...asked, status: 'DISPUTED', gatewayStatus: 'AMOUNT_MISMATCH' };
+  it.each([
+    ['refunded in the currency that was taken', { ...asked, status: 'REFUNDED', capturedCents: 9000, capturedCurrency: 'USD', refundedCents: 9000 }, ['0.00', '90.00', '0.00', 'USD']],
+    ['held in another currency', { ...held, capturedCents: 9000, capturedCurrency: 'USD' }, ['0.00', '0.00', '90.00', 'USD']],
+    ['held, part returned', { ...held, capturedCents: 7000, capturedCurrency: 'SAR', refundedCents: 2000 }, ['0.00', '20.00', '50.00', 'SAR']],
+    ['held after a cancellation', { ...asked, status: 'DISPUTED', gatewayStatus: 'CAPTURED_AFTER_CANCEL' }, ['0.00', '0.00', '100.00', 'SAR']],
+    ['dispute open: counted, not held', { ...asked, status: 'DISPUTED', gatewayStatus: 'DISPUTE_OPEN', paidAt: '2026-12-01T00:00:00Z' }, ['100.00', '0.00', '0.00', 'SAR']],
+  ])('%s', (_, payment, expected) => {
+    const [row] = named(paymentRows([payment], () => 'x'));
+    expect(['Kept', 'Refunded', 'Held for refund', 'Refund currency'].map((k) => row[k])).toEqual(expected);
   });
 });
 

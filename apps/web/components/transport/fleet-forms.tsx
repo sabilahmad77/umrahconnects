@@ -167,7 +167,7 @@ export function DriverFormModal({ driver, onClose }: { driver?: any; onClose: ()
           <FormField label="Last name *" error={err.lastName}>{(p) => <Input {...p} value={form.lastName} onChange={set('lastName')} />}</FormField>
           <FormField label="Phone *" error={err.phone}>{(p) => <Input {...p} type="tel" value={form.phone} onChange={set('phone')} placeholder="+966 5…" />}</FormField>
           <FormField label="Email" error={err.email}>{(p) => <Input {...p} type="email" value={form.email} onChange={set('email')} />}</FormField>
-          <FormField label="Nationality" error={err.nationality} hint="2-letter code">{(p) => <Input {...p} maxLength={2} value={form.nationality} onChange={set('nationality')} />}</FormField>
+          <FormField label="Nationality" error={err.nationality} hint="2-letter code">{(p) => <Input {...p} value={form.nationality} onChange={set('nationality')} />}</FormField>
           <FormField label="ID / Iqama number">{(p) => <Input {...p} value={form.idNumber} onChange={set('idNumber')} />}</FormField>
           <FormField label="Licence number">{(p) => <Input {...p} value={form.licenseNumber} onChange={set('licenseNumber')} />}</FormField>
           <FormField label="Licence expiry" hint="Trips after this date are refused">{(p) => <Input {...p} type="date" value={form.licenseExpiry} onChange={set('licenseExpiry')} />}</FormField>
@@ -209,6 +209,7 @@ export function RouteFormModal({ route, onClose }: { route?: any; onClose: () =>
   const set = (k: keyof typeof form) => (e: Change) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const vehicle = (vehicles.data?.items ?? []).find((v: any) => v.id === form.vehicleId);
   const sold = route?.bookedSeats ?? 0;
+  const seatsEdited = form.totalSeats !== String(route?.totalSeats ?? '');
   const fullyBooked = route?.status === 'FULLY_BOOKED';
 
   const errors: Record<string, string> = {};
@@ -217,8 +218,9 @@ export function RouteFormModal({ route, onClose }: { route?: any; onClose: () =>
   if (!form.destCity.trim()) errors.destCity = 'Enter where the route ends.';
   if (form.totalSeats) {
     if (!int(form.totalSeats) || Number(form.totalSeats) > 10000) errors.totalSeats = 'Whole number of seats.';
-    else if (Number(form.totalSeats) < sold) errors.totalSeats = `${sold} seat(s) are already sold.`;
-    else if (vehicle && Number(form.totalSeats) > vehicle.capacity) errors.totalSeats = `Vehicle ${vehicle.plateNumber} has ${vehicle.capacity} seats.`;
+    // Without a departure time the seats are free again on every departure, so the total sold is no limit.
+    else if (form.departureAt && seatsEdited && Number(form.totalSeats) < sold) errors.totalSeats = `${sold} seat(s) are already sold.`;
+    else if (vehicle && (seatsEdited || form.vehicleId !== (route?.vehicleId ?? '')) && Number(form.totalSeats) > vehicle.capacity) errors.totalSeats = `Vehicle ${vehicle.plateNumber} has ${vehicle.capacity} seats.`;
   }
   if (form.durationMins && (!int(form.durationMins) || Number(form.durationMins) > 10000)) errors.durationMins = 'Whole minutes.';
   if (form.distanceKm && (!int(form.distanceKm) || Number(form.distanceKm) > 10000)) errors.distanceKm = 'Whole kilometres.';
@@ -273,7 +275,7 @@ export function RouteFormModal({ route, onClose }: { route?: any; onClose: () =>
           <FormField label="Arrival" error={err.arrivalAt}>{(p) => <Input {...p} type="datetime-local" value={form.arrivalAt} onChange={set('arrivalAt')} />}</FormField>
           <FormField label="Duration (minutes)" error={err.durationMins} hint="Used to spot overlapping trips">{(p) => <Input {...p} type="number" min={0} value={form.durationMins} onChange={set('durationMins')} />}</FormField>
           <FormField label="Distance (km)" error={err.distanceKm}>{(p) => <Input {...p} type="number" min={0} value={form.distanceKm} onChange={set('distanceKm')} />}</FormField>
-          <FormField label="Seats for sale" error={err.totalSeats} hint={route ? `${sold} sold — counted by the server` : 'Leave empty for no seat limit'}>{(p) => <Input {...p} type="number" min={0} value={form.totalSeats} onChange={set('totalSeats')} />}</FormField>
+          <FormField label="Seats for sale" error={err.totalSeats} hint={`${form.departureAt ? 'For this one departure.' : 'On each departure, as no departure time is set.'} ${route ? `${sold} sold in all.` : 'Leave empty for no seat limit.'}`}>{(p) => <Input {...p} type="number" min={0} value={form.totalSeats} onChange={set('totalSeats')} />}</FormField>
           <FormField label="Price per seat (SAR)" error={err.pricePerSeat}>{(p) => <Input {...p} type="number" min={0} step="0.01" value={form.pricePerSeat} onChange={set('pricePerSeat')} />}</FormField>
           <FormField label="Price per vehicle (SAR)" error={err.pricePerVehicle}>{(p) => <Input {...p} type="number" min={0} step="0.01" value={form.pricePerVehicle} onChange={set('pricePerVehicle')} />}</FormField>
           <FormField label="Default vehicle">{(p) => (

@@ -43,16 +43,32 @@ test('every touchable says what it is to a screen reader', () => {
   assert.deepEqual(missing, []);
 });
 
+/** Cards and rows that show text of their own. */
+const CARD = /<\w*Card\b|<StatusBadge\b|<ListingStatus\b|<Item\b/;
+
 test('every touchable without visible text has a label', () => {
   const missing = sources.flatMap(({ file, text }) =>
     openingTags(text, ['Pressable', 'TouchableOpacity'])
       .filter(({ attributes, end, name }) => {
         const content = text.slice(end, text.indexOf(`</${name}>`, end));
-        return !content.includes('<Text') && !/accessibilityLabel|accessible=\{false\}/.test(attributes);
+        return !content.includes('<Text') && !CARD.test(content) && !/accessibilityLabel|accessible=\{false\}/.test(attributes);
       })
       .map(({ line }) => `${file}:${line}`),
   );
   assert.deepEqual(missing, []);
+});
+
+test('a tappable card is read out in full', () => {
+  // A label on the card replaces all the text in it, such as a status or an expired license.
+  const hidden = sources.flatMap(({ file, text }) =>
+    openingTags(text, ['Pressable', 'TouchableOpacity'])
+      .filter(({ attributes, end, name }) => {
+        const content = text.slice(end, text.indexOf(`</${name}>`, end));
+        return attributes.includes('accessibilityLabel') && CARD.test(content);
+      })
+      .map(({ line }) => `${file}:${line}`),
+  );
+  assert.deepEqual(hidden, []);
 });
 
 test('every text field has a label that stays once it is filled in', () => {
@@ -101,4 +117,9 @@ test('text colors reach 4.5:1 on the backgrounds they are used on', () => {
   }
   const goldText = sources.filter(({ text }) => /fontSize:[^}\n]*color: colors\.gold[56]00/.test(text)).map(({ file }) => file);
   assert.deepEqual(goldText, [], 'gold500 and gold600 are too light for text');
+});
+
+test('a country name typed into a 2-letter field is refused, not cut to another country', () => {
+  // "Pakistan" cut to two letters is Panama, and "Indonesia" is India. The form's own check explains the code instead.
+  for (const { file, text } of sources) assert.ok(!/maxLength=\{[23]\}/.test(text), file);
 });

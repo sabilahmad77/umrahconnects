@@ -5,8 +5,9 @@ import { apiClient } from '@/lib/api';
 
 // ─── Pilgrims ────────────────────────────────────────────────────────────────
 
-export function usePilgrims(params?: { page?: number; limit?: number; search?: string; status?: string; archived?: boolean }) {
+export function usePilgrims(params?: { page?: number; limit?: number; search?: string; status?: string; archived?: boolean }, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
+    enabled,
     queryKey: ['pilgrims', params],
     queryFn: async () => {
       const { data } = await apiClient.get('/pilgrims', { params });
@@ -122,8 +123,9 @@ export function useCreateVisaApplication() {
 
 // ─── Bookings ────────────────────────────────────────────────────────────────
 
-export function useBookings(params?: { page?: number; limit?: number; search?: string; status?: string }) {
+export function useBookings(params?: { page?: number; limit?: number; search?: string; status?: string }, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
+    enabled,
     queryKey: ['bookings', params],
     queryFn: async () => {
       const { data } = await apiClient.get('/bookings', { params });

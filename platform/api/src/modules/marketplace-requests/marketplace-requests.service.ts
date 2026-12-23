@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { OfferStatus, Prisma, RequestServiceType, RequestStatus } from '@prisma/client';
 import { displayName } from '../pilgrims/account-links/link-rules';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -19,7 +20,8 @@ import type { Principal } from '../auth/principal';
 import { assertNotPlatformAccount, listingCapacity, PUBLIC_LISTING } from '../marketplace/listing-rules';
 import { MAX_PARTY_SIZE } from '../marketplace/dto/marketplace.dto';
 import { checkTrip, recountSeats, withoutUntrackedPayment } from '../transport/transport-workflow';
-import { ConvertOfferDto, CreateMarketplaceRequestDto, CreateOfferDto } from './dto/marketplace-requests.dto';
+import { contactSharingOn } from './contact-sharing';
+import { AcceptOfferDto, ConvertOfferDto, CreateMarketplaceRequestDto, CreateOfferDto } from './dto/marketplace-requests.dto';
 
 /** Request states in which providers may browse and make offers. */
 const ACCEPTING_OFFERS: RequestStatus[] = ['OPEN', 'IN_NEGOTIATION'];
@@ -53,7 +55,12 @@ export class MarketplaceRequestsService {
     private notifications: NotificationsService,
     private rbac: RbacService,
     private references: ReferenceNumberService, // eng100-fx3
+    private config: ConfigService,
   ) {}
+
+  private get contactSharing() {
+    return contactSharingOn((name) => this.config.get<string>(name));
+  }
 
   // ─── Traveler-side: create a request ────────────────────────────────────
   async create(tenantId: string, author: Principal, dto: CreateMarketplaceRequestDto) {
@@ -81,7 +88,8 @@ export class MarketplaceRequestsService {
         budgetMinCents: dto.budgetMinCents != null ? BigInt(dto.budgetMinCents) : null,
         budgetMaxCents: dto.budgetMaxCents != null ? BigInt(dto.budgetMaxCents) : null,
         currency: dto.currency ?? 'SAR',
-        requirements: (dto.requirements ?? {}) as Prisma.InputJsonValue,
+        // Keys that start with "_" are the server's own records, such as the booking made from an offer.
+        requirements: Object.fromEntries(Object.entries(dto.requirements ?? {}).filter(([key]) => !key.startsWith('_'))) as Prisma.InputJsonValue,
       },
     });
     return this.normalize(created);
@@ -96,14 +104,15 @@ export class MarketplaceRequestsService {
     const [items, total] = await Promise.all([
       this.prisma.marketplaceRequest.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
         include: { offers: { orderBy: { createdAt: 'desc' } } },
       }),
       this.prisma.marketplaceRequest.count({ where }),
     ]);
-    return { items: await this.attachSellers(items.map((i) => this.normalize(i))), total, page, limit };
+    const contactSharing = this.contactSharing;
+    return { items: (await this.attachSellers(items.map((i) => this.normalize(i)))).map((r) => ({ ...r, contactSharing })), total, page, limit };
   }
 
   // ─── Provider-side: browse open requests of OTHER organizations ─────────
@@ -121,7 +130,7 @@ export class MarketplaceRequestsService {
     const [items, total] = await Promise.all([
       this.prisma.marketplaceRequest.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
         // Only the caller's own offers — never other providers' offers.
@@ -141,7 +150,73 @@ export class MarketplaceRequestsService {
    * holding marketplace:listing:manage while the request accepts offers (no offers shown).
    */
   async findOne(id: string, user: Principal) {
-    return (await this.attachSellers([await this.findVisible(id, user)]))[0];
+    const [request] = await this.attachSellers([await this.findVisible(id, user)]);
+    const [trip, contact] = await Promise.all([this.bookedTrip(request, user.sub), this.contactOf(id, user.sub)]);
+    return { ...request, contactSharing: this.contactSharing, ...(trip ? { trip } : {}), ...(contact ? { contact } : {}) };
+  }
+
+  /**
+   * How the two sides of an accepted offer reach each other: the provider sees the requester's name,
+   * phone and email, the requester sees the provider's BUSINESS contact, and nobody else sees either.
+   * Read fresh each time and only for one request (never in a list), so it ends when the booking is
+   * cancelled, when either account is deleted or locked, or when one of the two blocks the other.
+   */
+  @SystemScoped('marketplace.offer-conversion')
+  private async contactOf(requestId: string, viewerId: string): Promise<{ name: string | null; phone: string | null; email: string | null } | null> {
+    if (!this.contactSharing) return null;
+    const request = await this.prisma.marketplaceRequest.findUnique({ where: { id: requestId }, include: { offers: { where: { status: 'ACCEPTED' } } } });
+    const offer = request?.offers.find((o) => o.id === request.acceptedOfferId);
+    if (!request || request.status !== 'FULFILLED' || !offer?.contactSharedAt) return null;
+    const isRequester = request.travelerId === viewerId;
+    if (!isRequester && offer.providerId !== viewerId) return null;
+
+    const active = { status: 'ACTIVE' as const, deletedAt: null };
+    const [requester, provider, block] = await Promise.all([
+      this.prisma.user.findFirst({ where: { id: request.travelerId, ...active }, select: { firstName: true, lastName: true, phone: true, email: true } }),
+      this.prisma.user.findFirst({ where: { id: offer.providerId, ...active }, select: { tenantId: true, tenant: { select: { slug: true, status: true, name: true } } } }),
+      this.prisma.userBlock.findFirst({
+        where: { OR: [{ blockerUserId: request.travelerId, blockedUserId: offer.providerId }, { blockerUserId: offer.providerId, blockedUserId: request.travelerId }] },
+        select: { blockerUserId: true },
+      }),
+    ]);
+    if (!requester || !provider?.tenant || block) return null;
+    // Somebody who has left the business, or whose business is closed, is no longer that provider.
+    if (provider.tenant.slug === COMMUNITY_TENANT_SLUG || ['SUSPENDED', 'CHURNED'].includes(provider.tenant.status)) return null;
+    const vendor = await this.prisma.vendor.findFirst({
+      where: { tenantId: provider.tenantId, ...(offer.vendorId ? { id: offer.vendorId } : {}) },
+      orderBy: { createdAt: 'asc' },
+      select: { name: true, phone: true, email: true },
+    });
+    if (offer.vendorId && !vendor) return null;
+    if (await this.bookingEnded(asObject(asObject(request.requirements)[CONVERSION_KEY]))) return null;
+
+    if (isRequester) return { name: vendor?.name ?? provider.tenant.name, phone: vendor?.phone ?? null, email: vendor?.email ?? null };
+    return { name: displayName(requester.firstName, requester.lastName), phone: requester.phone, email: requester.email };
+  }
+
+  /** Whether what was booked from the offer has been cancelled since. */
+  private async bookingEnded(conversion: Record<string, any>): Promise<boolean> {
+    const where = { id: String(conversion.resultId) };
+    const select = { status: true } as const;
+    const booked =
+      conversion.kind === 'LISTING_BOOKING' ? await this.prisma.listingBooking.findUnique({ where, select })
+      : conversion.kind === 'TRANSPORT_ASSIGNMENT' ? await this.prisma.transportAssignment.findUnique({ where, select })
+      : conversion.kind === 'VISA_APPLICATION' ? await this.prisma.visaApplication.findUnique({ where, select })
+      : null;
+    return !!booked && ['CANCELLED', 'REFUNDED'].includes(String(booked.status));
+  }
+
+  /** When a transport offer has become a trip: the pickup as it stands now, for the two sides of it only. */
+  @SystemScoped('marketplace.offer-conversion')
+  private async bookedTrip(request: any, userId: string) {
+    const conversion = asObject(asObject(request.requirements)[CONVERSION_KEY]);
+    if (conversion.kind !== 'TRANSPORT_ASSIGNMENT') return null;
+    const provider = (request.offers ?? []).some((o: any) => o.id === conversion.offerId && o.providerId === userId);
+    if (request.travelerId !== userId && !provider) return null;
+    return this.prisma.transportAssignment.findUnique({
+      where: { id: conversion.resultId },
+      select: { scheduledAt: true, status: true, passengerCount: true, pickupLocation: true, vehicle: { select: { plateNumber: true } } },
+    });
   }
 
   private async findVisible(id: string, user: Principal) {
@@ -171,15 +246,25 @@ export class MarketplaceRequestsService {
   }
 
   async close(travelerUserId: string, id: string) {
-    const r = await this.prisma.marketplaceRequest.findUnique({ where: { id } });
+    const r = await this.prisma.marketplaceRequest.findUnique({
+      where: { id },
+      include: { offers: { where: { status: OfferStatus.PENDING }, select: { providerId: true } } },
+    });
     if (!r || r.travelerId !== travelerUserId) throw new NotFoundException('Request not found');
-    if (r.status === 'CLOSED') return this.normalize(r);
+    const { offers, ...request } = r;
+    if (r.status === 'CLOSED') return this.normalize(request);
     // An accepted offer is an agreement with a provider; closing must not hide it.
     const closed = await this.prisma.marketplaceRequest.updateMany({
       where: { id, status: { not: 'FULFILLED' } },
       data: { status: 'CLOSED' },
     });
     if (!closed.count) throw new ConflictException('An offer on this request was accepted, so it cannot be closed');
+    for (const providerId of new Set(offers.map((offer) => offer.providerId))) {
+      await this.notifications.notifyUser(providerId, {
+        actorUserId: travelerUserId, type: 'REQUEST_OFFER_REJECTED', title: 'A request you made an offer on was closed',
+        body: `"${r.title}" no longer accepts offers.`, link: `/requests/${id}`, data: { requestId: id },
+      });
+    }
     return this.normalize(await this.prisma.marketplaceRequest.findUniqueOrThrow({ where: { id } }));
   }
 
@@ -227,21 +312,20 @@ export class MarketplaceRequestsService {
       });
     });
     // Notify traveler
-    await this.notifications.fire({
-      tenantId: req.tenantId,
-      recipientUserId: req.travelerId,
+    await this.notifications.notifyUser(req.travelerId, {
       actorUserId: providerUserId,
       type: 'REQUEST_OFFER',
       title: 'New offer on your request',
       body: `${offer.title}, ${formatMoney(offer.currency, offer.priceCents)}`,
       link: `/requests/${requestId}`,
       data: { requestId, offerId: offer.id },
+      email: 'offer-received',
     });
     return this.normalizeOffer(offer);
   }
 
   // ─── Traveler accepts an offer ───────────────────────────────────────────
-  async acceptOffer(travelerUserId: string, requestId: string, offerId: string) {
+  async acceptOffer(travelerUserId: string, requestId: string, offerId: string, dto: AcceptOfferDto = {}) {
     const req = await this.prisma.marketplaceRequest.findUnique({ where: { id: requestId } });
     if (!req || req.travelerId !== travelerUserId) throw new NotFoundException('Request not found');
     if (!['OPEN', 'IN_NEGOTIATION'].includes(String(req.status))) {
@@ -265,7 +349,8 @@ export class MarketplaceRequestsService {
       if (!fulfilled.count) throw new ConflictException('This request can no longer accept offers');
       const chosen = await tx.requestOffer.updateMany({
         where: { id: offerId, status: OfferStatus.PENDING },
-        data: { status: OfferStatus.ACCEPTED, respondedAt: new Date() },
+        // Only a screen that showed the notice sends shareContact, so older apps share nothing.
+        data: { status: OfferStatus.ACCEPTED, respondedAt: new Date(), contactSharedAt: dto.shareContact === true && this.contactSharing ? new Date() : null },
       });
       if (!chosen.count) throw new ConflictException('Offer is no longer pending');
       const others = { requestId, id: { not: offerId }, status: OfferStatus.PENDING };
@@ -278,11 +363,10 @@ export class MarketplaceRequestsService {
     });
 
     // Notify the accepted provider
-    await this.notifications.fire({
-      tenantId: req.tenantId,
-      recipientUserId: offer.providerId,
+    await this.notifications.notifyUser(offer.providerId, {
       actorUserId: travelerUserId,
       type: 'REQUEST_OFFER_ACCEPTED',
+      email: 'offer-accepted',
       title: 'Your offer was accepted',
       body: `Your offer on "${req.title}" was accepted.`,
       link: `/requests/${requestId}`,
@@ -319,9 +403,7 @@ export class MarketplaceRequestsService {
     });
     if (res.count !== 1) throw new ConflictException('Offer is no longer pending');
     const updated = await this.prisma.requestOffer.findUnique({ where: { id: offerId } });
-    await this.notifications.fire({
-      tenantId: req.tenantId,
-      recipientUserId: offer.providerId,
+    await this.notifications.notifyUser(offer.providerId, {
       actorUserId: travelerUserId,
       type: 'REQUEST_OFFER_REJECTED',
       title: 'Offer not accepted',
@@ -554,16 +636,16 @@ export class MarketplaceRequestsService {
       return created;
     });
 
-    // Notify the provider
-    await this.notifications.fire({
-      tenantId: req.tenantId,
-      recipientUserId: offer.providerId,
-      actorUserId,
-      type: 'REQUEST_OFFER_ACCEPTED',
-      title: 'Booking created from your offer',
-      body: `A booking was generated for "${req.title}".`,
-      link: `/requests/${requestId}`,
-      data: { requestId, offerId, conversionResultId: result.id },
+    // Tell the provider and the traveler; whichever of them did it is skipped. A provider converts
+    // only transport, so the traveler hears about a pickup.
+    const data = { requestId, offerId, conversionResultId: result.id };
+    await this.notifications.notifyUser(offer.providerId, {
+      actorUserId, type: 'REQUEST_OFFER_ACCEPTED', title: 'Booking created from your offer',
+      body: `A booking was generated for "${req.title}".`, link: `/requests/${requestId}`, data,
+    });
+    await this.notifications.notifyUser(req.travelerId, {
+      actorUserId, type: 'BOOKING_STATUS', title: 'Your trip is scheduled',
+      body: `The pickup for "${req.title}" is set. Open the request to see when.`, link: `/requests/${requestId}`, data, email: 'booking-confirmed',
     });
     return result;
   }
@@ -578,7 +660,7 @@ export class MarketplaceRequestsService {
     const [items, total] = await Promise.all([
       this.prisma.requestOffer.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
         include: { request: true },

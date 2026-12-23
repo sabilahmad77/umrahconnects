@@ -1,6 +1,6 @@
 'use client';
 import { DocumentLink } from '@/components/ui/document-link';
-import { Button , QueryFailure } from '@/components/ui/system';
+import { Button, EmptyState, QueryFailure } from '@/components/ui/system';
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -15,6 +15,8 @@ import { openVisaDocument } from '@/lib/private-documents';
 import {
   VISA_DOCUMENT_STATUSES, VISA_DOCUMENT_STATUS_META, humanizeStatus,
 } from '@/lib/statuses';
+import { calendarDate } from '@/lib/dates';
+import { plural } from '@/components/social/social-utils';
 
 const FILTERS = ['ALL', ...VISA_DOCUMENT_STATUSES] as const;
 
@@ -43,7 +45,7 @@ export function VisaDocumentsView() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Document management</h1>
           <p className="text-sm text-gray-600 mt-0.5">
-            {(stats?.total ?? docs.length).toLocaleString()} documents across every visa application
+            {plural(stats?.total ?? docs.length, 'document')} across every visa application
             {stats?.expiringSoon ? ` · ${stats.expiringSoon} expiring within 30 days` : ''}
           </p>
         </div>
@@ -102,16 +104,12 @@ export function VisaDocumentsView() {
             <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2" /> Loading documents…
           </div>
         ) : docs.length === 0 ? (
-          <div className="py-16 text-center px-6">
-            <FolderOpen className="h-12 w-12 mx-auto mb-3 text-gray-200" />
-            <p className="text-sm font-semibold text-gray-700">No documents match this view</p>
-            <p className="text-xs text-gray-600 mt-1">
-              Documents are added from a visa application — open one and use its Documents tab.
-            </p>
-            <Link href="/compliance" className="text-xs text-brand-500 hover:underline mt-2 inline-block">
-              Go to visa applications →
-            </Link>
-          </div>
+          <EmptyState
+            icon={FolderOpen}
+            title={filter === 'ALL' ? 'No documents yet' : 'No documents match this view'}
+            description="Documents are added inside a visa application: open one and use its Documents tab."
+            action={<Link href="/compliance" className="uc-button uc-button-secondary">Go to visa applications</Link>}
+          />
         ) : (
           <div className="overflow-x-auto">
             <div role="region" aria-label="Scrollable records" tabIndex={0} className="max-w-full overflow-x-auto"><table className="w-full text-sm">
@@ -154,7 +152,7 @@ export function VisaDocumentsView() {
                       <td className="p-3 hidden lg:table-cell">
                         {d.expiresAt ? (
                           <span className={cn('text-xs inline-flex items-center gap-1', d.isExpired ? 'text-orange-800 font-semibold' : 'text-gray-600')}>
-                            <Clock className="h-3 w-3" />{new Date(d.expiresAt).toLocaleDateString()}
+                            <Clock className="h-3 w-3" />{calendarDate(d.expiresAt)}
                           </span>
                         ) : <span className="text-xs text-gray-600">—</span>}
                       </td>

@@ -11,10 +11,10 @@ import {
   CreateAssignmentDto, UpdateAssignmentDto, CreateTasreehDto, QueryAssignmentsDto, QueryRoutesDto, QueryTransportDto,
 } from './dto/transport.dto';
 import {
-  ASSIGNMENT_INITIAL_STATUSES, ASSIGNMENT_TERMINAL_STATUSES, BOOKABLE_ROUTE_STATUSES,
+  ASSIGNMENT_INITIAL_STATUSES, ASSIGNMENT_TERMINAL_STATUSES,
   DRIVER_MANUAL_STATUSES, OPEN_ASSIGNMENT_STATUSES, ROUTE_MANUAL_STATUSES, TRANSPORT_ASSIGNMENT_TRANSITIONS,
   VEHICLE_MANUAL_STATUSES, assertAssignmentTransition, assertManualStatus, checkTrip, fullestDeparture, lockFleet, recountSeats,
-  seatsSold, type Trip, withoutUntrackedPayment,
+  routeSeats, runsOnce, seatsNeeded, type Trip, withoutUntrackedPayment,
 } from './transport-workflow';
 
 type Tx = Prisma.TransactionClient;
@@ -100,7 +100,7 @@ export class TransportService {
     ];
     const [items, total] = await Promise.all([
       this.prisma.vehicle.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           drivers: { include: { driver: { select: { id: true, firstName: true, lastName: true, phone: true } } }, take: 3 },
           _count: { select: { assignments: { where: { status: OPEN } }, routes: true } },
@@ -272,7 +272,7 @@ export class TransportService {
     const skip = (+page - 1) * +limit;
     const [items, total] = await Promise.all([
       this.prisma.driver.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           vehicles: { include: { vehicle: { select: { id: true, plateNumber: true, type: true } } } },
           _count: { select: { assignments: { where: { status: OPEN } }, routes: true } },
@@ -387,7 +387,7 @@ export class TransportService {
     const skip = (+page - 1) * +limit;
     const [items, total] = await Promise.all([
       this.prisma.transportRoute.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           vehicle: { select: { id: true, plateNumber: true, type: true, capacity: true } },
           driver: { select: { id: true, firstName: true, lastName: true } },
@@ -490,11 +490,10 @@ export class TransportService {
       data.driverId = dto.driverId || null;
     }
     if (dto.totalSeats !== undefined) data.totalSeats = dto.totalSeats;
-    await this.assertSeatsFitVehicle(
-      tenantId,
-      data.vehicleId !== undefined ? data.vehicleId : existing.vehicleId,
-      data.totalSeats !== undefined ? data.totalSeats : existing.totalSeats,
-    );
+    // Only for a new vehicle or number of seats: a vehicle that was made smaller must not block renaming or closing its route.
+    const vehicleId = data.vehicleId !== undefined ? data.vehicleId : existing.vehicleId;
+    const totalSeats = data.totalSeats !== undefined ? data.totalSeats : existing.totalSeats;
+    if (vehicleId !== existing.vehicleId || totalSeats !== existing.totalSeats) await this.assertSeatsFitVehicle(tenantId, vehicleId, totalSeats);
     if (dto.departureAt !== undefined) data.departureAt = optionalDate(dto.departureAt, 'departureAt');
     if (dto.arrivalAt !== undefined) data.arrivalAt = optionalDate(dto.arrivalAt, 'arrivalAt');
     const departure = data.departureAt !== undefined ? data.departureAt : existing.departureAt;
@@ -513,9 +512,10 @@ export class TransportService {
       // Trips being booked on the route wait here, so what is open and sold stays true until this is saved.
       await lockRows(tx, 'route', [existing.id]);
       if (['CANCELLED', 'INACTIVE', 'COMPLETED'].includes(data.status)) await this.assertRouteFree(tx, tenantId, existing.id);
-      if (dto.totalSeats != null) {
-        const sold = await seatsSold(tx, tenantId, existing.id);
-        if (dto.totalSeats < sold) throw new BadRequestException(`totalSeats cannot be lower than the ${sold} seats already sold`);
+      const fewerSeats = totalSeats != null && (existing.totalSeats == null || totalSeats < existing.totalSeats);
+      if (fewerSeats || (totalSeats != null && runsOnce({ departureAt: departure }) !== runsOnce(existing))) {
+        const sold = await seatsNeeded(tx, tenantId, { id: existing.id, departureAt: departure });
+        if (totalSeats! < sold) throw new BadRequestException(`totalSeats cannot be lower than the ${sold} seats already sold`);
       }
       // Conditional on the route the checks above were made for.
       const saved = await tx.transportRoute.updateMany({ where: { id: existing.id, tenantId, rowVersion: existing.rowVersion }, data });
@@ -588,8 +588,8 @@ export class TransportService {
         where, skip, take: +limit, orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
         include: {
           vehicle: { select: { id: true, plateNumber: true, type: true, capacity: true } },
-          route: { select: { id: true, name: true, movementType: true, originCity: true, destCity: true } },
-          driver: { select: { id: true, firstName: true, lastName: true } },
+          route: { select: { id: true, name: true, movementType: true, originCity: true, destCity: true, pickupPoint: true, dropoffPoint: true } },
+          driver: { select: { id: true, firstName: true, lastName: true, phone: true } },
         },
       }),
       this.prisma.transportAssignment.count({ where }),
@@ -728,13 +728,42 @@ export class TransportService {
     const seatsChanged = trip.seats !== existing.passengerCount;
     const starting = nextStatus === 'IN_PROGRESS' && existing.status !== 'IN_PROGRESS';
     const stillOpen = OPEN_ASSIGNMENT_STATUSES.includes(nextStatus);
+    const driverMoves = trip.driverId !== (existing.driverId ?? null);
+    const departureMoves = vehicleChanged || driverMoves || trip.routeId !== (existing.routeId ?? null) || scheduleChanged;
+    // The other bookings that leave with this one: same route, time and vehicle, and not under way yet.
+    const companions = (tx: Pick<Tx, 'transportAssignment'>) => (dto.wholeDeparture && stillOpen && existing.routeId && trip.routeId && departureMoves
+      ? tx.transportAssignment.findMany({
+          where: {
+            tenantId, id: { not: existing.id }, routeId: existing.routeId, vehicleId: existing.vehicleId,
+            scheduledAt: new Date(existing.scheduledAt), status: { in: ASSIGNMENT_INITIAL_STATUSES },
+          },
+          select: { id: true, driverId: true, passengerCount: true },
+        })
+      : Promise.resolve([]));
+    const expected = await companions(this.prisma);
 
     await this.prisma.$transaction(async (tx) => {
-      await lockFleet(tx, [existing.vehicleId, trip.vehicleId], [existing.driverId, trip.driverId], [existing.routeId, trip.routeId]);
+      await lockFleet(tx, [existing.vehicleId, trip.vehicleId], [existing.driverId, trip.driverId, ...expected.map((c) => c.driverId)], [existing.routeId, trip.routeId]);
+      const others = await companions(tx);
+      const together = { ...trip, seats: others.reduce((sum, c) => sum + c.passengerCount, trip.seats) };
       if (stillOpen && (vehicleChanged || driverChanged || routeChanged || scheduleChanged || seatsChanged || starting)) {
-        await checkTrip(tx, tenantId, trip, {
-          excludeId: existing.id, vehicleChanged, driverChanged, routeChanged, starting,
-          clashes: vehicleChanged || driverChanged || routeChanged || scheduleChanged || seatsChanged,
+        // Each driver who stays with the departure has to be free as well.
+        const drivers = driverMoves ? [trip.driverId] : [...new Set([trip.driverId, ...others.map((c) => c.driverId)])];
+        for (const driverId of drivers) {
+          await checkTrip(tx, tenantId, { ...together, driverId }, {
+            excludeIds: [existing.id, ...others.map((c) => c.id)], vehicleChanged, driverChanged, routeChanged, scheduleChanged, starting,
+            clashes: vehicleChanged || driverChanged || routeChanged || scheduleChanged || seatsChanged,
+            from: { routeId: existing.routeId ?? null, scheduledAt: new Date(existing.scheduledAt) },
+          });
+        }
+      }
+      if (others.length) {
+        await tx.transportAssignment.updateMany({
+          where: { id: { in: others.map((c) => c.id) }, tenantId },
+          data: {
+            vehicleId: trip.vehicleId, routeId: trip.routeId, scheduledAt: trip.scheduledAt,
+            ...(driverMoves ? { driverId: trip.driverId } : {}), ...NEXT_VERSION,
+          },
         });
       }
       // Conditional on the very trip the checks above were made for: a change that landed since wins.
@@ -816,10 +845,7 @@ export class TransportService {
       this.prisma.transportRoute.count({ where: { tenantId } }),
       this.prisma.transportRoute.count({ where: { tenantId, status: 'ACTIVE' } }),
       this.prisma.transportRoute.count({ where: { tenantId, status: 'FULLY_BOOKED' } }),
-      this.prisma.transportRoute.aggregate({
-        where: { tenantId, status: { in: BOOKABLE_ROUTE_STATUSES }, totalSeats: { not: null } },
-        _sum: { totalSeats: true, bookedSeats: true },
-      }),
+      routeSeats(this.prisma, tenantId),
       this.prisma.transportAssignment.groupBy({ by: ['status'], where: { tenantId }, _count: true }),
       this.prisma.transportAssignment.findMany({
         where: { tenantId, scheduledAt: { gt: now }, status: { in: ['DRAFT', 'SCHEDULED', 'CONFIRMED'] } },
@@ -872,8 +898,8 @@ export class TransportService {
         total: totalRoutes,
         active: activeRoutes,
         fullyBooked: fullyBookedRoutes,
-        seatsOffered: seatTotals._sum.totalSeats ?? 0,
-        seatsSold: seatTotals._sum.bookedSeats ?? 0,
+        seatsOffered: seatTotals.offered,
+        seatsSold: seatTotals.sold,
       },
       assignments: {
         total: Object.values(byStatus).reduce((a, b) => a + b, 0),

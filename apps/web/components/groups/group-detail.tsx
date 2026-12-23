@@ -24,7 +24,7 @@ import { GroupPolls } from './group-polls';
 import { GROUP_STATUS, GroupsLoading } from './groups-list';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useEditVersion } from '@/hooks/use-edit-version';
-import { calendarDate } from '@/lib/dates';
+import { calendarDate, momentDate, momentDateTime } from '@/lib/dates';
 
 type TabKey = 'overview' | 'members' | 'discussion' | 'polls' | 'notes' | 'documents' | 'incidents' | 'related' | 'settings';
 
@@ -225,7 +225,7 @@ function MembersTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolea
       const invite = await createInvite.mutateAsync({ groupId, inviteeEmail: email.trim(), message: message.trim() || undefined });
       toast.success(
         invite?.notified
-          ? 'Invitation sent — they will see it in Umrah Connect'
+          ? 'Invitation sent. They will see it in Umrah Connect and get an email if their address is confirmed.'
           : 'Invitation saved. No account uses this email yet; it will be waiting when they sign up with it. No email is sent.',
       );
       setEmail('');
@@ -244,7 +244,7 @@ function MembersTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolea
           <h2 className="mb-1 inline-flex items-center gap-2 text-sm font-bold text-gray-900">
             <UserPlus aria-hidden="true" className="h-4 w-4" /> Invite by email
           </h2>
-          <p className="mb-3 text-xs text-gray-600">Invitations are delivered inside Umrah Connect to the account with this email. No email message is sent.</p>
+          <p className="mb-3 text-xs text-gray-600">The invitation appears in Umrah Connect for the account with this email, and is emailed if that address is confirmed. Someone without an account gets no email.</p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input aria-label="Invitee email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="traveler@email.com" className="flex-1 text-sm" />
             <Input aria-label="Invitation message (optional)" value={message} maxLength={2000} onChange={(e) => setMessage(e.target.value)} placeholder="Optional message" className="flex-1 text-sm" />
@@ -330,8 +330,8 @@ function MembersTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolea
                 <div className="min-w-0">
                   <p className="truncate text-sm text-gray-900">{inv.inviteeEmail ?? 'Organization member'}</p>
                   <p className="text-xs text-gray-600">
-                    Sent {new Date(inv.createdAt).toLocaleDateString()}
-                    {inv.respondedAt ? ` · answered ${new Date(inv.respondedAt).toLocaleDateString()}` : ''}
+                    Sent {momentDate(inv.createdAt)}
+                    {inv.respondedAt ? ` · answered ${momentDate(inv.respondedAt)}` : ''}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -432,7 +432,7 @@ function NotesTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolean 
                     {n.title}
                   </p>
                   <p className="mt-0.5 text-xs text-gray-600">
-                    {n.category} • {new Date(n.createdAt).toLocaleString()}
+                    {n.category} • {momentDateTime(n.createdAt)}
                   </p>
                 </div>
                 {canUpdate && (
@@ -553,7 +553,7 @@ function DocumentsTab({ groupId, canUpdate }: { groupId: string; canUpdate: bool
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-gray-900">{d.name}</p>
                       {d.description && <p className="truncate text-xs text-gray-600">{d.description}</p>}
-                      <p className="text-xs text-gray-600">{new Date(d.createdAt).toLocaleString()}</p>
+                      <p className="text-xs text-gray-600">{momentDateTime(d.createdAt)}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
@@ -666,13 +666,13 @@ function IncidentsTab({ groupId, canUpdate }: { groupId: string; canUpdate: bool
                     {i.type} · <span className="text-red-700">{i.severity}</span>
                   </p>
                   <p className="text-xs text-gray-600">
-                    {new Date(i.createdAt).toLocaleString()}
+                    {momentDateTime(i.createdAt)}
                     {i.location ? ` · ${i.location}` : ''}
                   </p>
                 </div>
                 {i.resolvedAt ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-800">
-                    <CheckCircle2 aria-hidden="true" className="h-3 w-3" /> Resolved {new Date(i.resolvedAt).toLocaleDateString()}
+                    <CheckCircle2 aria-hidden="true" className="h-3 w-3" /> Resolved {momentDate(i.resolvedAt)}
                   </span>
                 ) : (
                   canUpdate && resolving !== i.id && (
@@ -766,7 +766,7 @@ function RelatedTab({ groupId }: { groupId: string }) {
                 <Link href="/transport" className="block">
                   <p className="text-sm font-semibold text-gray-900">{a.route?.name ?? '—'}</p>
                   <p className="text-xs text-gray-600">
-                    {a.vehicle?.plateNumber ?? '—'} · {new Date(a.scheduledAt).toLocaleDateString()} · {a.status}
+                    {a.vehicle?.plateNumber ?? '—'} · {momentDate(a.scheduledAt)} · {a.status}
                   </p>
                 </Link>
               </li>

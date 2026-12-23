@@ -6,12 +6,13 @@ import { Card, StatusBadge } from '@/components/UI';
 import { ErrorState, ListState, num, RequireModule, useRefresh } from '@/components/States';
 import { ChipPicker, Field, FormSheet } from '@/components/Forms';
 import { FilterChips, PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
-import { useCreateVisa, useCreateVisaRequest, usePagedList, usePilgrims, useVisaStats } from '@/hooks/use-api';
+import { useCreateVisa, useCreateVisaRequest, usePagedList, useVisaStats } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { humanize } from '@/lib/pure/documents';
 import { TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES } from '@/lib/pure/workflow';
+import { searchParam } from '@/lib/pure/lists';
 import { testId } from '@/lib/pure/test-id';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 
@@ -182,12 +183,15 @@ function AddTicketSheet({ onClose }: { onClose: () => void }) {
 
 function AddVisaModal({ onClose }: { onClose: () => void }) {
   const [visaType, setVisaType] = useState('UMRAH');
-  const [pilgrimId, setPilgrimId] = useState('');
   const [country, setCountry] = useState('SA');
   const [system, setSystem] = useState('NUSUK_MASAR');
   const createM = useCreateVisa();
-  const pilgrims = usePilgrims({ page: 1, limit: 30 });
-  const pilgrimList: any[] = pilgrims.data?.items ?? [];
+  const [search, setSearch] = useState('');
+  const pilgrims = usePagedList(['pilgrims', 'visa'], '/pilgrims', { search: searchParam(useDebounced(search)) });
+  // The chosen traveler stays in view when a new search no longer finds them.
+  const [chosen, setChosen] = useState<any>(null);
+  const pilgrimId: string = chosen?.id ?? '';
+  const pilgrimList: any[] = chosen && !pilgrims.items.some((p) => p.id === chosen.id) ? [chosen, ...pilgrims.items] : pilgrims.items;
 
   const submit = async () => {
     if (!pilgrimId) return Alert.alert('Select a pilgrim');
@@ -203,10 +207,10 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
+    <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={() => { if (!createM.isPending) onClose(); }}>
       <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable testID="sheet-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable testID="sheet-close" onPress={onClose} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>New visa application</Text>
           <Pressable testID="sheet-submit" onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save visa application" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
@@ -215,17 +219,23 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
         <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
           <View>
             <Text style={s.fieldLabel}>Pilgrim *</Text>
+            <View style={{ marginBottom: 6 }}><SearchField value={search} onChangeText={setSearch} placeholder="Search travelers…" testID="visa-pilgrim-search" /></View>
             <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               {pilgrimList.length === 0 ? (
-                <Text style={s.meta}>{pilgrims.isLoading ? 'Loading…' : pilgrims.isError ? 'Your pilgrims could not be loaded. Close this form and try again.' : 'No pilgrims yet — add one first.'}</Text>
+                <Text style={s.meta}>{pilgrims.isLoading ? 'Loading…' : pilgrims.isError ? 'Your pilgrims could not be loaded. Close this form and try again.' : search.trim() ? 'No traveler matches your search.' : 'No pilgrims yet — add one first.'}</Text>
               ) : pilgrimList.map(p => {
                 const name = `${p.firstNameEn ?? p.firstName ?? ''} ${p.lastNameEn ?? p.lastName ?? ''}`.trim() || 'Unnamed';
                 return (
-                  <Pressable key={p.id} testID="visa-pilgrim" accessibilityRole="button" accessibilityState={{ selected: pilgrimId === p.id }} onPress={() => setPilgrimId(p.id)} style={[s.chip, pilgrimId === p.id && s.chipActive]}>
+                  <Pressable key={p.id} testID="visa-pilgrim" accessibilityRole="button" accessibilityState={{ selected: pilgrimId === p.id }} onPress={() => setChosen(p)} style={[s.chip, pilgrimId === p.id && s.chipActive]}>
                     <Text style={[s.chipText, pilgrimId === p.id && s.chipTextActive]} numberOfLines={1}>{name}</Text>
                   </Pressable>
                 );
               })}
+              {pilgrims.hasNextPage ? (
+                <Pressable testID="visa-pilgrim-more" accessibilityRole="button" disabled={pilgrims.isFetchingNextPage} onPress={() => void pilgrims.fetchNextPage()} style={s.chip}>
+                  <Text style={s.chipText}>{pilgrims.isFetchingNextPage ? 'Loading…' : 'Load more'}</Text>
+                </Pressable>
+              ) : null}
             </ScrollView>
           </View>
           <View>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Alert, Button, Card, Checkbox, Input, Select } from '@/components/ui/system';
@@ -18,6 +18,7 @@ import {
   type OrganizationField,
   type OrganizationForm as Form,
 } from './organization-rules';
+import { forgetSignupInterest, organizationTypeFromSearch, signupInterest } from '@/lib/signup-interest';
 
 const countryName = (() => {
   try {
@@ -75,6 +76,11 @@ export function OrganizationForm() {
   const [error, setError] = useState('');
   const [understood, setUnderstood] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The kind of company chosen at sign-up. Read after mount: the server does not know it.
+  useEffect(() => {
+    const type = organizationTypeFromSearch(window.location.search) ?? signupInterest(user?.id);
+    if (type) setForm((current) => ({ ...current, type }));
+  }, [user?.id]);
   // A ref, not state: two clicks in the same frame both see busy === false.
   const submitting = useRef(false);
 
@@ -114,6 +120,7 @@ export function OrganizationForm() {
       // organization; adopt it before anything else talks to the API.
       const next = await acceptSession(data.data.tokens.accessToken);
       setUser(next);
+      forgetSignupInterest();
       toast.success(`${data.data.organization.name} was created. Submit its verification documents next.`);
       router.replace('/onboarding');
     } catch (e: any) {
@@ -190,7 +197,7 @@ export function OrganizationForm() {
           <Field
             id="org-slug"
             label="Organization address (optional)"
-            hint={`Lowercase letters, digits and hyphens. Left empty, it becomes “${suggestedSlug(form.name)}”.`}
+            hint={`Lowercase letters, digits and hyphens. Left empty, it ${form.name.trim() ? `becomes “${suggestedSlug(form.name)}”` : 'is made from the name'}.`}
             error={problem('slug')}
           >
             <Input
@@ -199,7 +206,7 @@ export function OrganizationForm() {
               autoCapitalize="none"
               spellCheck={false}
               value={form.slug}
-              placeholder={suggestedSlug(form.name)}
+              placeholder={form.name.trim() ? suggestedSlug(form.name) : undefined}
               onChange={(e) => set('slug', e.target.value.toLowerCase())}
               onBlur={() => setTouched((t) => ({ ...t, slug: true }))}
               aria-invalid={!!problem('slug')}

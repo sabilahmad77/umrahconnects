@@ -1,0 +1,122 @@
+appId: com.umrahconnects.mobile
+name: A second traveler with the same passport, or a birth date in the future, is refused
+tags:
+  - records
+env:
+  LAST: "Twin${MAESTRO_RUN}"
+  PASSPORT: "T3${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_STAFF_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_STAFF_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-pilgrims-crm"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-first-name"
+      TEXT: "Yusuf"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-last-name"
+      TEXT: "${LAST}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-passport-number"
+      TEXT: "${PASSPORT}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-date-of-birth"
+      TEXT: "1979-11-02"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-nationality"
+      TEXT: "PK"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "option-gender-male"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-first-name"
+      TEXT: "Zaki"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-last-name"
+      TEXT: "Other${MAESTRO_RUN}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-passport-number"
+      TEXT: "${PASSPORT}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-date-of-birth"
+      TEXT: "2090-01-01"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-nationality"
+      TEXT: "PK"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "option-gender-male"
+- runFlow:
+    file: ../steps/refused.yaml
+    env:
+      REASON: "The date of birth cannot be in the future.*"
+# The refusal names the traveler who has the passport, and what was typed stays.
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-date-of-birth"
+      TEXT: "1981-06-07"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/refused.yaml
+    env:
+      REASON: ".*already saved for Yusuf ${LAST}.*"
+- scrollUntilVisible:
+    element:
+      id: field-first-name
+    direction: UP
+    timeout: 30000
+- assertVisible:
+    id: field-first-name
+    text: "Zaki"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-passport-number"
+      TEXT: "T4${MAESTRO_RUN}"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/find.yaml
+    env:
+      NAME: "Other${MAESTRO_RUN}"
