@@ -7,7 +7,7 @@
  *   3. Pakistani Operator — Kaaba Travel (Karachi)
  *
  * Each tenant gets:
- *   - Admin user (email + password: Admin@1234)
+ *   - Admin user (password: DEMO_PASSWORD, or Admin@1234 when it is not set)
  *   - System roles + permissions
  *   - 5 sample pilgrims
  *   - 1 package
@@ -23,7 +23,8 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 const prisma = new PrismaClient();
-const ADMIN_PASSWORD = 'Admin@1234';
+const ADMIN_PASSWORD = process.env.DEMO_PASSWORD ?? 'Admin@1234';
+const SHOWN_PASSWORD = process.env.DEMO_PASSWORD ? 'the one in DEMO_PASSWORD' : ADMIN_PASSWORD;
 const BCRYPT_ROUNDS = 10;
 
 // ── Idempotency helpers (AUD-028 / D08) ──────────────────────────────────────
@@ -255,7 +256,7 @@ async function main() {
       createdBy: ksaAdmin.id,
   }, ksaPilgrimsIds, ksaPackage.basePriceCents);
 
-  console.log(`   ✓ Tenant: ${ksaTenant.slug} | Admin: admin@alharamain.sa | Password: Admin@1234\n`);
+  console.log(`   ✓ Tenant: ${ksaTenant.slug} | Admin: admin@alharamain.sa | Password: ${SHOWN_PASSWORD}\n`);
 
   // ================================================================
   // 3. TENANT: Indonesian PPIU — PT Baitussalam Tours
@@ -379,7 +380,7 @@ async function main() {
       createdBy: idAdmin.id,
   }, idPilgrimsIds, idPackage.basePriceCents);
 
-  console.log(`   ✓ Tenant: ${idTenant.slug} | Admin: admin@baitussalam.co.id | Password: Admin@1234\n`);
+  console.log(`   ✓ Tenant: ${idTenant.slug} | Admin: admin@baitussalam.co.id | Password: ${SHOWN_PASSWORD}\n`);
 
   // ================================================================
   // 4. TENANT: Pakistani Operator — Kaaba Travel
@@ -504,7 +505,7 @@ async function main() {
       createdBy: pkAdmin.id,
   }, pkPilgrimsIds, pkPackage.basePriceCents);
 
-  console.log(`   ✓ Tenant: ${pkTenant.slug} | Admin: admin@kaabatravel.pk | Password: Admin@1234\n`);
+  console.log(`   ✓ Tenant: ${pkTenant.slug} | Admin: admin@kaabatravel.pk | Password: ${SHOWN_PASSWORD}\n`);
 
   // ================================================================
   // 5. SOCIAL — seed public posts from all 3 operators
@@ -657,17 +658,17 @@ async function main() {
   console.log(`    URL:      http://localhost:3000/login`);
   console.log(`    Slug:     al-haramain-ksa`);
   console.log(`    Email:    admin@alharamain.sa`);
-  console.log(`    Password: Admin@1234`);
+  console.log(`    Password: ${SHOWN_PASSWORD}`);
   console.log('');
   console.log('🇮🇩  Indonesian PPIU:');
   console.log(`    Slug:     baitussalam-id`);
   console.log(`    Email:    admin@baitussalam.co.id`);
-  console.log(`    Password: Admin@1234`);
+  console.log(`    Password: ${SHOWN_PASSWORD}`);
   console.log('');
   console.log('🇵🇰  Pakistani Operator:');
   console.log(`    Slug:     kaaba-travel-pk`);
   console.log(`    Email:    admin@kaabatravel.pk`);
-  console.log(`    Password: Admin@1234`);
+  console.log(`    Password: ${SHOWN_PASSWORD}`);
   console.log('');
   console.log('📚  API Swagger:  http://localhost:4000/api/docs');
   console.log('🌐  Web App:      http://localhost:3000');

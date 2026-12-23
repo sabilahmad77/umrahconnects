@@ -41,6 +41,14 @@ pnpm setup:check
 pnpm dev:all
 ```
 
+To try the site by hand with sample data and a test login for every role, use one command instead. It needs only
+PostgreSQL running, keeps its own database, and writes the logins to `.review/logins.txt`, which Git ignores:
+
+```bash
+pnpm review:start            # http://localhost:3100, emails at http://localhost:3102; Ctrl+C stops it
+pnpm review:start --reset    # start again from fresh sample data
+```
+
 Local demo credentials in the handoff are development data only. They must never be enabled in production.
 
 ## Quality gate
