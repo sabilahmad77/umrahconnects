@@ -338,7 +338,8 @@ SECTIONS.people = async (section) => {
   });
   await staff.step('open a conversation and send a message', async () => {
     await staff.open('/connections');
-    await staff.page.getByRole('button', { name: /^Message/ }).or(staff.page.getByRole('link', { name: /^Message/ })).first().click();
+    // On the page itself: the menu has a Messages link too.
+    await staff.page.locator('main').getByRole('button', { name: /^Message/ }).first().click();
     await staff.page.waitForURL(/\/messages/, { timeout: 10_000 });
     await settle(staff.page);
     await staff.page.locator('textarea, input[placeholder*="essage"]').last().fill(`Salam ${stamp}`);
