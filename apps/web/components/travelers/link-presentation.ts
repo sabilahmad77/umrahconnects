@@ -94,7 +94,7 @@ export function invitationProblem(code: string | undefined, message: string | un
         title: 'Verify your email address first',
         body:
           'Only a verified email address can accept a trip invitation. Confirm your email from the message we sent ' +
-          'you, then open the invitation link again.',
+          'you. Your invitation is kept here until then.',
         action: 'verify-email',
       };
     case 'INVITATION_EMAIL_MISMATCH':

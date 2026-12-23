@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api';
 import { loadSessionUser } from '@/lib/session';
+import { pendingInvitation } from '@/lib/pending-invitation';
 import {
   CONFIRM_TEXT,
   confirmFailureState,
@@ -77,6 +78,8 @@ export default function VerifyEmailPage() {
 
   const needsNewLink = result?.kind === 'used' || result?.kind === 'expired' || result?.kind === 'invalid' || token === '';
   const done = result?.kind === 'confirmed' || result?.kind === 'already-confirmed';
+  // Someone who signed up from an invitation goes back to it.
+  const invitation = done ? pendingInvitation(user?.id) : null;
 
   return (
     <main className="flex min-h-dvh flex-col bg-ivory px-4 py-8">
@@ -156,8 +159,8 @@ export default function VerifyEmailPage() {
 
         <div className="flex flex-wrap gap-3 border-t border-gray-200 pt-5">
           {user ? (
-            <Link href={getDashboardPath(user.dashboardType)} className={done ? 'uc-button uc-button-primary' : 'uc-button uc-button-secondary'}>
-              Continue to your workspace
+            <Link href={invitation?.path ?? getDashboardPath(user.dashboardType)} className={done ? 'uc-button uc-button-primary' : 'uc-button uc-button-secondary'}>
+              {invitation ? 'Open your invitation' : 'Continue to your workspace'}
             </Link>
           ) : (
             <Link href="/login" className={done ? 'uc-button uc-button-primary' : 'uc-button uc-button-secondary'}>

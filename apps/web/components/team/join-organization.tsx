@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, LoadingState, PageHeader } from '@/components/ui/system';
 import { useAuthContext } from '@/components/providers/auth-provider';
+import { forgetInvitation, pendingInvitation, rememberInvitation } from '@/lib/pending-invitation';
 import { formatDate, readInvitationToken } from '@/components/travelers/link-presentation';
 import { useAnswerMemberInvitation, usePreviewMemberInvitation, type MemberInvitationPreview } from '@/hooks/use-members';
 import { endLocalSession } from '@/lib/session';
@@ -12,9 +13,10 @@ type Phase = 'reading' | 'no-token' | 'checking' | 'ready' | 'problem' | 'declin
 
 /**
  * The page an organization's invitation email opens. The token leaves the
- * address bar straight away and is kept only in memory. Joining moves the
- * account to the organization, so the server ends its sessions and the person
- * signs in again to receive the new access.
+ * address bar straight away and is kept in memory, or in this browser while a
+ * new account confirms its email. Joining moves the account to the
+ * organization, so the server ends its sessions and the person signs in again
+ * to receive the new access.
  */
 export function JoinOrganization() {
   const { user, logout } = useAuthContext();
@@ -28,25 +30,33 @@ export function JoinOrganization() {
 
   const fail = (error: unknown) => {
     const body = (error as any)?.response?.data?.error;
+    // A new account confirms its email in another tab: keep the invitation for when it comes back.
+    if (body?.code === 'EMAIL_NOT_VERIFIED' && user) rememberInvitation(user.id, { path: '/join-organization', token: token.current });
+    else if (body?.code) forgetInvitation();
     setProblem(joinProblem(body?.code, typeof body?.message === 'string' ? body.message : undefined));
     setPhase('problem');
+  };
+
+  const check = () => {
+    setPhase('checking');
+    preview
+      .mutateAsync(token.current)
+      .then((data) => { setDetails(data); setPhase('ready'); })
+      .catch(fail);
   };
 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    token.current = readInvitationToken(window.location.search);
+    const saved = pendingInvitation(user?.id);
+    token.current = readInvitationToken(window.location.search) || (saved?.path === '/join-organization' ? saved.token : '');
     // Keep the single-use token out of the address bar, history and any Referer.
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
     if (!token.current) {
       setPhase('no-token');
       return;
     }
-    setPhase('checking');
-    preview
-      .mutateAsync(token.current)
-      .then((data) => { setDetails(data); setPhase('ready'); })
-      .catch(fail);
+    check();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -54,6 +64,7 @@ export function JoinOrganization() {
     try {
       await answer.mutateAsync({ action, token: token.current });
       token.current = '';
+      forgetInvitation();
       if (action === 'accept') endLocalSession('organization-joined');
       else setPhase('declined');
     } catch (error) {
@@ -79,7 +90,12 @@ export function JoinOrganization() {
               <Button variant="secondary" onClick={() => { void logout(); }}>Sign out</Button>
             </div>
           )}
-          {problem.action === 'verify-email' && <p className="mt-2">Use “Resend verification email” at the top of this page if you need a new message.</p>}
+          {problem.action === 'verify-email' && (
+            <div className="mt-2 space-y-3">
+              <p>Use “Resend verification email” at the top of this page if you need a new message.</p>
+              <Button variant="secondary" onClick={check}>I have confirmed my email</Button>
+            </div>
+          )}
         </Alert>
       )}
 
