@@ -1,8 +1,8 @@
-import { Controller, Get, Post, Put, Body, Param, ParseUUIDPipe, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Put, Body, Param, Delete, ParseUUIDPipe, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { TenantService } from './tenant.service';
 import { CreateTenantDto } from './dto/create-tenant.dto';
-import { UpdateTenantDto } from './dto/update-tenant.dto';
+import { OrganizationChangeDto, UpdateTenantDto } from './dto/update-tenant.dto';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { AllowPendingTenant } from '../../common/decorators/access.decorator';
 import { TenantId, CurrentUser } from '../../common/decorators/tenant.decorator';
@@ -44,8 +44,23 @@ export class TenantController {
   @RequirePermissions('core:tenant:update')
   @AllowPendingTenant()
   @ApiOperation({ summary: 'Update the current organization profile' })
-  async updateMyTenant(@TenantId() tenantId: string, @Body() dto: UpdateTenantDto) {
-    return { success: true, data: TenantService.ownView(await this.tenantService.update(tenantId, dto)) };
+  async updateMyTenant(@CurrentUser() user: Principal, @Body() dto: UpdateTenantDto) {
+    return { success: true, data: TenantService.ownView(await this.tenantService.update(user, dto)) };
+  }
+
+  @Post('me/changes')
+  @RequirePermissions('core:tenant:update')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Ask for a change to the verified details of an approved organization' })
+  async requestChange(@CurrentUser() user: Principal, @Body() dto: OrganizationChangeDto) {
+    return { success: true, data: await this.tenantService.requestChange(user, dto) };
+  }
+
+  @Delete('me/changes/:id')
+  @RequirePermissions('core:tenant:update')
+  @ApiOperation({ summary: 'Withdraw a change that has not been decided yet' })
+  async withdrawChange(@CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return { success: true, data: await this.tenantService.withdrawChange(user, id) };
   }
 
   @Post('me/kyc')

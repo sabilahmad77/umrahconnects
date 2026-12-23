@@ -6,6 +6,7 @@ import { Building2, CheckCircle2, FileText, RefreshCw, ShieldCheck, XCircle } fr
 import { toast } from 'sonner';
 import { Button, LoadingState, QueryFailure } from '@/components/ui/system';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
+import { DetailChangeList } from '@/components/onboarding/organization-details';
 import { openKycDocument } from '@/lib/private-documents';
 import { apiErrorMessage } from '@/lib/api-error';
 import { TENANT_STATUS_META, humanizeStatus } from '@/lib/statuses';
@@ -118,6 +119,8 @@ export function AdminKycView({ tenantId }: { tenantId?: string }) {
           {items.map((k: any) => {
             const state = k.verifiedAt ? 'APPROVED' : k.rejectionReason ? 'REJECTED' : 'PENDING';
             const tenant = k.tenant ?? {};
+            // An approved organization asking to change its verified details.
+            const change = k.requestedChanges;
             const tenantMeta = TENANT_STATUS_META[tenant.status] ?? { label: humanizeStatus(tenant.status), color: 'bg-gray-100 text-gray-600' };
             const decisions: KycDecision[] = k.decisions ?? [];
             const name = tenant.name ?? 'this organization';
@@ -139,7 +142,7 @@ export function AdminKycView({ tenantId }: { tenantId?: string }) {
                         {tenant.licenseNumber ? ` · Licence ${tenant.licenseNumber}` : ''}
                         {tenant.website ? ` · ${tenant.website}` : ''}
                       </p>
-                      <p className="text-xs text-gray-600">Submitted {when(k.createdAt)}</p>
+                      <p className="text-xs text-gray-600">{change ? 'Change requested' : 'Submitted'} {when(k.createdAt)}</p>
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1.5">
@@ -156,6 +159,13 @@ export function AdminKycView({ tenantId }: { tenantId?: string }) {
                     </span>
                   </div>
                 </div>
+
+                {change && (
+                  <div className="mt-3 border-t border-gray-50 pt-3">
+                    <p className="text-xs font-semibold text-gray-600">Requested change of details</p>
+                    <DetailChangeList changes={change} />
+                  </div>
+                )}
 
                 <div className="mt-3 border-t border-gray-50 pt-3">
                   <p className="mb-1.5 text-xs font-semibold text-gray-600">Documents ({k.documents?.length ?? 0})</p>
@@ -213,8 +223,10 @@ export function AdminKycView({ tenantId }: { tenantId?: string }) {
                         disabled={reject.isPending || approve.isPending}
                         onClick={() =>
                           setConfirm({
-                            title: `Send ${name} back?`,
-                            body: 'The organization stays unverified and sees your reason, so it can correct its documents and submit again.',
+                            title: change ? `Refuse the change for ${name}?` : `Send ${name} back?`,
+                            body: change
+                              ? 'The organization keeps its approved details, stays active and sees your reason.'
+                              : 'The organization stays unverified and sees your reason, so it can correct its documents and submit again.',
                             cta: 'Send back',
                             tone: 'danger',
                             reasonLabel: 'Reason the organization will see',
@@ -233,9 +245,10 @@ export function AdminKycView({ tenantId }: { tenantId?: string }) {
                         disabled={reject.isPending || approve.isPending}
                         onClick={() =>
                           setConfirm({
-                            title: `Approve ${name}?`,
-                            body:
-                              tenant.status === 'SUSPENDED' || tenant.deletedAt
+                            title: change ? `Approve the new details of ${name}?` : `Approve ${name}?`,
+                            body: change
+                              ? 'The new details replace the approved ones everywhere at once.'
+                              : tenant.status === 'SUSPENDED' || tenant.deletedAt
                                 ? 'The verification is recorded as approved. The organization stays suspended or archived until that is lifted.'
                                 : 'The organization becomes active and its members get their workspace immediately. To withdraw it later, suspend the organization.',
                             cta: 'Approve',
