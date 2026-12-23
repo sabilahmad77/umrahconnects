@@ -1,19 +1,21 @@
 import { useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
-import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { Field, FormSheet, ReasonSheet, type ReasonPrompt } from '@/components/Forms';
+import { SmallButton } from '@/components/Actions';
 import { RoutePicker, VehiclePicker } from '@/components/ops/pickers';
 import { useApiAction, useCloseRequest, useRequestDetail, useRequestOfferAction, useSubmitOffer } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
+import { acceptBody, acceptNotice, contactView, offerNotice, phoneLink } from '@/lib/pure/contact';
 import { dayRange, endOfDay, momentFields, showMoment, todayLocal } from '@/lib/pure/dates';
 import { humanize, isIsoDate } from '@/lib/pure/documents';
 import { scheduleBody } from '@/lib/pure/operations';
 import { budgetText, formatMoney, toCents } from '@/lib/pure/payments';
-import { acceptOfferSummary, requestActions } from '@/lib/pure/workflow';
+import { acceptOfferSummary, conversionLink, requestActions } from '@/lib/pure/workflow';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { OFFER_STATUS_TONE, REQUEST_STATUS_TONE } from '../requests';
 import { Text } from '@/components/Type';
@@ -29,6 +31,7 @@ function RequestDetail() {
   const { id: rawId } = useLocalSearchParams<{ id: string }>();
   const id = typeof rawId === 'string' ? rawId : undefined;
   const profile = useAuthStore((st) => st.profile);
+  const router = useRouter();
   const detail = useRequestDetail(id);
   const offerAction = useRequestOfferAction();
   const close = useCloseRequest();
@@ -40,6 +43,11 @@ function RequestDetail() {
   const r = detail.data;
   const offers: any[] = Array.isArray(r?.offers) ? r.offers : [];
   const can = r ? requestActions(r, { id: profile?.id, tenantId: profile?.tenantId, canManageListings: hasCapability(profile, 'marketplace:listing:manage'), canScheduleTrips: hasCapability(profile, 'transport:vehicle:read') }) : null;
+
+  const booked = can ? conversionLink(r?.requirements?._conversion, can.isOwner) : null;
+
+  const contact = can ? contactView(r?.contact, can.isOwner) : null;
+  const open = (url: string) => void Linking.openURL(url).catch(() => Alert.alert('Could not open this', 'No app on this device can open it.'));
 
   const run = async (key: string, fn: () => Promise<unknown>, failure: string) => {
     setBusy(key);
@@ -72,6 +80,8 @@ function RequestDetail() {
               {r.trip ? <Row label="Vehicle" value={r.trip.vehicle?.plateNumber ?? '—'} /> : null}
               {r.trip ? <Row label="Trip" value={humanize(r.trip.status)} />
                 : r.requirements?._conversion ? <Text style={s.done}>Converted on {date((r.requirements._conversion as any).at)}.</Text> : null}
+              {r.requirements?._conversion && can.isOwner && r.serviceType === 'VISA' ? <Text style={s.meta}>The agency now prepares the visa application and needs the passport details of each applicant.</Text> : null}
+              {booked ? <View style={{ alignItems: 'flex-start', marginTop: spacing.sm }}><SmallButton title={booked.label} onPress={() => router.push(booked.route as any)} /></View> : null}
               {can.close ? (
                 <View style={{ marginTop: spacing.md }}>
                   <Button title="Close this request" variant="secondary" loading={busy === 'CLOSE'} disabled={!!busy} onPress={() => Alert.alert('Close this request?', 'Providers can no longer send offers.', [
@@ -81,6 +91,21 @@ function RequestDetail() {
                 </View>
               ) : null}
             </Card>
+
+            {contact ? (
+              <Card>
+                <Text style={s.section}>{contact.title}</Text>
+                {contact.name ? <Row label="Name" value={contact.name} /> : null}
+                {contact.phone ? <Row label="Phone" value={contact.phone} /> : null}
+                {contact.email ? <Row label="Email" value={contact.email} /> : null}
+                {contact.empty ? <Text style={s.meta}>{contact.empty}</Text> : (
+                  <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md }}>
+                    {contact.phone ? <SmallButton title="Call" onPress={() => open(phoneLink(contact.phone!))} /> : null}
+                    {contact.email ? <SmallButton title="Send email" onPress={() => open(`mailto:${contact.email}`)} /> : null}
+                  </View>
+                )}
+              </Card>
+            ) : null}
 
             <Card>
               <Text style={s.section}>{can.isOwner ? `Offers (${offers.length})` : 'Your offers'}</Text>
@@ -95,11 +120,12 @@ function RequestDetail() {
                   {o.description ? <Text style={s.body}>{o.description}</Text> : null}
                   <Text style={s.amount}>{formatMoney(o.priceCents, o.currency ?? r.currency)}</Text>
                   {o.validUntil ? <Text style={s.meta}>Valid until {date(o.validUntil)}</Text> : null}
+                  {can.decideOffer(o) && acceptNotice(r, o.seller?.name) ? <Text style={s.body}>{acceptNotice(r, o.seller?.name)}</Text> : null}
                   {can.decideOffer(o) ? (
                     <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
                       <Button title="Accept" style={{ flex: 1 }} loading={busy === `accept:${o.id}`} disabled={!!busy} onPress={() => Alert.alert('Accept this offer?', acceptOfferSummary(o, r), [
                         { text: 'Cancel', style: 'cancel' },
-                        { text: 'Accept offer', onPress: () => void run(`accept:${o.id}`, () => offerAction.mutateAsync({ requestId: id, offerId: o.id, action: 'accept' }), 'Could not accept this offer') },
+                        { text: 'Accept offer', onPress: () => void run(`accept:${o.id}`, () => offerAction.mutateAsync({ requestId: id, offerId: o.id, action: 'accept', body: acceptBody(acceptNotice(r, o.seller?.name)) }), 'Could not accept this offer') },
                       ])} />
                       <Button title="Decline" variant="secondary" style={{ flex: 1 }} loading={busy === `reject:${o.id}`} disabled={!!busy} onPress={() => void run(`reject:${o.id}`, () => offerAction.mutateAsync({ requestId: id, offerId: o.id, action: 'reject' }), 'Could not decline this offer')} />
                     </View>
@@ -160,6 +186,7 @@ function OfferSheet({ request, onClose }: { request: any; onClose: () => void })
       <Field label="Details" value={description} onChangeText={setDescription} multiline maxLength={5000} />
       <Field label={`Price (${currency}) *`} value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
       <Field label="Valid until (YYYY-MM-DD)" keyboardType="numbers-and-punctuation" value={validUntil} onChangeText={setValidUntil} autoCapitalize="none" autoCorrect={false} />
+      {offerNotice(request) ? <Text style={s.meta}>{offerNotice(request)}</Text> : null}
     </FormSheet>
   );
 }

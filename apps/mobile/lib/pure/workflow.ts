@@ -5,7 +5,7 @@
  *
  * Pure (no React Native imports) so it can be unit tested with node.
  */
-import { dayRange } from './dates.ts';
+import { dayField, dayRange, saudiToday } from './dates.ts';
 import { formatMoney } from './payments.ts';
 
 export interface VisaCaps {
@@ -27,10 +27,11 @@ const STEP_ORDER: readonly { step: VisaStep; needs: keyof VisaCaps }[] = [
   { step: 'CANCELLED', needs: 'canSubmit' },
 ];
 
-/** The moves the server allows (`allowedTransitions`) that this account may make. */
-export function visaNextSteps(allowed: unknown, caps: VisaCaps): VisaStep[] {
+/** The moves the server allows (`allowedTransitions`) that this account may make. A visa still valid today is not offered as expired. */
+export function visaNextSteps(allowed: unknown, caps: VisaCaps, validUntil?: string | null, today = saudiToday()): VisaStep[] {
   const moves = Array.isArray(allowed) ? allowed : [];
-  return STEP_ORDER.filter(({ step, needs }) => moves.includes(step) && caps[needs]).map(({ step }) => step);
+  const valid = !!validUntil && dayField(validUntil) >= today;
+  return STEP_ORDER.filter(({ step, needs }) => moves.includes(step) && caps[needs] && !(step === 'EXPIRED' && valid)).map(({ step }) => step);
 }
 
 /** A decision the server would accept, but this account may not make. */
@@ -106,6 +107,14 @@ export function acceptOfferSummary(
     `Dates: ${dayRange(request.dateFrom, request.dateTo) || 'not set'}`,
     `\nThe other offers on this request are declined. ${request.serviceType === 'TRANSPORT' ? 'The seller then schedules your trip.' : 'You can then create the booking here.'}`,
   ].filter(Boolean).join('\n');
+}
+
+/** Where the booking made from an accepted offer is found, for the side that is looking; null when it has no screen for them. */
+export function conversionLink(conversion: { kind?: string; resultId?: string } | null | undefined, isOwner: boolean): { label: string; route: string } | null {
+  if (conversion?.kind === 'LISTING_BOOKING') return isOwner ? { label: 'Open My bookings', route: '/my-bookings' } : { label: 'Open bookings received', route: '/received-bookings' };
+  if (conversion?.kind === 'VISA_APPLICATION' && !isOwner && conversion.resultId) return { label: 'Open the visa application', route: `/visa/${conversion.resultId}` };
+  if (conversion?.kind === 'TRANSPORT_ASSIGNMENT' && !isOwner) return { label: 'Open trips', route: '/trips' };
+  return null;
 }
 
 /**

@@ -146,6 +146,9 @@ env:
     element: ".*${TITLE}.*"
     timeout: 30000
 - tapOn: ".*${TITLE}.*"
+- scrollUntilVisible:
+    element: "If you accept, Rahala Coaches will see your name.*"
+    timeout: 30000
 - runFlow:
     file: ../steps/tap.yaml
     env:
@@ -179,6 +182,9 @@ env:
     timeout: 30000
 - scrollUntilVisible:
     element: "The provider now schedules the vehicle.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Contact the provider"
     timeout: 30000
 # The trip form refuses too many passengers and keeps what was typed while a picker is open over it.
 - runFlow:

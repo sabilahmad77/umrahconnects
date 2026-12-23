@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { acceptOfferSummary, appRouteForLink, nextPageOf, requestActions, ticketActions, visaDecisionWaiting, visaNextSteps } from '../lib/pure/workflow.ts';
+import { acceptOfferSummary, appRouteForLink, conversionLink, nextPageOf, requestActions, ticketActions, visaDecisionWaiting, visaNextSteps } from '../lib/pure/workflow.ts';
 
 const submit = { canSubmit: true, canManage: false };
 const manage = { canSubmit: false, canManage: true };
@@ -149,4 +149,18 @@ test('what is missing from an offer is said, not left out', () => {
   const lines = acceptOfferSummary({ priceCents: 9900 }, { serviceType: 'HOTEL', currency: 'QAR' }).split('\n');
   assert.deepEqual(lines.slice(0, 3), ['Seller: not named', 'Price: QAR 99', 'Dates: not set']);
   assert.match(lines[4], /You can then create the booking here\.$/);
+});
+
+test('a visa still valid today is not offered as expired', () => {
+  const caps = { canSubmit: true, canManage: false };
+  const has = (until: string | null) => visaNextSteps(['EXPIRED', 'CANCELLED'], caps, until, '2026-12-23').includes('EXPIRED');
+  assert.deepEqual([has('2026-12-24T00:00:00.000Z'), has('2026-12-23T00:00:00.000Z'), has('2026-12-22T00:00:00.000Z'), has(null)], [false, false, true, true]);
+});
+
+test('a converted offer leads each side to its own screen', () => {
+  assert.equal(conversionLink({ kind: 'LISTING_BOOKING' }, true)?.route, '/my-bookings');
+  assert.equal(conversionLink({ kind: 'LISTING_BOOKING' }, false)?.route, '/received-bookings');
+  assert.equal(conversionLink({ kind: 'VISA_APPLICATION', resultId: 'v1' }, false)?.route, '/visa/v1');
+  assert.equal(conversionLink({ kind: 'VISA_APPLICATION', resultId: 'v1' }, true), null);
+  assert.equal(conversionLink(undefined, true), null);
 });

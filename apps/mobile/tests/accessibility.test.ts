@@ -102,3 +102,8 @@ test('text colors reach 4.5:1 on the backgrounds they are used on', () => {
   const goldText = sources.filter(({ text }) => /fontSize:[^}\n]*color: colors\.gold[56]00/.test(text)).map(({ file }) => file);
   assert.deepEqual(goldText, [], 'gold500 and gold600 are too light for text');
 });
+
+test('a country name typed into a 2-letter field is refused, not cut to another country', () => {
+  // "Pakistan" cut to two letters is Panama, and "Indonesia" is India. The form's own check explains the code instead.
+  for (const { file, text } of sources) assert.ok(!/maxLength=\{[23]\}/.test(text), file);
+});

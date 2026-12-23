@@ -196,8 +196,8 @@ export function useSendOffer() {
 export function useAcceptOffer() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ requestId, offerId }: { requestId: string; offerId: string }) =>
-      unwrap((await apiClient.post(`/marketplace/requests/${requestId}/offers/${offerId}/accept`)).data),
+    mutationFn: async ({ requestId, offerId, shareContact }: { requestId: string; offerId: string; shareContact?: boolean }) =>
+      unwrap((await apiClient.post(`/marketplace/requests/${requestId}/offers/${offerId}/accept`, shareContact ? { shareContact } : {})).data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['requests'] }),
   });
 }

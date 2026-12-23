@@ -19,6 +19,7 @@ import {
   useRejectOffer,
 } from '@/hooks/use-marketplace-requests';
 import { formatMoney, toCents } from '@/components/marketplace/listing-rules';
+import { AcceptNotice, sharesContact } from './offer-contact';
 import { cn } from '@/lib/utils';
 
 export const SERVICE_TYPE_META: Record<string, { label: string; Icon: any; tint: string }> = {
@@ -114,6 +115,7 @@ function MyRequestCard({ request: r }: { request: any }) {
                   <OfferSeller offer={o} />
                   {o.description && <p className="mt-0.5 text-xs text-gray-600">{o.description}</p>}
                   <p className="mt-1.5 text-xs font-bold text-brand-700">{formatMoney(o.priceCents, o.currency ?? r.currency)}</p>
+                  {o.status === 'PENDING' && accepting && <AcceptNotice request={r} offer={o} />}
                 </div>
                 {o.status === 'PENDING' && accepting ? (
                   <div className="flex shrink-0 flex-col gap-1.5">
@@ -123,7 +125,7 @@ function MyRequestCard({ request: r }: { request: any }) {
                       disabled={accept.isPending || reject.isPending}
                       onClick={async () => {
                         try {
-                          await accept.mutateAsync({ requestId: r.id, offerId: o.id });
+                          await accept.mutateAsync({ requestId: r.id, offerId: o.id, shareContact: sharesContact(r) });
                           toast.success('Offer accepted — convert it to a booking from the request page');
                         } catch (e) {
                           toast.error(apiErrorMessage(e, 'The offer could not be accepted.'));

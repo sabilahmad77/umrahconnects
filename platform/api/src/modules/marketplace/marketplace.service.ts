@@ -28,7 +28,7 @@ import { CreateListingDto } from './dto/create-listing.dto';
 import { UpdateListingDto } from './dto/update-listing.dto';
 import { MyListingsQueryDto, QueryListingDto } from './dto/query-listing.dto';
 import { CreateVendorDto, UpdateVendorDto } from './dto/create-vendor.dto';
-import { CreateQuoteDto, RespondQuoteDto } from './dto/create-quote.dto';
+import { AcceptQuoteDto, CreateQuoteDto, RespondQuoteDto } from './dto/create-quote.dto';
 import {
   assertListingTransition,
   assertOwnerMayChangeStatus,
@@ -1089,38 +1089,46 @@ export class MarketplaceService {
           : null;
     if (cents == null || cents <= 0n) throw new BadRequestException('Enter a price greater than zero');
     if (dto.validUntil && new Date(dto.validUntil).getTime() <= Date.now()) {
-      throw new BadRequestException('validUntil must be in the future');
+      throw new BadRequestException('The valid until date has already passed');
     }
-    const updated = await this.prisma.quote.update({
-      where: { id: safeId },
+    // Only while it is open: the requester may have accepted or declined a moment ago.
+    const priced = await this.prisma.quote.updateMany({
+      where: { id: safeId, status: { in: ['PENDING', 'OFFERED'] } },
       data: {
         status: 'OFFERED',
         offeredPriceCents: cents,
         currency: dto.currency ?? undefined,
-        validUntil: dto.validUntil ? new Date(dto.validUntil) : undefined,
+        // Part of the price: left out, the new price has no end date, not the old one's.
+        validUntil: dto.validUntil ? new Date(dto.validUntil) : null,
         notes: dto.notes,
         respondedAt: new Date(),
       },
     });
-    await this.announceQuote(quote.tenantId, actorUserId, safeId, `You received a quote from ${quote.vendor.name}`, 'quote-answered');
-    return this.normalizeQuote(updated);
+    if (priced.count !== 1) throw new ConflictException('This quote was answered meanwhile, so its price can no longer change');
+    await this.announceQuote(quote.tenantId, actorUserId, safeId,
+      quote.status === 'OFFERED' ? `${quote.vendor.name} changed the price of your quote` : `You received a quote from ${quote.vendor.name}`, 'quote-answered');
+    return this.normalizeQuote(await this.prisma.quote.findUniqueOrThrow({ where: { id: safeId } }));
   }
 
   /** Only the requesting organization may accept, and only an offered, unexpired quote. */
-  async acceptQuote(tenantId: string, id: string, actorUserId?: string) {
+  async acceptQuote(tenantId: string, id: string, dto: AcceptQuoteDto = {}, actorUserId?: string) {
     const safeId = requireId(id, 'Quote');
     if (!tenantId) throw new NotFoundException('Quote not found');
     const quote = await this.prisma.quote.findFirst({ where: { id: safeId, tenantId }, include: QUOTE_PARTIES });
     if (!quote) throw new NotFoundException('Quote not found');
     if (quote.status !== 'OFFERED') throw new ConflictException('Only an offered quote can be accepted');
+    if (dto.offeredPriceCents != null && BigInt(dto.offeredPriceCents) !== quote.offeredPriceCents) {
+      throw new ConflictException('The seller changed the price. Check the new one before you accept it.');
+    }
     if (quote.validUntil && quote.validUntil.getTime() < Date.now()) {
       throw new ConflictException('This quote has expired');
     }
     const res = await this.prisma.quote.updateMany({
-      where: { id: safeId, tenantId, status: 'OFFERED' },
+      // The same price as read above, and as the requester saw it: never one changed meanwhile.
+      where: { id: safeId, tenantId, status: 'OFFERED', offeredPriceCents: quote.offeredPriceCents },
       data: { status: 'ACCEPTED', acceptedAt: new Date() },
     });
-    if (res.count !== 1) throw new ConflictException('Quote is no longer open');
+    if (res.count !== 1) throw new ConflictException('The price or status changed. Refresh to see it.');
     await this.announceQuote(quote.vendor.tenantId, actorUserId, safeId, 'Your quote was accepted', 'quote-accepted');
     return this.normalizeQuote(await this.prisma.quote.findUniqueOrThrow({ where: { id: safeId } }));
   }

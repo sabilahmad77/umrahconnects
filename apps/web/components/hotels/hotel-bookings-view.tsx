@@ -280,7 +280,7 @@ function BookingModal({ booking, onClose, defaultHotelId }: { booking?: any; onC
               )}</FormField>
             )}
             <FormField label="Guest name *" error={err.guestName}>{(p) => <Input {...p} value={form.guestName} onChange={set('guestName')} />}</FormField>
-            <FormField label="Nationality" error={err.guestNationality} hint="2-letter code">{(p) => <Input {...p} maxLength={2} value={form.guestNationality} onChange={set('guestNationality')} />}</FormField>
+            <FormField label="Nationality" error={err.guestNationality} hint="2-letter code">{(p) => <Input {...p} value={form.guestNationality} onChange={set('guestNationality')} />}</FormField>
             <FormField label="Email" error={err.guestEmail}>{(p) => <Input {...p} type="email" value={form.guestEmail} onChange={set('guestEmail')} />}</FormField>
             <FormField label="Phone">{(p) => <Input {...p} type="tel" value={form.guestPhone} onChange={set('guestPhone')} />}</FormField>
             <FormField label="Check-in *" error={err.checkIn}>{(p) => <Input {...p} type="date" value={form.checkIn} onChange={set('checkIn')} />}</FormField>
