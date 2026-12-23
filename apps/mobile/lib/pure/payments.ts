@@ -98,6 +98,11 @@ export function outstandingCents(total: unknown, paid: unknown): number | null {
   return Number.isFinite(t) && Number.isFinite(p) ? Math.max(0, t - p) : null;
 }
 
+/** What the customer still owes: nothing on a void or cancelled invoice, as on the website. */
+export function invoiceBalanceCents(inv: { status?: string | null; totalCents?: unknown; paidCents?: unknown }): number | null {
+  return ['VOID', 'CANCELLED'].includes(String(inv.status)) ? 0 : outstandingCents(inv.totalCents, inv.paidCents);
+}
+
 export function canPayInvoice(inv: InvoiceLike): boolean {
   return PAYABLE_INVOICE.includes(String(inv.status)) && (outstandingCents(inv.totalCents, inv.paidCents) ?? 0) > 0;
 }

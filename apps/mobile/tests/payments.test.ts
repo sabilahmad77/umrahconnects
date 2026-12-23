@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bookingHasBalance, budgetText, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, draftInvoiceBody, formatMoney, listingBookingPaymentLabel, lineTotalCents, mayRateSeller, outstandingCents,
+  bookingHasBalance, budgetText, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, draftInvoiceBody, formatMoney, listingBookingPaymentLabel, lineTotalCents, mayRateSeller, invoiceBalanceCents, outstandingCents,
   providerBookingMoves, sellerLabel, sellerScore, toCents, webPages, invoiceStatus, otherCurrencyLines,
 } from '../lib/pure/payments.ts';
 
@@ -137,4 +137,10 @@ test('an invoice past its day is shown as overdue even when nobody marked it', (
   assert.equal(invoiceStatus({ status: 'SENT', isOverdue: true }), 'OVERDUE');
   assert.equal(invoiceStatus({ status: 'SENT', isOverdue: false }), 'SENT');
   assert.equal(invoiceStatus({ status: 'OVERDUE' }), 'OVERDUE');
+});
+
+test('a void or cancelled invoice owes nothing', () => {
+  assert.equal(invoiceBalanceCents({ status: 'VOID', totalCents: 15050, paidCents: 0 }), 0);
+  assert.equal(invoiceBalanceCents({ status: 'CANCELLED', totalCents: 15050, paidCents: 0 }), 0);
+  assert.equal(invoiceBalanceCents({ status: 'SENT', totalCents: 15050, paidCents: 50 }), 15000);
 });
