@@ -76,6 +76,10 @@ describe('uploads, media ownership, document links and orphan cleanup', () => {
       expect((await ctx.http().post(api('/uploads')).set(bearer(w.hotelA)).send({})).status).toBe(400);
     });
 
+    it('answers "not found" for a picture that does not exist', async () => {
+      expect((await ctx.http().get('/uploads/1798029768747-000000000000000000000000.png')).status).toBe(404);
+    });
+
     it('stores a real image, records its owner and serves it as public media', async () => {
       const media = await uploaded(w.hotelA);
       expect(media.url).toMatch(/^\/uploads\/\d{13}-[0-9a-f]{24}\.png$/);
