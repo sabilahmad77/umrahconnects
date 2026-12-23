@@ -13,6 +13,15 @@ export async function lockUserSessions(tx: Pick<Prisma.TransactionClient, '$exec
 }
 
 /**
+ * Taken by every change to who belongs to an organization or administers it. Two people
+ * leaving, or removing each other, must not each count the other as the one who stays.
+ * Take it before `lockUserSessions`.
+ */
+export async function lockOrganizationMembers(tx: Pick<Prisma.TransactionClient, '$executeRaw'>, tenantId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`org-members:${tenantId}`}, 0))`;
+}
+
+/**
  * Retires the Google codes issued before a revocation. Signing out everywhere must also stop
  * a ticket that was not exchanged yet, and a link intent that would add a sign-in method.
  */

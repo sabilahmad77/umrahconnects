@@ -9,6 +9,7 @@ import type { Principal } from '../auth/principal';
 import { requestContext } from '../pilgrims/account-links/pilgrim-account-links.controller';
 import { InvitationAnswersService } from './invitation-answers.service';
 import { InviteMemberDto, MemberInvitationTokenDto, MemberRoleDto } from './members.dto';
+import { MemberRemovalService } from './member-removal.service';
 import { MembersService } from './members.service';
 
 const MIN = 60_000;
@@ -22,7 +23,10 @@ const MIN = 60_000;
 @ApiBearerAuth()
 @Controller({ path: 'organization/members', version: '1' })
 export class MembersController {
-  constructor(private readonly members: MembersService) {}
+  constructor(
+    private readonly members: MembersService,
+    private readonly removal: MemberRemovalService,
+  ) {}
 
   @Get()
   @RequirePermissions('core:user:read')
@@ -44,6 +48,13 @@ export class MembersController {
   @ApiOperation({ summary: 'Withdraw a waiting invitation' })
   async withdraw(@CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
     return { success: true, data: await this.members.withdraw(user, id, requestContext(req)) };
+  }
+
+  @Delete(':userId')
+  @RequirePermissions('core:user:read')
+  @ApiOperation({ summary: 'Remove a member from the organization. Their access and sessions end at once; records stay' })
+  async remove(@CurrentUser() user: Principal, @Param('userId', ParseUUIDPipe) userId: string, @Req() req: Request) {
+    return { success: true, data: await this.removal.remove(user, userId, requestContext(req)) };
   }
 
   @Post(':userId/roles')
