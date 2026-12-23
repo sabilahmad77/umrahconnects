@@ -10,6 +10,7 @@ import { ErrorState, num, useRefresh } from '@/components/States';
 import { useApiGet } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, DASHBOARD_LABEL, displayName, hasCapability, isPendingOrganization, type ModuleKey } from '@/lib/pure/access';
+import { countLabel } from '@/lib/pure/lists';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
 import SocialScreen from '../social';
 
@@ -118,7 +119,7 @@ function Dashboard() {
   if (finance.data && dashboard !== 'operator') {
     const f = finance.data;
     kpis.push(
-      { label: `Collected (${f.paid?.count ?? '—'} invoices)`, value: fmtSAR(f.paid?.amountCents), icon: <DollarSign />, tint: 'brand' },
+      { label: `Collected (${countLabel(f.paid?.count, 'invoice')})`, value: fmtSAR(f.paid?.amountCents), icon: <DollarSign />, tint: 'brand' },
       { label: `Outstanding (${f.outstanding?.count ?? '—'})`, value: fmtSAR(f.outstanding?.amountCents), icon: <Wallet />, tint: 'red' },
     );
     if (dashboard === 'finance') kpis.push({ label: `Drafts (${f.draft?.count ?? '—'})`, value: fmtSAR(f.draft?.amountCents), icon: <FileCheck2 />, tint: 'yellow' });

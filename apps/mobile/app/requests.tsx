@@ -12,6 +12,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { humanize, isIsoDate } from '@/lib/pure/documents';
 import { formatMoney, toCents } from '@/lib/pure/payments';
+import { countLabel } from '@/lib/pure/lists';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
 export const SERVICE_TYPES = ['HOTEL', 'TRANSPORT', 'VISA', 'PACKAGE', 'GUIDE', 'CATERING', 'OTHER'] as const;
@@ -84,9 +85,9 @@ function Requests() {
                 <View style={{ flex: 1 }}>
                   <Text style={s.name} numberOfLines={2}>{item.title}</Text>
                   <Text style={s.meta} numberOfLines={1}>
-                    {humanize(item.serviceType)}{item.city ? ` · ${item.city}` : ''}{item.travelers ? ` · ${item.travelers} travelers` : ''}
+                    {humanize(item.serviceType)}{item.city ? ` · ${item.city}` : ''}{item.travelers ? ` · ${countLabel(item.travelers, 'traveler')}` : ''}
                   </Text>
-                  {tab === 'mine' ? <Text style={s.meta}>{(item.offers ?? []).length} offers</Text> : null}
+                  {tab === 'mine' ? <Text style={s.meta}>{countLabel((item.offers ?? []).length, 'offer')}</Text> : null}
                 </View>
                 <StatusBadge label={humanize(item.status)} tone={REQUEST_STATUS_TONE[item.status] ?? 'gray'} />
               </View>

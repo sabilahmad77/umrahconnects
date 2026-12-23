@@ -7,6 +7,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Eye, EyeOff, Lock, Mail, Phone, User } from 'lucide-react-native';
 import { apiClient, describeApiError } from '@/lib/api';
+import { signupBody } from '@/lib/pure/account';
+import { TermsCheckbox } from '@/components/TermsCheckbox';
 import { useAuthStore } from '@/lib/auth-store';
 import { tokensFromResponse } from '@/lib/session';
 import { PrimaryButton } from '@/components/brand';
@@ -22,6 +24,7 @@ export default function SignupScreen() {
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const submit = async () => {
     const [firstName, ...rest] = fullName.trim().split(/\s+/);
@@ -29,13 +32,12 @@ export default function SignupScreen() {
     if (!firstName || !lastName || !email.trim() || !password) {
       return Alert.alert('Required', 'Enter your first and last name, email and password.');
     }
+    const body = signupBody({ email, password, firstName, lastName, phone, acceptedTerms });
+    if (!body) return Alert.alert('Terms', 'Accept the Terms of Service and Privacy Policy to create an account.');
     setBusy(true);
     try {
       // Creates a Traveler account in the community organization and returns a session.
-      const res = await apiClient.post('/auth/register', {
-        email: email.trim(), password, firstName, lastName,
-        phone: phone.replace(/[\s-]/g, '') || undefined,
-      });
+      const res = await apiClient.post('/auth/register', body);
       const tokens = tokensFromResponse(res.data);
       if (!tokens) throw new Error('The sign-up response was incomplete.');
       await useAuthStore.getState().establish(tokens);
@@ -69,7 +71,9 @@ export default function SignupScreen() {
               </View>
             </View>
 
-            <PrimaryButton title="Create account" loading={busy} onPress={submit} style={{ marginTop: 4 }} />
+            <TermsCheckbox checked={acceptedTerms} onChange={setAcceptedTerms} />
+
+            <PrimaryButton title="Create account" loading={busy} disabled={!acceptedTerms} onPress={submit} style={{ marginTop: 4 }} />
 
             <View style={s.row}>
               <Text style={s.hint}>Already have an account? </Text>

@@ -6,11 +6,13 @@ import {
 import { CalendarDays, Plus, UsersRound, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
+import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 
-import { useCreateGroup, useGroups, useGroupStats } from '@/hooks/use-api';
+import { searchParam } from '@/lib/pure/lists';
+import { useCreateGroup, useGroupStats, usePagedList } from '@/hooks/use-api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
 const STATUS_TONE: Record<string, any> = {
@@ -24,9 +26,12 @@ export default function GroupsRoute() {
 function GroupsScreen() {
   const canManage = hasCapability(useAuthStore((st) => st.profile), 'crm:pilgrim:update');
   const [open, setOpen] = useState(false);
-  const list = useGroups({ page: 1, limit: 50 });
+  const [search, setSearch] = useState('');
+  const query = searchParam(useDebounced(search));
+  // The server searches and pages, so a group past the first page is still found.
+  const list = usePagedList(['groups', 'list'], '/groups', { search: query });
   const stats = useGroupStats();
-  const items: any[] = list.data?.items ?? [];
+  const items: any[] = list.items;
   const { refreshing, onRefresh } = useRefresh(list, stats);
 
   return (
@@ -35,20 +40,24 @@ function GroupsScreen() {
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: 120 }}
         data={items}
         keyExtractor={(it) => it.id}
+        keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
-          <View style={{ flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md }}>
-            <Card style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={s.statValue}>{num(stats.data?.total)}</Text>
-              <Text style={s.statLabel}>Total</Text>
-            </Card>
-            <Card style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={[s.statValue, { color: colors.green600 }]}>{num(stats.data?.active)}</Text>
-              <Text style={s.statLabel}>Active</Text>
-            </Card>
-            <Card style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={[s.statValue, { color: colors.purple600 }]}>{num(stats.data?.completed)}</Text>
-              <Text style={s.statLabel}>Done</Text>
-            </Card>
+          <View style={{ gap: spacing.md, marginBottom: spacing.md }}>
+            <View style={{ flexDirection: 'row', gap: spacing.md }}>
+              <Card style={{ flex: 1, alignItems: 'center' }}>
+                <Text style={s.statValue}>{num(stats.data?.total)}</Text>
+                <Text style={s.statLabel}>Total</Text>
+              </Card>
+              <Card style={{ flex: 1, alignItems: 'center' }}>
+                <Text style={[s.statValue, { color: colors.green600 }]}>{num(stats.data?.active)}</Text>
+                <Text style={s.statLabel}>Active</Text>
+              </Card>
+              <Card style={{ flex: 1, alignItems: 'center' }}>
+                <Text style={[s.statValue, { color: colors.purple600 }]}>{num(stats.data?.completed)}</Text>
+                <Text style={s.statLabel}>Done</Text>
+              </Card>
+            </View>
+            <SearchField value={search} onChangeText={setSearch} placeholder="Search groups by name…" />
           </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
@@ -83,7 +92,10 @@ function GroupsScreen() {
           );
         }}
         ListEmptyComponent={
-          <ListState query={list} empty={{ icon: <UsersRound color={colors.gray300} size={40} />, title: 'No groups yet', subtitle: canManage ? 'Tap + to create your first group.' : undefined }} />
+          <ListState query={list} empty={{ icon: <UsersRound color={colors.gray300} size={40} />, title: query ? 'No groups match your search' : 'No groups yet', subtitle: !query && canManage ? 'Tap + to create your first group.' : undefined }} />
+        }
+        ListFooterComponent={
+          <PagedFooter loaded={items.length} total={list.total} hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} failed={list.isFetchNextPageError} onMore={() => void list.fetchNextPage()} />
         }
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />

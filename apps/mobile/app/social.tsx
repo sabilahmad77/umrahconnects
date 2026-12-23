@@ -9,10 +9,13 @@ import {
 } from 'lucide-react-native';
 import { GreenHeader, SegmentedTabs, MediaPanel } from '@/components/brand';
 import { EmptyState } from '@/components/UI';
+import { ModerationSheet, type ModerationTarget } from '@/components/Moderation';
 import {
-  useAddComment, useCreatePost, usePostComments, useReactToPost, useSavePost, useSocialFeed,
+  useAddComment, useCreatePost, usePagedList, usePostComments, useReactToPost, useSavePost,
 } from '@/hooks/use-api';
 import { ListState, RequireModule, useRefresh } from '@/components/States';
+import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
+import { feedTagParam } from '@/lib/pure/lists';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { describeApiError } from '@/lib/api';
@@ -33,9 +36,13 @@ function SocialScreen() {
   const [tab, setTab] = useState<Tab>('foryou');
   const [composer, setComposer] = useState(false);
   const [commentsId, setCommentsId] = useState<string | null>(null);
+  const [modTarget, setModTarget] = useState<ModerationTarget | null>(null);
 
-  const feed = useSocialFeed({ page: 1, limit: 20 });
-  const items: any[] = feed.data?.items ?? [];
+  const [search, setSearch] = useState('');
+  // The feed API filters by one hashtag (`tag`); it has no free-text post search.
+  const tag = feedTagParam(useDebounced(search));
+  const feed = usePagedList(['social', 'feed'], '/social/feed', { tag }, { limit: 20 });
+  const items: any[] = feed.items;
   const { refreshing, onRefresh } = useRefresh(feed);
   const react = useReactToPost();
   const save = useSavePost();
@@ -61,6 +68,11 @@ function SocialScreen() {
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: 130, gap: spacing.md }}
         data={items}
         keyExtractor={(it, i) => String(it?.id ?? i)}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={<SearchField value={search} onChangeText={setSearch} placeholder="Search by hashtag, e.g. #umrah" />}
+        ListFooterComponent={
+          <PagedFooter loaded={items.length} total={feed.total} hasMore={!!feed.hasNextPage} loading={feed.isFetchingNextPage} failed={feed.isFetchNextPageError} onMore={() => void feed.fetchNextPage()} />
+        }
         renderItem={({ item, index }) => {
           const author = item?.author ?? item?.account ?? {};
           const name = author.displayName ?? author.handle ?? 'Umrah Traveler';
@@ -76,7 +88,10 @@ function SocialScreen() {
                   <Text style={s.name} numberOfLines={1}>{name}</Text>
                   <Text style={s.meta} numberOfLines={1}>{role} · {fmtDate(item?.createdAt) || 'just now'}</Text>
                 </View>
-                <MoreHorizontal color={colors.gray400} size={18} />
+                <Pressable onPress={() => setModTarget({ type: 'post', id: item.id, name, item })} hitSlop={10}
+                  accessibilityRole="button" accessibilityLabel={`Options for post by ${name}`}>
+                  <MoreHorizontal color={colors.gray400} size={18} />
+                </Pressable>
               </View>
               {body ? <Text style={s.body}>{body}</Text> : null}
               {postImg ? (
@@ -107,7 +122,7 @@ function SocialScreen() {
         }}
         ListEmptyComponent={
           <ListState query={feed} skeletonHeight={200}
-            empty={{ icon: <Newspaper color={colors.gray300} size={40} />, title: 'No posts yet', subtitle: canPost ? 'Tap + to share your journey.' : undefined }} />
+            empty={{ icon: <Newspaper color={colors.gray300} size={40} />, title: tag ? `No posts tagged #${tag}` : 'No posts yet', subtitle: !tag && canPost ? 'Tap + to share your journey.' : undefined }} />
         }
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
@@ -115,6 +130,7 @@ function SocialScreen() {
       {canPost ? <Pressable style={s.fab} onPress={() => setComposer(true)} accessibilityRole="button" accessibilityLabel="New post"><Plus color={colors.white} size={24} /></Pressable> : null}
       <Composer open={composer} onClose={() => setComposer(false)} />
       <Comments postId={commentsId} onClose={() => setCommentsId(null)} />
+      <ModerationSheet target={commentsId ? null : modTarget} onClose={() => setModTarget(null)} />
     </View>
   );
 }
@@ -149,6 +165,7 @@ function Comments({ postId, onClose }: { postId: string | null; onClose: () => v
   const comments = usePostComments(postId ?? undefined);
   const addM = useAddComment();
   const [text, setText] = useState('');
+  const [modTarget, setModTarget] = useState<ModerationTarget | null>(null);
   const items: any[] = comments.data?.items ?? [];
   const submit = async () => {
     if (!postId || !text.trim()) return;
@@ -175,6 +192,12 @@ function Comments({ postId, onClose }: { postId: string | null; onClose: () => v
                   <Text style={s.name}>{item?.author?.displayName ?? 'User'}</Text>
                   <Text style={[s.body, { marginTop: 2 }]}>{item?.body ?? item?.content ?? ''}</Text>
                 </View>
+                {item?.isMine === true ? null : (
+                  <Pressable onPress={() => setModTarget({ type: 'comment', id: item.id, name: item?.author?.displayName, item })} hitSlop={10}
+                    accessibilityRole="button" accessibilityLabel="Comment options">
+                    <MoreHorizontal color={colors.gray400} size={16} />
+                  </Pressable>
+                )}
               </View>
             </View>
           )}
@@ -187,6 +210,7 @@ function Comments({ postId, onClose }: { postId: string | null; onClose: () => v
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+      <ModerationSheet target={modTarget} onClose={() => setModTarget(null)} />
     </Modal>
   );
 }

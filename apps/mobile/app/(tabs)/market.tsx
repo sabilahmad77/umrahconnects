@@ -7,20 +7,13 @@ import {
   Bed, Bus, FileCheck2, Home, Package, Search, ShoppingBag, Star,
 } from 'lucide-react-native';
 import { GreenHeader, CategoryTile, MediaPanel, SectionHeader, CATEGORY_PHOTO } from '@/components/brand';
-import { useMarketplaceListings } from '@/hooks/use-api';
+import { usePagedList } from '@/hooks/use-api';
 import { ListState, RequireModule, useRefresh } from '@/components/States';
+import { PagedFooter, useDebounced } from '@/components/ListControls';
+import { marketCategoryOf, marketFiltersLocally, marketListingParams, type MarketCategory } from '@/lib/pure/lists';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 
-type Cat = 'all' | 'hotels' | 'transport' | 'visa' | 'packages';
-
-// Map the API listing `type` (hotel_room, transport_service, …) to a UI category
-function listingCat(type?: string): Exclude<Cat, 'all'> {
-  const v = (type ?? '').toLowerCase();
-  if (v.includes('hotel') || v.includes('room')) return 'hotels';
-  if (v.includes('transport') || v.includes('coach') || v.includes('vehicle')) return 'transport';
-  if (v.includes('visa')) return 'visa';
-  return 'packages'; // catering / guide / other / package
-}
+type Cat = MarketCategory;
 const CAT_TONE: Record<Exclude<Cat, 'all'>, 'green' | 'emerald' | 'navy' | 'gold'> = {
   hotels: 'green', transport: 'emerald', visa: 'navy', packages: 'gold',
 };
@@ -43,14 +36,17 @@ function MarketScreen() {
   const [cat, setCat] = useState<Cat>('all');
   const [q, setQ] = useState('');
 
-  // SAME endpoint the web marketplace uses → identical listings on both platforms
-  const listings = useMarketplaceListings({ page: 1, limit: 50 });
-  const items: any[] = useMemo(() => listings.data?.items ?? [], [listings.data]);
+  // SAME endpoint the web marketplace uses → identical listings on both platforms.
+  // The server searches every listing and pages the result, so nothing past the first page is missed.
+  const typed = useDebounced(q);
+  const listings = usePagedList(['marketplace', 'listings'], '/marketplace/listings', marketListingParams(cat, typed));
+  const items: any[] = listings.items;
   const { refreshing, onRefresh } = useRefresh(listings);
+  const localFilter = marketFiltersLocally(cat);
 
   const services = useMemo(() => {
     const mapped = items.map((l: any) => {
-      const c = listingCat(l.type ?? l.category);
+      const c = marketCategoryOf(l.type ?? l.category);
       const priceCents = l.priceCents;
       const unit = Number(priceCents) > 0 ? UNIT[l.pricingModel] ?? '' : '';
       return {
@@ -65,10 +61,9 @@ function MarketScreen() {
         raw: l,
       };
     });
-    const byCat = cat === 'all' ? mapped : mapped.filter((s) => s.cat === cat);
-    const ql = q.trim().toLowerCase();
-    return ql ? byCat.filter((s) => s.title.toLowerCase().includes(ql)) : byCat;
-  }, [items, cat, q]);
+    // Hotels, transport and visa are filtered by the server; "Packages" spans several API categories.
+    return localFilter ? mapped.filter((s) => s.cat === cat) : mapped;
+  }, [items, cat, localFilter]);
 
   // Only the id travels in the route; the detail screen reads the listing (and its price) from the server.
   const openService = (svc: any) => {
@@ -90,7 +85,8 @@ function MarketScreen() {
             <View style={s.search}>
               <Search color={colors.gray400} size={18} />
               <TextInput value={q} onChangeText={setQ} placeholder="Search services…"
-                placeholderTextColor={colors.gray400} style={s.searchInput} autoCapitalize="none" />
+                placeholderTextColor={colors.gray400} style={s.searchInput} autoCapitalize="none" autoCorrect={false}
+                returnKeyType="search" clearButtonMode="while-editing" accessibilityLabel="Search services" />
             </View>
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
               <CategoryTile label="Hotels"    tone="green"   active={cat === 'hotels'}    onPress={() => setCat(cat === 'hotels' ? 'all' : 'hotels')}       icon={catIcon('hotels', colors.brand500, 26)} />
@@ -98,7 +94,7 @@ function MarketScreen() {
               <CategoryTile label="Visa"      tone="navy"    active={cat === 'visa'}      onPress={() => setCat(cat === 'visa' ? 'all' : 'visa')}           icon={catIcon('visa', colors.navy, 26)} />
               <CategoryTile label="Packages"  tone="gold"    active={cat === 'packages'}  onPress={() => setCat(cat === 'packages' ? 'all' : 'packages')}   icon={catIcon('packages', colors.gold600, 26)} />
             </View>
-            <SectionHeader title={cat === 'all' ? 'Featured Services' : cat[0].toUpperCase() + cat.slice(1)} action={`${services.length}`} />
+            <SectionHeader title={cat === 'all' ? 'Featured Services' : cat[0].toUpperCase() + cat.slice(1)} action={`${localFilter || typeof listings.total !== 'number' ? services.length : listings.total}`} />
           </View>
         }
         renderItem={({ item }) => (
@@ -125,6 +121,10 @@ function MarketScreen() {
           </Pressable>
         )}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        keyboardShouldPersistTaps="handled"
+        ListFooterComponent={
+          <PagedFooter loaded={items.length} total={localFilter ? undefined : listings.total} hasMore={!!listings.hasNextPage} loading={listings.isFetchingNextPage} failed={listings.isFetchNextPageError} onMore={() => void listings.fetchNextPage()} />
+        }
         ListEmptyComponent={
           <View style={{ paddingHorizontal: spacing.lg }}>
             <ListState query={listings} empty={{ icon: <ShoppingBag color={colors.gray300} size={40} />, title: q || cat !== 'all' ? 'No matching services' : 'No services listed yet' }} />

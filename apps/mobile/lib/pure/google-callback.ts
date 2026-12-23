@@ -13,8 +13,25 @@ export const MOBILE_REDIRECT_URI = 'umrahconnect://auth/google';
 
 export type GoogleOutcome = 'created' | 'linked' | 'linked_password_removed';
 
-export function googleStartUrl(apiUrl: string): string {
-  return `${apiUrl.replace(/\/+$/, '')}/auth/google/start?returnTo=${encodeURIComponent(MOBILE_RETURN_TO)}`;
+/**
+ * `acceptTerms` is sent only after the person ticks the terms box. The API needs it before
+ * Google may create a new account; signing in to an existing one does not.
+ */
+export function googleStartUrl(apiUrl: string, opts: { acceptTerms?: boolean } = {}): string {
+  const base = `${apiUrl.replace(/\/+$/, '')}/auth/google/start?returnTo=${encodeURIComponent(MOBILE_RETURN_TO)}`;
+  return opts.acceptTerms === true ? `${base}&acceptTerms=true` : base;
+}
+
+/** The API's answer when Google would create a new account and the terms were not accepted. */
+export const GOOGLE_TERMS_REQUIRED = 'google_terms_required';
+export function googleNeedsTerms(error: string | null | undefined): boolean {
+  return error === GOOGLE_TERMS_REQUIRED;
+}
+export const GOOGLE_TERMS_MESSAGE = 'To create an account with Google, accept the Terms of Service and Privacy Policy, then continue with Google again.';
+
+/** "Continue with Google" works only when the server offers it and the terms box is ticked. */
+export function googleButtonDisabled(availability: GoogleAvailability | null, termsAccepted: boolean): boolean {
+  return availability?.kind !== 'available' || !termsAccepted;
 }
 
 /** Reads `ticket` and `outcome` from the redirect URL (fragment preferred, query accepted). Malformed values are dropped. */
