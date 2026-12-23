@@ -15,6 +15,7 @@ import {
   useTransportReport, useVisaReport,
 } from './report-queries';
 import { plural } from '@/components/social/social-utils';
+import { OtherCurrencies } from '@/components/finance/other-currencies';
 
 const COLORS = ['#0F3D37', '#C8A96B', '#2A7A6B', '#112234', '#B08D57', '#B54747', '#3b82f6', '#8b5cf6'];
 
@@ -119,13 +120,13 @@ export function ReportsView() {
             { label: 'Live bookings', value: o.confirmedBookings.toLocaleString(), note: 'confirmed to traveling' },
             { label: 'Open visa cases', value: o.openVisaCases.toLocaleString(), note: 'not yet decided' },
             o.financeIncluded
-              ? { label: 'Collected', value: sar(o.revenuePaidCents), note: `${sar(o.revenueOutstandingCents)} still owed on invoices` }
+              ? { label: 'Collected', value: sar(o.revenuePaidCents, o.currency), note: `${sar(o.revenueOutstandingCents, o.currency)} still owed on invoices` }
               : { label: 'Hotels · vehicles', value: `${o.hotelCount} · ${o.vehicleCount}`, note: 'in your organization' },
           ]} />
         )}
       </Section>
 
-      <Section title="Bookings per month (last 6 months)" icon={BookOpen} query={bookings} empty={trend.every((t) => t.count === 0)}>
+      <Section title="Bookings per month (last 6 months, Saudi time)" icon={BookOpen} query={bookings} empty={trend.every((t) => t.count === 0)}>
         <ChartFigure label="Bookings per month, last 6 months" data={trend.map((t) => ({ name: t.month, value: t.count }))}>
         <ResponsiveContainer width="100%" height={220}>
           <AreaChart data={trend} margin={{ top: 4, right: 4, bottom: 0, left: -10 }}>
@@ -191,15 +192,16 @@ export function ReportsView() {
       </div>
 
       {canFinance && (
-        <Section title="Invoices (SAR)" icon={DollarSign} query={finance}>
+        <Section title="Invoices" icon={DollarSign} query={finance}>
           {finance.data && (
             <Tiles items={[
-              { label: 'Collected', value: sar(finance.data.collectedCents), note: 'payments recorded on invoices' },
-              { label: 'Paid invoices', value: sar(finance.data.paid.amountCents), note: `${finance.data.paid.count} invoice(s)` },
-              { label: 'Still owed', value: sar(finance.data.outstanding.amountCents), note: `${finance.data.outstanding.count} open invoice(s)` },
-              { label: 'Drafts', value: sar(finance.data.draft.amountCents), note: `${finance.data.draft.count} not yet issued` },
+              { label: 'Collected', value: sar(finance.data.collectedCents, finance.data.currency), note: 'payments recorded on invoices' },
+              { label: 'Paid invoices', value: sar(finance.data.paid.amountCents, finance.data.currency), note: `${finance.data.paid.count} invoice(s)` },
+              { label: 'Still owed', value: sar(finance.data.outstanding.amountCents, finance.data.currency), note: `${finance.data.outstanding.count} open invoice(s)` },
+              { label: 'Drafts', value: sar(finance.data.draft.amountCents, finance.data.currency), note: `${finance.data.draft.count} not yet issued` },
             ]} />
           )}
+          <div className="mt-3"><OtherCurrencies currency={finance.data?.currency} others={finance.data?.otherCurrencies} /></div>
         </Section>
       )}
     </div>

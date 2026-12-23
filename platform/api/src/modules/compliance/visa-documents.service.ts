@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { VisaDocumentStatus, Prisma } from '@prisma/client';
+import { saudiToday } from '../../common/saudi-time';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { auditStates } from '../audit/audit-details';
@@ -61,7 +62,7 @@ export class VisaDocumentsService {
 
   /** Expiry is derived, never a stored lie: a past expiresAt reads EXPIRED. */
   private decorate<T extends { expiresAt: Date | null; status: VisaDocumentStatus }>(doc: T) {
-    const isExpired = !!doc.expiresAt && doc.expiresAt.getTime() < Date.now();
+    const isExpired = !!doc.expiresAt && doc.expiresAt < saudiToday();
     return {
       ...doc,
       isExpired,
@@ -233,12 +234,12 @@ export class VisaDocumentsService {
       where.status = filters.status as VisaDocumentStatus;
     }
     if (filters.status === 'EXPIRED') {
-      where.expiresAt = { lt: new Date() };
+      where.expiresAt = { lt: saudiToday() };
       where.status = { not: VisaDocumentStatus.MISSING };
     }
     if (filters.expiringInDays != null) {
       const until = new Date(Date.now() + filters.expiringInDays * 86400000);
-      where.expiresAt = { gte: new Date(), lte: until };
+      where.expiresAt = { gte: saudiToday(), lte: until };
     }
 
     const docs = await this.prisma.visaDocument.findMany({
@@ -260,10 +261,10 @@ export class VisaDocumentsService {
     const [byStatusRaw, expired, expiringSoon, total] = await Promise.all([
       this.prisma.visaDocument.groupBy({ by: ['status'], where: { tenantId }, _count: true }),
       this.prisma.visaDocument.count({
-        where: { tenantId, expiresAt: { lt: new Date() }, status: { not: VisaDocumentStatus.MISSING } },
+        where: { tenantId, expiresAt: { lt: saudiToday() }, status: { not: VisaDocumentStatus.MISSING } },
       }),
       this.prisma.visaDocument.count({
-        where: { tenantId, expiresAt: { gte: new Date(), lte: new Date(Date.now() + 30 * 86400000) } },
+        where: { tenantId, expiresAt: { gte: saudiToday(), lte: new Date(Date.now() + 30 * 86400000) } },
       }),
       this.prisma.visaDocument.count({ where: { tenantId } }),
     ]);

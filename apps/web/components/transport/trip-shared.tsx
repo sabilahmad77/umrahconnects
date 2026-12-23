@@ -180,7 +180,7 @@ export function TripModal({ trip, onClose }: { trip?: any; onClose: () => void }
             <FormField label="Customer name">{(p) => <Input {...p} value={form.customerName} onChange={set('customerName')} />}</FormField>
             <FormField label="Customer phone">{(p) => <Input {...p} type="tel" value={form.customerPhone} onChange={set('customerPhone')} />}</FormField>
             <FormField label="Customer email" error={err.customerEmail}>{(p) => <Input {...p} type="email" value={form.customerEmail} onChange={set('customerEmail')} />}</FormField>
-            <FormField label="Price (SAR)" error={err.price}>{(p) => <Input {...p} type="number" min={0} step="0.01" value={form.price} onChange={set('price')} />}</FormField>
+            <FormField label={`Price (${trip?.currency ?? 'SAR'})`} error={err.price}>{(p) => <Input {...p} type="number" min={0} step="0.01" value={form.price} onChange={set('price')} />}</FormField>
             <FormField label="Pickup location">{(p) => <Input {...p} value={form.pickupLocation} onChange={set('pickupLocation')} />}</FormField>
             <FormField label="Drop-off location">{(p) => <Input {...p} value={form.dropoffLocation} onChange={set('dropoffLocation')} />}</FormField>
             {!trip && (

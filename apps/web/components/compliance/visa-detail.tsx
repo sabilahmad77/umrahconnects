@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 import { VisaDocumentPanel } from './visa-document-panel';
 import { VisaStatusBadge, applicantOf } from './compliance-list';
 import { SYSTEM_LABEL, VisaFormFields, visaFormErrors, visaFormFromVisa, visaPayload, type VisaForm } from './visa-form';
+import { saudiDate } from '@/lib/saudi-time';
 
 type TabKey = 'overview' | 'documents' | 'timeline' | 'edit';
 const TAB_LABEL: Record<TabKey, string> = { overview: 'Overview', documents: 'Documents', timeline: 'Timeline', edit: 'Edit' };
@@ -135,7 +136,7 @@ function DecisionModal({ v, decision, onClose }: { v: any; decision: 'APPROVED' 
   const [reason, setReason] = useState('');
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState('');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = saudiDate();
   const errors: Record<string, string> = {};
   if (decision === 'APPROVED') {
     if (!visaNumber.trim()) errors.visaNumber = 'Enter the visa number issued by the regulator.';
@@ -273,7 +274,7 @@ function EditTab({ v, canManage }: { v: any; canManage: boolean }) {
     <form noValidate onSubmit={(e) => { e.preventDefault(); save(); }} className="bg-white rounded-xl border border-gray-200 p-5 space-y-3 max-w-3xl">
       <h2 className="text-sm font-bold text-gray-900">Edit application</h2>
       {serverError && <Alert title={serverError} />}
-      <VisaFormFields form={form} setForm={setForm} errors={touched ? errors : {}} isEdit canManage={canManage} />
+      <VisaFormFields form={form} setForm={setForm} errors={touched ? errors : {}} isEdit canManage={canManage} currency={v.currency ?? 'SAR'} />
       <p className="text-xs text-gray-600">Submission and decision dates and the rejection reason are recorded by their actions and are not edited here. The service fee is billed with an invoice in Finance.</p>
       <div className="flex justify-end"><Button type="submit" busy={update.isPending}><Save className="h-4 w-4" /> Save application</Button></div>
     </form>

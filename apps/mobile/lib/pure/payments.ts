@@ -136,6 +136,26 @@ export function formatMoney(cents: unknown, currency?: string | null): string {
   return `${currency || 'SAR'} ${text}`;
 }
 
+type CurrencyTotals = { currency: string; collectedCents: number; outstandingCents: number; draftCents?: number };
+
+/**
+ * One line for each currency beside the leading one, whose amounts have the large figures.
+ * Currencies are named apart, never added together.
+ */
+export function otherCurrencyLines(others?: CurrencyTotals[] | null): string[] {
+  return (others ?? []).map((c) =>
+    [
+      `${formatMoney(c.collectedCents, c.currency)} collected`,
+      `${formatMoney(c.outstandingCents, c.currency)} outstanding`,
+      Number(c.draftCents) > 0 ? `${formatMoney(c.draftCents, c.currency)} in drafts` : null,
+    ].filter(Boolean).join(', '),
+  );
+}
+
+/** The status to show for an invoice: overdue from the day after it was due, whether or not anyone marked it. */
+export const invoiceStatus = (invoice: { status?: string | null; isOverdue?: boolean }): string =>
+  invoice.isOverdue ? 'OVERDUE' : (invoice.status ?? '');
+
 /** A positive amount in major units, as minor units; null when it is not one. */
 export function toCents(input: string): number | null {
   const text = plainAmount(input);

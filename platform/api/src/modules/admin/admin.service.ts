@@ -3,6 +3,8 @@ import { Injectable, NotFoundException, BadRequestException, ConflictException, 
 import { BookingStatus, PaymentStatus, Prisma, TenantStatus, UserStatus } from '@prisma/client';
 import { ASSIGNABLE_ROLES_BY_TENANT_TYPE, COMMUNITY_TENANT_SLUG } from '../rbac/catalog';
 import { REGISTRY_SOURCES } from './dto/admin.dto';
+import { byCurrencyOrder, currencyCode } from '../../common/currency';
+import { INCOMING_PAYMENT, invoiceTotals } from '../finance/invoice-totals';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { auditDetails } from '../audit/audit-details';
@@ -115,7 +117,7 @@ export class AdminService {
     const [
       totalTenants, totalUsers, totalPilgrims, totalHotels, totalVehicles, totalBookings,
       tenantByType, tenantByStatus, userByStatus,
-      paidInvoices, outstandingInvoices, pendingKyc, activeListings, openInquiries,
+      [invoiced, ...otherInvoiced], pendingKyc, activeListings, openInquiries,
     ] = await Promise.all([
       this.prisma.tenant.count(),
       this.prisma.user.count({ where: { deletedAt: null } }),
@@ -129,8 +131,7 @@ export class AdminService {
       // total, which read as a platform-wide figure.
       this.prisma.tenant.groupBy({ by: ['status'], _count: true }),
       this.prisma.user.groupBy({ by: ['status'], where: { deletedAt: null }, _count: true }),
-      this.prisma.invoice.aggregate({ where: { status: 'PAID' as any }, _sum: { paidCents: true } }),
-      this.prisma.invoice.aggregate({ where: { status: { in: ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'OVERDUE'] as any } }, _sum: { totalCents: true } }),
+      invoiceTotals(this.prisma),
       this.prisma.tenantKyc.count({ where: { verifiedAt: null, rejectionReason: null } }),
       this.prisma.listing.count({ where: { isActive: true } }),
       this.prisma.listingInquiry.count({ where: { status: 'NEW' } }),
@@ -157,9 +158,10 @@ export class AdminService {
       vehicles: totalVehicles,
       bookings: totalBookings,
       revenue: {
-        collectedCents: Number(paidInvoices._sum.paidCents ?? 0),
-        outstandingCents: Number(outstandingInvoices._sum.totalCents ?? 0),
-        currency: 'SAR',
+        collectedCents: invoiced.collectedCents,
+        outstandingCents: invoiced.outstandingCents,
+        currency: invoiced.currency,
+        otherCurrencies: otherInvoiced,
       },
       kyc: { pending: pendingKyc },
       marketplace: { activeListings, openInquiries },
@@ -956,33 +958,29 @@ export class AdminService {
   // ── Finance summary cross-tenant ────────────────────────────────────
   /**
    * Money across every organization, one row per currency (amounts in different currencies are
-   * never added together): payments received, what was given back (refunds and lost disputes),
+   * never added together): payments received from customers, what was given back (refunds and lost disputes),
    * and what open invoices still wait for. A capture held because it differs from its record counts
    * as what the provider really took, in the currency it was taken in.
    */
   async getFinanceSummary() {
     const settled = { in: ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'DISPUTED'] satisfies PaymentStatus[] };
-    const [recorded, held, openInvoices] = await Promise.all([
+    const [recorded, held, invoiced] = await Promise.all([
       this.prisma.payment.groupBy({
         by: ['currency'],
-        where: { status: settled, capturedCents: null },
+        where: { status: settled, capturedCents: null, ...INCOMING_PAYMENT },
         _sum: { amountCents: true, refundedCents: true, chargebackCents: true },
         _count: { _all: true },
       }),
       this.prisma.payment.findMany({
-        where: { status: settled, capturedCents: { not: null } },
+        where: { status: settled, capturedCents: { not: null }, ...INCOMING_PAYMENT },
         select: { currency: true, capturedCurrency: true, capturedCents: true, refundedCents: true, chargebackCents: true },
       }),
-      this.prisma.invoice.groupBy({
-        by: ['currency'],
-        where: { status: { in: ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'OVERDUE'] } },
-        _sum: { totalCents: true, paidCents: true },
-        _count: { _all: true },
-      }),
+      invoiceTotals(this.prisma),
     ]);
-    const totals = new Map<string, { received: bigint; returned: bigint; payments: number; owed: bigint; openInvoices: number }>();
-    const of = (currency: string) => {
-      const row = totals.get(currency) ?? { received: 0n, returned: 0n, payments: 0, owed: 0n, openInvoices: 0 };
+    const totals = new Map<string, { received: bigint; returned: bigint; payments: number; owed: number; openInvoices: number }>();
+    const of = (code: string) => {
+      const currency = currencyCode(code);
+      const row = totals.get(currency) ?? { received: 0n, returned: 0n, payments: 0, owed: 0, openInvoices: 0 };
       totals.set(currency, row);
       return row;
     };
@@ -998,21 +996,22 @@ export class AdminService {
       row.returned += p.refundedCents + p.chargebackCents;
       row.payments += 1;
     }
-    for (const { currency, _sum, _count } of openInvoices) {
+    for (const { currency, outstandingCents, outstandingCount } of invoiced) {
+      if (!outstandingCount) continue;
       const row = of(currency);
-      row.owed += (_sum.totalCents ?? 0n) - (_sum.paidCents ?? 0n);
-      row.openInvoices += _count._all;
+      row.owed = outstandingCents;
+      row.openInvoices = outstandingCount;
     }
     return {
       currencies: [...totals]
-        .sort(([x], [y]) => Number(y === 'SAR') - Number(x === 'SAR') || x.localeCompare(y))
+        .sort(([x], [y]) => byCurrencyOrder(x, y))
         .map(([currency, t]) => ({
           currency,
           receivedCents: Number(t.received),
           returnedCents: Number(t.returned),
           netCents: Number(t.received - t.returned),
           payments: t.payments,
-          outstandingCents: Math.max(0, Number(t.owed)),
+          outstandingCents: t.owed,
           openInvoices: t.openInvoices,
         })),
     };

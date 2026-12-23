@@ -54,6 +54,16 @@ export function PaymentDifferences({ payment: p, fallbackCurrency = 'SAR' }: { p
 export const isHeldForRefund = (p: { status?: string; gatewayStatus?: string | null }) =>
   p.status === 'DISPUTED' && ['CAPTURED_AFTER_CANCEL', 'AMOUNT_MISMATCH'].includes(String(p.gatewayStatus));
 
+/**
+ * What a customer's payment still brings in, by the server's rules: an open dispute counts, a hold
+ * waiting for its refund does not, and money paid to a supplier is not income.
+ */
+export const keptCents = (p: any): number =>
+  ['VENDOR', 'CREDIT_NOTE'].includes(String(p.invoice?.type)) ||
+  !(['COMPLETED', 'PARTIALLY_REFUNDED'].includes(p.status) || (p.status === 'DISPUTED' && p.gatewayStatus === 'DISPUTE_OPEN' && p.paidAt))
+    ? 0
+    : Number(p.amountCents) - Number(p.refundedCents ?? 0) - Number(p.chargebackCents ?? 0);
+
 /** Captured money that can still be returned. */
 export const refundableCents = (p: {
   amountCents?: number;

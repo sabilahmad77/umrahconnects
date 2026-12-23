@@ -22,6 +22,9 @@ import {
   moveBookingMoneyOntoInvoice,
   sameCurrency,
 } from '../bookings/booking-money';
+import { byCurrencyOrder, totalsByCurrency } from '../../common/currency';
+import { saudiToday } from '../../common/saudi-time';
+import { CUSTOMER_INVOICE, invoiceTotals, isOverdueInvoice, overdueInvoice } from './invoice-totals';
 import { LineItemDto } from './dto/finance.dto';
 
 /** Gateways driven by the payments module — refunds/edits must go through it. */
@@ -38,8 +41,6 @@ const INVOICE_TRANSITIONS: Record<string, string[]> = {
   CANCELLED: [],
   VOID: [],
 };
-/** Issued invoices that still expect money. */
-const OPEN_INVOICE_STATUSES = ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'OVERDUE'];
 /** Budget plan lifecycle. COMPLETED and CANCELLED are final. */
 const PLAN_TRANSITIONS: Record<string, string[]> = {
   DRAFT: ['PROPOSED', 'ACCEPTED', 'CANCELLED'],
@@ -148,6 +149,7 @@ export class FinanceService {
       discountCents: Number(inv.discountCents ?? 0),
       totalCents: Number(inv.totalCents ?? 0),
       paidCents: Number(inv.paidCents ?? 0),
+      isOverdue: isOverdueInvoice(inv),
       issuedToEmail:
         address && typeof address === 'object' && typeof address.email === 'string'
           ? address.email
@@ -187,7 +189,9 @@ export class FinanceService {
     const { status, type, search, bookingId, page = 1, limit = 20 } = query;
     const skip = (+page - 1) * +limit;
     const where: Prisma.InvoiceWhereInput = { tenantId };
-    if (status) where.status = status;
+    // "Overdue" finds what is late by its due day too, not only what someone marked.
+    if (status === 'OVERDUE') where.AND = overdueInvoice();
+    else if (status) where.status = status;
     if (type) where.type = type;
     if (bookingId) where.bookingId = bookingId;
     if (search) {
@@ -328,7 +332,7 @@ export class FinanceService {
       totalCents,
       currency,
       // status is server-owned: a new invoice always starts as DRAFT (schema default)
-      issuedAt: issuedAt ? new Date(issuedAt) : new Date(),
+      issuedAt: issuedAt ? new Date(issuedAt) : saudiToday(),
       dueAt: dueAt ? new Date(dueAt) : undefined,
       lineItems: dto.lineItems ?? [],
       notes: dto.notes,
@@ -448,7 +452,7 @@ export class FinanceService {
     return this.normalizeInvoice(
       await this.updateUnchanged(this.prisma, current, {
         status: status as any,
-        issuedAt: new Date(),
+        issuedAt: saudiToday(),
         ...(status === 'PAID' ? { paidAt: new Date() } : {}),
       }),
     );
@@ -580,8 +584,8 @@ export class FinanceService {
         where,
         skip,
         take: +limit,
-        orderBy: { createdAt: 'desc' },
-        include: { invoice: { select: { invoiceRef: true, issuedToName: true } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        include: { invoice: { select: { invoiceRef: true, issuedToName: true, type: true } } },
       }),
       this.prisma.payment.count({ where }),
     ]);
@@ -599,51 +603,14 @@ export class FinanceService {
    * Figures in other currencies are reported separately, never added to it.
    */
   async getSummary(tenantId: string) {
-    const groups = await this.prisma.invoice.groupBy({
-      by: ['status', 'currency'],
-      where: { tenantId },
-      _sum: { totalCents: true, paidCents: true },
-      _count: { _all: true },
-    });
-    const currencies = [...new Set(groups.map((g) => g.currency))];
-    const currency =
-      currencies.includes('SAR') || currencies.length === 0 ? 'SAR' : currencies.sort()[0];
-    const tally = (cur: string) => {
-      const rows = groups.filter((g) => g.currency === cur);
-      const sum = (pick: (g: (typeof rows)[number]) => bigint, statuses?: string[]) =>
-        rows
-          .filter((g) => !statuses || statuses.includes(g.status))
-          .reduce((s, g) => s + pick(g), BigInt(0));
-      const count = (statuses: string[]) =>
-        rows.filter((g) => statuses.includes(g.status)).reduce((s, g) => s + g._count._all, 0);
-      const total = (g: (typeof rows)[number]) => BigInt(g._sum.totalCents ?? 0);
-      const paid = (g: (typeof rows)[number]) => BigInt(g._sum.paidCents ?? 0);
-      return {
-        collected: sum(paid),
-        paidCount: count(['PAID']),
-        outstanding: sum((g) => total(g) - paid(g), OPEN_INVOICE_STATUSES),
-        outstandingCount: count(OPEN_INVOICE_STATUSES),
-        draft: sum(total, ['DRAFT']),
-        draftCount: count(['DRAFT']),
-      };
-    };
-    const main = tally(currency);
+    const [main, ...others] = await invoiceTotals(this.prisma, { tenantId });
     return {
-      currency,
-      paid: { amountCents: Number(main.collected), count: main.paidCount },
-      outstanding: { amountCents: Number(main.outstanding), count: main.outstandingCount },
-      draft: { amountCents: Number(main.draft), count: main.draftCount },
-      otherCurrencies: currencies
-        .filter((c) => c !== currency)
-        .map((c) => {
-          const t = tally(c);
-          return {
-            currency: c,
-            collectedCents: Number(t.collected),
-            outstandingCents: Number(t.outstanding),
-            draftCents: Number(t.draft),
-          };
-        }),
+      currency: main.currency,
+      /** What was collected, and how many invoices are paid in full. */
+      paid: { amountCents: main.collectedCents, count: main.paidCount },
+      outstanding: { amountCents: main.outstandingCents, count: main.outstandingCount },
+      draft: { amountCents: main.draftCents, count: main.draftCount },
+      otherCurrencies: others,
     };
   }
 
@@ -688,7 +655,7 @@ export class FinanceService {
       }
       this.assertInvoiceTransition(current, String(dto.status));
       data.status = dto.status;
-      if (dto.status === 'ISSUED' && !current.issuedAt) data.issuedAt = new Date();
+      if (dto.status === 'ISSUED' && !current.issuedAt) data.issuedAt = saudiToday();
     }
 
     // What was billed is fixed once the invoice is issued: correct a mistake by
@@ -796,7 +763,7 @@ export class FinanceService {
     // Same lifecycle rules as PUT /finance/invoices/:id — PAID / PARTIALLY_PAID are derived from payments.
     this.assertInvoiceTransition(current, status);
     const patch: any = { status };
-    if (status === 'ISSUED' && !current.issuedAt) patch.issuedAt = new Date();
+    if (status === 'ISSUED' && !current.issuedAt) patch.issuedAt = saudiToday();
     if (FinanceService.closes(status)) {
       return this.normalizeInvoice(await this.closeInvoice(tenantId, current, patch, actor));
     }
@@ -1039,22 +1006,11 @@ export class FinanceService {
 
   // ── Finance Manager dashboard stats ────────────────────────────────────
   async getDashboardStats(tenantId: string) {
-    const summary = await this.getSummary(tenantId);
-    const currency = summary.currency;
-    const [
-      partialCount,
-      overdueCount,
-      sentCount,
-      recentPayments,
-      financedBookings,
-      plans,
-      marketplace,
-    ] = await Promise.all([
-      this.prisma.invoice.count({ where: { tenantId, status: 'PARTIALLY_PAID' as any, currency } }),
-      this.prisma.invoice.count({ where: { tenantId, status: 'OVERDUE' as any, currency } }),
-      this.prisma.invoice.count({
-        where: { tenantId, status: { in: ['ISSUED', 'SENT'] as any }, currency },
-      }),
+    const customer = { tenantId, ...CUSTOMER_INVOICE };
+    const [summary, statuses, overdue, recentPayments, financedBookings, plans, marketplace] = await Promise.all([
+      this.getSummary(tenantId),
+      this.prisma.invoice.groupBy({ by: ['status'], where: customer, _count: { _all: true } }),
+      this.prisma.invoice.count({ where: { ...customer, ...overdueInvoice() } }),
       this.prisma.payment.findMany({
         where: { tenantId },
         orderBy: { createdAt: 'desc' },
@@ -1062,39 +1018,75 @@ export class FinanceService {
         include: { invoice: { select: { invoiceRef: true, issuedToName: true } } },
       }),
       this.prisma.invoice.count({ where: { tenantId, bookingId: { not: null } } }),
-      this.prisma.budgetPlan.findMany({
+      this.prisma.budgetPlan.groupBy({
+        by: ['status', 'currency'],
         where: { tenantId },
-        select: { status: true, commissionCents: true, currency: true },
+        _sum: { commissionCents: true },
+        _count: { _all: true },
       }),
-      // Card payments travelers made for this organization's marketplace bookings.
-      this.prisma.payment.aggregate({
+      // Card payments travelers made for this organization's marketplace bookings. Money under an
+      // open dispute is still here; a hold waiting for its refund never counted (payment-money.ts).
+      this.prisma.payment.groupBy({
+        by: ['currency'],
         where: {
           tenantId,
-          currency,
           listingBookingId: { not: null },
-          status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED'] as any },
+          OR: [
+            { status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED'] } },
+            { status: 'DISPUTED', gatewayStatus: 'DISPUTE_OPEN', paidAt: { not: null } },
+          ],
         },
         _sum: NET_SUM,
         _count: { _all: true },
       }),
     ]);
-    const activeBudgetPlans = plans.filter((p) =>
-      ['PROPOSED', 'ACCEPTED'].includes(p.status),
-    ).length;
-    const commissionEarned = plans
-      .filter((p) => ['ACCEPTED', 'COMPLETED'].includes(p.status) && p.currency === currency)
-      .reduce((s, p) => s + Number(p.commissionCents), 0);
+    const invoices = (...wanted: string[]) =>
+      statuses.filter((g) => wanted.includes(g.status)).reduce((n, g) => n + g._count._all, 0);
+    const invoiceCounts = {
+      draft: invoices('DRAFT'),
+      sent: invoices('ISSUED', 'SENT'),
+      partial: invoices('PARTIALLY_PAID'),
+      paid: invoices('PAID'),
+      overdue,
+    };
+    const planCount = (...wanted: string[]) =>
+      plans.filter((p) => !wanted.length || wanted.includes(p.status)).reduce((n, p) => n + p._count._all, 0);
+    const commission = totalsByCurrency(
+      plans
+        .filter((p) => ['ACCEPTED', 'COMPLETED'].includes(p.status))
+        .map((p) => ({ currency: p.currency, cents: p._sum.commissionCents, count: p._count._all })),
+    );
+    const received = totalsByCurrency(
+      marketplace.map((m) => ({ currency: m.currency, cents: netCents(m._sum), count: m._count._all })),
+    );
+    const inCurrency = (totals: typeof commission, currency: string) =>
+      totals.find((t) => t.currency === currency) ?? { amountCents: 0, count: 0 };
+    const invoiced = new Map(summary.otherCurrencies.map((c) => [c.currency, c]));
+    const others = [...new Set([...invoiced.keys(), ...commission.map((c) => c.currency), ...received.map((m) => m.currency)])]
+      .filter((c) => c !== summary.currency)
+      .sort(byCurrencyOrder);
     return {
       ...summary,
-      partialCount,
-      overdueCount,
-      sentCount,
+      otherCurrencies: others.map((currency) => ({
+        collectedCents: 0,
+        outstandingCents: 0,
+        draftCents: 0,
+        ...invoiced.get(currency),
+        currency,
+        commissionCents: inCurrency(commission, currency).amountCents,
+        marketplaceCents: inCurrency(received, currency).amountCents,
+      })),
+      /** In every currency: these are numbers of invoices, not money. */
+      invoiceCounts,
+      partialCount: invoiceCounts.partial,
+      overdueCount: invoiceCounts.overdue,
+      sentCount: invoiceCounts.sent,
       financedBookings,
-      budgetPlans: { total: plans.length, active: activeBudgetPlans },
-      commissionEarnedCents: commissionEarned,
+      budgetPlans: { total: planCount(), active: planCount('PROPOSED', 'ACCEPTED') },
+      commissionEarnedCents: inCurrency(commission, summary.currency).amountCents,
       marketplace: {
-        amountCents: Number(netCents(marketplace._sum)),
-        count: marketplace._count._all,
+        amountCents: inCurrency(received, summary.currency).amountCents,
+        count: inCurrency(received, summary.currency).count,
       },
       recentTransactions: recentPayments.map((p: any) => ({
         id: p.id,

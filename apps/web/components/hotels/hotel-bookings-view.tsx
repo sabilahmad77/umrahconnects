@@ -17,9 +17,10 @@ import { downloadCsv } from '@/components/dashboard/csv';
 import { cn } from '@/lib/utils';
 import { FormField } from './hotel-form';
 import { BookingStatusBadge, ModalFooter, ModalHeader, humanize, sar, shortDate } from './hotel-ui';
+import { saudiDate } from '@/lib/saudi-time';
+import { hotelBookingRows } from '@/lib/export-rows';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const today = () => new Date().toISOString().slice(0, 10);
 
 export function HotelBookingsView() {
   const params = useSearchParams();
@@ -79,14 +80,7 @@ export function HotelBookingsView() {
     setExporting(true);
     try {
       const all = await fetchAllHotelBookings(filter);
-      downloadCsv(`hotel-bookings-${today()}.csv`, [
-        ['Guest', 'Email', 'Phone', 'Hotel', 'Room', 'Check-in', 'Check-out', 'Guests', 'Source', 'Status', 'Amount'],
-        ...all.map((b: any) => [
-          b.guestName, b.guestEmail ?? '', b.guestPhone ?? '', b.hotel?.name ?? '', b.room?.roomNumber ?? '',
-          b.checkIn?.slice(0, 10) ?? '', b.checkOut?.slice(0, 10) ?? '', b.guests, b.source, b.status,
-          (b.totalAmountCents / 100).toFixed(2),
-        ]),
-      ]);
+      downloadCsv(`hotel-bookings-${saudiDate()}.csv`, hotelBookingRows(all));
     } catch (e) {
       toast.error(apiErrorMessage(e, 'The bookings could not be exported.'));
     } finally {
@@ -299,7 +293,7 @@ function BookingModal({ booking, onClose, defaultHotelId }: { booking?: any; onC
                 {roomChoices.map((r: any) => <option key={r.id} value={r.id}>Room {r.roomNumber} · sleeps {r.capacity}{r.status === 'MAINTENANCE' ? ' · maintenance' : ''}</option>)}
               </Select>
             )}</FormField>
-            <FormField label="Amount (SAR)" error={err.amount}>{(p) => <Input {...p} type="number" min={0} step="0.01" value={form.amount} onChange={set('amount')} />}</FormField>
+            <FormField label={`Amount (${booking?.currency ?? 'SAR'})`} error={err.amount}>{(p) => <Input {...p} type="number" min={0} step="0.01" value={form.amount} onChange={set('amount')} />}</FormField>
             {!booking && (
               <FormField label="Record as">{(p) => (
                 <Select {...p} value={form.status} onChange={set('status')}>

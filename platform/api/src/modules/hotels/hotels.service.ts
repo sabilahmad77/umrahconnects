@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { leadingTotal } from '../../common/currency';
+import { saudiToday } from '../../common/saudi-time';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertAllOwned, findOwned, requireId } from '../../common/tenant-scope';
 import {
@@ -28,11 +30,6 @@ function assertStayDates(checkIn: Date, checkOut: Date) {
 }
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
-const startOfToday = () => {
-  const d = new Date();
-  d.setUTCHours(0, 0, 0, 0);
-  return d;
-};
 const sameText = (a?: string | null, b?: string | null) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
 
 const serializeRoomType = (rt: any) => ({
@@ -168,7 +165,7 @@ export class HotelsService {
   /** Bookings that still hold a room from today on (they block archiving). */
   private upcomingHolds(tenantId: string, where: Prisma.HotelBookingWhereInput) {
     return this.prisma.hotelBooking.count({
-      where: { ...where, tenantId, status: { in: ROOM_HOLDING_STATUSES }, checkOut: { gt: startOfToday() } },
+      where: { ...where, tenantId, status: { in: ROOM_HOLDING_STATUSES }, checkOut: { gt: saudiToday() } },
     });
   }
 
@@ -895,7 +892,7 @@ export class HotelsService {
 
   // ── Hotel Owner dashboard stats ────────────────────────────────────────
   async getStats(tenantId: string) {
-    const today = startOfToday();
+    const today = saudiToday();
     const in7days = new Date(today);
     in7days.setUTCDate(in7days.getUTCDate() + 7);
 
@@ -911,8 +908,9 @@ export class HotelsService {
       this.prisma.hotelBooking.groupBy({ by: ['status'], where: { tenantId }, _count: { _all: true } }),
       // What was booked, not what was paid: no payment is linked to hotel bookings (F13) —
       // money is recorded as Finance invoices.
-      this.prisma.hotelBooking.aggregate({
-        where: { tenantId, currency: 'SAR', status: { not: 'CANCELLED' } },
+      this.prisma.hotelBooking.groupBy({
+        by: ['currency'],
+        where: { tenantId, status: { not: 'CANCELLED' } },
         _sum: { totalAmountCents: true },
         _count: { _all: true },
       }),
@@ -928,6 +926,7 @@ export class HotelsService {
       }),
     ]);
 
+    const bookedValue = leadingTotal(booked.map((g) => ({ currency: g.currency, cents: g._sum.totalAmountCents, count: g._count._all })));
     const rooms = this.roomFigures(allRooms);
     const withStatus = (status: string) => bookingsByStatus.find((g) => g.status === status)?._count._all ?? 0;
 
@@ -950,7 +949,8 @@ export class HotelsService {
         booked: rooms.bookedRooms, maintenance: rooms.maintenanceRooms,
       },
       occupancyRate: rooms.occupancy,
-      bookedValue: { amountCents: Number(booked._sum.totalAmountCents ?? 0), count: booked._count._all, currency: 'SAR' },
+      bookedValue: bookedValue.main,
+      otherBookedValue: bookedValue.others,
       bookings: {
         total: bookingsByStatus.reduce((sum, g) => sum + g._count._all, 0),
         pending: withStatus('PENDING'),
