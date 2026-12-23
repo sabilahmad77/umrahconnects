@@ -138,7 +138,8 @@ export const ROUTE_RULES: Readonly<Record<string, RouteRule>> = {
   // A traveler's own journey. The API scopes these to the caller; for anyone
   // else they are empty pages, so they are not offered.
   '/my-offers': { all: ['marketplace:listing:read'], audience: ['traveler'] },
-  '/my-bookings': { all: ['marketplace:listing:read'], audience: ['traveler'] },
+  // Organizations book listings too, and their notices link here.
+  '/my-bookings': { all: ['marketplace:listing:read'], audience: ['traveler', 'organization'] },
   '/travel-plan': { all: ['marketplace:listing:read'], audience: ['traveler'] },
 };
 
@@ -378,7 +379,7 @@ const LAYOUTS: Record<DashboardType, NavSection[]> = {
 };
 
 /** Every account's own entries, listed last in any menu that does not already have an Account section. */
-const ACCOUNT: NavSection = { section: 'Account', items: [item('notifications', 'Notifications', '/notifications'), item('team', 'Team', '/team')] };
+const ACCOUNT: NavSection = { section: 'Account', items: [item('notifications', 'Notifications', '/notifications'), item('myBookings', 'My marketplace bookings', '/my-bookings'), item('team', 'Team', '/team')] };
 
 /**
  * Organization areas an account can reach through a capability its own

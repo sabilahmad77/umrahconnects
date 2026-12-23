@@ -64,7 +64,7 @@ export const MODULE_RULES: Readonly<Record<ModuleKey, Rule>> = {
   reports: { all: ['reporting:report:read'] },
   financeReports: { all: ['finance:report:read'] },
   marketplace: { all: ['marketplace:listing:read'] },
-  myBookings: { all: ['marketplace:listing:read'], audience: ['traveler'] },
+  myBookings: { all: ['marketplace:listing:read'], audience: ['traveler', 'organization'] },
   myTrips: { all: ['marketplace:listing:read'], audience: ['traveler'] },
   requests: { all: ['marketplace:listing:read'] },
   myListings: { all: ['marketplace:listing:read', 'marketplace:listing:manage'] },

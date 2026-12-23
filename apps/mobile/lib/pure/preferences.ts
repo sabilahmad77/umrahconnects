@@ -7,9 +7,9 @@ export const CATEGORIES = [
   { key: 'community', label: 'Community activity', text: 'Comments, replies and reactions on your posts.' },
   { key: 'connections', label: 'Connections', text: 'Connection requests and accepted requests.' },
   { key: 'messages', label: 'Messages', text: 'New direct messages.' },
-  { key: 'groups', label: 'Groups', text: 'Invitations to join a group.' },
-  { key: 'requests', label: 'Requests and offers', text: 'Marketplace inquiries, offers and their decisions.' },
-  { key: 'bookings', label: 'Bookings and payments', text: 'New bookings, status changes and received payments.' },
+  { key: 'groups', label: 'Groups', text: 'Invitations, new dates and cancellations of trip groups.' },
+  { key: 'requests', label: 'Requests and offers', text: 'Marketplace inquiries, offers, quotes and their decisions.' },
+  { key: 'bookings', label: 'Bookings and payments', text: 'New bookings, changes to your bookings, payments and refunds.' },
   { key: 'visa', label: 'Visa updates', text: 'Visa requests and status changes.' },
 ] as const;
 export type NotificationCategory = (typeof CATEGORIES)[number]['key'];
