@@ -1,5 +1,6 @@
 'use client';
 
+import { COMPANY } from '@/lib/company';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button, Drawer, Input  } from '@/components/ui/system';
@@ -131,7 +132,7 @@ export function PublicFooter() {
         </div>
         <div className="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-            <span className="text-[12px] text-white/55">© 2026 Umrah Connect. All rights reserved.</span>
+            <span className="text-[12px] text-white/55">© 2026 Umrah Connect. A venture of <a href={COMPANY.website} target="_blank" rel="noopener noreferrer" className="underline hover:text-white">{COMPANY.group}</a>. All rights reserved.</span>
             <Link href="/privacy" className="text-[12px] text-white/55 hover:text-white">Privacy Policy</Link>
             <Link href="/terms" className="text-[12px] text-white/55 hover:text-white">Terms of Service</Link>
             <Link href="/account/delete" className="text-[12px] text-white/55 hover:text-white">Delete account</Link>

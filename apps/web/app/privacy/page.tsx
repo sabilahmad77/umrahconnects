@@ -1,18 +1,18 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { PublicShell } from '@/components/public/public-chrome';
+import { COMPANY } from '@/lib/company';
 
 export const metadata = { title: 'Privacy Policy — Umrah Connect' };
 
-// Every statement here must stay true of the code (C13, Play User Data policy). The
-// [FOUNDER: …] markers are facts only the owner can supply; they are not legal advice.
+// Every statement here must stay true of the code (C13, Play User Data policy).
 type Section = { h: string; p?: string[]; list?: string[]; after?: ReactNode };
 
 const SECTIONS: Section[] = [
   {
     h: '1. Who runs Umrah Connect',
     p: [
-      'Umrah Connect is operated by [FOUNDER: legal entity name], [FOUNDER: registered address]. On Google Play the developer is listed as VentraM Tech.',
+      `Umrah Connect is a venture of ${COMPANY.legalName} (part of ${COMPANY.group}), ${COMPANY.address}. On Google Play the developer is listed as VentraM Tech.`,
       'Travel operators who use Umrah Connect decide what they record about their own travelers. For those records the operator is responsible for the data, and we process it on their behalf.',
     ],
   },
@@ -47,11 +47,11 @@ const SECTIONS: Section[] = [
     h: '5. Service providers we use',
     list: [
       'Website hosting: Vercel.',
-      'Application server and database: [FOUNDER: hosting provider and region of the API server].',
+      'Application server and database: Hostinger.',
       'File storage for uploaded documents and images: Cloudflare R2. Documents are private; each one opens through a link that expires after a few minutes.',
       'Card payments on the website: Stripe.',
       'Sign in with Google: Google.',
-      'Email delivery: [FOUNDER: email provider].',
+      'Email delivery: Hostinger.',
     ],
   },
   {
@@ -68,7 +68,8 @@ const SECTIONS: Section[] = [
     after: (
       <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
         The steps are also on the <Link href="/account/delete" className="font-medium text-brand-600 underline">account deletion page</Link>, which you can open without signing in.
-        What is kept after deletion, and for how long: [FOUNDER: records kept for legal or accounting reasons, such as invoices and payments, and the retention period].
+        Your name, email, phone number, password, profile details and uploaded files are removed. Booking, invoice, payment and security records stay, with your name and
+        contact details removed from marketplace bookings and inquiries. Posts, comments and messages stay under the name “Deleted user”.
         Traveler records that an operator holds about you belong to that operator; ask them to delete or correct them.
       </p>
     ),
@@ -76,7 +77,7 @@ const SECTIONS: Section[] = [
   {
     h: '8. Retention',
     p: [
-      'We keep account information while your account exists. Booking, invoice and payment records are kept as needed for accounting and legal obligations: [FOUNDER: retention periods]. Security logs are kept to protect accounts: [FOUNDER: retention period].',
+      'We keep account information while your account exists. Booking, invoice and payment records are kept for as long as the tax, accounting and other laws that apply to us or to the travel operator require. Security logs are kept for as long as they are needed to protect accounts and investigate misuse.',
     ],
   },
   {
@@ -87,7 +88,7 @@ const SECTIONS: Section[] = [
   },
   {
     h: '10. Contact',
-    p: ['For privacy questions or requests, email [FOUNDER: privacy contact address].'],
+    p: [`For privacy questions or requests, email ${COMPANY.email}.`],
   },
 ];
 

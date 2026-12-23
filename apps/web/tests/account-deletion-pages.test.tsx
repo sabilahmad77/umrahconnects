@@ -97,9 +97,11 @@ describe('privacy policy states what is collected (C13)', () => {
   it('names the service providers and the deletion steps', () => {
     for (const fact of ['Vercel', 'Cloudflare R2', 'Stripe', 'Google', '“Delete account”', 'href="/account/delete"']) expect(html()).toContain(fact);
   });
-  it('leaves owner-only facts as visible markers instead of guessing them', () => {
-    expect(html()).toContain('[FOUNDER: legal entity name]');
-    expect(html()).toContain('[FOUNDER: privacy contact address]');
+  it('names the company and a contact address, and no public page still has a placeholder', () => {
+    expect(html()).toContain('VentraM Software Development FZCO');
+    expect(html()).toContain('Dubai Silicon Oasis');
+    expect(html()).toContain('info@ventramgroup.com');
+    for (const page of ['app/privacy/page.tsx', 'app/account/delete/page.tsx', 'app/terms/page.tsx', 'app/contact/page.tsx']) expect(read(page)).not.toContain('[FOUNDER');
     expect(html()).not.toContain('through the Contact page');
   });
 });

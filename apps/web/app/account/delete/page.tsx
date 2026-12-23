@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { PublicShell } from '@/components/public/public-chrome';
+import { COMPANY } from '@/lib/company';
 
 export const metadata = { title: 'Delete your account — Umrah Connect' };
 
@@ -43,8 +44,14 @@ export default function AccountDeletionPage() {
 
         <h2 className="font-heading font-bold text-lg text-gray-900 mt-8">What is deleted and what is kept</h2>
         <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
-          [FOUNDER: what the deletion removes or anonymises, which records are kept for legal or accounting reasons, such
-          as invoices and payments, and for how long.]
+          Deleted: your name, email address, phone number, password, linked Google account, profile details, preferences
+          and the files you uploaded.
+        </p>
+        <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
+          Kept: booking, invoice, payment and refund records, for as long as the tax, accounting and other laws that apply to
+          us or to the travel operator require, and security logs needed to protect accounts. Your name and contact details
+          are removed from marketplace bookings and inquiries. Posts, comments and messages you sent stay visible under the
+          name “Deleted user”; delete them first if you do not want them kept.
         </p>
         <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
           A travel operator may hold a traveler record about you, for example passport details entered for your trip. That
@@ -54,7 +61,8 @@ export default function AccountDeletionPage() {
         <h2 className="font-heading font-bold text-lg text-gray-900 mt-8">Can’t sign in?</h2>
         <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
           <Link href="/forgot-password" className="font-medium text-brand-600 underline">Reset your password</Link>, then
-          follow the steps above. For any other deletion request, email [FOUNDER: privacy contact address]. See also our{' '}
+          follow the steps above. For any other deletion request, email{' '}
+          <a href={`mailto:${COMPANY.email}`} className="font-medium text-brand-600 underline">{COMPANY.email}</a>. See also our{' '}
           <Link href="/privacy" className="font-medium text-brand-600 underline">Privacy Policy</Link>.
         </p>
       </section>
