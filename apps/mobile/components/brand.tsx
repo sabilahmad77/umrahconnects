@@ -2,6 +2,7 @@ import React, { ReactNode, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronLeft } from 'lucide-react-native';
+import { testId } from '@/lib/pure/test-id';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
@@ -27,7 +28,7 @@ export function GreenHeader({
     <SafeAreaView edges={['top']} style={{ backgroundColor: colors.brand500 }}>
       <View style={gh.row}>
         {onBack ? (
-          <Pressable onPress={onBack} hitSlop={10} style={gh.iconBtn} accessibilityRole="button" accessibilityLabel="Go back">
+          <Pressable testID="header-back" onPress={onBack} hitSlop={10} style={gh.iconBtn} accessibilityRole="button" accessibilityLabel="Go back">
             <ChevronLeft color={colors.white} size={24} />
           </Pressable>
         ) : <View style={gh.iconBtn} />}
@@ -56,7 +57,7 @@ export function SegmentedTabs<T extends string>({
       {tabs.map((t) => {
         const active = t.key === value;
         return (
-          <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected: active }} style={st.tab} onPress={() => onChange(t.key)}>
+          <Pressable key={t.key} testID={testId('tab', t.key)} accessibilityRole="tab" accessibilityState={{ selected: active }} style={st.tab} onPress={() => onChange(t.key)}>
             <Text style={[st.label, active && st.labelActive]}>{t.label}</Text>
             <View style={[st.underline, active && st.underlineActive]} />
           </Pressable>
@@ -83,7 +84,7 @@ export function ChipTabs<T extends string>({
       {tabs.map((t) => {
         const active = t.key === value;
         return (
-          <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => onChange(t.key)} style={[ct.chip, active && ct.chipActive]}>
+          <Pressable key={t.key} testID={testId('tab', t.key)} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => onChange(t.key)} style={[ct.chip, active && ct.chipActive]}>
             <Text style={[ct.label, active && ct.labelActive]}>{t.label}</Text>
           </Pressable>
         );
@@ -159,10 +160,11 @@ const cti = StyleSheet.create({
 
 // ── Primary / secondary buttons (deep green pill) ────────────────────────────
 export function PrimaryButton({
-  title, onPress, loading, disabled, left, style,
-}: { title: string; onPress?: () => void; loading?: boolean; disabled?: boolean; left?: ReactNode; style?: ViewStyle }) {
+  title, onPress, loading, disabled, left, style, testID,
+}: { title: string; testID?: string; onPress?: () => void; loading?: boolean; disabled?: boolean; left?: ReactNode; style?: ViewStyle }) {
   return (
     <Pressable
+      testID={testID ?? testId('button', title)}
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}

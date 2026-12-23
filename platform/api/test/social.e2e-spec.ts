@@ -301,6 +301,8 @@ describe('social: posts, comments, replies, reactions, saves, follows, connectio
   describe('follows', () => {
     it('following reveals followers-only posts; counts are live', async () => {
       const accountA = await ok(w.travelerA, 'get', '/social/accounts/me');
+      // Other files follow this account too.
+      await ctx.prisma.follow.deleteMany({ where: { followedId: accountA.id } });
       const fp = await post(w.travelerA, { content: `followers only ${uniq()}`, visibility: 'FOLLOWER_SET' });
       expect((await call(w.travelerB, 'get', `/social/posts/${fp.id}`)).status).toBe(404);
       expect(await ok(w.travelerB, 'post', `/social/accounts/${accountA.id}/follow`)).toEqual({ following: true, followerCount: 1 });

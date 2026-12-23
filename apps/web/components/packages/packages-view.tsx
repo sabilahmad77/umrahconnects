@@ -85,8 +85,8 @@ export function PackagesView() {
         catch (e: any) { toast.error(apiErrorMessage(e, 'Could not create package')); }
       }} pending={create.isPending} />}
       {editing && canManage && <PackageModal key={editing.id} initial={editing} onClose={() => setEditing(null)} onSave={async (dto) => {
-        try { await update.mutateAsync({ id: editing.id, ...dto }); toast.success('Package saved'); setEditing(null); }
-        catch (e: any) { toast.error(apiErrorMessage(e, 'Could not save the package')); }
+        try { await update.mutateAsync({ id: editing.id, rowVersion: editing.rowVersion, ...dto }); toast.success('Package saved'); setEditing(null); }
+        catch (e: any) { void refetch(); toast.error(apiErrorMessage(e, 'Could not save the package')); }
       }} pending={update.isPending} />}
     </div>
   );

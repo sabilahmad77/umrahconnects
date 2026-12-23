@@ -7,6 +7,7 @@ import {
   moderationActions, REPORT_NOTE_MAX, REPORT_REASONS, reportBody, reportTitle, type ReportReason, type ReportTarget,
 } from '@/lib/pure/moderation';
 import { useBlockUser, useReport } from '@/hooks/use-api';
+import { testId } from '@/lib/pure/test-id';
 import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
 import { Text, TextInput } from '@/components/Type';
 
@@ -71,18 +72,18 @@ export function ModerationSheet({ target, onClose }: { target: ModerationTarget 
           <Pressable style={s.sheet} onPress={() => undefined} accessible={false}>
             <View style={s.head}>
               <Text style={s.title}>{step === 'report' ? reportTitle(target.type) : 'Options'}</Text>
-              <Pressable onPress={close} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close"><X color={colors.gray500} size={20} /></Pressable>
+              <Pressable testID="moderation-close" onPress={close} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close"><X color={colors.gray500} size={20} /></Pressable>
             </View>
 
             {step === 'menu' ? (
               <View style={{ gap: spacing.sm }}>
                 {actions.report ? (
-                  <Pressable style={s.option} onPress={() => setStep('report')} accessibilityRole="button">
+                  <Pressable testID="moderation-report" style={s.option} onPress={() => setStep('report')} accessibilityRole="button">
                     <Flag color={colors.red600} size={18} /><Text style={s.optionText}>{reportTitle(target.type)}</Text>
                   </Pressable>
                 ) : null}
                 {actions.block ? (
-                  <Pressable style={s.option} onPress={() => confirmBlock(actions.block!)} disabled={block.isPending} accessibilityRole="button">
+                  <Pressable testID="moderation-block" style={s.option} onPress={() => confirmBlock(actions.block!)} disabled={block.isPending} accessibilityRole="button">
                     <Ban color={colors.red600} size={18} /><Text style={s.optionText}>Block {who}</Text>
                   </Pressable>
                 ) : null}
@@ -92,14 +93,14 @@ export function ModerationSheet({ target, onClose }: { target: ModerationTarget 
               <View style={{ gap: spacing.sm }}>
                 <Text style={s.meta}>Why are you reporting this?</Text>
                 {REPORT_REASONS.map((r) => (
-                  <Pressable key={r.key} onPress={() => setReason(r.key)} style={[s.reason, reason === r.key && s.reasonOn]}
+                  <Pressable key={r.key} testID={testId('reason', r.key)} onPress={() => setReason(r.key)} style={[s.reason, reason === r.key && s.reasonOn]}
                     accessibilityRole="radio" accessibilityState={{ selected: reason === r.key }}>
                     <Text style={[s.reasonText, reason === r.key && { color: colors.brand700 }]}>{r.label}</Text>
                   </Pressable>
                 ))}
-                <TextInput value={note} onChangeText={setNote} placeholder="Add details (optional)" placeholderTextColor={colors.gray400}
+                <TextInput testID="report-details" value={note} onChangeText={setNote} placeholder="Add details (optional)" placeholderTextColor={colors.gray400}
                   maxLength={REPORT_NOTE_MAX} multiline style={s.note} accessibilityLabel="Report details" />
-                <Pressable onPress={sendReport} disabled={!reason || report.isPending} style={[s.submit, (!reason || report.isPending) && { opacity: 0.6 }]} accessibilityRole="button">
+                <Pressable testID="report-send" onPress={sendReport} disabled={!reason || report.isPending} style={[s.submit, (!reason || report.isPending) && { opacity: 0.6 }]} accessibilityRole="button">
                   {report.isPending ? <ActivityIndicator color={colors.white} /> : <Text style={s.submitText}>Send report</Text>}
                 </Pressable>
               </View>

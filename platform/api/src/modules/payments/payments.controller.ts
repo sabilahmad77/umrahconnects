@@ -5,6 +5,7 @@ import {
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { PaymentsService } from './payments.service';
+import { ReceiptsService } from './receipts.service';
 import { RbacService } from '../rbac/rbac.service';
 import { TenantId, CurrentUser } from '../../common/decorators/tenant.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
@@ -22,6 +23,7 @@ export class PaymentsController {
   constructor(
     private readonly service: PaymentsService,
     private readonly rbac: RbacService,
+    private readonly receipts: ReceiptsService,
   ) {}
 
   /**
@@ -119,6 +121,14 @@ export class PaymentsController {
   @ApiOperation({ summary: 'Status of your own checkout (reconciled with the provider)' })
   async checkoutStatus(@CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string) {
     return { success: true, data: await this.service.checkoutStatus(user, id) };
+  }
+
+  @ApiBearerAuth()
+  @Get('receipts/:listingBookingId')
+  @AnyAuthenticated()
+  @ApiOperation({ summary: 'Receipt of your own marketplace booking: what was paid and what came back' })
+  async receipt(@CurrentUser() user: Principal, @Param('listingBookingId', ParseUUIDPipe) id: string) {
+    return { success: true, data: await this.receipts.forTraveler(user.sub, id) };
   }
 
   @ApiBearerAuth()

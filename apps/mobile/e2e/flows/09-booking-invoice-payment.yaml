@@ -1,0 +1,192 @@
+appId: com.umrahconnects.mobile
+name: Booking, invoice and recorded payment
+tags:
+  - smoke
+  - money
+env:
+  PACKAGE: "E2E trip ${MAESTRO_RUN}"
+  LAST: "Payer${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_ADMIN_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_ADMIN_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-packages"
+- extendedWaitUntil:
+    visible:
+      id: button-new-package
+    timeout: 30000
+- tapOn:
+    id: button-new-package
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-name"
+      TEXT: "${PACKAGE}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-price-per-adult-in-sar"
+      TEXT: "1200"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: ".*${PACKAGE}.*"
+    timeout: 30000
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-pilgrims-crm"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-first-name"
+      TEXT: "Omar"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-last-name"
+      TEXT: "${LAST}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-passport-number"
+      TEXT: "E3${MAESTRO_RUN}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-date-of-birth"
+      TEXT: "1985-02-10"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-nationality"
+      TEXT: "PK"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "option-gender-male"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-bookings"
+- extendedWaitUntil:
+    visible:
+      id: button-new-booking
+    timeout: 30000
+- tapOn:
+    id: button-new-booking
+- runFlow:
+    file: ../steps/pick.yaml
+    env:
+      ID: "pick-package"
+      NAME: "${PACKAGE}"
+- runFlow:
+    file: ../steps/pick.yaml
+    env:
+      ID: "pick-lead-traveler"
+      NAME: "${LAST}"
+      SEARCH: "yes"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-departure"
+      TEXT: "${MAESTRO_START}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-return"
+      TEXT: "${MAESTRO_END}"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible:
+      id: button-move-to-confirmed
+    timeout: 30000
+- assertVisible: ".*${PACKAGE}.*"
+- tapOn:
+    id: button-move-to-confirmed
+- extendedWaitUntil:
+    notVisible:
+      id: button-move-to-confirmed
+    timeout: 30000
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-edit"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-notes"
+      TEXT: "Checked by the device test"
+      MULTILINE: "yes"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-create-invoice"
+- extendedWaitUntil:
+    visible:
+      id: button-issue-invoice
+    timeout: 30000
+- tapOn:
+    id: button-issue-invoice
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "The amounts are fixed once.*"
+      BUTTON: "Issue invoice"
+- extendedWaitUntil:
+    visible:
+      id: button-record-payment
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Payments \\(0\\)"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: button-record-payment
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: button-record-payment
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-amount-in-sar"
+      TEXT: "500"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-reference"
+      TEXT: "E2E-${MAESTRO_RUN}"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "Payments \\(1\\)"
+    timeout: 30000
+- scrollUntilVisible:
+    element: ".*700.*"
+    direction: UP
+    timeout: 30000
+# The money also shows on the booking.
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-bookings"
+- extendedWaitUntil:
+    visible:
+      id: button-new-booking
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Paid.*500.*"
+    timeout: 30000

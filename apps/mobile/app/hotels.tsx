@@ -100,7 +100,7 @@ function HotelsScreen() {
       />
 
       {canManage ? (
-        <Pressable style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Add hotel">
+        <Pressable testID="add" style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Add hotel">
           <Plus color={colors.white} size={24} />
         </Pressable>
       ) : null}
