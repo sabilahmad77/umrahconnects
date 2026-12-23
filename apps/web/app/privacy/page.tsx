@@ -5,14 +5,16 @@ import { COMPANY } from '@/lib/company';
 
 export const metadata = { title: 'Privacy Policy — Umrah Connect' };
 
-// Every statement here must stay true of the code (C13, Play User Data policy).
+// Every statement here must stay true of the code (C13, Play User Data policy). What deletion
+// removes and keeps mirrors platform/api/src/modules/auth/account-deletion.service.ts. Nothing
+// purges kept records on a schedule, so no fixed period is promised. Not legal advice.
 type Section = { h: string; p?: string[]; list?: string[]; after?: ReactNode };
 
 const SECTIONS: Section[] = [
   {
     h: '1. Who runs Umrah Connect',
     p: [
-      `Umrah Connect is a venture of ${COMPANY.legalName} (part of ${COMPANY.group}), ${COMPANY.address}. On Google Play the developer is listed as VentraM Tech.`,
+      `Umrah Connect is a product of ${COMPANY.legalName}, ${COMPANY.address}, which operates the service. On Google Play the developer is listed as ${COMPANY.playDeveloper}.`,
       'Travel operators who use Umrah Connect decide what they record about their own travelers. For those records the operator is responsible for the data, and we process it on their behalf.',
     ],
   },
@@ -68,8 +70,7 @@ const SECTIONS: Section[] = [
     after: (
       <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
         The steps are also on the <Link href="/account/delete" className="font-medium text-brand-600 underline">account deletion page</Link>, which you can open without signing in.
-        Your name, email, phone number, password, profile details and uploaded files are removed. Booking, invoice, payment and security records stay, with your name and
-        contact details removed from marketplace bookings and inquiries. Posts, comments and messages stay under the name “Deleted user”.
+        That page also lists what is removed and what is kept.
         Traveler records that an operator holds about you belong to that operator; ask them to delete or correct them.
       </p>
     ),
@@ -77,7 +78,8 @@ const SECTIONS: Section[] = [
   {
     h: '8. Retention',
     p: [
-      'We keep account information while your account exists. Booking, invoice and payment records are kept for as long as the tax, accounting and other laws that apply to us or to the travel operator require. Security logs are kept for as long as they are needed to protect accounts and investigate misuse.',
+      'We keep account information while your account exists. After you delete it, booking, invoice and payment records are kept for as long as accounting and legal obligations or an open dispute require, and security logs for as long as they are needed to protect accounts and investigate misuse.',
+      `There is no fixed date on which these kept records are deleted automatically. You can ask us to review or delete what we still hold about you by emailing ${COMPANY.email}.`,
     ],
   },
   {

@@ -23,6 +23,9 @@ vi.mock('../hooks/use-auth', () => ({
 import SettingsPage from '../app/(dashboard)/settings/page';
 import AccountDeletionPage from '../app/account/delete/page';
 import PrivacyPage from '../app/privacy/page';
+import TermsPage from '../app/terms/page';
+import AboutPage from '../app/about/page';
+import { COMPANY } from '../lib/company';
 import { DeleteAccountSection } from '../components/settings/delete-account';
 import { PublicFooter } from '../components/public/public-chrome';
 import { Sidebar } from '../components/layout/sidebar';
@@ -97,12 +100,26 @@ describe('privacy policy states what is collected (C13)', () => {
   it('names the service providers and the deletion steps', () => {
     for (const fact of ['Vercel', 'Cloudflare R2', 'Stripe', 'Google', '“Delete account”', 'href="/account/delete"']) expect(html()).toContain(fact);
   });
-  it('names the company and a contact address, and no public page still has a placeholder', () => {
-    expect(html()).toContain('VentraM Software Development FZCO');
-    expect(html()).toContain('Dubai Silicon Oasis');
-    expect(html()).toContain('info@ventramgroup.com');
-    for (const page of ['app/privacy/page.tsx', 'app/account/delete/page.tsx', 'app/terms/page.tsx', 'app/contact/page.tsx']) expect(read(page)).not.toContain('[FOUNDER');
+  it('names the company, its address and a privacy contact', () => {
+    for (const fact of [COMPANY.legalName, COMPANY.address, COMPANY.email, COMPANY.playDeveloper]) expect(html()).toContain(fact);
     expect(html()).not.toContain('through the Contact page');
+  });
+});
+
+describe('company details on public pages', () => {
+  const pages = { privacy: PrivacyPage, deletion: AccountDeletionPage, terms: TermsPage, about: AboutPage };
+  it.each(Object.entries(pages))('%s has no unfilled placeholder and shows the company in the footer', (_name, Page) => {
+    const html = renderToStaticMarkup(<Page />);
+    expect(html).not.toContain('[FOUNDER');
+    expect(html).toContain(COMPANY.legalName);
+    expect(html).toContain(COMPANY.address);
+    expect(html).toContain(`mailto:${COMPANY.email}`);
+  });
+  it('the deletion page says what is removed, what is kept and that no fixed period applies', () => {
+    const html = renderToStaticMarkup(<AccountDeletionPage />);
+    for (const fact of ['Removed when you delete your account', 'invoice, payment and refund records', 'shown under “Deleted user”', 'no fixed date']) {
+      expect(html).toContain(fact);
+    }
   });
 });
 

@@ -7,6 +7,7 @@ export const metadata = { title: 'Delete your account — Umrah Connect' };
 /**
  * Public account deletion page (C14). Google Play asks for a web link that explains how to
  * delete an account, reachable without signing in; this is the URL for the Data safety form.
+ * The removed/kept lists mirror platform/api/src/modules/auth/account-deletion.service.ts.
  */
 export default function AccountDeletionPage() {
   return (
@@ -15,7 +16,7 @@ export default function AccountDeletionPage() {
         <p className="text-[11px] font-bold tracking-[0.14em] text-gold-800">ACCOUNT</p>
         <h1 className="font-heading text-4xl font-extrabold text-brand-600 mt-2">Delete your Umrah Connect account</h1>
         <p className="text-[15px] text-gray-600 mt-6 leading-relaxed">
-          Umrah Connect, published on Google Play by VentraM Tech, lets you delete your account yourself, on the website or
+          Umrah Connect, published on Google Play by {COMPANY.playDeveloper}, lets you delete your account yourself, on the website or
           in the mobile app.
         </p>
 
@@ -43,15 +44,23 @@ export default function AccountDeletionPage() {
         </p>
 
         <h2 className="font-heading font-bold text-lg text-gray-900 mt-8">What is deleted and what is kept</h2>
-        <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
-          Deleted: your name, email address, phone number, password, linked Google account, profile details, preferences
-          and the files you uploaded.
-        </p>
-        <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
-          Kept: booking, invoice, payment and refund records, for as long as the tax, accounting and other laws that apply to
-          us or to the travel operator require, and security logs needed to protect accounts. Your name and contact details
-          are removed from marketplace bookings and inquiries. Posts, comments and messages you sent stay visible under the
-          name “Deleted user”; delete them first if you do not want them kept.
+        <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">Removed when you delete your account:</p>
+        <ul className="mt-2 list-disc space-y-1.5 ps-5 text-[14.5px] text-gray-600 leading-relaxed">
+          <li>Your name, email address, phone number, profile picture, password and Google link.</li>
+          <li>Your public profile details, preferences, notifications and the list of people you blocked.</li>
+          <li>Images you uploaded, except images an organization still shows on its own listings, hotels, vehicles or groups.</li>
+          <li>Your name and contact details on marketplace bookings and inquiries you made.</li>
+        </ul>
+        <p className="text-[14.5px] text-gray-600 mt-4 leading-relaxed">Kept:</p>
+        <ul className="mt-2 list-disc space-y-1.5 ps-5 text-[14.5px] text-gray-600 leading-relaxed">
+          <li>Booking, invoice, payment and refund records, for as long as accounting and legal obligations or an open dispute require.</li>
+          <li>Posts, comments and messages you wrote, shown under “Deleted user”. If you do not want a post or comment to stay, delete it before your account.</li>
+          <li>Reports you filed about content, including any note you wrote, so that we can act on them.</li>
+          <li>Security and audit logs, which can include your email address and IP address, for as long as they are needed to protect accounts and investigate misuse.</li>
+        </ul>
+        <p className="text-[14.5px] text-gray-600 mt-3 leading-relaxed">
+          There is no fixed date on which kept records are deleted automatically. You can ask us to review or delete them by
+          email at the address below.
         </p>
         <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
           A travel operator may hold a traveler record about you, for example passport details entered for your trip. That
