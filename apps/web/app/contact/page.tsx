@@ -12,8 +12,8 @@ const VARIANTS: Record<string, { eyebrow: string; title: string; subtitle: strin
   default: { eyebrow: 'CONTACT US', title: 'Get in touch.', subtitle: 'Questions, feedback or partnership ideas — send us a message and we’ll respond as soon as we can.', type: 'CONTACT', Icon: Mail },
 };
 
-export default function ContactPage({ searchParams }: { searchParams: { type?: string } }) {
-  const key = (searchParams?.type ?? 'default').toLowerCase();
+export default async function ContactPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
+  const key = ((await searchParams).type ?? 'default').toLowerCase();
   const v = VARIANTS[key] ?? VARIANTS.default;
   return (
     <PublicShell>

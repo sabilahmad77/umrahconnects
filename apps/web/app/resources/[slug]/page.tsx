@@ -8,13 +8,13 @@ export function generateStaticParams() {
   return ARTICLES.map((a) => ({ slug: a.slug }));
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }) {
-  const a = getArticle(params.slug);
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const a = getArticle((await params).slug);
   return { title: a ? `${a.title} — Umrah Connect` : 'Resources — Umrah Connect' };
 }
 
-export default function ArticlePage({ params }: { params: { slug: string } }) {
-  const article = getArticle(params.slug);
+export default async function ArticlePage({ params }: { params: Promise<{ slug: string }> }) {
+  const article = getArticle((await params).slug);
   if (!article) notFound();
 
   const related = ARTICLES.filter((a) => a.slug !== article.slug).slice(0, 3);

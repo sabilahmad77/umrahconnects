@@ -90,6 +90,8 @@ export const RLS_PROTECTED_TABLES: readonly ProtectedTable[] = [
   { table: 'plugin_group_ops.incidents', model: 'Incident', policy: 'tenant' },
   // Organization verification: the organization itself, and platform KYC review.
   { table: 'core.tenant_kyc', model: 'TenantKyc', policy: 'tenant', platformRead: true, platformWrite: true },
+  // Who an organization has asked to join its team (email addresses).
+  { table: 'core.organization_invitations', model: 'OrganizationInvitation', policy: 'tenant' },
   // Per-user settings.
   { table: 'core.user_preferences', model: 'UserPreference', policy: 'owner-user' },
   // eng100-fx3 — the organization's reference-number sequences (A12-3). Counting
@@ -154,6 +156,7 @@ export const RLS_UNPROTECTED_TABLES: Readonly<Record<string, string>> = {
   'social.post_reports': 'Moderation reports, read by platform moderation.',
   'social.content_reports': 'Moderation reports by user id (no tenant dimension): the reporter creates, platform admins (platform:user:manage) read and resolve; checks in the service.',
   'social.user_blocks': 'Per-user block list by user id (no tenant dimension); only the blocker reads or changes it (service-layer owner check).',
+  'social.blocked_terms': 'Platform-wide list of refused words (no tenant dimension): every post reads it, platform admins (platform:user:manage) change it.',
   'social.notifications': 'Per-user inbox written by OTHER users’ actions (fan-out); per-user policy needs a system-scoped writer (follow-up).',
 };
 
