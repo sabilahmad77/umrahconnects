@@ -677,7 +677,7 @@ async function crawlAccount(browser, routes, account) {
         } else if (sharedIds[route.pattern]) {
           url = sharedIds[route.pattern].path;
           idSource = `foreign:${sharedIds[route.pattern].from}`;
-        } else if (anonymous) {
+        } else if (anonymous && !route.workspace) {
           results.push({ url: route.pattern, pattern: route.pattern, skipped: 'no id available', issues: [] });
           continue;
         } else {
@@ -774,7 +774,6 @@ async function main() {
   const browser = await chromium.launch({ headless: true, executablePath: chromePath() });
   const crawls = [];
   try {
-    if (runAnonymous) crawls.push(await crawlAccount(browser, routes, null));
     const queue = [...runAccounts];
     const workers = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
       while (queue.length) {
@@ -783,6 +782,8 @@ async function main() {
       }
     });
     await Promise.all(workers);
+    // The visitor comes last, to try the addresses of real records that the accounts found.
+    if (runAnonymous) crawls.push(await crawlAccount(browser, routes, null));
   } finally {
     await browser.close();
   }
