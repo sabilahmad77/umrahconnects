@@ -54,7 +54,11 @@ export default function AccountDeletionPage() {
           <li>Your name, email address, phone number, profile picture, password and Google link.</li>
           <li>Your public profile details, preferences, notifications and the list of people you blocked.</li>
           <li>Images you uploaded, except images an organization still shows on its own listings, hotels, vehicles or groups.</li>
-          <li>Your name and contact details on marketplace bookings and inquiries you made.</li>
+          <li>Your name and contact details on marketplace bookings and inquiries you made, and your name in notifications other people received.</li>
+          <li>The text of service requests you made, and open offers on them.</li>
+          <li>The connection between your account and traveler records that operators hold.</li>
+          <li>The device and address details of your past sign-in sessions.</li>
+          <li>Verification documents of your organization, if you were its only member.</li>
         </ul>
         <p className="text-[14.5px] text-gray-600 mt-4 leading-relaxed">Kept:</p>
         <ul className="mt-2 list-disc space-y-1.5 ps-5 text-[14.5px] text-gray-600 leading-relaxed">
@@ -69,7 +73,7 @@ export default function AccountDeletionPage() {
         </p>
         <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
           A travel operator may hold a traveler record about you, for example passport details entered for your trip. That
-          record belongs to the operator: ask them to correct or delete it.
+          record belongs to the operator: ask them to correct it or to delete it permanently. Invoices keep the name they were issued to.
         </p>
 
         <h2 className="font-heading font-bold text-lg text-gray-900 mt-8">Can’t sign in?</h2>

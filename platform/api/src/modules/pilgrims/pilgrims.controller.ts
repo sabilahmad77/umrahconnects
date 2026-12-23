@@ -16,6 +16,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { TenantId, CurrentUser } from '../../common/decorators/tenant.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { PilgrimsService } from './pilgrims.service';
+import { TravelerErasureService } from './traveler-erasure.service';
 import { CreatePilgrimDto } from './dto/create-pilgrim.dto';
 import { UpdatePilgrimDto } from './dto/update-pilgrim.dto';
 import { QueryPilgrimDto } from './dto/query-pilgrim.dto';
@@ -27,10 +28,13 @@ import type { Principal } from '../auth/principal';
 @Controller({ path: 'pilgrims', version: '1' })
 @ApiBearerAuth()
 export class PilgrimsController {
-  constructor(private readonly pilgrimsService: PilgrimsService) {}
+  constructor(
+    private readonly pilgrimsService: PilgrimsService,
+    private readonly erasure: TravelerErasureService,
+  ) {}
 
   @Get('export')
-  @RequirePermissions('crm:pilgrim:read')
+  @RequirePermissions('crm:pilgrim:export')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Disposition', 'attachment; filename="umrah-connect-travelers.csv"')
@@ -100,6 +104,22 @@ export class PilgrimsController {
   ) {
     const data = await this.pilgrimsService.remove(tenantId, id);
     return { success: true, data };
+  }
+
+  @Post(':id/restore')
+  @RequirePermissions('crm:pilgrim:delete')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Bring back an archived pilgrim' })
+  async restore(@CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return { success: true, data: await this.erasure.restore(user, id) };
+  }
+
+  @Delete(':id/permanent')
+  @RequirePermissions('crm:pilgrim:delete')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Erase the personal data of an archived pilgrim. This cannot be undone' })
+  async erase(@CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return { success: true, data: await this.erasure.erase(user, id) };
   }
 
   @Post(':id/documents')
