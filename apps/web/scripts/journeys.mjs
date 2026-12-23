@@ -582,9 +582,10 @@ async function paymentsJourney(browser) {
     check('double click sent one refund request', refunds.length === 1, refunds.map((r) => r.status).join());
     check('double click refunded once (20.00)', Number(afterPartial.refundedCents) === 2_000 && afterPartial.status === 'PARTIALLY_REFUNDED', `refunded ${afterPartial.refundedCents} ${afterPartial.status}`);
     const tx = await api(page, s, 'GET', `/payments/${before.id}/transactions`);
-    const refundRows = (tx.body?.data ?? []).filter((t) => /REFUND/i.test(String(t.type ?? t.kind ?? '')));
+    // The REFUND_ATTEMPT row is written before the provider is called; only REFUNDED moves money.
+    const refundRows = (tx.body?.data ?? []).filter((t) => String(t.type ?? t.kind ?? '') === 'REFUNDED');
     note('refund transactions recorded', JSON.stringify((tx.body?.data ?? []).map((t) => [t.type ?? t.kind, t.amountCents, t.status])).slice(0, 300));
-    if (refundRows.length) check('one refund transaction', refundRows.length === 1, refundRows.length);
+    check('one refund transaction', refundRows.length === 1, refundRows.length);
 
     // The person repeats the same refund at once: nothing new may happen, and the screen must say so.
     await page.getByRole('button', { name: /^Refund payment of/ }).first().click();

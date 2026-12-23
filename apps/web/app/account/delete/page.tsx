@@ -53,7 +53,7 @@ export default function AccountDeletionPage() {
 
         <h2 className="font-heading font-bold text-lg text-gray-900 mt-8">Can’t sign in?</h2>
         <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
-          <Link href="/forgot-password" className="font-medium text-brand-600 underline">Reset your password</Link>, then
+          <Link href="/login" className="font-medium text-brand-600 underline">Open sign-in</Link>, enter your email and choose “Forgot password?”, then
           follow the steps above. For any other deletion request, email [FOUNDER: privacy contact address]. See also our{' '}
           <Link href="/privacy" className="font-medium text-brand-600 underline">Privacy Policy</Link>.
         </p>
