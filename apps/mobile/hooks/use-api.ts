@@ -233,13 +233,11 @@ export function useSocialPost(id?: string) {
   });
 }
 
-export function useCreatePost() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: { content: string; visibility?: string; type?: string }) =>
-      // Backend PostType enum default is 'UPDATE'; don't pass invalid 'TEXT'
-      (await apiClient.post('/social/posts', { visibility: 'PUBLIC', type: 'UPDATE', ...vars })).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['social'] }); },
+/** Posts the signed-in person saved. */
+export function useSavedPosts() {
+  return useQuery<any[]>({
+    queryKey: ['social', 'saved'],
+    queryFn: async () => (await apiClient.get('/social/saved-posts')).data?.data,
   });
 }
 
@@ -249,32 +247,6 @@ export function useReactToPost() {
     mutationFn: async (vars: { postId: string; type?: 'LIKE' | 'LOVE' | 'SHARE' }) =>
       (await apiClient.post(`/social/posts/${vars.postId}/react`, { type: vars.type ?? 'LIKE' })).data?.data,
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['social'] }); },
-  });
-}
-
-export function usePostComments(postId?: string) {
-  return useQuery({
-    queryKey: ['social', 'post', postId, 'comments'],
-    enabled: !!postId,
-    queryFn: async () => {
-      // Backend doesn't have a dedicated /comments endpoint — the post detail returns
-      // comments inline. Fetch the post and shape the response like a list.
-      const res = await apiClient.get(`/social/posts/${postId}`);
-      const post = res.data?.data ?? res.data;
-      return { items: post?.comments ?? [] };
-    },
-  });
-}
-
-export function useAddComment() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: { postId: string; body: string }) =>
-      (await apiClient.post(`/social/posts/${vars.postId}/comments`, { body: vars.body, content: vars.body })).data?.data,
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: ['social', 'post', vars.postId, 'comments'] });
-      qc.invalidateQueries({ queryKey: ['social', 'feed'] });
-    },
   });
 }
 
@@ -731,6 +703,19 @@ export function useMarkNotificationsRead() {
   return useMutation({
     mutationFn: async (ids: string[]) => (await apiClient.patch('/notifications/read', { ids })).data?.data,
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['notifications'] }); },
+  });
+}
+
+/**
+ * One write to the API; whatever depends on it is re-read afterwards, also after a refusal,
+ * because the refusal usually means the screen was out of date.
+ */
+export function useApiAction<T = any>(...invalidates: string[]) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ method = 'post', path, body, idempotencyKey }: { method?: 'post' | 'put' | 'patch' | 'delete'; path: string; body?: unknown; idempotencyKey?: string }): Promise<T> =>
+      (await apiClient.request({ method, url: path, data: body, headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined })).data?.data,
+    onSettled: () => Promise.all(invalidates.map((key) => qc.invalidateQueries({ queryKey: [key] }))),
   });
 }
 

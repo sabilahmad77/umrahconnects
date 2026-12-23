@@ -36,7 +36,7 @@ export const PENDING_ORGANIZATION_STATUSES = ['PENDING_KYC', 'KYC_SUBMITTED', 'K
 export type ModuleKey =
   | 'dashboard' | 'pilgrims' | 'bookings' | 'groups' | 'hotels' | 'transport' | 'compliance'
   | 'finance' | 'payments' | 'reports' | 'financeReports' | 'marketplace' | 'myBookings' | 'myTrips' | 'requests' | 'receivedBookings'
-  | 'social' | 'messages' | 'notifications' | 'settings';
+  | 'social' | 'myGroups' | 'messages' | 'notifications' | 'settings';
 
 interface Rule {
   all?: string[];
@@ -66,6 +66,8 @@ export const MODULE_RULES: Readonly<Record<ModuleKey, Rule>> = {
   requests: { all: ['marketplace:listing:read'] },
   receivedBookings: { all: ['marketplace:listing:read', 'marketplace:listing:manage'] },
   social: { all: ['social:post:read'] },
+  // The API decides per group: the organization that runs it, or its members.
+  myGroups: { authenticated: true },
   messages: { all: ['social:post:read'] },
 };
 

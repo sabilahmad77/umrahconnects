@@ -1,30 +1,32 @@
-import { useState } from 'react';
-import { useRouter } from 'expo-router';
+import { type ReactElement, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import {
   Bookmark, Heart, MessageCircle, MoreHorizontal, Newspaper, Plus, Send, Share2, X,
 } from 'lucide-react-native';
 import { GreenHeader, SegmentedTabs, MediaPanel } from '@/components/brand';
-import { EmptyState } from '@/components/UI';
+import { alertFailure, confirmAction } from '@/components/Actions';
+import { Field, FormSheet } from '@/components/Forms';
 import { ModerationSheet, type ModerationTarget } from '@/components/Moderation';
 import {
-  useAddComment, useCreatePost, usePagedList, usePostComments, useReactToPost, useSavePost,
+  useApiAction, usePagedList, useReactToPost, useSavedPosts, useSavePost, useSocialPost,
 } from '@/hooks/use-api';
 import { PeopleToFollow } from '@/components/SocialPeople';
 import { SocialGroups } from '@/components/SocialGroups';
-import { ListState, RequireModule, useRefresh } from '@/components/States';
+import { ErrorState, ListState, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
-import { searchParam } from '@/lib/pure/lists';
+import { countLabel, searchParam } from '@/lib/pure/lists';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { describeApiError } from '@/lib/api';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
-import { FormScroll, SheetBody, useBarInset } from '@/components/Keyboard';
+import { SheetBody, useBarInset } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
-type Tab = 'foryou' | 'following' | 'groups';
+type Tab = 'foryou' | 'following' | 'groups' | 'saved';
 const initial = (n?: string | null) => (n ?? '').trim()[0]?.toUpperCase() ?? 'U';
-const fmtDate = (iso?: string | null) => { try { const d = new Date(iso ?? ''); return isNaN(d.getTime()) ? '' : d.toLocaleDateString(); } catch { return ''; } };
+const fmtDate = (iso?: string | null) => { const d = new Date(iso ?? ''); return isNaN(d.getTime()) ? '' : d.toLocaleDateString(); };
+const authorOf = (item: any): string => item?.author?.displayName ?? item?.author?.handle ?? 'Umrah Traveler';
 const POST_TONES = ['green', 'emerald', 'sand', 'navy', 'gold'] as const;
 
 export default function SocialRoute() {
@@ -34,6 +36,9 @@ export default function SocialRoute() {
 function SocialScreen() {
   const router = useRouter();
   const canPost = hasCapability(useAuthStore((st) => st.profile), 'social:post:create');
+  // A notification about one post opens it with its comments.
+  const { post } = useLocalSearchParams<{ post?: string }>();
+  const [linked, setLinked] = useState<string | null>(typeof post === 'string' && post ? post : null);
   const [tab, setTab] = useState<Tab>('foryou');
   const [composer, setComposer] = useState(false);
 
@@ -47,35 +52,68 @@ function SocialScreen() {
           { key: 'foryou', label: 'For You' },
           { key: 'following', label: 'Following' },
           { key: 'groups', label: 'Groups' },
+          { key: 'saved', label: 'Saved' },
         ]}
       />
-      {tab === 'groups' ? <SocialGroups /> : <Feed key={tab} following={tab === 'following'} canPost={canPost} />}
-      {canPost && tab !== 'groups' ? <Pressable style={s.fab} onPress={() => setComposer(true)} accessibilityRole="button" accessibilityLabel="New post"><Plus color={colors.white} size={24} /></Pressable> : null}
-      <Composer open={composer} onClose={() => setComposer(false)} />
+      {tab === 'groups' ? <SocialGroups /> : tab === 'saved' ? <SavedPosts /> : <Feed key={tab} following={tab === 'following'} canPost={canPost} />}
+      {canPost && (tab === 'foryou' || tab === 'following') ? <Pressable style={s.fab} onPress={() => setComposer(true)} accessibilityRole="button" accessibilityLabel="New post"><Plus color={colors.white} size={24} /></Pressable> : null}
+      {composer ? <Composer onClose={() => setComposer(false)} /> : null}
+      {linked ? <Comments postId={linked} showPost onClose={() => setLinked(null)} /> : null}
     </View>
   );
 }
 
 /** Posts from everyone, or only from people the viewer follows. */
 function Feed({ following, canPost }: { following: boolean; canPost: boolean }) {
-  const [commentsId, setCommentsId] = useState<string | null>(null);
-  const [modTarget, setModTarget] = useState<ModerationTarget | null>(null);
   const [search, setSearch] = useState('');
   // The server matches post text and hashtags (with or without the leading #).
   const query = searchParam(useDebounced(search));
   const feed = usePagedList(['social', 'feed'], '/social/feed', following ? { search: query, followingOnly: true } : { search: query }, { limit: 20 });
-  const items: any[] = feed.items;
-  const { refreshing, onRefresh } = useRefresh(feed);
-  const react = useReactToPost();
-  const save = useSavePost();
-
-  const onLike = (id: string) => react.mutate({ postId: id, type: 'LIKE' });
-  const onShare = (id: string) => react.mutate({ postId: id, type: 'SHARE' });
-  const onSave = (id: string) => save.mutate({ postId: id });
 
   const empty = query ? { title: 'No posts match your search' }
     : following ? { title: 'No posts from people you follow', subtitle: 'Follow someone above to see their posts here.' }
     : { title: 'No posts yet', subtitle: canPost ? 'Tap + to share your journey.' : undefined };
+
+  return (
+    <PostList
+      query={feed} items={feed.items} empty={empty}
+      header={
+        <View style={{ gap: spacing.md }}>
+          <SearchField value={search} onChangeText={setSearch} placeholder={following ? 'Search people or posts' : 'Search posts or #hashtags'} />
+          {following ? <PeopleToFollow search={query} canFollow={canPost} /> : null}
+        </View>
+      }
+      footer={<PagedFooter loaded={feed.items.length} total={feed.total} hasMore={!!feed.hasNextPage} loading={feed.isFetchingNextPage} failed={feed.isFetchNextPageError} onMore={() => void feed.fetchNextPage()} />}
+    />
+  );
+}
+
+/** Posts the viewer saved, newest first (the server returns the latest 200 still visible to them). */
+function SavedPosts() {
+  const saved = useSavedPosts();
+  return <PostList query={saved} items={saved.data ?? []} empty={{ title: 'No saved posts', subtitle: 'Tap the bookmark on a post to keep it here.' }} />;
+}
+
+function PostList({ query, items, empty, header, footer }: {
+  query: Parameters<typeof ListState>[0]['query']; items: any[]; empty: { title: string; subtitle?: string }; header?: ReactElement; footer?: ReactElement;
+}) {
+  const [commentsId, setCommentsId] = useState<string | null>(null);
+  const [modTarget, setModTarget] = useState<ModerationTarget | null>(null);
+  const [editing, setEditing] = useState<any | null>(null);
+  const { refreshing, onRefresh } = useRefresh(query);
+  const react = useReactToPost();
+  const save = useSavePost();
+  const write = useApiAction('social');
+
+  const options = (item: any) => {
+    if (item.isMine !== true) return setModTarget({ type: 'post', id: item.id, name: authorOf(item), item });
+    Alert.alert('Your post', undefined, [
+      { text: 'Edit', onPress: () => setEditing(item) },
+      { text: 'Delete', style: 'destructive', onPress: () => confirmAction('Delete this post?', 'Its comments are deleted too.', 'Delete', () =>
+        write.mutate({ method: 'delete', path: `/social/posts/${item.id}` }, { onError: alertFailure('Could not delete the post') })) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
 
   return (
     <>
@@ -84,154 +122,180 @@ function Feed({ following, canPost }: { following: boolean; canPost: boolean }) 
         data={items}
         keyExtractor={(it, i) => String(it?.id ?? i)}
         keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={
-          <View style={{ gap: spacing.md }}>
-            <SearchField value={search} onChangeText={setSearch} placeholder={following ? 'Search people or posts' : 'Search posts or #hashtags'} />
-            {following ? <PeopleToFollow search={query} canFollow={canPost} /> : null}
-          </View>
-        }
-        ListFooterComponent={
-          <PagedFooter loaded={items.length} total={feed.total} hasMore={!!feed.hasNextPage} loading={feed.isFetchingNextPage} failed={feed.isFetchNextPageError} onMore={() => void feed.fetchNextPage()} />
-        }
+        ListHeaderComponent={header}
+        ListFooterComponent={footer}
         renderItem={({ item, index }) => {
-          const author = item?.author ?? item?.account ?? {};
-          const name = author.displayName ?? author.handle ?? 'Umrah Traveler';
-          const role = author.role ?? author.headline ?? 'Community';
-          const body = item?.body ?? item?.content ?? '';
-          // Real post image when present (reference shows posts with photos)
-          const postImg = (Array.isArray(item?.mediaUrls) ? item.mediaUrls[0] : undefined) ?? item?.attachmentUrl ?? item?.imageUrl;
+          const image = (Array.isArray(item?.mediaUrls) ? item.mediaUrls[0] : undefined) ?? item?.attachmentUrl;
           return (
             <View style={s.card}>
               <View style={s.head}>
-                <View style={s.avatar}><Text style={s.avatarTxt}>{initial(name)}</Text></View>
+                <View style={s.avatar}><Text style={s.avatarTxt}>{initial(authorOf(item))}</Text></View>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.name} numberOfLines={1}>{name}</Text>
-                  <Text style={s.meta} numberOfLines={1}>{role} · {fmtDate(item?.createdAt) || 'just now'}</Text>
+                  <Text style={s.name} numberOfLines={1}>{authorOf(item)}</Text>
+                  <Text style={s.meta} numberOfLines={1}>{[item?.author?.headline ?? 'Community', fmtDate(item?.createdAt), item?.editedAt ? 'edited' : null].filter(Boolean).join(' · ')}</Text>
                 </View>
-                <Pressable onPress={() => setModTarget({ type: 'post', id: item.id, name, item })} hitSlop={10}
-                  accessibilityRole="button" accessibilityLabel={`Options for post by ${name}`}>
+                <Pressable onPress={() => options(item)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Options for post by ${authorOf(item)}`}>
                   <MoreHorizontal color={colors.gray400} size={18} />
                 </Pressable>
               </View>
-              {body ? <Text style={s.body}>{body}</Text> : null}
-              {postImg ? (
-                <MediaPanel
-                  tone={POST_TONES[index % POST_TONES.length]}
-                  height={200}
-                  image={postImg}
-                  style={{ borderRadius: radius.lg, marginTop: spacing.sm }}
-                />
-              ) : null}
+              {item?.body ? <Text style={s.body}>{item.body}</Text> : null}
+              {image ? <MediaPanel tone={POST_TONES[index % POST_TONES.length]} height={200} image={image} style={{ borderRadius: radius.lg, marginTop: spacing.sm }} /> : null}
               <View style={s.actions}>
-                <Pressable style={s.action} onPress={() => onLike(item.id)}>
-                  <Heart color={colors.red500} size={18} /><Text style={s.aText}>{item?.likeCount ?? 0}</Text>
+                <Pressable style={s.action} onPress={() => react.mutate({ postId: item.id, type: 'LIKE' }, { onError: alertFailure('Could not like the post') })} hitSlop={6}
+                  accessibilityRole="button" accessibilityLabel={`Like, ${item?.likeCount ?? 0}`} accessibilityState={{ selected: !!item?.likedByMe }}>
+                  <Heart color={colors.red500} fill={item?.likedByMe ? colors.red500 : 'none'} size={18} /><Text style={s.aText}>{item?.likeCount ?? 0}</Text>
                 </Pressable>
-                <Pressable style={s.action} onPress={() => setCommentsId(item.id)}>
+                <Pressable style={s.action} onPress={() => setCommentsId(item.id)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Comments, ${item?.commentCount ?? 0}`}>
                   <MessageCircle color={colors.blue500} size={18} /><Text style={s.aText}>{item?.commentCount ?? 0}</Text>
                 </Pressable>
-                <Pressable style={s.action} onPress={() => onShare(item.id)}>
+                <Pressable style={s.action} onPress={() => react.mutate({ postId: item.id, type: 'SHARE' }, { onError: alertFailure('Could not share the post') })} hitSlop={6}
+                  accessibilityRole="button" accessibilityLabel={`Share, ${item?.shareCount ?? 0}`}>
                   <Share2 color={colors.green600} size={18} /><Text style={s.aText}>{item?.shareCount ?? 0}</Text>
                 </Pressable>
                 <View style={{ flex: 1 }} />
-                <Pressable style={s.action} onPress={() => onSave(item.id)}>
-                  <Bookmark color={colors.gold600} size={18} />
+                <Pressable style={s.action} onPress={() => save.mutate({ postId: item.id }, { onError: alertFailure('Could not save the post') })} hitSlop={6}
+                  accessibilityRole="button" accessibilityLabel={item?.savedByMe ? 'Remove from saved' : 'Save post'}>
+                  <Bookmark color={colors.gold600} fill={item?.savedByMe ? colors.gold600 : 'none'} size={18} />
                 </Pressable>
               </View>
             </View>
           );
         }}
-        ListEmptyComponent={
-          <ListState query={feed} skeletonHeight={200}
-            empty={{ icon: <Newspaper color={colors.gray300} size={40} />, ...empty }} />
-        }
+        ListEmptyComponent={<ListState query={query} skeletonHeight={200} empty={{ icon: <Newspaper color={colors.gray300} size={40} />, ...empty }} />}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
-      <Comments postId={commentsId} onClose={() => setCommentsId(null)} />
+      {commentsId ? <Comments postId={commentsId} onClose={() => setCommentsId(null)} /> : null}
+      {editing ? <Composer post={editing} onClose={() => setEditing(null)} /> : null}
       <ModerationSheet target={commentsId ? null : modTarget} onClose={() => setModTarget(null)} />
     </>
   );
 }
 
-function Composer({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [text, setText] = useState('');
-  const createM = useCreatePost();
-  const submit = async () => {
-    if (!text.trim()) return;
-    try { await createM.mutateAsync({ content: text.trim(), visibility: 'PUBLIC' }); setText(''); onClose(); }
-    catch (e) { Alert.alert('Post failed', describeApiError(e).message); }
+/** Writes a new post, or edits one of the viewer's own. What was typed stays when the server refuses it. */
+function Composer({ post, onClose }: { post?: { id: string; body?: string | null }; onClose: () => void }) {
+  const [text, setText] = useState(post?.body ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const write = useApiAction('social');
+  const submit = () => {
+    if (!text.trim()) return setError('Write something first.');
+    setError(null);
+    write.mutate(
+      post ? { method: 'put', path: `/social/posts/${post.id}`, body: { content: text.trim() } } : { path: '/social/posts', body: { content: text.trim(), visibility: 'PUBLIC', type: 'UPDATE' } },
+      { onSuccess: onClose, onError: (e) => setError(describeApiError(e).message) },
+    );
   };
   return (
-    <Modal visible={open} animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
-      <SheetBody>
-        <View style={s.mHead}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
-          <Text style={s.mTitle}>Share a post</Text>
-          <Pressable onPress={submit} disabled={createM.isPending || !text.trim()}>
-            {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={[s.post, !text.trim() && { color: colors.gray400 }]}>Post</Text>}
-          </Pressable>
-        </View>
-        <FormScroll contentContainerStyle={{ padding: spacing.lg }}>
-          <TextInput placeholder="Share an update from your Umrah journey…" placeholderTextColor={colors.gray400} value={text} onChangeText={setText} multiline autoFocus style={s.composerInput} />
-        </FormScroll>
-      </SheetBody>
-    </Modal>
+    <FormSheet title={post ? 'Edit post' : 'Share a post'} cta={post ? 'Save' : 'Post'} busy={write.isPending} error={error} onClose={onClose} onSubmit={submit}>
+      <Field label="Your post" placeholder="Share an update from your Umrah journey" value={text} onChangeText={setText} multiline autoFocus maxLength={2000} style={{ minHeight: 200, fontSize: fontSize.base }} />
+    </FormSheet>
   );
 }
 
-function Comments({ postId, onClose }: { postId: string | null; onClose: () => void }) {
-  const comments = usePostComments(postId ?? undefined);
-  const addM = useAddComment();
+function Comments({ postId, showPost, onClose }: { postId: string; showPost?: boolean; onClose: () => void }) {
+  const path = `/social/posts/${postId}/comments`;
+  const post = useSocialPost(showPost ? postId : undefined);
+  const comments = usePagedList(['social', 'post', postId, 'comments'], path, {}, { limit: 20 });
+  const write = useApiAction('social');
   const barInset = useBarInset();
   const [text, setText] = useState('');
+  const [replyTo, setReplyTo] = useState<any | null>(null);
+  const [editing, setEditing] = useState<any | null>(null);
   const [modTarget, setModTarget] = useState<ModerationTarget | null>(null);
-  const items: any[] = comments.data?.items ?? [];
-  const submit = async () => {
-    if (!postId || !text.trim()) return;
-    try { await addM.mutateAsync({ postId, body: text.trim() }); setText(''); }
-    catch (e) { Alert.alert('Comment failed', describeApiError(e).message); }
+
+  const reset = () => { setText(''); setReplyTo(null); setEditing(null); };
+  const submit = () => {
+    if (!text.trim()) return;
+    write.mutate(
+      editing ? { method: 'put', path: `${path}/${editing.id}`, body: { body: text.trim() } }
+        : { path, body: { body: text.trim(), ...(replyTo ? { parentId: replyTo.id } : {}) } },
+      { onSuccess: reset, onError: alertFailure(editing ? 'Could not save the comment' : 'Comment failed') },
+    );
   };
+  const options = (c: any) => {
+    if (c.isMine !== true) return setModTarget({ type: 'comment', id: c.id, name: c.author?.displayName, item: c });
+    Alert.alert('Your comment', undefined, [
+      { text: 'Edit', onPress: () => { setReplyTo(null); setEditing(c); setText(c.body ?? ''); } },
+      { text: 'Delete', style: 'destructive', onPress: () => confirmAction('Delete this comment?', undefined, 'Delete', () =>
+        write.mutate({ method: 'delete', path: `${path}/${c.id}` }, { onError: alertFailure('Could not delete the comment') })) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+  const reply = (c: any) => { setEditing(null); setText(''); setReplyTo(c); };
+
   return (
-    <Modal visible={!!postId} animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
+    <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
       <SheetBody bar>
         <View style={s.mHead}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
-          <Text style={s.mTitle}>Comments</Text>
+          <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close"><X size={24} color={colors.gray600} /></Pressable>
+          <Text style={s.mTitle}>{showPost ? 'Post' : 'Comments'}</Text>
           <View style={{ width: 24 }} />
         </View>
         <FlatList
           contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm }}
-          data={items}
+          data={comments.items}
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
           keyExtractor={(c, i) => String(c?.id ?? i)}
-          renderItem={({ item }) => (
+          ListHeaderComponent={!showPost ? null : post.isLoading ? <ActivityIndicator color={colors.brand500} /> : post.isError ? <ErrorState error={post.error} onRetry={() => void post.refetch()} compact /> : (
             <View style={s.card}>
-              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                <View style={[s.avatar, { width: 32, height: 32 }]}><Text style={[s.avatarTxt, { fontSize: 12 }]}>{initial(item?.author?.displayName)}</Text></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.name}>{item?.author?.displayName ?? 'User'}</Text>
-                  <Text style={[s.body, { marginTop: 2 }]}>{item?.body ?? item?.content ?? ''}</Text>
-                </View>
-                {item?.isMine === true ? null : (
-                  <Pressable onPress={() => setModTarget({ type: 'comment', id: item.id, name: item?.author?.displayName, item })} hitSlop={10}
-                    accessibilityRole="button" accessibilityLabel="Comment options">
-                    <MoreHorizontal color={colors.gray400} size={16} />
-                  </Pressable>
-                )}
-              </View>
+              <Text style={s.name}>{authorOf(post.data)}</Text>
+              <Text style={s.meta}>{fmtDate(post.data?.createdAt)}</Text>
+              <Text style={[s.body, { marginTop: spacing.sm }]}>{post.data?.body ?? ''}</Text>
             </View>
           )}
-          ListEmptyComponent={comments.isLoading ? <ActivityIndicator color={colors.brand500} /> : <EmptyState icon={<MessageCircle color={colors.gray300} size={32} />} title="No comments" subtitle="Be the first to reply." />}
+          renderItem={({ item }) => <CommentCard comment={item} path={path} onOptions={options} onReply={reply} />}
+          ListEmptyComponent={showPost && post.isError ? null : <ListState query={comments} skeletonHeight={60} empty={{ icon: <MessageCircle color={colors.gray300} size={32} />, title: 'No comments', subtitle: 'Be the first to reply.' }} />}
+          ListFooterComponent={<PagedFooter loaded={comments.items.length} total={comments.total} hasMore={!!comments.hasNextPage} loading={comments.isFetchingNextPage} failed={comments.isFetchNextPageError} onMore={() => void comments.fetchNextPage()} />}
         />
+        {replyTo || editing ? (
+          <View style={s.context}>
+            <Text style={[s.meta, { flex: 1 }]} numberOfLines={1}>{editing ? 'Editing your comment' : `Replying to ${replyTo.author?.displayName ?? 'member'}`}</Text>
+            <Pressable onPress={reset} hitSlop={10} accessibilityRole="button"><Text style={s.link}>Cancel</Text></Pressable>
+          </View>
+        ) : null}
         <View style={[s.cBar, { paddingBottom: spacing.sm + barInset }]}>
-          <TextInput placeholder="Write a comment…" placeholderTextColor={colors.gray400} value={text} onChangeText={setText} style={s.cInput} />
-          <Pressable onPress={submit} disabled={addM.isPending || !text.trim()} style={s.send}>
-            {addM.isPending ? <ActivityIndicator color={colors.white} size="small" /> : <Send color={colors.white} size={18} />}
+          <TextInput placeholder={replyTo ? 'Write a reply…' : 'Write a comment…'} accessibilityLabel="Comment" placeholderTextColor={colors.gray400} value={text} onChangeText={setText} style={s.cInput} maxLength={1000} />
+          <Pressable onPress={submit} disabled={write.isPending || !text.trim()} style={s.send} accessibilityRole="button" accessibilityLabel="Send">
+            {write.isPending ? <ActivityIndicator color={colors.white} size="small" /> : <Send color={colors.white} size={18} />}
           </Pressable>
         </View>
       </SheetBody>
       <ModerationSheet target={modTarget} onClose={() => setModTarget(null)} />
     </Modal>
+  );
+}
+
+function CommentCard({ comment, path, onOptions, onReply }: { comment: any; path: string; onOptions: (c: any) => void; onReply?: (c: any) => void }) {
+  const [open, setOpen] = useState(false);
+  const count = comment.replyCount ?? 0;
+  const replies = usePagedList(['social', 'replies', comment.id], path, { parentId: comment.id }, { enabled: open, limit: 20 });
+  return (
+    <View style={onReply ? s.card : s.reply}>
+      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <View style={[s.avatar, { width: 32, height: 32 }]}><Text style={[s.avatarTxt, { fontSize: 12 }]}>{initial(comment.author?.displayName)}</Text></View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.name}>{comment.author?.displayName ?? 'User'}</Text>
+          <Text style={s.meta}>{[fmtDate(comment.createdAt), comment.editedAt ? 'edited' : null].filter(Boolean).join(' · ')}</Text>
+          <Text style={[s.body, { marginTop: 2 }]}>{comment.body ?? ''}</Text>
+        </View>
+        <Pressable onPress={() => onOptions(comment)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Options for comment by ${comment.author?.displayName ?? 'user'}`}>
+          <MoreHorizontal color={colors.gray400} size={16} />
+        </Pressable>
+      </View>
+      {onReply ? (
+        <View style={s.links}>
+          <Pressable onPress={() => { setOpen(true); onReply(comment); }} hitSlop={8} accessibilityRole="button"><Text style={s.link}>Reply</Text></Pressable>
+          {count > 0 ? <Pressable onPress={() => setOpen((v) => !v)} hitSlop={8} accessibilityRole="button" accessibilityState={{ expanded: open }}><Text style={s.link}>{open ? 'Hide replies' : countLabel(count, 'reply', 'replies')}</Text></Pressable> : null}
+        </View>
+      ) : null}
+      {open ? (
+        <View style={{ gap: spacing.sm }}>
+          {replies.isLoading ? <ActivityIndicator color={colors.brand500} /> : replies.isError ? <ErrorState error={replies.error} onRetry={() => void replies.refetch()} compact />
+            : replies.items.map((r: any) => <CommentCard key={r.id} comment={r} path={path} onOptions={onOptions} />)}
+          {replies.hasNextPage ? <Pressable onPress={() => void replies.fetchNextPage()} hitSlop={8} accessibilityRole="button"><Text style={s.link}>More replies</Text></Pressable> : null}
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -251,8 +315,10 @@ const s = StyleSheet.create({
 
   mHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.gray100, backgroundColor: colors.white },
   mTitle: { fontSize: fontSize.base, fontFamily: font.heading, color: colors.gray900 },
-  post: { color: colors.brand600, fontFamily: font.bodySemi, fontSize: fontSize.base },
-  composerInput: { fontSize: fontSize.lg, color: colors.gray900, minHeight: 200, textAlignVertical: 'top', fontFamily: font.body },
+  context: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, backgroundColor: colors.gray50, borderTopWidth: 1, borderTopColor: colors.gray100 },
+  links: { flexDirection: 'row', gap: spacing.lg, marginTop: spacing.sm, marginLeft: 40 },
+  link: { fontSize: fontSize.xs, color: colors.brand600, fontFamily: font.bodySemi },
+  reply: { marginTop: spacing.sm, marginLeft: spacing.lg, paddingLeft: spacing.md, borderLeftWidth: 2, borderLeftColor: colors.gray100 },
 
   cBar: { flexDirection: 'row', gap: 8, padding: spacing.sm, borderTopWidth: 1, borderTopColor: colors.gray100, backgroundColor: colors.white },
   cInput: { flex: 1, backgroundColor: colors.gray100, borderRadius: radius.xl, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, fontSize: fontSize.sm, fontFamily: font.body },

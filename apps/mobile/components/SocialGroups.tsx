@@ -1,11 +1,14 @@
 import { type ReactNode, useState } from 'react';
 import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { CalendarDays, UsersRound } from 'lucide-react-native';
+import { SmallButton } from '@/components/Actions';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { ErrorState, ListState, useRefresh } from '@/components/States';
 import { Text } from '@/components/Type';
 import { useGroupInvites, useGroupMembership, useMyGroups, usePagedList, useRespondToInvite } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
+import { dayRange } from '@/lib/pure/dates';
 import { humanize } from '@/lib/pure/documents';
 import { countLabel, searchParam } from '@/lib/pure/lists';
 import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
@@ -22,12 +25,6 @@ interface Group {
   membership?: { role?: string } | null;
 }
 interface Invite { id: string; message?: string | null; group?: Group | null }
-
-/** The dates are calendar days, so they are read as UTC and never shift with the phone's time zone. */
-const day = (iso?: string | null) => {
-  const date = new Date(iso ?? '');
-  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString(undefined, { timeZone: 'UTC' });
-};
 
 /** The Social "Groups" tab: invitations, the person's own groups, and public groups to join. */
 export function SocialGroups() {
@@ -67,8 +64,8 @@ export function SocialGroups() {
           {inviteList.length ? <Text style={s.section}>Invitations</Text> : null}
           {inviteList.map((invite) => (
             <GroupCard key={invite.id} group={invite.group} note={invite.message}>
-              <Button title="Decline" label={`Decline ${invite.group?.name ?? 'invitation'}`} onPress={() => answer(invite, false)} disabled={busy} quiet />
-              <Button title="Accept" label={`Accept ${invite.group?.name ?? 'invitation'}`} onPress={() => answer(invite, true)} disabled={busy} />
+              <SmallButton title="Decline" label={`Decline ${invite.group?.name ?? 'invitation'}`} onPress={() => answer(invite, false)} disabled={busy} tone="quiet" />
+              <SmallButton title="Accept" label={`Accept ${invite.group?.name ?? 'invitation'}`} onPress={() => answer(invite, true)} disabled={busy} />
             </GroupCard>
           ))}
 
@@ -77,7 +74,7 @@ export function SocialGroups() {
             : myGroups.length === 0 && !mine.isLoading ? <Text style={s.meta}>You have not joined a group yet.</Text> : null}
           {myGroups.map((g) => (
             <GroupCard key={g.id} group={g} role={g.membership?.role}>
-              {g.membership?.role === 'OWNER' ? null : <Button title="Leave" label={`Leave ${g.name}`} onPress={() => leave(g)} disabled={busy} quiet />}
+              {g.membership?.role === 'OWNER' ? null : <SmallButton title="Leave" label={`Leave ${g.name}`} onPress={() => leave(g)} disabled={busy} tone="quiet" />}
             </GroupCard>
           ))}
 
@@ -91,7 +88,7 @@ export function SocialGroups() {
           <GroupCard group={item}>
             {joined.has(item.id) ? <Text style={s.meta}>Joined</Text>
               : full ? <Text style={s.meta}>Full</Text>
-              : <Button title="Join" label={`Join ${item.name}`} onPress={() => join(item)} disabled={busy || !mine.isSuccess} />}
+              : <SmallButton title="Join" label={`Join ${item.name}`} onPress={() => join(item)} disabled={busy || !mine.isSuccess} />}
           </GroupCard>
         );
       }}
@@ -107,26 +104,21 @@ export function SocialGroups() {
 }
 
 function GroupCard({ group, note, role, children }: { group?: Group | null; note?: string | null; role?: string; children?: ReactNode }) {
-  const dates = [day(group?.departureDate), day(group?.returnDate)].filter(Boolean).join(' – ');
+  const router = useRouter();
+  const dates = dayRange(group?.departureDate, group?.returnDate);
   const members = typeof group?.enrolledCount === 'number'
     ? group.capacity ? `${group.enrolledCount} of ${group.capacity} places taken` : countLabel(group.enrolledCount, 'member')
     : null;
   return (
     <View style={s.card}>
-      <Text style={s.name}>{group?.name ?? 'Group'}</Text>
+      <Pressable disabled={!group?.id} onPress={() => { if (group) router.push({ pathname: '/group/[id]', params: { id: group.id } }); }} accessibilityRole="button" accessibilityLabel={`Open ${group?.name ?? 'group'}`}>
+        <Text style={[s.name, { color: colors.brand600 }]}>{group?.name ?? 'Group'}</Text>
+      </Pressable>
       <Text style={s.meta}>{[group?.tripType ? humanize(group.tripType) : null, members, role && role !== 'MEMBER' ? humanize(role) : null].filter(Boolean).join(' · ')}</Text>
       {dates ? <View style={s.dates}><CalendarDays color={colors.gray400} size={12} /><Text style={s.meta}>{dates}</Text></View> : null}
       {note ? <Text style={s.body}>“{note}”</Text> : group?.description ? <Text style={s.body} numberOfLines={3}>{group.description}</Text> : null}
       <View style={s.actions}>{children}</View>
     </View>
-  );
-}
-
-function Button({ title, label, onPress, disabled, quiet }: { title: string; label: string; onPress: () => void; disabled?: boolean; quiet?: boolean }) {
-  return (
-    <Pressable onPress={onPress} disabled={disabled} style={[s.button, quiet && s.quiet, disabled && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={label}>
-      <Text style={[s.buttonText, quiet && { color: colors.gray700 }]}>{title}</Text>
-    </Pressable>
   );
 }
 
@@ -138,7 +130,4 @@ const s = StyleSheet.create({
   dates: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   body: { fontSize: fontSize.sm, color: colors.gray700, lineHeight: 20, marginTop: 4 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.xs },
-  button: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: radius.full, borderWidth: 1, borderColor: colors.brand500, backgroundColor: colors.brand500 },
-  quiet: { backgroundColor: colors.white, borderColor: colors.gray200 },
-  buttonText: { fontSize: fontSize.xs, color: colors.white, fontFamily: font.bodySemi },
 });

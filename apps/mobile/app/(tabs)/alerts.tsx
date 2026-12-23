@@ -24,7 +24,8 @@ type Note = {
 const ROUTE_MODULE: readonly [string, ModuleKey][] = [
   ['/visa/', 'compliance'], ['/visa-request/', 'compliance'], ['/booking/', 'bookings'], ['/request/', 'requests'],
   ['/listing/', 'marketplace'], ['/invoice/', 'finance'], ['/(tabs)/finance', 'finance'], ['/messages', 'messages'],
-  ['/social', 'social'], ['/my-bookings', 'myBookings'], ['/my-trips', 'myTrips'],
+  ['/social', 'social'], ['/group/', 'myGroups'], ['/connections', 'social'],
+  ['/hotel-bookings', 'hotels'], ['/trips', 'transport'], ['/my-bookings', 'myBookings'], ['/my-trips', 'myTrips'],
 ];
 
 const ICONS: Record<Note['kind'], { Icon: any; bg: string; fg: string }> = {

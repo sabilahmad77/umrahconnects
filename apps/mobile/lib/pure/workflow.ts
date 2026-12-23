@@ -91,7 +91,13 @@ export function requestActions(r: MarketplaceRequestLike, viewer: { id?: string 
  */
 export function appRouteForLink(link: unknown): string | null {
   if (typeof link !== 'string' || !link.startsWith('/')) return null;
-  const path = link.split('?')[0].replace(/\/+$/, '');
+  const [rawPath, query = ''] = link.split('?');
+  const path = rawPath.replace(/\/+$/, '');
+  /** Keeps the one parameter that names what to open, such as the conversation of a message. */
+  const withId = (route: string, param: string) => {
+    const value = new RegExp(`(?:^|&)${param}=([A-Za-z0-9-]+)(?:&|$)`).exec(query)?.[1];
+    return value ? `${route}?${param}=${value}` : route;
+  };
   const id = '([A-Za-z0-9-]+)';
   const table: [RegExp, (m: RegExpExecArray) => string][] = [
     [new RegExp(`^/compliance/${id}$`), (m) => `/visa/${m[1]}`],
@@ -101,8 +107,12 @@ export function appRouteForLink(link: unknown): string | null {
     [new RegExp(`^/marketplace/${id}$`), (m) => `/listing/${m[1]}`],
     [new RegExp(`^/finance/invoices/${id}$`), (m) => `/invoice/${m[1]}`],
     [/^\/finance(-payments)?$/, () => '/(tabs)/finance'],
-    [/^\/messages$/, () => '/messages'],
-    [/^\/social$/, () => '/social'],
+    [/^\/messages$/, () => withId('/messages', 'c')],
+    [/^\/social$/, () => withId('/social', 'post')],
+    [new RegExp(`^(?:/social)?/groups/${id}$`), (m) => `/group/${m[1]}`],
+    [/^\/connections$/, () => '/connections'],
+    [/^\/hotel-bookings$/, () => '/hotel-bookings'],
+    [/^\/transport\/(assignments|bookings)$/, () => '/trips'],
     [/^\/my-bookings$/, () => '/my-bookings'],
     [/^\/travel-plan$/, () => '/my-trips'],
   ];

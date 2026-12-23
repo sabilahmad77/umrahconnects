@@ -5,7 +5,7 @@ import Constants from 'expo-constants';
 import {
   BookOpen, Bus, Building2, CalendarCheck2, ChevronRight, DollarSign, FileCheck2, FolderOpen, Inbox,
   LogOut, MapPin, MessageCircle, Newspaper, Plane, Settings as SettingsIcon,
-  TrendingUp, Users, UsersRound, Wallet,
+  TrendingUp, UserPlus, Users, UsersRound, Wallet,
 } from 'lucide-react-native';
 import { useSignOut } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
@@ -19,6 +19,7 @@ type Row = { label: string; Icon: any; href: string; module: ModuleKey };
 const ACCOUNT_ROWS: Row[] = [
   { label: 'Profile & settings', Icon: SettingsIcon, href: '/settings', module: 'settings' },
   { label: 'Messages', Icon: MessageCircle, href: '/messages', module: 'messages' },
+  { label: 'Connections', Icon: UserPlus, href: '/connections', module: 'social' },
   { label: 'My bookings', Icon: Wallet, href: '/my-bookings', module: 'myBookings' },
   { label: 'My trips', Icon: Plane, href: '/my-trips', module: 'myTrips' },
   { label: 'Requests', Icon: Inbox, href: '/requests', module: 'requests' },
