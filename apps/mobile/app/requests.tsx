@@ -49,6 +49,7 @@ function Requests() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
       <FlatList
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: 120 }}
         data={active.items}
         keyExtractor={(it) => it.id}

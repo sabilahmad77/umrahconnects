@@ -31,7 +31,7 @@ function HotelDetail() {
 
   return (
     <>
-      <ScrollView style={{ backgroundColor: colors.gray50 }} contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ backgroundColor: colors.gray50 }} contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
         {hotel.isLoading ? <Skeleton h={180} style={{ borderRadius: radius.xl }} />
           : hotel.isError ? <ErrorState error={hotel.error} onRetry={() => void hotel.refetch()} />
           : h ? (

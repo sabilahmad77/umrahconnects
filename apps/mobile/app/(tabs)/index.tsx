@@ -133,6 +133,7 @@ function Dashboard() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.gray50 }} edges={['top']}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={s.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand500} />}
       >

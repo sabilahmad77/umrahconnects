@@ -46,6 +46,7 @@ function MessagesScreen() {
         right={<Pressable onPress={() => setComposeOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="New message"><Plus color={colors.white} size={22} /></Pressable>}
       />
       <FlatList
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: 120 }}
         data={items}
         keyExtractor={(c) => c.id}
