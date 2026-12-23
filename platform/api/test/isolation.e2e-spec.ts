@@ -658,6 +658,8 @@ describe('red team: tenant isolation, vertical access and mass assignment', () =
       expect(await ctx.prisma.connection.count({
         where: { status: 'PENDING', OR: [{ requesterId: w.travelerB.id, recipientId: w.travelerA.id }, { requesterId: w.travelerA.id, recipientId: w.travelerB.id }] },
       })).toBe(0);
+      // The two travelers message each other in other files, which share this database.
+      await ctx.prisma.connection.delete({ where: { id: block.id } });
     });
 
     it('notifications: nobody can read or mark another user\'s notifications', async () => {

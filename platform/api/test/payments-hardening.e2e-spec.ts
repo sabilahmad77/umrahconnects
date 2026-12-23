@@ -308,11 +308,12 @@ describe('payments hardening: webhooks, ordering, manipulation, concurrency', ()
 
     it('a dispute holds the payment; a late capture event cannot lift the hold; closing it settles the books', async () => {
       const a = await stripeAttempt(40_000);
+      const dispute = `dp_${uniq()}`;
       await deliver(succeeded(a.piId, 40_000));
       expect(
         (
           await deliver(
-            evt('charge.dispute.created', { id: `dp_${uniq()}`, payment_intent: a.piId }),
+            evt('charge.dispute.created', { id: dispute, payment_intent: a.piId }),
           )
         ).body.data.result,
       ).toBe('disputed');
@@ -329,7 +330,7 @@ describe('payments hardening: webhooks, ordering, manipulation, concurrency', ()
         (
           await deliver(
             evt('charge.dispute.closed', {
-              id: `dp_${uniq()}`,
+              id: dispute,
               payment_intent: a.piId,
               status: 'lost',
             }),
@@ -342,13 +343,14 @@ describe('payments hardening: webhooks, ordering, manipulation, concurrency', ()
       ]).toEqual(['ISSUED', 0]);
 
       const b = await stripeAttempt(15_000);
+      const second = `dp_${uniq()}`;
       await deliver(succeeded(b.piId, 15_000));
-      await deliver(evt('charge.dispute.created', { id: `dp_${uniq()}`, payment_intent: b.piId }));
+      await deliver(evt('charge.dispute.created', { id: second, payment_intent: b.piId }));
       expect(
         (
           await deliver(
             evt('charge.dispute.closed', {
-              id: `dp_${uniq()}`,
+              id: second,
               payment_intent: b.piId,
               status: 'won',
             }),

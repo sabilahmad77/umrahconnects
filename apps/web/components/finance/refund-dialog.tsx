@@ -36,11 +36,13 @@ export const isHeldForRefund = (p: { status?: string; gatewayStatus?: string | n
 export const refundableCents = (p: {
   amountCents?: number;
   refundedCents?: number;
+  /** Taken back by lost disputes, so no longer refundable. */
+  chargebackCents?: number;
   status?: string;
   gatewayStatus?: string | null;
 }) =>
   ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(String(p.status)) || isHeldForRefund(p)
-    ? Math.max(0, Number(p.amountCents ?? 0) - Number(p.refundedCents ?? 0))
+    ? Math.max(0, Number(p.amountCents ?? 0) - Number(p.refundedCents ?? 0) - Number(p.chargebackCents ?? 0))
     : 0;
 
 /**
