@@ -666,6 +666,13 @@ export class AdminService {
       { status: kyc.tenant.status }, { status: tenantStatus },
       { decision: 'APPROVED', notes: notes?.trim() || undefined, tenantName: kyc.tenant.name }, kyc.tenantId,
     );
+    await this.notifications.notifyTeam(kyc.tenantId, 'core:tenant:update', {
+      actorUserId: actor?.sub,
+      type: 'SYSTEM',
+      title: 'Your organization is verified',
+      body: activates ? `${kyc.tenant.name} is active. You can publish listings now.` : `The documents of ${kyc.tenant.name} were approved.`,
+      link: '/onboarding',
+    });
     return { ...updated, tenantStatus };
   }
 
@@ -698,6 +705,13 @@ export class AdminService {
       { status: kyc.tenant.status }, { status: tenantStatus },
       { decision: 'REJECTED', reason: text, tenantName: kyc.tenant.name }, kyc.tenantId,
     );
+    await this.notifications.notifyTeam(kyc.tenantId, 'core:tenant:update', {
+      actorUserId: actor?.sub,
+      type: 'SYSTEM',
+      title: 'Your verification documents need changes',
+      body: text,
+      link: '/onboarding',
+    });
     return { ...updated, tenantStatus };
   }
 
@@ -842,29 +856,16 @@ export class AdminService {
     return { ...listing, priceCents: Number(listing.priceCents) };
   }
 
-  /** Best effort: tell the seller organization (its first user) about a moderation decision. */
-  private async notifyListingOwner(
-    tenantId: string | null | undefined,
-    actor: AdminActor | undefined,
-    note: { title: string; body: string; listingId: string },
-  ) {
-    if (!tenantId) return;
-    try {
-      const recipient = await this.prisma.user.findFirst({ where: { tenantId, deletedAt: null }, orderBy: { createdAt: 'asc' } });
-      if (!recipient) return;
-      await this.notifications.fire({
-        tenantId,
-        recipientUserId: recipient.id,
-        actorUserId: actor?.sub,
-        type: 'SYSTEM',
-        title: note.title.slice(0, 200),
-        body: note.body,
-        link: `/marketplace/${note.listingId}`,
-        data: { listingId: note.listingId },
-      });
-    } catch {
-      // The decision stands without the notification; the owner also sees it on the listing.
-    }
+  /** Tell the seller organization about a moderation decision. */
+  private notifyListingOwner(tenantId: string | null | undefined, actor: AdminActor | undefined, note: { title: string; body: string; listingId: string }) {
+    return this.notifications.notifyTeam(tenantId, 'marketplace:listing:manage', {
+      actorUserId: actor?.sub,
+      type: 'SYSTEM',
+      title: note.title.slice(0, 200),
+      body: note.body,
+      link: `/marketplace/${note.listingId}`,
+      data: { listingId: note.listingId },
+    });
   }
 
   // ── Cross-tenant bookings ───────────────────────────────────────────

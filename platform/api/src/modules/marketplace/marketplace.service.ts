@@ -8,6 +8,7 @@ import {
 import { Prisma, TenantType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { withSystemScope } from '../../prisma/db-context';
+import { formatMoney, statusWords } from '../../common/display';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MediaRegistryService } from '../storage/media-registry.service';
 import { AuditService } from '../audit/audit.service';
@@ -445,25 +446,14 @@ export class MarketplaceService {
         status: 'NEW',
       },
     });
-    // Best-effort notification to the seller's organization.
-    if (listing.vendor.tenantId) {
-      const adminUser = await this.prisma.user.findFirst({
-        where: { tenantId: listing.vendor.tenantId },
-        orderBy: { createdAt: 'asc' },
-      });
-      if (adminUser) {
-        await this.notifications.fire({
-          recipientUserId: adminUser.id,
-          actorUserId: userId ?? undefined,
-          tenantId: listing.vendor.tenantId,
-          type: 'REQUEST_OFFER',
-          title: `New inquiry on "${listing.name}"`,
-          body: dto.message?.slice(0, 200),
-          link: `/marketplace/${listing.id}`,
-          data: { listingId: listing.id, inquiryId: inq.id },
-        });
-      }
-    }
+    await this.notifications.notifyTeam(listing.vendor.tenantId, 'marketplace:listing:manage', {
+      actorUserId: userId ?? undefined,
+      type: 'REQUEST_OFFER',
+      title: `New inquiry on "${listing.name}"`,
+      body: dto.message?.slice(0, 200),
+      link: `/marketplace/${listing.id}`,
+      data: { listingId: listing.id, inquiryId: inq.id },
+    });
     return inq;
   }
 
@@ -484,19 +474,30 @@ export class MarketplaceService {
     if (!tenantId) throw new NotFoundException('Inquiry not found');
     const inquiry = await this.prisma.listingInquiry.findFirst({
       where: { id: safeId, listing: { vendor: { tenantId } } },
-      select: { id: true },
+      select: { id: true, fromUserId: true, listing: { select: { id: true, name: true } } },
     });
     if (!inquiry) throw new NotFoundException('Inquiry not found');
-    return this.prisma.listingInquiry.update({
+    const answered = await this.prisma.listingInquiry.update({
       where: { id: safeId },
       data: { response, status: status ?? 'RESPONDED', respondedAt: new Date() },
     });
+    if (response?.trim()) {
+      await this.notifications.notifyUser(inquiry.fromUserId, {
+        type: 'REQUEST_OFFER',
+        title: `Reply to your inquiry about "${inquiry.listing.name}"`,
+        body: response.trim().slice(0, 500),
+        link: `/marketplace/${inquiry.listing.id}`,
+        data: { listingId: inquiry.listing.id, inquiryId: safeId },
+      });
+    }
+    return answered;
   }
 
   // ── Bookings on a listing ────────────────────────────────────────────────
   async createBooking(listingId: string, customerUserId: string, dto: CreateListingBookingDto) {
     const listing = await this.prisma.listing.findFirst({
       where: { ...PUBLIC_LISTING, id: requireId(listingId, 'Listing') },
+      include: { vendor: { select: { tenantId: true } } },
     });
     if (!listing) throw new NotFoundException('Listing not found');
 
@@ -561,6 +562,14 @@ export class MarketplaceService {
         },
       });
     });
+    await this.notifications.notifyTeam(listing.vendor.tenantId, 'marketplace:listing:manage', {
+      actorUserId: customerUserId,
+      type: 'BOOKING_CREATED',
+      title: `New booking for "${listing.name}"`,
+      body: `${booking.customerName}, ${partySize} ${partySize === 1 ? 'person' : 'people'}, ${formatMoney(booking.currency, totalAmountCents)}. Confirm or decline it.`,
+      link: `/marketplace/${listing.id}`,
+      data: { listingId: listing.id, listingBookingId: booking.id },
+    });
     return { ...booking, totalAmountCents: Number((booking as any).totalAmountCents) };
   }
 
@@ -589,6 +598,7 @@ export class MarketplaceService {
     if (!tenantId) throw new NotFoundException('Booking not found');
     const existing = await this.prisma.listingBooking.findFirst({
       where: { id: safeId, listing: { vendor: { tenantId } } },
+      include: { listing: { select: { name: true } } },
     });
     if (!existing) throw new NotFoundException('Booking not found');
 
@@ -649,6 +659,19 @@ export class MarketplaceService {
       throw changed();
     }
     const booking = await this.prisma.listingBooking.findUniqueOrThrow({ where: { id: safeId } });
+    const day = (d: Date | null) => d?.toISOString().slice(0, 10) ?? '';
+    const moved = day(booking.startDate) !== day(existing.startDate) || day(booking.endDate) !== day(existing.endDate);
+    if (data.status || moved) {
+      const dates = [day(booking.startDate), day(booking.endDate)].filter(Boolean).join(' to ');
+      await this.notifications.notifyUser(existing.customerUserId, {
+        actorUserId: actor?.sub,
+        type: 'BOOKING_STATUS',
+        title: data.status ? `Your booking is ${statusWords(booking.status)}` : 'Your booking dates changed',
+        body: `"${existing.listing.name}"${dates ? `, ${dates}` : ''}.`,
+        link: '/my-bookings',
+        data: { listingBookingId: booking.id },
+      });
+    }
     return { ...booking, totalAmountCents: Number((booking as any).totalAmountCents) };
   }
 
@@ -733,22 +756,14 @@ export class MarketplaceService {
       afterState: { status: 'CANCELLED', paymentStatus: booking.paymentStatus },
       metadata: { cancelledBy: 'customer' },
     });
-    const providerTenantId = booking.listing.vendor.tenantId;
-    if (providerTenantId) {
-      const recipient = await this.prisma.user.findFirst({ where: { tenantId: providerTenantId }, orderBy: { createdAt: 'asc' } });
-      if (recipient) {
-        await this.notifications.fire({
-          recipientUserId: recipient.id,
-          actorUserId: user.sub,
-          tenantId: providerTenantId,
-          type: 'BOOKING_STATUS',
-          title: `Booking cancelled by the customer`,
-          body: `The booking for "${booking.listing.name}" was cancelled before confirmation.`,
-          link: `/marketplace/${booking.listingId}`,
-          data: { listingBookingId: booking.id },
-        });
-      }
-    }
+    await this.notifications.notifyTeam(booking.listing.vendor.tenantId, 'marketplace:listing:manage', {
+      actorUserId: user.sub,
+      type: 'BOOKING_STATUS',
+      title: 'Booking cancelled by the customer',
+      body: `The booking for "${booking.listing.name}" was cancelled before confirmation.`,
+      link: `/marketplace/${booking.listingId}`,
+      data: { listingBookingId: booking.id },
+    });
     const updated = await this.prisma.listingBooking.findUniqueOrThrow({ where: { id: booking.id } });
     return { ...updated, totalAmountCents: Number(updated.totalAmountCents) };
   }

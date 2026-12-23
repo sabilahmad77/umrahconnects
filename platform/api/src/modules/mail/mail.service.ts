@@ -1,6 +1,7 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
+import { emailHtml } from './email-content';
 
 export type MailDriver = 'smtp' | 'log' | 'none';
 
@@ -77,7 +78,7 @@ export class MailService {
       to: message.to,
       subject: message.subject,
       text: message.text,
-      html: message.html,
+      html: message.html ?? emailHtml(message.text),
     });
     this.logger.log(`Mail delivered via SMTP: "${message.subject}"`);
     return { delivered: true, driver };

@@ -86,20 +86,14 @@ export class VisaDocumentsService {
     });
   }
 
-  /** Notify whoever owns the application. Never fatal to the request. */
-  private async notifyOwner(
+  /** Notify whoever owns the application. */
+  private notifyOwner(
     tenantId: string, ownerId: string | null | undefined, actor: DocActor | undefined,
     title: string, body: string, link: string, data: Record<string, unknown>,
   ) {
-    if (!ownerId) return;
-    try {
-      await this.notifications.fire({
-        tenantId, recipientUserId: ownerId, actorUserId: actor?.sub,
-        type: 'VISA_STATUS', title, body, link, data,
-      });
-    } catch (err) {
-      this.logger.error(`Document notification failed: ${(err as Error).message}`);
-    }
+    return this.notifications.notifyMember(tenantId, ownerId, 'visa:application:manage', {
+      actorUserId: actor?.sub, type: 'VISA_STATUS', title, body, link, data,
+    });
   }
 
   // ── queries ────────────────────────────────────────────────────────────

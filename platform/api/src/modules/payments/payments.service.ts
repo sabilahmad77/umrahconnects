@@ -12,6 +12,8 @@ import { Payment, PaymentStatus, PaymentWebhookEvent, Prisma } from '@prisma/cli
 import { randomBytes, randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { currentDbContext, SystemScoped } from '../../prisma/db-context';
+import { formatMoney } from '../../common/display';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuditService } from '../audit/audit.service';
 import {
   adjustBookingPaid,
@@ -175,6 +177,7 @@ export class PaymentsService {
     private prisma: PrismaService,
     private config: ConfigService,
     private audit: AuditService,
+    private notifications: NotificationsService,
   ) {
     // The sandbox gateway never exists in production: it settles without moving money.
     if (
@@ -1138,6 +1141,7 @@ export class PaymentsService {
           amountCents: Number(expected),
         },
       });
+      await this.announceRefundRequired(updated, expected, `It was paid after its record was closed.`);
       return { payment: updated, outcome: `held: captured after ${result.heldBecause}` };
     }
     if (!result.claimed) return { payment: updated, outcome: 'already settled' };
@@ -1145,6 +1149,7 @@ export class PaymentsService {
       this.logger.warn(
         `Payment ${id} over-collected ${result.overpaid} ${payment.currency}; refund required`,
       );
+      await this.announceRefundRequired(updated, result.overpaid, 'More was paid than was outstanding.');
     }
     await this.audit.log({
       tenantId: payment.tenantId,
@@ -1157,7 +1162,45 @@ export class PaymentsService {
       afterState: { status: updated.status },
       metadata: { providerRef, overpaidCents: Number(result.overpaid) },
     });
+    await this.announceCapture(updated, expected);
     return { payment: updated, outcome: 'captured' };
+  }
+
+  /** Money that arrived through a provider: the organization hears of it, and a marketplace customer gets a receipt. */
+  private async announceCapture(payment: Payment, amountCents: bigint) {
+    try {
+      const amount = formatMoney(payment.currency, amountCents);
+      if (payment.listingBookingId) {
+        const booking = await this.prisma.listingBooking.findUnique({
+          where: { id: payment.listingBookingId },
+          select: { id: true, listingId: true, customerUserId: true, listing: { select: { name: true } } },
+        });
+        if (!booking) return;
+        const about = { type: 'PAYMENT_RECEIVED', data: { listingBookingId: booking.id, paymentId: payment.id } };
+        await this.notifications.notifyTeam(payment.tenantId, 'marketplace:listing:manage', {
+          ...about, title: 'Payment received', body: `${amount} received for a booking of "${booking.listing.name}".`, link: `/marketplace/${booking.listingId}`,
+        });
+        await this.notifications.notifyUser(booking.customerUserId, {
+          ...about, title: 'Your payment was received', body: `${amount} for "${booking.listing.name}".`, link: '/my-bookings',
+        });
+      } else if (payment.invoiceId) {
+        const invoice = await this.prisma.invoice.findUnique({ where: { id: payment.invoiceId }, select: { invoiceRef: true, createdBy: true } });
+        if (!invoice) return;
+        await this.notifications.notifyMember(payment.tenantId, invoice.createdBy, 'finance:payment:read', {
+          type: 'PAYMENT_RECEIVED', title: 'Payment received', body: `${amount} received for invoice ${invoice.invoiceRef}.`,
+          link: `/finance/invoices/${payment.invoiceId}`, data: { paymentId: payment.id },
+        });
+      }
+    } catch (error) {
+      this.logger.warn(`payment notice for ${payment.id} failed: ${(error as Error).message}`);
+    }
+  }
+
+  private announceRefundRequired(payment: Payment, amountCents: bigint, why: string) {
+    return this.notifications.notifyTeam(payment.tenantId, 'finance:payment:read', {
+      type: 'SYSTEM', title: 'A payment must be refunded',
+      body: `${formatMoney(payment.currency, amountCents)}. ${why}`, link: '/finance-payments', data: { paymentId: payment.id },
+    });
   }
 
   /**

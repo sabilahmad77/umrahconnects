@@ -6,6 +6,7 @@ import type { Principal } from '../auth/principal';
 import { lockOrganizationMembers, lockUserSessions, retireOAuthCodes } from '../auth/session-lock';
 import type { RequestContext } from '../pilgrims/account-links/pilgrim-account-links.service';
 import { RbacService } from '../rbac/rbac.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { MediaRegistryService } from '../storage/media-registry.service';
 import { MembersService } from './members.service';
 
@@ -26,6 +27,7 @@ export class MemberRemovalService {
     private readonly rbac: RbacService,
     private readonly auth: AuthService,
     private readonly media: MediaRegistryService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async remove(actor: Principal, userId: string, ctx: RequestContext = {}) {
@@ -66,6 +68,11 @@ export class MemberRemovalService {
 
     const images = await this.handOverImages(actor, userId);
     await this.members.record(actor, 'DELETE', 'organization_member', userId, { event: 'MEMBER_REMOVED', ...outcome, ...images }, ctx);
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
+    await this.notifications.notifyUser(userId, {
+      actorUserId: actor.sub, type: 'SYSTEM', title: `You are no longer a member of ${tenant?.name ?? 'your organization'}`,
+      body: 'Its administrator removed you. Your own account stays open as a traveler account.', link: '/dashboard',
+    });
     return { userId, removed: true };
   }
 

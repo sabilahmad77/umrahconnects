@@ -230,18 +230,25 @@ export class ComplianceService {
       ...(extras.reason ? { note: extras.reason } : extras.note ? { note: extras.note } : {}),
     }];
     const visa = await this.prisma.visaApplication.update({ where: { id: current.id }, data });
-    if ((to === 'APPROVED' || to === 'REJECTED') && visa.createdBy) {
-      this.notifications.fire({
-        tenantId,
-        recipientUserId: visa.createdBy,
+    if (to === 'APPROVED' || to === 'REJECTED') {
+      const reference = visa.applicationNumber ?? visa.id.slice(0, 8);
+      await this.notifications.notifyMember(tenantId, visa.createdBy, 'visa:application:manage', {
         actorUserId: actor.sub,
         type: 'VISA_STATUS',
         title: to === 'APPROVED' ? 'Visa approved' : 'Visa rejected',
         body: to === 'APPROVED'
-          ? `Visa application ${visa.applicationNumber ?? visa.id.slice(0, 8)} was approved (visa ${extras.visaNumber}).`
-          : `Visa application ${visa.applicationNumber ?? visa.id.slice(0, 8)} was rejected: ${extras.reason}`,
+          ? `Visa application ${reference} was approved (visa ${extras.visaNumber}).`
+          : `Visa application ${reference} was rejected: ${extras.reason}`,
         link: `/compliance/${visa.id}`,
-      }).catch(() => undefined);
+      });
+      // The reason stays with the organization: the travel plan shows the status only.
+      await this.notifications.notifyLinkedTravelers(tenantId, [visa.pilgrimId], {
+        actorUserId: actor.sub,
+        type: 'VISA_STATUS',
+        title: to === 'APPROVED' ? 'Your visa was approved' : 'Your visa application was rejected',
+        body: to === 'APPROVED' ? 'Open your travel plan to see the details.' : 'Contact your travel organizer about the next step.',
+        link: '/travel-plan',
+      });
     }
     return visa;
   }

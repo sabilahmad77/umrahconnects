@@ -6,6 +6,7 @@ import { CreateTenantDto } from './dto/create-tenant.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import type { Principal } from '../auth/principal';
 import { DocumentAccessService } from '../storage/document-access.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { StorageService } from '../storage/storage.service';
 
 /** Organization states in which the organization may (re)submit its verification. */
@@ -44,6 +45,7 @@ export class TenantService {
     private prisma: PrismaService,
     private audit: AuditService,
     private storage: StorageService,
+    private notifications: NotificationsService,
   ) {}
 
   async create(dto: CreateTenantDto, actor?: Principal) {
@@ -160,6 +162,10 @@ export class TenantService {
       namespace: 'core', resource: 'tenant_kyc', resourceId: record.id,
       beforeState: { status: tenant.status }, afterState: { status: TenantStatus.KYC_SUBMITTED },
       metadata: { submitted: true, resubmission: tenant.status === TenantStatus.KYC_REJECTED, documents: documents.length },
+    });
+    await this.notifications.notifyPlatformAdmins('kyc-review', {
+      actorUserId: actor.sub, title: 'An organization is waiting for verification',
+      body: 'Open the verification queue to review its documents.', link: '/admin-kyc',
     });
     return record;
   }

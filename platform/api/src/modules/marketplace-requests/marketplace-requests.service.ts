@@ -8,6 +8,7 @@ import {
 import { OfferStatus, Prisma, RequestServiceType, RequestStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SystemScoped } from '../../prisma/db-context';
+import { formatMoney } from '../../common/display';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RbacService } from '../rbac/rbac.service';
 import { ReferenceNumberService } from '../references/reference-number.service';
@@ -225,7 +226,7 @@ export class MarketplaceRequestsService {
       actorUserId: providerUserId,
       type: 'REQUEST_OFFER',
       title: 'New offer on your request',
-      body: `${offer.title} — ${offer.currency} ${(Number(offer.priceCents) / 100).toLocaleString()}`,
+      body: `${offer.title}, ${formatMoney(offer.currency, offer.priceCents)}`,
       link: `/requests/${requestId}`,
       data: { requestId, offerId: offer.id },
     });
@@ -246,6 +247,7 @@ export class MarketplaceRequestsService {
     if (offer.validUntil && offer.validUntil < new Date()) throw new BadRequestException('Offer has expired');
 
     // Accept the chosen offer; auto-reject the rest
+    let passedOver: { id: string; providerId: string }[] = [];
     const accepted = await this.prisma.$transaction(async (tx) => {
       // The request first, as every change to its offers does; then the offer as it is now.
       await tx.$queryRaw`SELECT id FROM marketplace.marketplace_requests WHERE id = ${requestId}::uuid FOR UPDATE`;
@@ -254,10 +256,9 @@ export class MarketplaceRequestsService {
         data: { status: OfferStatus.ACCEPTED, respondedAt: new Date() },
       });
       if (count !== 1) throw new ConflictException('Offer is no longer pending');
-      await tx.requestOffer.updateMany({
-        where: { requestId, id: { not: offerId }, status: OfferStatus.PENDING },
-        data: { status: OfferStatus.REJECTED, respondedAt: new Date() },
-      });
+      const others = { requestId, id: { not: offerId }, status: OfferStatus.PENDING };
+      passedOver = await tx.requestOffer.findMany({ where: others, select: { id: true, providerId: true } });
+      await tx.requestOffer.updateMany({ where: others, data: { status: OfferStatus.REJECTED, respondedAt: new Date() } });
       await tx.marketplaceRequest.update({
         where: { id: requestId },
         data: { status: 'FULFILLED' as any, acceptedOfferId: offerId },
@@ -276,6 +277,16 @@ export class MarketplaceRequestsService {
       link: `/requests/${requestId}`,
       data: { requestId, offerId },
     });
+    for (const other of passedOver) {
+      await this.notifications.notifyUser(other.providerId, {
+        actorUserId: travelerUserId,
+        type: 'REQUEST_OFFER_REJECTED',
+        title: 'Offer not accepted',
+        body: `Another offer was chosen for "${req.title}".`,
+        link: `/requests/${requestId}`,
+        data: { requestId, offerId: other.id },
+      });
+    }
     return this.normalizeOffer(accepted);
   }
 
