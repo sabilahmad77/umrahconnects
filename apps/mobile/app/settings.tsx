@@ -17,14 +17,15 @@ import { canOpen, DASHBOARD_LABEL, displayName as displayNameOf } from '@/lib/pu
 import { ErrorState, useRefresh } from '@/components/States';
 import { useAuthStore } from '@/lib/auth-store';
 import { COMPANY, PRODUCT_OF } from '@/lib/pure/company';
+import { PreferencesCard, SecurityCard } from '@/components/AccountSettings';
 import { PrimaryButton } from '@/components/brand';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 import { FormScreen, FormScroll } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
 /**
- * Account (read-only, from GET /auth/me) and the public profile (GET/PUT /social/accounts/me).
- * Password, Google linking and organization settings are managed on the web.
+ * Account, security, notifications and the public profile (GET/PUT /social/accounts/me).
+ * Google linking and organization settings are managed on the web.
  */
 export default function SettingsScreen() {
   const profile = useAuthStore((st) => st.profile);
@@ -41,13 +42,13 @@ export default function SettingsScreen() {
   const { refreshing, onRefresh } = useRefresh({ refetch: refreshProfile }, ...(canSocial ? [account] : []));
 
   const [displayName, setDisplayName] = useState('');
-  const [headline, setHeadline] = useState('');
+  const [city, setCity] = useState('');
   const [bio, setBio] = useState('');
 
   useEffect(() => {
     if (account.data) {
       setDisplayName(account.data.displayName ?? '');
-      setHeadline(account.data.headline ?? '');
+      setCity(account.data.city ?? '');
       setBio(account.data.bio ?? '');
     }
   }, [account.data]);
@@ -56,8 +57,9 @@ export default function SettingsScreen() {
     mutationFn: async () =>
       (await apiClient.put('/social/accounts/me', {
         displayName: displayName.trim() || undefined,
-        headline: headline.trim() || undefined,
-        bio: bio.trim() || undefined,
+        // Sent even when empty, so a city or bio can be removed.
+        city: city.trim(),
+        bio: bio.trim(),
       })).data?.data,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['social'] });
@@ -84,7 +86,7 @@ export default function SettingsScreen() {
           <Row label="Organization" value={profile?.tenant?.name ?? '—'} />
           <Row label="Workspace" value={dashboard ? DASHBOARD_LABEL[dashboard] : '—'} />
           <Row label="Roles" value={Array.from(new Set(profile?.roles ?? [])).join(', ') || '—'} />
-          <Text style={s.hint}>Change your password, link Google or manage your organization on the Umrah Connect website.</Text>
+          <Text style={s.hint}>Link Google or manage your organization on the Umrah Connect website.</Text>
         </View>
 
         {canSocial ? (
@@ -97,14 +99,17 @@ export default function SettingsScreen() {
               <ErrorState error={account.error} onRetry={() => void account.refetch()} compact />
             ) : (
               <>
-                <Field label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="Your name" />
-                <Field label="Headline" value={headline} onChangeText={setHeadline} placeholder="e.g. Umrah operator · Makkah" />
-                <Field label="Bio" value={bio} onChangeText={setBio} placeholder="Tell the community about yourself" multiline numberOfLines={3} style={{ minHeight: 80, textAlignVertical: 'top' }} />
+                <Field label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="Your name" maxLength={100} />
+                <Field label="City" value={city} onChangeText={setCity} placeholder="e.g. Doha" maxLength={100} />
+                <Field label="Bio" value={bio} onChangeText={setBio} placeholder="Tell the community about yourself" multiline maxLength={2000} numberOfLines={3} style={{ minHeight: 80, textAlignVertical: 'top' }} />
                 <PrimaryButton title="Save profile" loading={save.isPending} onPress={() => save.mutate()} left={<Save color={colors.white} size={16} />} />
               </>
             )}
           </View>
         ) : null}
+
+        <SecurityCard />
+        <PreferencesCard />
 
         {canSocial ? <BlockedUsersCard /> : null}
 
