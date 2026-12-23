@@ -125,6 +125,19 @@ function countsTowardsTarget(p: Pick<Payment, 'status' | 'gatewayStatus' | 'paid
   return p.status !== PaymentStatus.DISPUTED || (p.gatewayStatus === 'DISPUTE_OPEN' && !!p.paidAt);
 }
 
+/** One marketplace booking's money, in cents of the booking's currency unless said otherwise. */
+export interface ListingBookingMoney {
+  /** Received, net of refunds and lost disputes. */
+  paidCents: number;
+  /** Given back out of money that had counted. */
+  refundedCents: number;
+  /** Taken but never counted, and not refunded yet; in `heldCurrency`. */
+  heldCents: number;
+  heldCurrency?: string;
+  /** Such money after its refund. */
+  heldRefundedCents: number;
+}
+
 type RedactableCustomer = { id: string; provider: string; providerCustomerId: string; livemode: boolean };
 
 /** Raised inside a serialised section when a provider refuses to cancel an open attempt. */
@@ -1702,8 +1715,22 @@ export class PaymentsService {
       }
       if (current.paymentStatus === 'PAID')
         throw new BadRequestException('Booking is already paid');
+      // Money the provider took but the booking does not count is returned first: asking for
+      // the balance now would charge the traveler twice.
+      const held = (
+        await tx.payment.findMany({ where: { listingBookingId: lb.id, status: PaymentStatus.DISPUTED } })
+      ).find(isHeldForRefund);
+      if (held) {
+        throw new ConflictException({
+          message: 'An earlier payment for this booking is on hold until it is refunded. Do not pay again; contact the provider.',
+          details: { paymentId: held.id },
+        });
+      }
+      // Money the provider gave back lowered the price; only money that never arrived is owed.
       const outstanding =
-        BigInt(lb.totalAmountCents) - (await this.received(tx, { listingBookingId: lb.id }));
+        BigInt(lb.totalAmountCents) -
+        (await this.received(tx, { listingBookingId: lb.id })) -
+        (await this.returnedToTraveler(tx, lb.id));
       if (outstanding <= BigInt(0)) throw new BadRequestException('Nothing is outstanding');
 
       const open = await tx.payment.findFirst({
@@ -1809,6 +1836,45 @@ export class PaymentsService {
       },
     });
     return this.checkoutView(created, { clientSecret, resumed: false });
+  }
+
+  /** Refunds of money that had counted towards a marketplace booking; refunds of held money are not. */
+  private async returnedToTraveler(tx: Prisma.TransactionClient, listingBookingId: string): Promise<bigint> {
+    const refunded = await tx.payment.findMany({
+      where: { listingBookingId, refundedCents: { gt: 0 } },
+      select: { refundedCents: true, gatewayStatus: true },
+    });
+    return refunded
+      .filter((p) => !UNCOUNTED_HOLDS.includes(p.gatewayStatus ?? ''))
+      .reduce((sum, p) => sum + BigInt(p.refundedCents), BigInt(0));
+  }
+
+  /**
+   * What was really paid for each marketplace booking, so a screen can say more than "part paid":
+   * received, refunded, and held until refunded. The caller has already
+   * established that the bookings are the traveler's own or its organization's.
+   */
+  @SystemScoped('payments.traveler-checkout')
+  async listingBookingMoney(ids: string[]): Promise<Map<string, ListingBookingMoney>> {
+    const out = new Map<string, ListingBookingMoney>(ids.map((id) => [id, { paidCents: 0, refundedCents: 0, heldCents: 0, heldRefundedCents: 0 }]));
+    if (!ids.length) return out;
+    const payments = await this.prisma.payment.findMany({
+      where: { listingBookingId: { in: ids }, status: { in: [...SETTLED, PaymentStatus.REFUNDED, PaymentStatus.DISPUTED] } },
+    });
+    for (const p of payments) {
+      const money = out.get(p.listingBookingId!)!;
+      if (UNCOUNTED_HOLDS.includes(p.gatewayStatus ?? '')) {
+        money.heldRefundedCents += Number(p.refundedCents);
+        if (isHeldForRefund(p)) {
+          money.heldCents += Number(capturedCents(p) - BigInt(p.refundedCents));
+          money.heldCurrency = p.capturedCurrency ?? p.currency;
+        }
+        continue;
+      }
+      if (countsTowardsTarget(p)) money.paidCents += Number(netCents(p));
+      money.refundedCents += Number(p.refundedCents);
+    }
+    return out;
   }
 
   /** Everything a payer's browser may see about its checkout. Never card data. */

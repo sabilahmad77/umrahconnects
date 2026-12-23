@@ -121,8 +121,9 @@ describe('platform bookings and money totals; traveler export', () => {
       expect(entry?.metadata).toMatchObject({ rows: 1, status: 'BOOKED', filtered: true });
     });
 
-    it('is refused to an account without access to travelers', async () => {
-      expect((await get(w.travelerA, '/pilgrims/export')).status).toBe(403);
+    it('is refused to accounts that may not export travelers, including staff who can read them', async () => {
+      for (const actor of [w.staffA, w.travelerA]) expect((await get(actor, '/pilgrims/export')).status, actor.email).toBe(403);
+      expect((await get(w.staffA, '/pilgrims')).status).toBe(200);
     });
   });
 
