@@ -11,7 +11,7 @@ import {
   CreateAssignmentDto, UpdateAssignmentDto, CreateTasreehDto, QueryAssignmentsDto, QueryRoutesDto, QueryTransportDto,
 } from './dto/transport.dto';
 import {
-  ASSIGNMENT_INITIAL_STATUSES, ASSIGNMENT_TERMINAL_STATUSES, BOOKABLE_ROUTE_STATUSES,
+  ASSIGNMENT_INITIAL_STATUSES, ASSIGNMENT_TERMINAL_STATUSES,
   DRIVER_MANUAL_STATUSES, OPEN_ASSIGNMENT_STATUSES, ROUTE_MANUAL_STATUSES, TRANSPORT_ASSIGNMENT_TRANSITIONS,
   VEHICLE_MANUAL_STATUSES, assertAssignmentTransition, assertManualStatus, checkTrip, fullestDeparture, lockFleet, recountSeats,
   routeSeats, runsOnce, seatsNeeded, type Trip, withoutUntrackedPayment,
