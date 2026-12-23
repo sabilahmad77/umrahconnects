@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -18,6 +18,7 @@ import {
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
 import { invoiceWriteProblem } from '@/lib/money-errors';
+import { apiErrorCode } from '@/lib/account-deletion';
 import { humanize } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
@@ -541,8 +542,6 @@ function RecordPaymentForm({
   const [reference, setReference] = useState('');
   const [paidOn, setPaidOn] = useState(() => saudiToday());
   const [error, setError] = useState<string | null>(null);
-  // One key per recording: a double click or a retried request is recorded once.
-  const key = useRef<string>(crypto.randomUUID());
   const open =
     ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(String(inv.status)) &&
     outstandingCents > 0;
@@ -563,17 +562,18 @@ function RecordPaymentForm({
         method,
         referenceNumber: reference.trim() || undefined,
         paidAt: new Date(`${paidOn}T12:00:00`).toISOString(),
-        idempotencyKey: key.current,
+        expectedPaidCents: Number(inv.paidCents ?? 0),
       });
       toast.success(
         saved?.idempotentReplay ? 'This payment was already recorded' : 'Payment recorded',
       );
-      key.current = crypto.randomUUID();
       setAmount('');
       setReference('');
       onRecorded();
     } catch (e) {
       setError(apiErrorMessage(e, 'The payment could not be recorded.'));
+      // Somebody else recorded one meanwhile: show it above what is typed here.
+      if (apiErrorCode(e) === 'INVOICE_PAID_AMOUNT_CHANGED') onRecorded();
     }
   };
 

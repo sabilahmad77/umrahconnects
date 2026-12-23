@@ -646,6 +646,32 @@ describe('payments hardening: webhooks, ordering, manipulation, concurrency', ()
       ).toBe(409);
     });
 
+    it('the same payment entered from two open pages is recorded once', async () => {
+      const inv = await ok(w.opA, 'post', '/finance/invoices', {
+        issuedToName: 'Two pages',
+        subtotal: 1000,
+      });
+      await ok(w.opA, 'put', `/finance/invoices/${inv.id}/issue`);
+      const path = `/finance/invoices/${inv.id}/payments`;
+      const seen = { amount: 400, method: 'cash', expectedPaidCents: 0 };
+      const firstKey = `page-${uniq()}`;
+      // At once, each page with a key of its own: only one of them saw the right paid amount.
+      const both = await Promise.all(
+        [firstKey, `page-${uniq()}`].map((idempotencyKey) => call(w.opA, 'post', path, { ...seen, idempotencyKey })),
+      );
+      expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+      const refused = both.find((r) => r.status === 409)!;
+      expect(refused.body.error.code).toBe('INVOICE_PAID_AMOUNT_CHANGED');
+      expect(Number((await invoiceRow(inv.id)).paidCents)).toBe(40_000);
+      // A second payment that saw the first one is fine, and a repeat of it gets its answer.
+      const key = `page-${uniq()}`;
+      const next = { ...seen, expectedPaidCents: 40_000, idempotencyKey: key };
+      const second = await ok(w.opA, 'post', path, next);
+      const repeat = await ok(w.opA, 'post', path, next);
+      expect([repeat.id, repeat.idempotentReplay]).toEqual([second.id, true]);
+      expect(Number((await invoiceRow(inv.id)).paidCents)).toBe(80_000);
+    });
+
     it('parallel refunds never return more than was paid', async () => {
       const inv = await ok(w.opA, 'post', '/finance/invoices', {
         issuedToName: 'Refund race',

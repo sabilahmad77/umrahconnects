@@ -2,7 +2,11 @@ import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import { getToken, setToken, clearAuth, isTokenExpired } from '@/lib/auth';
 import { publishSession } from '@/lib/session-channel';
 import { singleFlight, writeKey } from '@/lib/single-flight';
-import { idempotencyKeyFor, settleAttempt } from '@/lib/idempotency-key';
+import { writeRefusedByHandler } from '@/lib/api-error';
+import { dropAttempt, idempotencyKeyFor, isIdempotentReplay, paymentKeyFor, repeatIsSafe, settleAttempt, takesKeyInBody } from '@/lib/idempotency-key';
+import { announceRepeat } from '@/lib/repeat-notice';
+import { signInAgain } from '@/lib/sign-in-again';
+import { forgetTyped } from '@/lib/unsaved';
 
 // Default to the same-origin proxy (see next.config rewrites) so the app works
 // on localhost AND through any tunnel/device without rebuilding when URLs rotate.
@@ -172,10 +176,16 @@ apiClient.interceptors.response.use(
       }
       // The API could not answer: the session may be fine, so the page shows its own failure and can retry.
       if (refreshFailureWasTransient()) return Promise.reject(error);
+      // The session ended while something was typed: the page stays, and this request goes on after signing in.
+      const again = signInAgain();
+      if (again) {
+        original.headers.Authorization = `Bearer ${await again}`;
+        return apiClient(original);
+      }
       // Genuine auth failure (no/invalid refresh token). Redirect with returnTo so
       // the user resumes their page after re-login, instead of a silent bounce.
       if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
-        clearAuth();
+        clearAuth({ expired: true });
         window.location.href = expiredSessionUrl(window.location);
       }
     }
@@ -202,7 +212,9 @@ for (const method of ['post', 'put', 'patch'] as const) {
     data?: unknown,
     config?: AxiosRequestConfig,
   ) => Promise<AxiosResponse>;
-  apiClient[method] = ((url: string, data?: unknown, config?: AxiosRequestConfig) => {
+  apiClient[method] = ((url: string, body?: unknown, config?: AxiosRequestConfig) => {
+    const keyInBody = method === 'post' && takesKeyInBody(url) ? paymentKeyFor(url, body as object) : undefined;
+    const data = keyInBody ? { ...(body as object), idempotencyKey: keyInBody } : body;
     const supplied = (config?.headers as Record<string, unknown> | undefined)?.['Idempotency-Key'];
     const idempotencyKey = typeof supplied === 'string' ? supplied : idempotencyKeyFor(method, url, data);
     // Kept on the config, so the retry after a token refresh replays the SAME
@@ -210,10 +222,21 @@ for (const method of ['post', 'put', 'patch'] as const) {
     const withKey = idempotencyKey
       ? { ...config, headers: { ...config?.headers, 'Idempotency-Key': idempotencyKey } }
       : config;
+    const key = keyInBody ?? idempotencyKey;
+    const safe = !!key && repeatIsSafe(method, url, data);
     return singleFlight(writeKey(method, url, data), async () => {
-      const response = await send(url, data, withKey);
-      settleAttempt(url, idempotencyKey);
-      return response;
+      try {
+        const response = await send(url, data, withKey);
+        settleAttempt(url, key);
+        forgetTyped(url);
+        if (safe && isIdempotentReplay(response)) announceRepeat();
+        return response;
+      } catch (error) {
+        if (key && writeRefusedByHandler(error)) dropAttempt(key);
+        // Read by `apiErrorMessage`: trying again is the right thing to do.
+        if (safe) (error as { repeatIsSafe?: boolean }).repeatIsSafe = true;
+        throw error;
+      }
     });
   }) as typeof apiClient.post;
 }
@@ -225,6 +248,7 @@ apiClient.delete = ((url: string, config?: AxiosRequestConfig) =>
   singleFlight(writeKey('delete', url, config?.data), async () => {
     const response = await sendDelete(url, config);
     settleAttempt(url);
+    forgetTyped(url);
     return response;
   })) as typeof apiClient.delete;
 

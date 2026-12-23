@@ -143,7 +143,11 @@ export function setStoredUser(user: StoredUser) {
   try { localStorage.setItem('currentUser', json); } catch {}
 }
 
-export function clearAuth({ announce = true }: { announce?: boolean } = {}) {
+/**
+ * Ends the session on this device. `expired` says that it ended by itself rather than by signing
+ * out: the same person usually signs in again, so saves without an answer stay known.
+ */
+export function clearAuth({ announce = true, expired = false }: { announce?: boolean; expired?: boolean } = {}) {
   clearToken();
   deleteCookie('currentUser');
   // The refresh token is an httpOnly cookie the API clears on logout; this only
@@ -152,10 +156,10 @@ export function clearAuth({ announce = true }: { announce?: boolean } = {}) {
   try { localStorage.removeItem('currentUser'); } catch {}
   // Nothing the ended session fetched or submitted may outlive it on this device.
   clearSessionData();
-  clearIdempotencyKeys();
+  clearIdempotencyKeys({ keepUnanswered: expired });
   forgetInvitation();
   // Other tabs hold their own copy of the access token and would stay signed in until it expired.
-  if (announce) publishSession({ type: 'signed-out' });
+  if (announce) publishSession(expired ? { type: 'signed-out', expired } : { type: 'signed-out' });
 }
 
 // ─── JWT utilities ────────────────────────────────────────────────────────────
