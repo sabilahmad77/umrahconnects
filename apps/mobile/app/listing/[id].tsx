@@ -102,11 +102,11 @@ function ListingDetail() {
             <Card style={{ gap: spacing.sm }}>
               <Text style={s.section}>Request a booking</Text>
               <Text style={s.label}>Start date (optional, YYYY-MM-DD)</Text>
-              <TextInput value={startDate} onChangeText={setStartDate} placeholder="2027-01-15" placeholderTextColor={colors.gray400} style={s.input} autoCapitalize="none" />
+              <TextInput accessibilityLabel="Start date, year-month-day" value={startDate} onChangeText={setStartDate} placeholder="2027-01-15" placeholderTextColor={colors.gray400} style={s.input} autoCapitalize="none" />
               <Text style={s.label}>Number of people</Text>
-              <TextInput value={partySize} onChangeText={setPartySize} keyboardType="number-pad" style={s.input} />
+              <TextInput accessibilityLabel="Number of people" value={partySize} onChangeText={setPartySize} keyboardType="number-pad" style={s.input} />
               <Text style={s.label}>Notes for the provider (optional)</Text>
-              <TextInput value={notes} onChangeText={setNotes} multiline style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} />
+              <TextInput accessibilityLabel="Notes for the provider (optional)" value={notes} onChangeText={setNotes} multiline style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} />
               <Text style={s.note}>The provider&apos;s server calculates the total. You are not charged now; payment is completed online after the provider confirms.</Text>
               <PrimaryButton title="Request booking" loading={request.isPending} onPress={submit} />
             </Card>

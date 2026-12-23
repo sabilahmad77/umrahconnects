@@ -13,9 +13,9 @@ import { ModerationSheet, type ModerationTarget } from '@/components/Moderation'
 import {
   useAddComment, useCreatePost, usePagedList, usePostComments, useReactToPost, useSavePost,
 } from '@/hooks/use-api';
-import { ListState, RequireModule, useRefresh } from '@/components/States';
+import { ErrorState, ListState, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
-import { searchParam } from '@/lib/pure/lists';
+import { countLabel, searchParam } from '@/lib/pure/lists';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { describeApiError } from '@/lib/api';
@@ -103,17 +103,17 @@ function SocialScreen() {
                 />
               ) : null}
               <View style={s.actions}>
-                <Pressable style={s.action} onPress={() => onLike(item.id)}>
+                <Pressable style={s.action} onPress={() => onLike(item.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Like, ${countLabel(item?.likeCount, 'like')}`}>
                   <Heart color={colors.red500} size={18} /><Text style={s.aText}>{item?.likeCount ?? 0}</Text>
                 </Pressable>
-                <Pressable style={s.action} onPress={() => setCommentsId(item.id)}>
+                <Pressable style={s.action} onPress={() => setCommentsId(item.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Open comments, ${countLabel(item?.commentCount, 'comment')}`}>
                   <MessageCircle color={colors.blue500} size={18} /><Text style={s.aText}>{item?.commentCount ?? 0}</Text>
                 </Pressable>
-                <Pressable style={s.action} onPress={() => onShare(item.id)}>
+                <Pressable style={s.action} onPress={() => onShare(item.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Share, ${countLabel(item?.shareCount, 'share')}`}>
                   <Share2 color={colors.green600} size={18} /><Text style={s.aText}>{item?.shareCount ?? 0}</Text>
                 </Pressable>
                 <View style={{ flex: 1 }} />
-                <Pressable style={s.action} onPress={() => onSave(item.id)}>
+                <Pressable style={s.action} onPress={() => onSave(item.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Save post">
                   <Bookmark color={colors.gold600} size={18} />
                 </Pressable>
               </View>
@@ -147,14 +147,14 @@ function Composer({ open, onClose }: { open: boolean; onClose: () => void }) {
     <Modal visible={open} animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.gray50 }}>
         <View style={s.mHead}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.mTitle}>Share a post</Text>
-          <Pressable onPress={submit} disabled={createM.isPending || !text.trim()}>
+          <Pressable onPress={submit} disabled={createM.isPending || !text.trim()} accessibilityRole="button" accessibilityLabel="Post" accessibilityState={{ disabled: createM.isPending || !text.trim(), busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={[s.post, !text.trim() && { color: colors.gray400 }]}>Post</Text>}
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={{ padding: spacing.lg }}>
-          <TextInput placeholder="Share an update from your Umrah journey…" placeholderTextColor={colors.gray400} value={text} onChangeText={setText} multiline autoFocus style={s.composerInput} />
+          <TextInput accessibilityLabel="Post text" placeholder="Share an update from your Umrah journey…" placeholderTextColor={colors.gray400} value={text} onChangeText={setText} multiline autoFocus style={s.composerInput} />
         </ScrollView>
       </KeyboardAvoidingView>
     </Modal>
@@ -176,7 +176,7 @@ function Comments({ postId, onClose }: { postId: string | null; onClose: () => v
     <Modal visible={!!postId} animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.gray50 }}>
         <View style={s.mHead}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.mTitle}>Comments</Text>
           <View style={{ width: 24 }} />
         </View>
@@ -201,11 +201,11 @@ function Comments({ postId, onClose }: { postId: string | null; onClose: () => v
               </View>
             </View>
           )}
-          ListEmptyComponent={comments.isLoading ? <ActivityIndicator color={colors.brand500} /> : <EmptyState icon={<MessageCircle color={colors.gray300} size={32} />} title="No comments" subtitle="Be the first to reply." />}
+          ListEmptyComponent={comments.isLoading ? <ActivityIndicator color={colors.brand500} accessibilityLabel="Loading comments" /> : comments.isError ? <ErrorState error={comments.error} onRetry={() => void comments.refetch()} compact /> : <EmptyState icon={<MessageCircle color={colors.gray300} size={32} />} title="No comments" subtitle="Be the first to reply." />}
         />
         <View style={s.cBar}>
-          <TextInput placeholder="Write a comment…" placeholderTextColor={colors.gray400} value={text} onChangeText={setText} style={s.cInput} />
-          <Pressable onPress={submit} disabled={addM.isPending || !text.trim()} style={s.send}>
+          <TextInput accessibilityLabel="Comment" placeholder="Write a comment…" placeholderTextColor={colors.gray400} value={text} onChangeText={setText} style={s.cInput} />
+          <Pressable onPress={submit} disabled={addM.isPending || !text.trim()} style={s.send} accessibilityRole="button" accessibilityLabel="Send comment" accessibilityState={{ disabled: addM.isPending || !text.trim(), busy: addM.isPending }}>
             {addM.isPending ? <ActivityIndicator color={colors.white} size="small" /> : <Send color={colors.white} size={18} />}
           </Pressable>
         </View>

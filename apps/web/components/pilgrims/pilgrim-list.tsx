@@ -204,7 +204,7 @@ export function PilgrimList() {
                   <tr>
                     <td colSpan={5} className="py-20 text-center">
                       <Users className="h-10 w-10 mx-auto mb-3 text-gray-300" />
-                      <p className="text-sm text-gray-600">No pilgrims found</p>
+                      <p className="text-sm text-gray-600">{search || statusFilter !== 'ALL' ? 'No pilgrims match your search or filter' : 'No pilgrims yet'}</p>
                     </td>
                   </tr>
                 ) : items.map((pilgrim: any) => {
@@ -247,6 +247,7 @@ export function PilgrimList() {
                           <Button variant="quiet" type="button"
                             onClick={(e) => { e.stopPropagation(); setViewPilgrim(pilgrim); }}
                             title="View"
+                            aria-label={`View ${name}`}
                             className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"
                           >
                             <Eye className="h-3.5 w-3.5 text-gray-600" />
@@ -254,6 +255,7 @@ export function PilgrimList() {
                           <Button variant="quiet" type="button"
                             onClick={(e) => { e.stopPropagation(); setEditPilgrim(pilgrim); }}
                             title="Edit"
+                            aria-label={`Edit ${name}`}
                             className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"
                           >
                             <Edit className="h-3.5 w-3.5 text-gray-600" />
@@ -266,10 +268,11 @@ export function PilgrimList() {
                                 await deletePilgrim.mutateAsync(pilgrim.id);
                                 toast.success('Pilgrim archived');
                               } catch (e: any) {
-                                toast.error(apiErrorMessage(e, 'Failed'));
+                                toast.error(apiErrorMessage(e, 'The pilgrim could not be archived. Try again.'));
                               }
                             }}
                             title="Archive"
+                            aria-label={`Archive ${name}`}
                             className="p-1.5 hover:bg-red-50 hover:text-red-700 rounded-lg transition-colors"
                           >
                             <Trash2 className="h-3.5 w-3.5 text-gray-600" />
@@ -306,7 +309,7 @@ export function PilgrimList() {
               setShowCreate(false);
               refetch();
             } catch (e: any) {
-              toast.error(apiErrorMessage(e, 'Failed'));
+              toast.error(apiErrorMessage(e, 'The pilgrim could not be added. Try again.'));
             }
           }}
           pending={createPilgrim.isPending}
@@ -325,7 +328,7 @@ export function PilgrimList() {
               setEditPilgrim(null);
               refetch();
             } catch (e: any) {
-              toast.error(apiErrorMessage(e, 'Failed'));
+              toast.error(apiErrorMessage(e, 'The changes could not be saved. Try again.'));
             }
           }}
           pending={updatePilgrim.isPending}

@@ -65,8 +65,9 @@ export function ModerationSheet({ target, onClose }: { target: ModerationTarget 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={close}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Pressable style={s.backdrop} onPress={close} accessibilityLabel="Close">
-          <Pressable style={s.sheet} onPress={() => undefined}>
+        {/* Not accessibility elements: on iOS an accessible parent hides every button inside it from VoiceOver. */}
+        <Pressable style={s.backdrop} onPress={close} accessible={false}>
+          <Pressable style={s.sheet} onPress={() => undefined} accessible={false}>
             <View style={s.head}>
               <Text style={s.title}>{step === 'report' ? reportTitle(target.type) : 'Options'}</Text>
               <Pressable onPress={close} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close"><X color={colors.gray500} size={20} /></Pressable>

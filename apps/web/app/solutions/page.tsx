@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ArrowRight, Building2, Hotel, Bus, FileCheck2, Wallet, UserRound, Shield, CheckCircle2 } from 'lucide-react';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
 
-export const metadata = { title: 'Solutions — Umrah Connect' };
+export const metadata = { title: 'Solutions' };
 
 const SOLUTIONS = [
   {

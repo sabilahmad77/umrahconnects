@@ -65,8 +65,8 @@ export default function SignupScreen() {
               <Text style={s.label}>Password</Text>
               <View style={s.inputWrap}>
                 <Lock color={colors.gray400} size={18} />
-                <TextInput value={password} onChangeText={setPassword} secureTextEntry={!showPw} placeholder="Create a password" placeholderTextColor={colors.gray400} style={s.input} />
-                <Pressable onPress={() => setShowPw(v => !v)} hitSlop={10}>
+                <TextInput accessibilityLabel="Password" value={password} onChangeText={setPassword} secureTextEntry={!showPw} placeholder="Create a password" placeholderTextColor={colors.gray400} style={s.input} />
+                <Pressable onPress={() => setShowPw(v => !v)} hitSlop={10} accessibilityRole="button" accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
                   {showPw ? <EyeOff color={colors.gray400} size={18} /> : <Eye color={colors.gray400} size={18} />}
                 </Pressable>
               </View>
@@ -78,7 +78,7 @@ export default function SignupScreen() {
 
             <View style={s.row}>
               <Text style={s.hint}>Already have an account? </Text>
-              <Pressable onPress={() => router.replace('/(auth)/login' as any)}><Text style={s.link}>Log in</Text></Pressable>
+              <Pressable accessibilityRole="link" onPress={() => router.replace('/(auth)/login' as any)}><Text style={s.link}>Log in</Text></Pressable>
             </View>
           </View>
 
@@ -93,7 +93,7 @@ function Field({ label, icon, ...rest }: any) {
   return (
     <View>
       <Text style={s.label}>{label}</Text>
-      <View style={s.inputWrap}>{icon}<TextInput {...rest} placeholderTextColor={colors.gray400} style={s.input} /></View>
+      <View style={s.inputWrap}>{icon}<TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} /></View>
     </View>
   );
 }

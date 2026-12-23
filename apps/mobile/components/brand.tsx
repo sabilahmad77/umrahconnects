@@ -28,12 +28,12 @@ export function GreenHeader({
     <SafeAreaView edges={['top']} style={{ backgroundColor: colors.brand500 }}>
       <View style={gh.row}>
         {onBack ? (
-          <Pressable onPress={onBack} hitSlop={10} style={gh.iconBtn}>
+          <Pressable onPress={onBack} hitSlop={10} style={gh.iconBtn} accessibilityRole="button" accessibilityLabel="Go back">
             <ChevronLeft color={colors.white} size={24} />
           </Pressable>
         ) : <View style={gh.iconBtn} />}
         <View style={{ flex: 1, alignItems: 'center' }}>
-          <Text style={gh.title} numberOfLines={1}>{title}</Text>
+          <Text style={gh.title} numberOfLines={1} accessibilityRole="header">{title}</Text>
           {subtitle ? <Text style={gh.sub} numberOfLines={1}>{subtitle}</Text> : null}
         </View>
         <View style={gh.iconBtn}>{right}</View>
@@ -57,7 +57,7 @@ export function SegmentedTabs<T extends string>({
       {tabs.map((t) => {
         const active = t.key === value;
         return (
-          <Pressable key={t.key} style={st.tab} onPress={() => onChange(t.key)}>
+          <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected: active }} style={st.tab} onPress={() => onChange(t.key)}>
             <Text style={[st.label, active && st.labelActive]}>{t.label}</Text>
             <View style={[st.underline, active && st.underlineActive]} />
           </Pressable>
@@ -84,7 +84,7 @@ export function ChipTabs<T extends string>({
       {tabs.map((t) => {
         const active = t.key === value;
         return (
-          <Pressable key={t.key} onPress={() => onChange(t.key)} style={[ct.chip, active && ct.chipActive]}>
+          <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => onChange(t.key)} style={[ct.chip, active && ct.chipActive]}>
             <Text style={[ct.label, active && ct.labelActive]}>{t.label}</Text>
           </Pressable>
         );
@@ -145,7 +145,7 @@ export function CategoryTile({
 }: { icon: ReactNode; label: string; tone?: 'green' | 'gold' | 'emerald' | 'navy'; onPress?: () => void; active?: boolean }) {
   const bg = { green: colors.brand50, gold: colors.gold50, emerald: '#E6F1EE', navy: '#E7EAEF' }[tone];
   return (
-    <Pressable onPress={onPress} style={{ alignItems: 'center', gap: 6, flex: 1 }}>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: !!active }} onPress={onPress} style={{ alignItems: 'center', gap: 6, flex: 1 }}>
       <View style={[cti.box, { backgroundColor: bg }, active && { borderWidth: 2, borderColor: colors.gold500 }]}>
         {icon}
       </View>
@@ -164,6 +164,9 @@ export function PrimaryButton({
 }: { title: string; onPress?: () => void; loading?: boolean; disabled?: boolean; left?: ReactNode; style?: ViewStyle }) {
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       onPress={onPress}
       disabled={disabled || loading}
       style={({ pressed }) => [pb.btn, pressed && { opacity: 0.9 }, (disabled || loading) && { opacity: 0.6 }, style]}
@@ -176,7 +179,7 @@ export function PrimaryButton({
 }
 export function GhostButton({ title, onPress, left, style }: { title: string; onPress?: () => void; left?: ReactNode; style?: ViewStyle }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [pb.ghost, pressed && { opacity: 0.85 }, style]}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [pb.ghost, pressed && { opacity: 0.85 }, style]}>
       {left}<Text style={pb.ghostText}>{title}</Text>
     </Pressable>
   );
@@ -209,13 +212,13 @@ const prw = StyleSheet.create({
 export function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
   return (
     <View style={sh.row}>
-      <Text style={sh.title}>{title}</Text>
-      {action ? <Pressable onPress={onAction}><Text style={sh.action}>{action}</Text></Pressable> : null}
+      <Text style={sh.title} accessibilityRole="header">{title}</Text>
+      {action ? <Pressable accessibilityRole="button" onPress={onAction}><Text style={sh.action}>{action}</Text></Pressable> : null}
     </View>
   );
 }
 const sh = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
   title: { fontSize: fontSize.lg, fontFamily: font.heading, color: colors.gray900 },
-  action: { fontSize: fontSize.sm, color: colors.gold600, fontFamily: font.bodySemi },
+  action: { fontSize: fontSize.sm, color: colors.gold700, fontFamily: font.bodySemi },
 });

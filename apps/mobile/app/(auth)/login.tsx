@@ -135,7 +135,7 @@ export default function LoginScreen() {
                 </Pressable>
               ))}
               {login.isPending ? <ActivityIndicator color={colors.brand500} /> : null}
-              <Pressable onPress={() => setWorkspaces([])}><Text style={s.forgot}>Use a different email</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => setWorkspaces([])}><Text style={s.forgot}>Use a different email</Text></Pressable>
             </View>
           ) : (
             <View style={{ gap: spacing.md }}>
@@ -152,7 +152,7 @@ export default function LoginScreen() {
               <View>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Text style={s.label}>Password</Text>
-                  <Pressable onPress={() => router.push({ pathname: '/(auth)/forgot-password', params: { email: email.trim() } } as any)}>
+                  <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/(auth)/forgot-password', params: { email: email.trim() } } as any)}>
                     <Text style={s.forgot}>Forgot password?</Text>
                   </Pressable>
                 </View>
@@ -162,7 +162,7 @@ export default function LoginScreen() {
                     textContentType="password" autoComplete="password" onSubmitEditing={() => submit()}
                     placeholder="Your password" placeholderTextColor={colors.gray400} style={s.input}
                     accessibilityLabel="Password" />
-                  <Pressable onPress={() => setShowPw((v) => !v)} hitSlop={10} accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
+                  <Pressable accessibilityRole="button" onPress={() => setShowPw((v) => !v)} hitSlop={10} accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
                     {showPw ? <EyeOff color={colors.gray400} size={18} /> : <Eye color={colors.gray400} size={18} />}
                   </Pressable>
                 </View>
@@ -187,7 +187,7 @@ export default function LoginScreen() {
 
               <View style={s.signupRow}>
                 <Text style={s.signupHint}>Don&apos;t have an account? </Text>
-                <Pressable onPress={() => router.push('/(auth)/signup' as any)}><Text style={s.signupLink}>Sign up</Text></Pressable>
+                <Pressable accessibilityRole="link" onPress={() => router.push('/(auth)/signup' as any)}><Text style={s.signupLink}>Sign up</Text></Pressable>
               </View>
             </View>
           )}
@@ -217,7 +217,7 @@ const s = StyleSheet.create({
   bannerText: { flex: 1, fontSize: fontSize.sm, fontFamily: font.bodyMedium, lineHeight: 19 },
 
   label: { fontSize: 12, fontFamily: font.bodySemi, color: colors.gray600, marginBottom: 6 },
-  forgot: { fontSize: 12, fontFamily: font.bodySemi, color: colors.gold600 },
+  forgot: { fontSize: 12, fontFamily: font.bodySemi, color: colors.gold700 },
   inputWrap: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: spacing.md, backgroundColor: colors.white, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.gray200 },
   input: { flex: 1, paddingVertical: 14, fontSize: fontSize.sm, color: colors.gray900, fontFamily: font.body },
 

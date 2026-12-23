@@ -132,7 +132,7 @@ export function GroupDiscussion({ groupId, canPost, canPin }: { groupId: string;
                   </Button>
                 )}
               </div>
-              <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-800">{p.body}</p>
+              <p dir="auto" className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-800">{p.body}</p>
               <GroupComments groupId={groupId} postId={p.id} count={p.commentCount ?? 0} canPost={canPost} />
             </li>
           ))}
@@ -201,7 +201,7 @@ function GroupComments({ groupId, postId, count, canPost }: { groupId: string; p
                     <p className="mb-0.5 font-semibold text-gray-800">
                       {c.authorName ?? 'Member'} <span className="font-normal text-gray-600">· {formatTimeAgo(c.createdAt)}</span>
                     </p>
-                    <p className="whitespace-pre-wrap break-words">{c.body}</p>
+                    <p dir="auto" className="whitespace-pre-wrap break-words">{c.body}</p>
                   </div>
                   {c.canDelete && (
                     <button type="button" aria-label="Delete comment" onClick={() => destroy(c.id)} disabled={remove.isPending} className="shrink-0 rounded p-1 text-red-700 hover:bg-red-50 disabled:opacity-50">

@@ -3,7 +3,7 @@ import { PublicShell, PublicHero } from '@/components/public/public-chrome';
 import { InquiryForm } from '@/components/public/inquiry-form';
 import { COMPANY } from '@/lib/company';
 
-export const metadata = { title: 'Contact Us — Umrah Connect' };
+export const metadata = { title: 'Contact Us' };
 
 const VARIANTS: Record<string, { eyebrow: string; title: string; subtitle: string; type: 'CONTACT' | 'DEMO' | 'SUPPORT'; Icon: any }> = {
   demo: { eyebrow: 'REQUEST A DEMO', title: 'See Umrah Connect in action.', subtitle: 'Tell us about your operation and we’ll set up a personalized walkthrough of the platform.', type: 'DEMO', Icon: Building2 },

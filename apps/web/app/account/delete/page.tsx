@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { PublicShell } from '@/components/public/public-chrome';
 import { COMPANY } from '@/lib/company';
 
-export const metadata = { title: 'Delete your account — Umrah Connect' };
+export const metadata = { title: 'Delete your account' };
 
 /**
  * Public account deletion page (C14). Google Play asks for a web link that explains how to
@@ -69,8 +69,8 @@ export default function AccountDeletionPage() {
 
         <h2 className="font-heading font-bold text-lg text-gray-900 mt-8">Can’t sign in?</h2>
         <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
-          <Link href="/forgot-password" className="font-medium text-brand-600 underline">Reset your password</Link>, then
-          follow the steps above. For any other deletion request, email{' '}
+          On the <Link href="/login" className="font-medium text-brand-600 underline">sign-in page</Link>, enter your email
+          address and choose “Forgot password?”. Once you have a new password, follow the steps above. For any other deletion request, email{' '}
           <a href={`mailto:${COMPANY.email}`} className="font-medium text-brand-600 underline">{COMPANY.email}</a>. See also our{' '}
           <Link href="/privacy" className="font-medium text-brand-600 underline">Privacy Policy</Link>.
         </p>

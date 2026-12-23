@@ -60,7 +60,7 @@ function RequestSummary({ r }: { r: any }) {
           </div>
           <span className={cn('rounded-full px-2 py-1 text-xs font-bold', status.color)}>{status.label}</span>
         </div>
-        {r.description && <p className="mt-2 line-clamp-2 text-sm text-gray-600">{r.description}</p>}
+        {r.description && <p dir="auto" className="mt-2 line-clamp-2 text-sm text-gray-600">{r.description}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-600">
           {r.city && (
             <span className="inline-flex items-center gap-1.5">
