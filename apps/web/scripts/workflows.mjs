@@ -320,6 +320,7 @@ SECTIONS.community = async (section) => {
 SECTIONS.people = async (section) => {
   const [staff, visa] = await Promise.all([Person.signIn(section, STAFF), Person.signIn(section, VISA_AGENCY)]);
   const row = (who, name) => who.page.locator('li,article,div').filter({ has: who.page.getByRole('button', { name: `Options for ${name}` }) }).last();
+  await staff.open('/social'); // people can be found once they have opened a community page
   await visa.step('follow a person', async () => {
     await visa.open('/discover');
     const button = visa.page.getByRole('button', { name: /^(Follow|Following|Unfollow)$/ }).first();
