@@ -71,6 +71,7 @@ Each run gives its records a new name, so runs do not disturb each other and not
 
 - Elements are found by `testID`. Ids are built from the visible label with `testId()` in `lib/pure/test-id.ts`: the field "Star rating" is `field-star-rating`, the row "Packages" is `row-packages`. Changing a label changes its id, so search `e2e/` for the old one.
 - `steps/` holds the shared parts: `sign-in`, `open-row` (restarts the app and opens a row of the Profile tab, so a flow never depends on the Back button), `fill`, `pick`, `save`, `refused` (submits a form that must stay open and say why), `find-and-open`, `answer` (alerts).
+- An iPhone reads a tappable card or row as one element with all its words, so look for a word in it with `.*word.*`. An `accessibilityLabel` on such a card replaces everything in it, for the tests and for VoiceOver: leave it out unless it says all that matters.
 - Filter chips use the same words as status badges ("Confirmed", "Checked in"). On a list, wait for the next button instead of the status word.
 - Write numbers and dates in quotes, or YAML changes them. The player reads only plain and "double quoted" text, nested maps and lists; `npm run e2e:check` refuses the rest.
 - Do not use `maestro cloud`, `maestro login`, `maestro record` or `--analyze`. They send screens to a hosted service. `run.mjs` already turns off usage statistics.

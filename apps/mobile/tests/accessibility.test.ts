@@ -43,16 +43,32 @@ test('every touchable says what it is to a screen reader', () => {
   assert.deepEqual(missing, []);
 });
 
+/** Cards and rows that show text of their own. */
+const CARD = /<\w*Card\b|<StatusBadge\b|<ListingStatus\b|<Item\b/;
+
 test('every touchable without visible text has a label', () => {
   const missing = sources.flatMap(({ file, text }) =>
     openingTags(text, ['Pressable', 'TouchableOpacity'])
       .filter(({ attributes, end, name }) => {
         const content = text.slice(end, text.indexOf(`</${name}>`, end));
-        return !content.includes('<Text') && !/accessibilityLabel|accessible=\{false\}/.test(attributes);
+        return !content.includes('<Text') && !CARD.test(content) && !/accessibilityLabel|accessible=\{false\}/.test(attributes);
       })
       .map(({ line }) => `${file}:${line}`),
   );
   assert.deepEqual(missing, []);
+});
+
+test('a tappable card is read out in full', () => {
+  // A label on the card replaces all the text in it, such as a status or an expired license.
+  const hidden = sources.flatMap(({ file, text }) =>
+    openingTags(text, ['Pressable', 'TouchableOpacity'])
+      .filter(({ attributes, end, name }) => {
+        const content = text.slice(end, text.indexOf(`</${name}>`, end));
+        return attributes.includes('accessibilityLabel') && CARD.test(content);
+      })
+      .map(({ line }) => `${file}:${line}`),
+  );
+  assert.deepEqual(hidden, []);
 });
 
 test('every text field has a label that stays once it is filled in', () => {
