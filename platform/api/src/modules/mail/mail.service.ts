@@ -33,7 +33,7 @@ export class MailNotDeliveredError extends Error {
 /**
  * Outbound email behind one seam.
  *  - `smtp`: real delivery (Hostinger mail, SES SMTP, SendGrid SMTP …).
- *  - `log`:  development only — writes the message to the log. Refused in production.
+ *  - `log`:  development only — prints the message with its links. Refused in production.
  *  - `none`: no delivery; callers get `delivered: false` and must not claim success.
  */
 @Injectable()
@@ -89,8 +89,9 @@ export class MailService {
       return { delivered: false, driver };
     }
     if (driver === 'log') {
-      // Development transport: the body may contain one-time links, which is acceptable only outside production.
-      this.logger.log(`[dev-mail] to=${message.to} subject="${message.subject}"\n${message.text}`);
+      // Development only (`driver` is never `log` in production). Printed past the logger, which hides the address and
+      // the one-time link that a developer needs here.
+      process.stdout.write(`[dev-mail] to=${message.to} subject="${message.subject}"\n${message.text}\n`);
       return { delivered: true, driver };
     }
     if (!this.transporter) {

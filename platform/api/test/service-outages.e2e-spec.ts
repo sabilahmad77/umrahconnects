@@ -5,7 +5,7 @@ import Stripe from 'stripe';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, createTestApp, TestContext } from './app';
 import { bearer, buildWorld, World } from './fixtures';
-import { MailNotDeliveredError, MailService } from '../src/modules/mail/mail.service';
+import { MailService } from '../src/modules/mail/mail.service';
 import { PaymentsService } from '../src/modules/payments/payments.service';
 import { StripeProvider } from '../src/modules/payments/providers/stripe.provider';
 import { StorageService } from '../src/modules/storage/storage.service';
