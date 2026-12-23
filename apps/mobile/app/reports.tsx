@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { BookOpen, DollarSign, FileCheck2, TrendingUp, Users } from 'lucide-react-native';
 import { Card, KpiCard, Skeleton } from '@/components/UI';
 import { useApiGet } from '@/hooks/use-api';
@@ -7,6 +7,7 @@ import { ErrorState, num, RequireModule, useRefresh } from '@/components/States'
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 export default function ReportsRoute() {
   return <RequireModule module="reports"><ReportsScreen /></RequireModule>;

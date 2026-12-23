@@ -1,11 +1,12 @@
 import React, { ReactNode, useCallback, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { AlertTriangle, Lock, RefreshCcw, WifiOff } from 'lucide-react-native';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, type ModuleKey } from '@/lib/pure/access';
 import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
 import { EmptyState, Skeleton } from './UI';
+import { Text } from '@/components/Type';
 
 type QueryLike = {
   isLoading: boolean;

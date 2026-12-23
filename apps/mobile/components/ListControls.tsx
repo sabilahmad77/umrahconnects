@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Search } from 'lucide-react-native';
 import { humanize } from '@/lib/pure/documents';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { Text, TextInput } from '@/components/Type';
 
 /** The value after typing has paused, so a search does not call the API on every keystroke. */
 export function useDebounced<T>(value: T, ms = 350): T {

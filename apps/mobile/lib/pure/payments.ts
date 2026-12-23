@@ -5,6 +5,8 @@
  *
  * Pure (no React Native imports) so it can be unit tested with node.
  */
+import { plainAmount } from './numbers.ts';
+
 export interface ListingBookingLike {
   status?: string;
   paymentStatus?: string;
@@ -87,7 +89,7 @@ export function formatMoney(cents: unknown, currency?: string | null): string {
 
 /** A positive amount in major units, as minor units; null when it is not one. */
 export function toCents(input: string): number | null {
-  const text = input.trim();
+  const text = plainAmount(input);
   if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
   const cents = Math.round(Number(text) * 100);
   return Number.isSafeInteger(cents) && cents > 0 ? cents : null;

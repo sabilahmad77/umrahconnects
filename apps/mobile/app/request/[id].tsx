@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { Field, FormSheet, ReasonSheet, type ReasonPrompt } from '@/components/Forms';
@@ -13,6 +13,7 @@ import { formatMoney, toCents } from '@/lib/pure/payments';
 import { requestActions } from '@/lib/pure/workflow';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 import { OFFER_STATUS_TONE, REQUEST_STATUS_TONE } from '../requests';
+import { Text } from '@/components/Type';
 
 const date = (v?: string | null) => (v ? new Date(v).toLocaleDateString() : '—');
 
@@ -144,7 +145,7 @@ function OfferSheet({ request, onClose }: { request: any; onClose: () => void })
       <Field label="Title *" value={title} onChangeText={setTitle} maxLength={200} />
       <Field label="Details" value={description} onChangeText={setDescription} multiline maxLength={5000} />
       <Field label={`Price (${currency}) *`} value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
-      <Field label="Valid until (YYYY-MM-DD)" value={validUntil} onChangeText={setValidUntil} autoCapitalize="none" autoCorrect={false} />
+      <Field label="Valid until (YYYY-MM-DD)" keyboardType="numbers-and-punctuation" value={validUntil} onChangeText={setValidUntil} autoCapitalize="none" autoCorrect={false} />
     </FormSheet>
   );
 }
