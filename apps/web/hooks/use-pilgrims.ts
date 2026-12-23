@@ -14,6 +14,17 @@ export function usePilgrim(id?: string) {
   });
 }
 
+/** Downloads every traveler the list filters match as a spreadsheet written by the server. */
+export async function downloadPilgrimsCsv(params: { search?: string; status?: string }) {
+  const res = await apiClient.get('/pilgrims/export', { params, responseType: 'blob' });
+  const url = URL.createObjectURL(res.data as Blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `travelers-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function useAddPilgrimDocument() {
   const qc = useQueryClient();
   return useMutation({

@@ -198,16 +198,28 @@ export function useAdminRemoveListing() {
 }
 
 // ── Bookings + finance ──
-export function useAdminBookings(params?: any) {
+export interface AdminBooking {
+  id: string; tenantId: string; tenantName: string | null; bookingRef: string; status: string; currency: string;
+  totalAmountCents: number; paidAmountCents: number; travelers: number;
+  departureDate: string | null; returnDate: string | null; createdAt: string;
+  package: { name: string; tripType: string } | null;
+}
+export function useAdminBookings(params?: { status?: string; tenantId?: string; search?: string; page?: number; limit?: number }) {
   return useQuery({
     queryKey: ['admin', 'bookings', params],
-    queryFn: async () => (await apiClient.get('/admin/bookings', { params })).data.data as { items: any[]; total: number },
+    queryFn: async () =>
+      (await apiClient.get('/admin/bookings', { params })).data.data as
+        { items: AdminBooking[]; total: number; page: number; limit: number; totalPages: number },
   });
+}
+export interface PlatformCurrencyTotals {
+  currency: string; receivedCents: number; returnedCents: number; netCents: number; payments: number;
+  outstandingCents: number; openInvoices: number;
 }
 export function useAdminFinance() {
   return useQuery({
     queryKey: ['admin', 'finance'],
-    queryFn: async () => (await apiClient.get('/admin/finance')).data.data as any,
+    queryFn: async () => (await apiClient.get('/admin/finance')).data.data as { currencies: PlatformCurrencyTotals[] },
   });
 }
 

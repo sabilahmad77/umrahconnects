@@ -5,10 +5,10 @@ import { ModalSurface, Input, Select , Button , QueryFailure } from '@/component
 
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Package, Plus, X, Loader2, RefreshCw, Clock, Users } from 'lucide-react';
-import { usePackages, useCreatePackage } from '@/hooks/use-api';
+import { Package, Pencil, Plus, X, Loader2, RefreshCw, Clock, Users } from 'lucide-react';
+import { usePackages, useCreatePackage, useUpdatePackage } from '@/hooks/use-api';
 import { useCapabilities } from '@/hooks/use-capabilities';
-import { centsToMajor, formatAmount, parseMajorToCents } from '@/components/finance/money';
+import { centsToInput, centsToMajor, formatAmount, parseMajorToCents } from '@/components/finance/money';
 
 const TYPES = ['UMRAH', 'HAJJ', 'ZIYARAH', 'CUSTOM'];
 const TYPE_TINT: Record<string, string> = {
@@ -20,9 +20,11 @@ const fmt = (cents?: number, currency = 'SAR') => (cents != null ? formatAmount(
 export function PackagesView() {
   const { data, isLoading, refetch , error: packagesError} = usePackages();
   const create = useCreatePackage();
+  const update = useUpdatePackage();
   const { can } = useCapabilities();
   const canManage = can('booking:package:manage');
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<any | null>(null);
   const list: any[] = Array.isArray(data) ? data : (data as any)?.items ?? [];
 
   if (packagesError) return <QueryFailure error={packagesError} onRetry={() => { refetch(); }} />;
@@ -65,26 +67,37 @@ export function PackagesView() {
                 {p.maxCapacity && <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5" /> up to {p.maxCapacity}</span>}
               </div>
               <p className="font-heading font-bold text-brand-600 mt-3">{fmt(p.basePriceCents, p.currency)}<span className="text-xs text-gray-600 font-normal"> / adult</span></p>
-              <span className="inline-block mt-2 text-xs font-semibold text-gray-600">{p.isPublished ? 'Published' : 'Not published'}</span>
+              {canManage && (
+                <Button variant="secondary" type="button" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)} className="mt-3 px-3 py-1.5 text-xs">
+                  <Pencil aria-hidden="true" className="h-3.5 w-3.5" /> Edit
+                </Button>
+              )}
             </div>
           ))}
         </div>
       )}
 
-      {open && canManage && <PackageModal onClose={() => setOpen(false)} onCreate={async (dto) => {
+      {open && canManage && <PackageModal onClose={() => setOpen(false)} onSave={async (dto) => {
         try { await create.mutateAsync(dto); toast.success('Package created'); setOpen(false); }
         catch (e: any) { toast.error(apiErrorMessage(e, 'Could not create package')); }
       }} pending={create.isPending} />}
+      {editing && canManage && <PackageModal key={editing.id} initial={editing} onClose={() => setEditing(null)} onSave={async (dto) => {
+        try { await update.mutateAsync({ id: editing.id, ...dto }); toast.success('Package saved'); setEditing(null); }
+        catch (e: any) { toast.error(apiErrorMessage(e, 'Could not save the package')); }
+      }} pending={update.isPending} />}
     </div>
   );
 }
 
-function PackageModal({ onClose, onCreate, pending }: { onClose: () => void; onCreate: (dto: any) => Promise<void>; pending: boolean }) {
-  const [name, setName] = useState('');
-  const [type, setType] = useState('UMRAH');
-  const [priceAdult, setPriceAdult] = useState('');
-  const [durationDays, setDurationDays] = useState('');
-  const [maxCapacity, setMaxCapacity] = useState('');
+/** The same form creates a package and, with `initial`, edits one. Existing bookings keep the price they were made at. */
+export function PackageModal({ initial, onClose, onSave, pending }: { initial?: any; onClose: () => void; onSave: (dto: any) => Promise<void>; pending: boolean }) {
+  const title = initial ? 'Edit package' : 'New package';
+  const currency = initial?.currency ?? 'SAR';
+  const [name, setName] = useState<string>(initial?.name ?? '');
+  const [type, setType] = useState<string>(initial?.tripType ?? 'UMRAH');
+  const [priceAdult, setPriceAdult] = useState(initial ? centsToInput(Number(initial.basePriceCents)) : '');
+  const [durationDays, setDurationDays] = useState(initial?.durationDays ? String(initial.durationDays) : '');
+  const [maxCapacity, setMaxCapacity] = useState(initial?.maxCapacity ? String(initial.maxCapacity) : '');
   const inFlight = useRef(false);
   const inputCls = 'w-full text-sm px-3 py-2.5 border border-gray-500 rounded-lg outline-none focus:border-brand-400';
 
@@ -95,9 +108,10 @@ function PackageModal({ onClose, onCreate, pending }: { onClose: () => void; onC
     if (priceCents === null || priceCents <= 0) { toast.error('Enter the adult price as an amount such as 12000 or 12000.50'); return; }
     if (durationDays && !/^\d+$/.test(durationDays)) { toast.error('Enter the duration as whole days'); return; }
     if (maxCapacity && !/^\d+$/.test(maxCapacity)) { toast.error('Enter the capacity as a whole number'); return; }
+    if (initial && (!durationDays || !maxCapacity)) { toast.error('Enter the duration and the maximum travellers'); return; }
     inFlight.current = true;
     try {
-      await onCreate({
+      await onSave({
         name: name.trim(), type,
         priceAdult: centsToMajor(priceCents),
         durationDays: durationDays ? Number(durationDays) : undefined,
@@ -109,10 +123,10 @@ function PackageModal({ onClose, onCreate, pending }: { onClose: () => void; onC
   };
 
   return (
-    <ModalSurface title="New package" onClose={onClose}   >
+    <ModalSurface title={title} onClose={onClose}   >
       <div className="bg-white rounded-xl w-full max-w-md p-6 shadow-xl">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-gray-900">New package</h2>
+          <h2 className="text-lg font-bold text-gray-900">{title}</h2>
           <Button variant="quiet" type="button" aria-label="Close dialog" onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg"><X className="h-4 w-4 text-gray-600" /></Button>
         </div>
         <div className="space-y-3">
@@ -121,7 +135,7 @@ function PackageModal({ onClose, onCreate, pending }: { onClose: () => void; onC
           <div className="grid grid-cols-2 gap-3">
             <div><label className="block text-xs font-semibold text-gray-600 mb-1">Type</label>
               <Select aria-label="Type" value={type} onChange={(e) => setType(e.target.value)} className={inputCls + ' bg-white'}>{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</Select></div>
-            <div><label className="block text-xs font-semibold text-gray-600 mb-1">Adult price (SAR) *</label>
+            <div><label className="block text-xs font-semibold text-gray-600 mb-1">Adult price ({currency}) *</label>
               <Input aria-label="Price Adult" inputMode="decimal" value={priceAdult} onChange={(e) => setPriceAdult(e.target.value)} placeholder="12000" className={inputCls} /></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -131,7 +145,7 @@ function PackageModal({ onClose, onCreate, pending }: { onClose: () => void; onC
               <Input aria-label="Maximum travellers" inputMode="numeric" value={maxCapacity} onChange={(e) => setMaxCapacity(e.target.value)} placeholder="40" className={inputCls} /></div>
           </div>
           <Button variant="quiet" type="button" onClick={submit} disabled={pending} className="w-full inline-flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors disabled:opacity-60 mt-1">
-            {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Create package
+            {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : initial ? null : <Plus className="h-4 w-4" />} {initial ? 'Save changes' : 'Create package'}
           </Button>
         </div>
       </div>

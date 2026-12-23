@@ -1,6 +1,6 @@
 import { lockUserSessions, retireOAuthCodes } from '../auth/session-lock';
 import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
-import { TenantStatus, UserStatus } from '@prisma/client';
+import { BookingStatus, Prisma, TenantStatus, UserStatus } from '@prisma/client';
 import { ASSIGNABLE_ROLES_BY_TENANT_TYPE, COMMUNITY_TENANT_SLUG } from '../rbac/catalog';
 import { REGISTRY_SOURCES } from './dto/admin.dto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -904,22 +904,47 @@ export class AdminService {
   }
 
   // ── Cross-tenant bookings ───────────────────────────────────────────
+  /** Bookings of every organization, newest first; the search matches the booking reference or the organization. */
   async listAllBookings(query: any = {}) {
     const { status, tenantId, page = 1, limit = 50 } = query;
-    const where: any = {};
+    const search = query.search?.trim();
+    if (status && !(status in BookingStatus)) {
+      throw new BadRequestException(`status must be one of: ${Object.keys(BookingStatus).join(', ')}`);
+    }
+    const where: Prisma.BookingWhereInput = {};
     if (status) where.status = status;
     if (tenantId) where.tenantId = tenantId;
-    const skip = (+page - 1) * +limit;
-    const [items, total] = await Promise.all([
+    if (search) {
+      const named = await this.prisma.tenant.findMany({
+        where: { name: { contains: search, mode: 'insensitive' } }, select: { id: true },
+      });
+      where.OR = [
+        { bookingRef: { contains: search, mode: 'insensitive' } },
+        { tenantId: { in: named.map((t) => t.id) } },
+      ];
+    }
+    const [rows, total] = await Promise.all([
       this.prisma.booking.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
-        include: { package: { select: { name: true, tripType: true } } },
+        where, skip: (+page - 1) * +limit, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        // What the platform needs to follow a booking; the organization's notes stay with it.
+        select: {
+          id: true, tenantId: true, bookingRef: true, status: true, currency: true,
+          totalAmountCents: true, paidAmountCents: true, departureDate: true, returnDate: true, createdAt: true,
+          package: { select: { name: true, tripType: true } },
+          _count: { select: { pilgrims: true } },
+        },
       }),
       this.prisma.booking.count({ where }),
     ]);
+    const tenants = await this.prisma.tenant.findMany({
+      where: { id: { in: [...new Set(rows.map((b) => b.tenantId))] } }, select: { id: true, name: true },
+    });
+    const nameOf = new Map(tenants.map((t) => [t.id, t.name]));
     return {
-      items: items.map((b: any) => ({
+      items: rows.map(({ _count, ...b }) => ({
         ...b,
+        tenantName: nameOf.get(b.tenantId) ?? null,
+        travelers: _count.pilgrims,
         totalAmountCents: Number(b.totalAmountCents),
         paidAmountCents: Number(b.paidAmountCents),
       })),
@@ -928,19 +953,44 @@ export class AdminService {
   }
 
   // ── Finance summary cross-tenant ────────────────────────────────────
+  /**
+   * Money across every organization, one row per currency (amounts in different currencies are
+   * never added together): payments received, what was given back (refunds and lost disputes),
+   * and what open invoices still wait for.
+   */
   async getFinanceSummary() {
-    const [paidAgg, outstandingAgg, paymentsAgg, refundsAgg] = await Promise.all([
-      this.prisma.invoice.aggregate({ where: { status: 'PAID' as any }, _sum: { paidCents: true } }),
-      this.prisma.invoice.aggregate({ where: { status: { in: ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'OVERDUE'] as any } }, _sum: { totalCents: true } }),
-      this.prisma.payment.aggregate({ where: { status: 'COMPLETED' as any }, _sum: { amountCents: true } }),
-      this.prisma.payment.aggregate({ where: { status: 'REFUNDED' as any }, _sum: { refundedCents: true } }),
+    const [payments, openInvoices] = await Promise.all([
+      this.prisma.payment.groupBy({
+        by: ['currency'],
+        where: { status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'DISPUTED'] } },
+        _sum: { amountCents: true, refundedCents: true, chargebackCents: true },
+        _count: { _all: true },
+      }),
+      this.prisma.invoice.groupBy({
+        by: ['currency'],
+        where: { status: { in: ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'OVERDUE'] } },
+        _sum: { totalCents: true, paidCents: true },
+        _count: { _all: true },
+      }),
     ]);
+    const currencies = [...new Set([...payments, ...openInvoices].map((r) => r.currency))]
+      .sort((x, y) => Number(y === 'SAR') - Number(x === 'SAR') || x.localeCompare(y));
     return {
-      revenueCollectedCents: Number(paidAgg._sum.paidCents ?? 0),
-      outstandingCents: Number(outstandingAgg._sum.totalCents ?? 0),
-      paymentsCents: Number(paymentsAgg._sum.amountCents ?? 0),
-      refundsCents: Number(refundsAgg._sum.refundedCents ?? 0),
-      currency: 'SAR',
+      currencies: currencies.map((currency) => {
+        const paid = payments.find((r) => r.currency === currency);
+        const open = openInvoices.find((r) => r.currency === currency);
+        const receivedCents = Number(paid?._sum.amountCents ?? 0);
+        const returnedCents = Number(paid?._sum.refundedCents ?? 0) + Number(paid?._sum.chargebackCents ?? 0);
+        return {
+          currency,
+          receivedCents,
+          returnedCents,
+          netCents: receivedCents - returnedCents,
+          payments: paid?._count._all ?? 0,
+          outstandingCents: Math.max(0, Number(open?._sum.totalCents ?? 0) - Number(open?._sum.paidCents ?? 0)),
+          openInvoices: open?._count._all ?? 0,
+        };
+      }),
     };
   }
 

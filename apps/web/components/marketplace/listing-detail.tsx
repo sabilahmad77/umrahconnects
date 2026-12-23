@@ -352,7 +352,14 @@ function PublicListingView({ listing, canQuote }: { listing: any; canQuote: bool
 // ─── Owner (seller) view ────────────────────────────────────────────────────
 
 function InquiriesTab({ listingId, canManage }: { listingId: string; canManage: boolean }) {
-  const { data = [], isLoading, error, refetch } = useListingInquiries(listingId);
+  return <InquiryList query={useListingInquiries(listingId)} canManage={canManage} />;
+}
+
+/** Questions from travelers with their answers; `showListing` names the listing when several are mixed. */
+export function InquiryList({ query, canManage, showListing = false }: {
+  query: { data?: any[]; isLoading: boolean; error: unknown; refetch: () => unknown }; canManage: boolean; showListing?: boolean;
+}) {
+  const { data = [], isLoading, error, refetch } = query;
   const respond = useRespondInquiry();
   const [active, setActive] = useState<string | null>(null);
   const [text, setText] = useState('');
@@ -367,6 +374,9 @@ function InquiriesTab({ listingId, canManage }: { listingId: string; canManage: 
             <div>
               <p className="text-sm font-semibold text-gray-900">{q.fromName ?? 'Customer'}</p>
               <p className="text-xs text-gray-600">{[q.fromEmail, q.fromPhone, q.partySize ? `${q.partySize} people` : ''].filter(Boolean).join(' · ') || 'No contact details given'}</p>
+              {showListing && q.listing && (
+                <Link href={`/marketplace/${q.listing.id}`} className="text-xs font-semibold text-brand-700 hover:underline">{q.listing.name}</Link>
+              )}
             </div>
             <Badge tone={q.status === 'NEW' ? 'warning' : q.status === 'RESPONDED' ? 'success' : 'neutral'}>{q.status}</Badge>
           </div>
@@ -394,7 +404,7 @@ function InquiriesTab({ listingId, canManage }: { listingId: string; canManage: 
                 </Button>
               </div>
             ) : (
-              <Button variant="quiet" className="mt-2 px-2 py-1 text-xs" onClick={() => setActive(q.id)}>
+              <Button variant="quiet" className="mt-2 px-2 py-1 text-xs" onClick={() => { setText(''); setActive(q.id); }}>
                 {q.response ? 'Reply again' : 'Reply'}
               </Button>
             ))}

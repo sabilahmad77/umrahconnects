@@ -1,5 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { toCsv } from '../../common/csv';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import type { Principal } from '../auth/principal';
 import { CreatePilgrimDto } from './dto/create-pilgrim.dto';
 import { UpdatePilgrimDto } from './dto/update-pilgrim.dto';
 import { QueryPilgrimDto } from './dto/query-pilgrim.dto';
@@ -9,36 +13,35 @@ import { assertBookingOpen } from '../groups/group-enrolment';
 
 @Injectable()
 export class PilgrimsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
-  async findAll(tenantId: string, query: QueryPilgrimDto) {
-    const { page = 1, limit = 20, search, status, tags } = query;
-    const skip = (page - 1) * limit;
-
-    const where: any = {
-      tenantId,
-      deletedAt: null,
-    };
-
+  /** The organization's pilgrims a list query matches; the list and the export share it. */
+  private listWhere(tenantId: string, { search, status, tags }: QueryPilgrimDto): Prisma.PilgrimWhereInput {
+    const where: Prisma.PilgrimWhereInput = { tenantId, deletedAt: null };
     if (search) {
+      const match = { contains: search, mode: 'insensitive' as const };
       where.OR = [
-        { firstNameEn: { contains: search, mode: 'insensitive' } },
-        { lastNameEn: { contains: search, mode: 'insensitive' } },
-        { firstNameAr: { contains: search, mode: 'insensitive' } },
-        { lastNameAr: { contains: search, mode: 'insensitive' } },
-        { passportNumber: { contains: search, mode: 'insensitive' } },
-        { phone: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
+        { firstNameEn: match },
+        { lastNameEn: match },
+        { firstNameAr: match },
+        { lastNameAr: match },
+        { passportNumber: match },
+        { phone: match },
+        { email: match },
       ];
     }
+    if (status) where.status = status;
+    if (tags?.length) where.tags = { hasSome: tags };
+    return where;
+  }
 
-    if (status) {
-      where.status = status;
-    }
-
-    if (tags && tags.length > 0) {
-      where.tags = { hasSome: tags };
-    }
+  async findAll(tenantId: string, query: QueryPilgrimDto) {
+    const { page = 1, limit = 20 } = query;
+    const skip = (page - 1) * limit;
+    const where = this.listWhere(tenantId, query);
 
     const [items, total] = await Promise.all([
       this.prisma.pilgrim.findMany({
@@ -201,14 +204,31 @@ export class PilgrimsService {
     });
   }
 
-  async exportAll(tenantId: string) {
-    return this.prisma.pilgrim.findMany({
-      where: { tenantId, deletedAt: null },
+  /**
+   * Every pilgrim the list filters match, as a spreadsheet. Medical notes and national ids are left
+   * out: they do not belong in a file that travels. The download is recorded in the audit trail.
+   */
+  async exportCsv(tenantId: string, query: QueryPilgrimDto, actor: Principal) {
+    const rows = await this.prisma.pilgrim.findMany({
+      where: this.listWhere(tenantId, query),
       orderBy: { createdAt: 'desc' },
-      include: {
-        familyGroup: true,
-      },
+      include: { familyGroup: { select: { name: true } } },
     });
+    await this.audit.log({
+      tenantId, actorId: actor.sub, actorEmail: actor.email ?? undefined, action: 'DATA_EXPORT',
+      namespace: 'crm', resource: 'pilgrim', resourceId: 'export',
+      metadata: { rows: rows.length, status: query.status, filtered: !!(query.search || query.tags?.length) },
+    });
+    const day = (d: Date | null) => d?.toISOString().slice(0, 10) ?? '';
+    return toCsv([
+      ['First name', 'Last name', 'First name (Arabic)', 'Last name (Arabic)', 'Status', 'Gender', 'Date of birth',
+        'Nationality', 'Passport number', 'Passport expiry', 'Email', 'Phone', 'WhatsApp', 'City', 'Country', 'Family group', 'Added'],
+      ...rows.map((p) => [
+        p.firstNameEn, p.lastNameEn, p.firstNameAr, p.lastNameAr, p.status, p.gender, day(p.dateOfBirth),
+        p.nationality, p.passportNumber, day(p.passportExpiry), p.email, p.phone, p.whatsapp, p.city, p.country,
+        p.familyGroup?.name, day(p.createdAt),
+      ]),
+    ]);
   }
 
   async getStats(tenantId: string) {
