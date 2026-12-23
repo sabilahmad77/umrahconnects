@@ -65,6 +65,21 @@ describe('spreadsheets', () => {
   });
 });
 
+describe('money that is refunded or held', () => {
+  const asked = { amountCents: 10000, currency: 'SAR' };
+  const held = { ...asked, status: 'DISPUTED', gatewayStatus: 'AMOUNT_MISMATCH' };
+  it.each([
+    ['refunded in the currency that was taken', { ...asked, status: 'REFUNDED', capturedCents: 9000, capturedCurrency: 'USD', refundedCents: 9000 }, ['0.00', '90.00', '0.00', 'USD']],
+    ['held in another currency', { ...held, capturedCents: 9000, capturedCurrency: 'USD' }, ['0.00', '0.00', '90.00', 'USD']],
+    ['held, part returned', { ...held, capturedCents: 7000, capturedCurrency: 'SAR', refundedCents: 2000 }, ['0.00', '20.00', '50.00', 'SAR']],
+    ['held after a cancellation', { ...asked, status: 'DISPUTED', gatewayStatus: 'CAPTURED_AFTER_CANCEL' }, ['0.00', '0.00', '100.00', 'SAR']],
+    ['dispute open: counted, not held', { ...asked, status: 'DISPUTED', gatewayStatus: 'DISPUTE_OPEN', paidAt: '2026-12-01T00:00:00Z' }, ['100.00', '0.00', '0.00', 'SAR']],
+  ])('%s', (_, payment, expected) => {
+    const [row] = named(paymentRows([payment], () => 'x'));
+    expect(['Kept', 'Refunded', 'Held for refund', 'Refund currency'].map((k) => row[k])).toEqual(expected);
+  });
+});
+
 describe('an export', () => {
   beforeEach(() => get.mockReset());
   it('has every page of the list', async () => {

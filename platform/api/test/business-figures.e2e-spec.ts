@@ -256,4 +256,27 @@ describe('business figures', () => {
     expect([revenue.collectedCents - statsBefore.collectedCents, revenue.outstandingCents - statsBefore.outstandingCents]).toEqual([135_050, 80_000]);
     expect(revenue.otherCurrencies.find((c: any) => c.currency === 'USD')).toBeTruthy();
   });
+
+  it('commission follows the plan it was agreed on, to the cent', async () => {
+    const send = async (method: 'post' | 'put', path: string, body: object) => {
+      const res = await ctx.http()[method](api(path)).set(bearer(accounts.empty)).send(body);
+      if (res.status >= 300) throw new Error(`${path} → ${res.status} ${JSON.stringify(res.body)}`);
+      return res.body.data;
+    };
+    const make = (body: object) => send('post', '/finance/budget-plans', { clientName: 'Client', ...body });
+    const edit = async (body: object, change: object) => {
+      const plan = await send('put', `/finance/budget-plans/${(await make(body)).id}`, change);
+      return [plan.totalBudgetCents, plan.commissionCents];
+    };
+    // 1234.57 at 7.5% is 92.59275; 30.00 at 0.35% is 0.105, half a cent, rounded up.
+    expect((await make({ totalBudget: 1234.57, commissionRate: 7.5 })).commissionCents).toBe(9_259);
+    expect((await make({ totalBudget: 30, commissionRate: 0.35 })).commissionCents).toBe(11);
+    // 1000 + 200 becomes 1000 + 500: the total was their sum, so it and the 10% follow.
+    expect(await edit({ hotelBudget: 1000, visaBudget: 200, commissionRate: 10 }, { visaBudget: 500 })).toEqual([150_000, 15_000]);
+    // A total typed in by hand is not the sum of the parts and stays.
+    expect(await edit({ totalBudget: 5000, hotelBudget: 1000, commissionRate: 10 }, { hotelBudget: 2000 })).toEqual([500_000, 50_000]);
+    // A commission agreed as an amount has no rate and survives a new total.
+    expect(await edit({ totalBudget: 1000, commission: 75 }, { totalBudget: 2000 })).toEqual([200_000, 7_500]);
+    expect(await edit({ totalBudget: 1000, commissionRate: 10 }, { commissionRate: null })).toEqual([100_000, 0]);
+  });
 });
