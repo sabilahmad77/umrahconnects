@@ -51,10 +51,10 @@ Connects” — only the repo slug keeps the s).
 |---|---|
 | GitHub | `https://github.com/sabilahmad77/umrahconnects` (public) — `main` = production |
 | Web | Vercel → **https://umrahconnect.io** (note: `www.` has **no DNS record** yet — needs a CNAME, human/DNS access) |
-| API | Target: Hostinger KVM 8 → **https://api.umrahconnect.io/api/v1** (`infrastructure/kvm/README.md`; not live until the owner's first deployment). **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render account (no dependency, no data) — `docs/control-tower/RENDER_RETIREMENT.md`. |
-| DB (prod) | PostgreSQL 16 on the KVM, starting from an empty database (runbook §3). Render holds no database and no data; there is nothing to migrate. |
+| API | Target: Hostinger KVM 8 → **https://api.umrahconnect.io/api/v1** (`infrastructure/kvm/README.md`; not live until the owner's first deployment). |
+| DB (prod) | PostgreSQL 16 on the KVM, starting from an empty database (runbook §3). There is nothing to migrate. |
 | Deploy | push `main` → Vercel auto-deploys the web. The API is deployed to the KVM from reviewed commits with `infrastructure/kvm/scripts/deploy.sh`. |
-| Cold start | (Historical: the Render free tier slept ≈ 50 s after idle.) The KVM API does not sleep; the web client still retries transient 5xx. |
+| Cold start | The KVM API does not sleep; the web client still retries transient 5xx. |
 
 **Production secrets are NOT in this repo.** They live in the Vercel dashboard and in
 `infrastructure/kvm/.env.production` on the KVM server (owner: the user). Local dev needs only the committed
@@ -147,8 +147,8 @@ keys; keep demo login for local testing only; “optional” per audit docs =
 do it properly anyway; deploy = push `main` (pre-authorized).
 
 **Known human-blocked items:** Cloudinary/S3 keys, payment sandbox keys,
-regulator API credentials, real social/store URLs, `www` CNAME, the KVM
-deployment, and deleting the Render account (no dependency, no data; `docs/control-tower/RENDER_RETIREMENT.md`).
+regulator API credentials, real social/store URLs, `www` CNAME and the KVM
+deployment.
 
 ## 7. Conventions, gotchas, and the working loop
 

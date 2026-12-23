@@ -9,7 +9,7 @@
 generator client {
   provider        = "prisma-client-js"
   previewFeatures = ["multiSchema"]
-  // native = local dev; debian target = Render/Docker (node:20 bookworm, openssl 3)
+  // native = local dev; debian target = Docker (node:20 bookworm, openssl 3)
   binaryTargets   = ["native", "debian-openssl-3.0.x"]
 }
 

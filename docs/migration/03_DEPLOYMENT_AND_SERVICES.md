@@ -22,38 +22,7 @@ marked **NOT CONFIRMED** rather than guessed.
 
 ## Backend
 
-**Render is not used. Backend = Hostinger KVM 8** (`infrastructure/kvm/README.md`). The table below records the
-Render service as found on 2026-09-12 and is history only. The owner deletes the Render account (no dependency,
-no data); see `docs/control-tower/RENDER_RETIREMENT.md`.
-
-| | |
-|---|---|
-| Provider | **Render** |
-| Live URL | **https://umrah-connect-api.onrender.com/api/v1** |
-| Service ID | `srv-d94peplckfvc73adlr9g` (from `docs/HANDOFF.md`) |
-| Blueprint | `render.yaml` — `name: umrah-connect-api`, `runtime: docker`, `plan: free`, `region: oregon`, `branch: main`, `healthCheckPath: /api/v1/health`, `autoDeploy: true` |
-| Container | root `Dockerfile`. Start command runs `prisma db push --skip-generate --accept-data-loss` **and then** `node dist/src/main.js`, so schema changes apply on deploy with no migrations directory. |
-| Live check (2026-09-12) | ⚠️ **HTTP 000 — no response after 45 s** |
-
-### ⚠️ Known outage — carried into the migration
-
-The Render API has been unreachable since 2026-08-22. DNS, TLS and HTTP/2 all
-negotiate successfully; the request is sent and the service never replies. That
-is well beyond the documented ~50 s free-tier cold start.
-
-This was investigated and **ruled out as a code problem**:
-
-- the exact production upgrade path was replayed locally (previous committed
-  schema pushed to a scratch database, then
-  `prisma db push --skip-generate --accept-data-loss` exactly as the container
-  runs it) → clean sync in 147 ms;
-- the built artifact was booted locally (`node dist/src/main.js`) against that
-  upgraded database → healthy in 2 s, with all routes mapped.
-
-**No longer applicable** (Render is not used). On 2026-09-12 the note read: open the Render dashboard for
-`srv-d94peplckfvc73adlr9g` and check for a failed deploy, a suspended free
-instance, or exhausted free-tier hours. This is **not** a migration blocker —
-local development does not depend on it.
+The API runs on the Hostinger KVM (`infrastructure/kvm/README.md`).
 
 ## Domain
 
@@ -61,7 +30,6 @@ local development does not depend on it.
 |---|---|
 | `umrahconnect.io` | Live, HTTP 200 (Vercel) |
 | `www.umrahconnect.io` | **No DNS record** — HTTP 000. Long-standing known gap; needs a CNAME added in the domain settings (human/DNS access). |
-| `umrah-connect-api.onrender.com` | API host; currently not responding (above) |
 | Registrar / DNS provider | **NOT CONFIRMED** — not discoverable from the repository |
 
 ## Database
@@ -72,8 +40,7 @@ local development does not depend on it.
 | Local version | 15 |
 | ORM | Prisma 5.22, **13-schema multiSchema** |
 | Migration mechanism | **`prisma db push`** — there is deliberately **no** migrations directory |
-| Production instance | Render Postgres `dpg-d94o1dtckfvc73abpon0-a` (from `docs/HANDOFF.md`). `render.yaml` sets `DATABASE_URL` with `sync: false`, i.e. pasted into the dashboard by hand. |
-| Note | Superseded: the Render account holds no database and no data (checked 2026-10-01 through the Render API). Production PostgreSQL 16 runs on the Hostinger KVM 8. |
+| Production instance | PostgreSQL 16 on the Hostinger KVM, starting empty (`infrastructure/kvm/README.md`) |
 | Local requirement | Yes — a local PostgreSQL 15 is required for development |
 
 ## Integrations
@@ -124,6 +91,5 @@ Deployment on 2026-09-12 was: push to `main` → Vercel and Render auto-deploy. 
 |---|---|
 | GitHub | `sabilahmad77` — authenticated via `gh` (keyring), scopes `gist, read:org, repo, workflow` |
 | Vercel | **NOT CONFIRMED** from the repository — sign in to the dashboard |
-| Render | Not used. The owner deletes the account (no dependency, no data). |
 
 No passwords, tokens or secret values appear anywhere in this repository.
