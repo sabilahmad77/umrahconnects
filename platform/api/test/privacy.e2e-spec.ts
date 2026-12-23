@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -47,10 +48,11 @@ describe('personal data', () => {
          AND (c.data_type IN ('text', 'character varying', 'character', 'json', 'jsonb', 'ARRAY'))`;
     const found: string[] = [];
     for (const { s, t, c } of columns) {
-      const [{ n }] = await ctx.prisma.$queryRawUnsafe<{ n: number }[]>(
-        `SELECT count(*)::int AS n FROM "${s}"."${t}" WHERE lower("${c}"::text) LIKE ANY ($1::text[])`,
-        words.map((word) => `%${word.toLowerCase()}%`),
-      );
+      // Table and column names cannot be parameters; these come from the database's own catalog.
+      const [table, column] = [Prisma.raw(`"${s}"."${t}"`), Prisma.raw(`"${c}"`)];
+      const [{ n }] = await ctx.prisma.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM ${table}
+         WHERE lower(${column}::text) LIKE ANY (${words.map((word) => `%${word.toLowerCase()}%`)}::text[])`;
       if (n) found.push(`${s}.${t}.${c}`);
     }
     return found.sort();
