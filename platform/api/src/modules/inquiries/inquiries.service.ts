@@ -1,11 +1,15 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InquiryStatus, InquiryType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreatePublicInquiryDto, ListPublicInquiriesQueryDto } from './dto/inquiries.dto';
 
 @Injectable()
 export class InquiriesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /** Public — store a website form submission (contact / partner / careers / newsletter / demo). */
   async create(dto: CreatePublicInquiryDto) {
@@ -21,6 +25,11 @@ export class InquiriesService {
         metadata: (dto.metadata as Prisma.InputJsonValue) ?? undefined,
       },
     });
+    if (created.type !== InquiryType.NEWSLETTER) {
+      await this.notifications.notifyPlatformAdmins('website-inquiry', {
+        title: 'New message from the website', body: 'Open the inquiries page to read and answer it.', link: '/admin-inquiries',
+      });
+    }
     return { id: created.id, type: created.type, status: created.status };
   }
 

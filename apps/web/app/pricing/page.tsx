@@ -1,26 +1,31 @@
 import Link from 'next/link';
 import { Check, ArrowRight } from 'lucide-react';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata = { title: 'Pricing' };
+export const metadata = pageMetadata({
+  title: 'Pricing',
+  description: 'Umrah Connect is free for travelers. Operators, hotels, transport companies and visa agencies get a quote.',
+  path: '/pricing',
+});
 
 const PLANS = [
   {
     name: 'Traveler', price: 'Free', cadence: 'for pilgrims',
     desc: 'For individual travelers planning their Umrah journey.',
-    features: ['Browse the full marketplace', 'Book hotels, transport & visa services', 'Social Hub community & groups', 'Personal bookings and service requests', 'Account notifications'],
+    features: ['Browse the full marketplace', 'Book hotels, transport & visa services', 'Social Hub groups and discussions', 'Your bookings and requests in one place', 'Notices when something changes'],
     cta: 'Get Started', href: '/signup', highlight: false,
   },
   {
     name: 'Operator / Provider', price: 'Contact Sales', cadence: 'tailored to your size',
     desc: 'For operators, hotels, transport and visa agencies running their business.',
-    features: ['Everything in Traveler', 'Role-based operating dashboard', 'Pilgrim CRM & bookings pipeline', 'Inventory, fleet & visa management', 'Finance, invoices & reconciliation', 'Marketplace listings & lead generation'],
+    features: ['Everything in Traveler', 'A dashboard for your kind of business', 'Pilgrim CRM & bookings pipeline', 'Inventory, fleet & visa management', 'Invoices, payments and refunds', 'Marketplace listings and customer inquiries'],
     cta: 'Contact Sales', href: '/contact?type=sales', highlight: true,
   },
   {
     name: 'Enterprise coordination', price: 'Custom', cadence: 'for groups & platforms',
     desc: 'For larger operators and teams with additional coordination needs.',
-    features: ['Everything in Operator', 'Organization onboarding discussion', 'Provider review requirements', 'Workspace reporting', 'Team roles and account setup', 'Support and onboarding discussion'],
+    features: ['Everything in Operator', 'Help setting up your organization', 'Team accounts and roles', 'Reports and spreadsheet downloads', 'Terms agreed with our team'],
     cta: 'Talk to us', href: '/contact?type=sales', highlight: false,
   },
 ];
@@ -58,10 +63,10 @@ export default function PricingPage() {
           ))}
         </div>
         <p className="text-center text-[13px] text-gray-600 mt-8 max-w-2xl mx-auto">
-          Final provider and enterprise pricing is confirmed with our team based on your services, volume and onboarding needs. Confirm pricing, currency and terms before committing. Platform administration is reserved for authorized Super Admin accounts.
+          We confirm the price, currency and terms with you in writing before you commit to anything.
         </p>
       </section>
-      <CTASection title="Not sure which plan fits?" subtitle="Tell us about your operation and we'll recommend the right setup for your team." />
+      <CTASection title="Not sure which plan fits?" subtitle="Tell us about your operation and we will suggest a setup for your team." />
     </PublicShell>
   );
 }

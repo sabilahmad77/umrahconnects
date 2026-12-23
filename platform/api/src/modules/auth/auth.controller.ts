@@ -18,6 +18,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
+import { emailLocale } from './auth-emails';
 import { AuthService, AuthTokens, SessionContext } from './auth.service';
 import { GoogleAuthService, GOOGLE_STATE_COOKIE } from './google.service';
 import { LoginDto } from './dto/login.dto';
@@ -75,7 +76,7 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 10 * MIN } })
   @ApiOperation({ summary: 'Create a traveler account (community organization, Traveler role)' })
   async register(@Body() dto: RegisterDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.issue(req, res, await this.authService.register(dto, this.ctx(req)));
+    return this.issue(req, res, await this.authService.register(dto, this.ctx(req), emailLocale(req.acceptsLanguages('en', 'ar') || 'en')));
   }
 
   @Public()

@@ -6,6 +6,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
 import type { Principal } from '../auth/principal';
 import { lockOrganizationMembers, lockUserSessions } from '../auth/session-lock';
+import { NotificationsService } from '../notifications/notifications.service';
 import { COMMUNITY_TENANT_SLUG, ROLE_CODES } from '../rbac/catalog';
 import { hashInvitationToken, isWellFormedInvitationToken, normalizeEmail } from '../pilgrims/account-links/link-rules';
 import type { RequestContext } from '../pilgrims/account-links/pilgrim-account-links.service';
@@ -31,6 +32,7 @@ export class InvitationAnswersService {
     private readonly members: MembersService,
     private readonly auth: AuthService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private async resolve(principal: Principal, token: unknown) {
@@ -120,6 +122,10 @@ export class InvitationAnswersService {
     // Sessions name the old organization, so all of them end: the person signs in again.
     await this.auth.revokeAllSessions(userId);
     await this.record(principal, invitation, 'PERMISSION_CHANGE', 'INVITATION_ACCEPTED', ctx);
+    await this.notifications.notifyMember(invitation.tenantId, invitation.invitedBy, 'core:role:manage', {
+      actorUserId: userId, type: 'SYSTEM', title: 'Your invitation was accepted',
+      body: `${principal.email} joined ${invitation.tenant.name} as ${roleLabel(invitation.role.name)}.`, link: '/team',
+    });
     return { organization: { name: invitation.tenant.name }, role: { label: roleLabel(invitation.role.name) }, sessionsRevoked: true };
   }
 

@@ -3,6 +3,7 @@ import { Inter, Manrope, IBM_Plex_Sans_Arabic } from 'next/font/google';
 import { Toaster } from 'sonner';
 import { QueryProvider } from '@/components/providers/query-provider';
 import { AuthProvider } from '@/components/providers/auth-provider';
+import { SITE_DESCRIPTION, SITE_URL } from '@/lib/site';
 import './globals.css';
 
 // Brand typography — Inter (body/UI), Manrope (headings), IBM Plex Sans Arabic
@@ -16,13 +17,14 @@ const arabic = IBM_Plex_Sans_Arabic({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: 'Umrah Connect',
     template: '%s | Umrah Connect',
   },
-  description: 'The connected operating system for Umrah journeys — travelers, operators, hotels, transport, visas, and finance in one ecosystem.',
-  keywords: ['umrah', 'hajj', 'operator', 'platform', 'saas', 'umrah connect'],
-  icons: { icon: '/favicon.png' },
+  description: SITE_DESCRIPTION,
+  applicationName: 'Umrah Connect',
+  icons: { icon: '/favicon.png', apple: '/icon-512.png' },
 };
 
 export const viewport: Viewport = {
