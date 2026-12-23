@@ -142,7 +142,7 @@ export default function SignupPage() {
               </div>
               <div className="grid sm:grid-cols-2 gap-3">
                 {ROLES.map(({ id, label, desc, Icon }) => (
-                  <Button variant="quiet" type="button" aria-label={label}
+                  <Button variant="quiet" type="button"
                     key={id} onClick={() => { setRole(id); setStep(2); }}
                     className="text-left bg-white rounded-2xl border border-sandstone/60 p-4 flex items-center gap-3.5 hover:border-brand-400 hover:shadow-lg hover:shadow-brand-900/5 transition-all group"
                   >

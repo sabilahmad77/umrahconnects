@@ -45,8 +45,10 @@ export function Header() {
         {notifications && <NotificationBell />}
         <Dropdown.Root modal={false}>
           <Dropdown.Trigger asChild>
-            <Button variant="quiet" aria-label="Account menu" className="px-2 sm:px-4">
-              <Avatar name={name} />
+            <Button variant="quiet" className="px-2 sm:px-4">
+              {/* The name on screen is part of the button's name, so speech control can use it (WCAG 2.5.3). */}
+              <span className="sr-only">Account menu</span>
+              <span aria-hidden="true"><Avatar name={name} /></span>
               <span className="hidden max-w-36 truncate sm:block">{name}</span>
               <ChevronDown className="hidden h-4 w-4 sm:block" />
             </Button>

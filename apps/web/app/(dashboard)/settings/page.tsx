@@ -8,6 +8,7 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { useAccountProfile, useGoogleSignInStatus, usePreferences } from '@/hooks/use-auth';
 import { googleErrorMessage, type GoogleMessage } from '@/lib/google-sign-in';
 import { formatInTimeZone } from '@/lib/preferences';
+import { humanizeStatus } from '@/lib/statuses';
 import { Alert, Badge, Card, LoadingState, PageHeader, QueryFailure } from '@/components/ui/system';
 import { ChangePasswordForm, SetPasswordPanel, SignOutEverywhere } from '@/components/settings/security-section';
 import { LinkedAccounts } from '@/components/settings/linked-accounts';
@@ -94,8 +95,8 @@ export default function SettingsPage() {
           {[
             ['Account', user?.email],
             ['Workspace', user?.tenantName],
-            ['Workspace type', user?.tenantType],
-            ['Account role', user?.dashboardType],
+            ['Workspace type', user?.tenantType && humanizeStatus(user.tenantType)],
+            ['Account role', user?.dashboardType && humanizeStatus(user.dashboardType)],
           ].map(([label, value]) => (
             <div key={label}>
               <dt className="text-xs font-medium text-gray-600">{label}</dt>

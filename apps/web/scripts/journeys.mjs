@@ -1718,7 +1718,7 @@ async function keyboardJourney(browser) {
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden', timeout: 5_000 });
     await page.waitForTimeout(250);
-    check('Escape closes the menu and returns focus', (await focused()).name === 'Account menu', (await focused()).name);
+    check('Escape closes the menu and returns focus', (await focused()).name.startsWith('Account menu'), (await focused()).name);
   });
   await guarded('tabs', async () => {
     await open(page, '/requests');

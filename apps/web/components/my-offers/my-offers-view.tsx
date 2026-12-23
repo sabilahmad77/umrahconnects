@@ -3,7 +3,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { Button , QueryFailure } from '@/components/ui/system';
 
 import Link from 'next/link';
-import { Loader2, AlertCircle, MessageSquare, Wallet, CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
+import { Loader2, MessageSquare, Wallet, CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useMyRequests, useAcceptOffer, useRejectOffer } from '@/hooks/use-platform';
@@ -23,13 +23,6 @@ export function MyOffersView() {
   if (isLoading) {
     return <div className="flex items-center justify-center py-20 text-gray-600 text-sm"><Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading…</div>;
   }
-  if (error) {
-    return <div className="py-20 text-center bg-white rounded-xl border border-gray-200">
-      <AlertCircle className="h-10 w-10 mx-auto mb-3 text-red-700 opacity-60" />
-      <p className="text-sm text-red-700">Failed to load offers</p>
-    </div>;
-  }
-
 
   return (
     <div className="space-y-5 pb-6">
@@ -96,7 +89,7 @@ export function MyOffersView() {
                                   toast.success('Offer accepted');
                                   refetch();
                                 } catch (e: any) {
-                                  toast.error(apiErrorMessage(e, 'Failed'));
+                                  toast.error(apiErrorMessage(e, 'The offer could not be accepted. Try again.'));
                                 }
                               }}
                               className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-green-50 hover:bg-green-100 text-green-700"
@@ -110,7 +103,7 @@ export function MyOffersView() {
                                   toast.success('Offer rejected');
                                   refetch();
                                 } catch (e: any) {
-                                  toast.error(apiErrorMessage(e, 'Failed'));
+                                  toast.error(apiErrorMessage(e, 'The offer could not be rejected. Try again.'));
                                 }
                               }}
                               className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700"
@@ -133,7 +126,7 @@ export function MyOffersView() {
                                 await convert.mutateAsync({ requestId: r.id, offerId: o.id });
                                 toast.success('Booking created from offer');
                               } catch (e: any) {
-                                toast.error(apiErrorMessage(e, 'Failed'));
+                                toast.error(apiErrorMessage(e, 'The booking could not be created. Try again.'));
                               }
                             }}
                             className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white"

@@ -1,3 +1,6 @@
+export const SERVER_UNREACHABLE = 'The server could not be reached. Check your internet connection and try again.';
+export const SERVER_TOO_SLOW = 'The server took too long to answer. Check whether your change was saved before you try again.';
+
 /**
  * The message to show a user for a failed API call.
  *
@@ -32,8 +35,19 @@ export function writeRefusedByHandler(error: unknown): boolean {
 }
 
 export function apiErrorMessage(error: unknown, fallback = 'That action could not be completed. Try again.'): string {
-  const body = (error as any)?.response?.data;
-  const raw = body?.error?.message ?? body?.message ?? (error as any)?.message;
+  const failure = error as any;
+  const body = failure?.response?.data;
+  if (failure?.isAxiosError && !failure.response) {
+    // axios says "Network Error" or "timeout of 15000ms exceeded" here.
+    if (failure.code === 'ECONNABORTED' || failure.code === 'ETIMEDOUT') return SERVER_TOO_SLOW;
+    if (failure.code === 'ERR_NETWORK') return SERVER_UNREACHABLE;
+    return fallback;
+  }
+  const answered = body?.error?.message ?? body?.message;
+  // Without a readable answer axios's own text is "Request failed with status code 502",
+  // and the API's text for an unexpected failure is "Internal server error": neither helps anyone.
+  if (failure?.response && (!answered || body?.error?.code === 'INTERNAL_ERROR')) return fallback;
+  const raw = answered ?? failure?.message;
 
   if (Array.isArray(raw)) {
     const parts = raw.map((m) => String(m).trim()).filter(Boolean);

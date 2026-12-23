@@ -2,6 +2,7 @@ import {
   ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID,
   Matches, Max, MaxLength, Min, MinLength, ValidateIf,
 } from 'class-validator';
+import { IsSafeLink } from '../../../common/validators/safe-link';
 import { Transform, Type } from 'class-transformer';
 import { PostType, PostVisibility } from '@prisma/client';
 import { ROLE_CODES } from '../../rbac/catalog';
@@ -102,11 +103,11 @@ export class FollowDto {
 // ── Account ─────────────────────────────────────────────────────────────────
 export class UpdateSocialAccountDto {
   @IsOptional() @IsString() @MaxLength(100) displayName?: string;
-  /** Sent by the mobile app; not persisted (no column). */
-  @IsOptional() @IsString() @MaxLength(200) headline?: string;
+  /** One line shown under the name, for example "Umrah operator, Makkah". Blank clears it. */
+  @IsOptional() @IsString() @MaxLength(200) headline?: string | null;
   @IsOptional() @IsString() @MaxLength(2000) bio?: string;
-  @IsOptional() @IsString() @MaxLength(2048) avatarUrl?: string;
-  @IsOptional() @IsString() @MaxLength(2048) coverUrl?: string;
+  @IsOptional() @IsSafeLink() avatarUrl?: string;
+  @IsOptional() @IsSafeLink() coverUrl?: string;
   @IsOptional() @IsEnum(PostVisibility) privacyDefault?: PostVisibility;
   @IsOptional() @IsString() @MaxLength(40) phone?: string;
   @IsOptional() @IsString() @Matches(/^([A-Za-z]{2})?$/, { message: 'nationality must be an ISO-3166 alpha-2 code' }) nationality?: string;

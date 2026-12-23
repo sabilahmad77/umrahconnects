@@ -74,7 +74,7 @@ export function Details({ listing }: { listing: any }) {
   return (
     <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-5">
       <h2 className="text-sm font-bold text-gray-900">About this listing</h2>
-      <p className="whitespace-pre-wrap text-sm text-gray-700">{listing.description || 'The seller has not added a description.'}</p>
+      <p dir="auto" className="whitespace-pre-wrap text-sm text-gray-700">{listing.description || 'The seller has not added a description.'}</p>
       {attrs.length > 0 && (
         <dl className="grid grid-cols-2 gap-2 border-t border-gray-50 pt-3 text-xs">
           {attrs.map(([k, v]) => (
@@ -658,7 +658,7 @@ export function ListingDetail({ id }: { id: string }) {
         </Button>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold text-gray-900">{listing.name}</h1>
+            <h1 dir="auto" className="text-2xl font-bold text-gray-900">{listing.name}</h1>
             <Badge>{categoryLabel(listing.type)}</Badge>
             {isOwner &&
               (isTakenDown(listing) ? (

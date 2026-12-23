@@ -1,5 +1,5 @@
 import { HotelDetail } from '@/components/hotels/hotel-detail';
 export const metadata = { title: 'Hotel' };
-export default function HotelDetailPage({ params }: { params: { id: string } }) {
-  return <HotelDetail id={params.id} />;
+export default async function HotelDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  return <HotelDetail id={(await params).id} />;
 }

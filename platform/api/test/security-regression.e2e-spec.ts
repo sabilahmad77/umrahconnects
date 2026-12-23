@@ -180,7 +180,8 @@ describe('A08 security regressions (sweeps over the route inventory)', () => {
         const paths = /:[A-Za-z]+/.test(r.path)
           ? candidates.map((id) => r.path.replace(/:index\b/g, '0').replace(/:[A-Za-z]+/g, id))
           : [r.path];
-        for (const a of identities) {
+        // The identities do not affect each other, so they read side by side.
+        await Promise.all(identities.map(async (a) => {
           for (const path of paths) {
             const res = await call(a.token, 'get', path);
             if (res.status >= 400) continue;
@@ -189,7 +190,7 @@ describe('A08 security regressions (sweeps over the route inventory)', () => {
             const hits = typeof body === 'string' ? (BCRYPT.test(body) || body.includes(MFA_SECRET) ? ['(text body)'] : []) : leaks(body);
             for (const h of hits) found.push(`${a.email} GET ${path}: ${h}`);
           }
-        }
+        }));
       }
       expect(found).toEqual([]);
       // The sweep really exercised the routes that return people and organizations.
