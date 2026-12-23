@@ -27,6 +27,8 @@ import { byCurrencyOrder, totalsByCurrency } from '../../common/currency';
 import { saudiToday } from '../../common/dates';
 import { CUSTOMER_INVOICE, invoiceTotals, isOverdueInvoice, overdueInvoice } from './invoice-totals';
 import { LineItemDto } from './dto/finance.dto';
+import { displayName } from '../pilgrims/account-links/link-rules';
+import { isShownInvoice, soleTraveler } from '../travelers/invoice-access';
 
 /** Gateways driven by the payments module — refunds/edits must go through it. */
 const PROVIDER_GATEWAYS = new Set(['sandbox', 'stripe']);
@@ -244,6 +246,40 @@ export class FinanceService {
       select: { name: true, nameAr: true, licenseNumber: true, email: true, phone: true, website: true, country: true },
     });
     return { ...this.normalizeInvoice(inv), issuer };
+  }
+
+  /** Which traveler sees this invoice in their own account (the rule is in invoice-access.ts), and the booking's travelers to choose from. */
+  async invoiceTraveler(tenantId: string, id: string) {
+    const inv = await this.prisma.invoice.findFirst({
+      where: { id, tenantId },
+      select: { type: true, status: true, bookingId: true, pilgrimId: true },
+    });
+    if (!inv) throw new NotFoundException('Invoice not found');
+    const booking = inv.bookingId
+      ? await this.prisma.booking.findFirst({
+          where: { id: inv.bookingId, tenantId },
+          select: { travelerCount: true, subAgentId: true, pilgrims: { select: { pilgrimId: true }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }] } },
+        })
+      : null;
+    const listed = booking?.pilgrims.map((p) => p.pilgrimId) ?? [];
+    const travelerId = inv.pilgrimId ?? (booking ? soleTraveler(booking) : null);
+    const people = await this.prisma.pilgrim.findMany({
+      where: { tenantId, deletedAt: null, id: { in: inv.pilgrimId ? [...listed, inv.pilgrimId] : listed } },
+      select: { id: true, firstNameEn: true, lastNameEn: true },
+    });
+    const choices = people
+      .sort((a, b) => listed.indexOf(a.id) - listed.indexOf(b.id))
+      .map((p) => ({ id: p.id, name: displayName(p.firstNameEn, p.lastNameEn) }));
+    const traveler = choices.find((c) => c.id === travelerId) ?? null;
+    const linked = !!traveler && (await this.prisma.pilgrimAccountLink.count({ where: { tenantId, pilgrimId: traveler.id, status: 'ACTIVE' } })) > 0;
+    return {
+      traveler,
+      /** Chosen by the organization, or simply the booking's only traveler. */
+      chosen: !!inv.pilgrimId,
+      linked,
+      visible: linked && isShownInvoice(inv),
+      choices: inv.type === 'CUSTOMER' ? choices : [],
+    };
   }
 
   /**
