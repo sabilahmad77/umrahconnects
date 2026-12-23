@@ -45,6 +45,11 @@ describe('Content reports (platform administrators)', () => {
     expect(html).not.toContain('Restore post');
   });
 
+  it('says when the text shown is not the text that was reported', () => {
+    expect(render(row({ target: { excerpt: 'new text', hidden: false, editedAfterReport: true } }))).toContain('Edited after the report');
+    expect(render(row())).not.toContain('Edited after the report');
+  });
+
   it('offers the undo only while a removal or suspension is in force', () => {
     const removed = render(row({ status: 'actioned', targetHidden: true, target: { excerpt: 'x', hidden: true } }));
     expect(removed).toContain('Restore post');

@@ -1434,8 +1434,8 @@ export class SocialService {
     const idsOf = (t: ReportTargetType) => rows.filter((r) => r.targetType === t).map((r) => r.targetId);
     const userIds = [...new Set(rows.map((r) => r.targetUserId).filter((x): x is string => !!x))];
     const [posts, comments, messages, accounts, groupPosts, groupComments, users] = await Promise.all([
-      this.prisma.post.findMany({ where: { id: { in: idsOf('post') } }, select: { id: true, body: true, moderationStatus: true, deletedAt: true } }),
-      this.prisma.comment.findMany({ where: { id: { in: idsOf('comment') } }, select: { id: true, body: true, moderationStatus: true, deletedAt: true } }),
+      this.prisma.post.findMany({ where: { id: { in: idsOf('post') } }, select: { id: true, body: true, editedAt: true, moderationStatus: true, deletedAt: true } }),
+      this.prisma.comment.findMany({ where: { id: { in: idsOf('comment') } }, select: { id: true, body: true, editedAt: true, moderationStatus: true, deletedAt: true } }),
       this.prisma.message.findMany({ where: { id: { in: idsOf('message') } }, select: { id: true, body: true, deletedAt: true } }),
       this.prisma.socialAccount.findMany({ where: { userId: { in: userIds } }, select: { userId: true, displayName: true, isSuspended: true } }),
       this.prisma.groupPost.findMany({ where: { id: { in: idsOf('group_post') } }, select: { id: true, body: true, hiddenAt: true } }),
@@ -1453,13 +1453,15 @@ export class SocialService {
     };
     const preview = (r: (typeof rows)[number]) => {
       const excerpt = (body?: string | null) => (body ?? '').slice(0, 280);
+      // The queue shows the current text, so say when it is no longer the text that was reported.
+      const changed = (editedAt: Date | null) => !!editedAt && editedAt > r.createdAt;
       if (r.targetType === 'post') {
         const p = posts.find((x) => x.id === r.targetId);
-        return p ? { excerpt: excerpt(p.body), hidden: !!p.deletedAt || p.moderationStatus === 'REJECTED' } : null;
+        return p ? { excerpt: excerpt(p.body), hidden: !!p.deletedAt || p.moderationStatus === 'REJECTED', editedAfterReport: changed(p.editedAt) } : null;
       }
       if (r.targetType === 'comment') {
         const c = comments.find((x) => x.id === r.targetId);
-        return c ? { excerpt: excerpt(c.body), hidden: !!c.deletedAt || c.moderationStatus === 'REJECTED' } : null;
+        return c ? { excerpt: excerpt(c.body), hidden: !!c.deletedAt || c.moderationStatus === 'REJECTED', editedAfterReport: changed(c.editedAt) } : null;
       }
       if (r.targetType === 'message') {
         const m = messages.find((x) => x.id === r.targetId);
