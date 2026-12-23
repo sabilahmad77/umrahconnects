@@ -167,7 +167,7 @@ export function DriverFormModal({ driver, onClose }: { driver?: any; onClose: ()
           <FormField label="Last name *" error={err.lastName}>{(p) => <Input {...p} value={form.lastName} onChange={set('lastName')} />}</FormField>
           <FormField label="Phone *" error={err.phone}>{(p) => <Input {...p} type="tel" value={form.phone} onChange={set('phone')} placeholder="+966 5…" />}</FormField>
           <FormField label="Email" error={err.email}>{(p) => <Input {...p} type="email" value={form.email} onChange={set('email')} />}</FormField>
-          <FormField label="Nationality" error={err.nationality} hint="2-letter code">{(p) => <Input {...p} maxLength={2} value={form.nationality} onChange={set('nationality')} />}</FormField>
+          <FormField label="Nationality" error={err.nationality} hint="2-letter code">{(p) => <Input {...p} value={form.nationality} onChange={set('nationality')} />}</FormField>
           <FormField label="ID / Iqama number">{(p) => <Input {...p} value={form.idNumber} onChange={set('idNumber')} />}</FormField>
           <FormField label="Licence number">{(p) => <Input {...p} value={form.licenseNumber} onChange={set('licenseNumber')} />}</FormField>
           <FormField label="Licence expiry" hint="Trips after this date are refused">{(p) => <Input {...p} type="date" value={form.licenseExpiry} onChange={set('licenseExpiry')} />}</FormField>

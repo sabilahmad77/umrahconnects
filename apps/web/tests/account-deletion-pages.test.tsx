@@ -140,7 +140,7 @@ describe('signup requires agreeing to the terms (C14)', () => {
     expect(signup).toMatch(/<label htmlFor="signup-terms"/);
   });
   it('Google sign-up starts only after the box is ticked, and otherwise leads to it', () => {
-    expect(signup).toMatch(/<GoogleButton href=\{acceptTerms \? googleStartUrl\(returnTo, \{ acceptTerms: true \}\) : undefined\} onClick=\{askForTerms\}/);
+    expect(signup).toMatch(/<GoogleButton href=\{acceptTerms \? googleStartUrl\(destination, \{ acceptTerms: true \}\) : undefined\} onClick=\{askForTerms\}/);
     expect(signup).toMatch(/const askForTerms = \(\) => \{\s*touch\('terms'\);\s*document\.getElementById\('signup-terms'\)\?\.focus\(\);/);
   });
 });

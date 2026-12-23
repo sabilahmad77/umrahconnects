@@ -18,6 +18,9 @@ build
 .env.production.local
 .env.staging
 
+# Local review site: its test logins, emails, uploads and logs
+.review/
+
 # Prisma
 prisma/migrations/dev.db
 *.db

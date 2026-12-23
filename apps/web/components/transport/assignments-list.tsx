@@ -3,13 +3,15 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Plus, RefreshCw, ClipboardList, Search } from 'lucide-react';
-import { Button, Input, LoadingState, QueryFailure } from '@/components/ui/system';
+import { Button, EmptyState, Input, LoadingState, QueryFailure } from '@/components/ui/system';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { ASSIGNMENT_STATUSES, useAssignments } from '@/hooks/use-transport';
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { dateTime, humanize } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
 import { TripActions, TripModal, TripStatusBadge } from './trip-shared';
+import { useOpenFromLink } from '@/hooks/use-open-from-link';
+import { plural } from '@/components/social/social-utils';
 
 /** Dispatch view: which vehicle and driver run which trip, and moving trips through the day. */
 export function AssignmentsList() {
@@ -18,6 +20,7 @@ export function AssignmentsList() {
   const [status, setStatus] = useState('ALL');
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
+  useOpenFromLink(canManage, () => setCreating(true));
   const [editing, setEditing] = useState<any | null>(null);
   const { data, isLoading, error, refetch } = useAssignments({
     status: status !== 'ALL' ? status : undefined,
@@ -31,7 +34,7 @@ export function AssignmentsList() {
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Transport assignments</h1>
-          <p className="text-sm text-gray-600 mt-0.5">{(data?.total ?? 0).toLocaleString()} trips — vehicle, driver and route for each pickup</p>
+          <p className="text-sm text-gray-600 mt-0.5">{plural(data?.total ?? 0, 'trip')} — vehicle, driver and route for each pickup</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="quiet" type="button" aria-label="Refresh trips" onClick={() => refetch()} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600">
@@ -58,10 +61,17 @@ export function AssignmentsList() {
       </div>
 
       {isLoading ? <LoadingState label="Loading trips…" /> : items.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 py-16 text-center">
-          <ClipboardList className="h-12 w-12 mx-auto mb-3 text-gray-300" />
-          <p className="text-sm font-semibold text-gray-700">No trips in this view</p>
-          {canManage && <p className="text-xs text-gray-600 mt-1">Use “New trip” to pair a vehicle, driver and route.</p>}
+        <div className="bg-white rounded-xl border border-gray-200">
+          {status !== 'ALL' || search ? (
+            <EmptyState icon={ClipboardList} title="No trips match this view" description="Clear the search or choose “All”." />
+          ) : (
+            <EmptyState
+              icon={ClipboardList}
+              title="No trips yet"
+              description="A trip puts a vehicle, a driver and a route together for one pickup."
+              action={canManage ? <Button onClick={() => setCreating(true)}><Plus aria-hidden="true" className="h-4 w-4" /> New trip</Button> : undefined}
+            />
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-gray-200">

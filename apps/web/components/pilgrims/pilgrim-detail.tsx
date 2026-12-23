@@ -13,6 +13,7 @@ import {
   Phone, Mail, Paperclip, Users2, Send,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { humanize } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
 import { useUpdatePilgrim, useDeletePilgrim, useBookings } from '@/hooks/use-api';
 import {
@@ -25,7 +26,7 @@ import { tablistKeys } from '@/components/ui/tablist';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useEditVersion } from '@/hooks/use-edit-version';
-import { calendarDate } from '@/lib/dates';
+import { calendarDate, momentDate } from '@/lib/dates';
 
 type TabKey = 'overview' | 'documents' | 'bookings' | 'access' | 'edit';
 const TAB_LABELS: Record<TabKey, string> = { overview: 'Overview', documents: 'Documents', bookings: 'Bookings', access: 'Traveler access', edit: 'Edit' };
@@ -80,7 +81,7 @@ export function PilgrimDetail({ id }: { id: string }) {
           p.status === 'PROSPECT' || p.status === 'LEAD' ? 'bg-blue-50 text-blue-700' :
           p.status === 'CANCELLED' ? 'bg-red-50 text-red-700' :
           'bg-gray-100 text-gray-600',
-        )}>{p.status?.replace(/_/g, ' ')}</span>
+        )}>{humanize(p.status)}</span>
         {can('crm:pilgrim:delete') && <Button busy={remove.isPending} variant="quiet" type="button"
           onClick={async () => {
             if (!(await ask({ title: 'Archive pilgrim', body: `Archive ${fullName}? It moves to the archived list, where you can restore it or delete it permanently.`, cta: 'Archive' }))) return;
@@ -140,7 +141,7 @@ function Overview({ p, fullName }: { p: any; fullName: string }) {
           <Field label="Email" value={p.email ?? '—'} />
           <Field label="Passport #" value={p.passportNumber ?? '—'} />
           <Field label="Passport expiry" value={p.passportExpiry ? calendarDate(p.passportExpiry) : '—'} />
-          <Field label="Created" value={p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '—'} />
+          <Field label="Created" value={p.createdAt ? momentDate(p.createdAt) : '—'} />
         </dl>
         {(p.tags ?? []).length > 0 && (
           <div className="pt-3 border-t border-gray-50">
@@ -210,7 +211,7 @@ function BookingsTab({ p, refetch }: { p: any; refetch: () => void }) {
               <option key={b.id} value={b.id}>{b.bookingRef} — {b.package?.name ?? '—'} ({b.status})</option>
             ))}
           </Select>
-          <Button variant="quiet" type="button"
+          <Button type="button"
             onClick={async () => {
               if (!selected) return;
               try {
@@ -223,7 +224,6 @@ function BookingsTab({ p, refetch }: { p: any; refetch: () => void }) {
               }
             }}
             disabled={!selected || assign.isPending}
-            className="flex items-center gap-2 px-4 py-2.5 text-sm bg-brand-500 text-white rounded-lg disabled:opacity-50"
           >
             {assign.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Attach
           </Button>
@@ -298,7 +298,7 @@ function EditTab({ p, refetch }: { p: any; refetch: () => void }) {
                 (CONFIRMED, DOCUMENTS_COLLECTING, VISA_PROCESSING, PRE_DEPARTURE,
                 IN_KSA, COMPLETED) do not exist and were rejected on save. */}
             {PILGRIM_STATUSES.map((s) => (
-              <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
+              <option key={s} value={s}>{humanize(s)}</option>
             ))}
           </Select>
         </label>
@@ -308,7 +308,7 @@ function EditTab({ p, refetch }: { p: any; refetch: () => void }) {
         </label>
       </div>
       <div className="flex justify-end pt-2">
-        <Button variant="quiet" type="button"
+        <Button type="button"
           onClick={async () => {
             try {
               const saved = await update.mutateAsync({
@@ -329,7 +329,6 @@ function EditTab({ p, refetch }: { p: any; refetch: () => void }) {
             }
           }}
           disabled={update.isPending}
-          className="flex items-center gap-2 px-4 py-2 text-sm bg-brand-500 text-white rounded-lg disabled:opacity-50"
         >
           {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save pilgrim
         </Button>

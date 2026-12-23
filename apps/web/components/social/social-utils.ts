@@ -1,3 +1,4 @@
+import { momentDate } from '@/lib/dates';
 /**
  * Pure helpers for the social screens (no React), kept here so they can be
  * unit-tested and shared by the hub, the post card and the comment thread.
@@ -75,7 +76,7 @@ export function formatTimeAgo(value: string | Date | undefined | null, now: numb
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
   if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ago`;
   if (seconds < 7 * 86_400) return `${Math.floor(seconds / 86_400)}d ago`;
-  return new Date(time).toLocaleDateString();
+  return momentDate(time);
 }
 
 export function initialsOf(name?: string | null): string {
@@ -97,5 +98,5 @@ export function dedupeById<T extends { id: string }>(items: T[]): T[] {
 
 /** "1 comment" / "3 comments". */
 export function plural(count: number, one: string, many = `${one}s`): string {
-  return `${count} ${count === 1 ? one : many}`;
+  return `${count.toLocaleString('en')} ${count === 1 ? one : many}`;
 }

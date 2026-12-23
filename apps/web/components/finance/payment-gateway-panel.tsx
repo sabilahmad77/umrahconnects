@@ -23,6 +23,7 @@ import {
 } from './checkout-machine';
 import { amountProblem, centsToInput, formatAmount, parseMajorToCents } from './money';
 import { PaymentFlowPanel, type PaymentPath } from './payment-flow-panel';
+import { momentDateTime } from '@/lib/dates';
 
 export const PAYMENT_PARAM = 'payment';
 const OPEN_ATTEMPT = ['PENDING', 'PROCESSING', 'AUTHORIZED'];
@@ -213,7 +214,7 @@ export function PaymentGatewayPanel({
                 <span>
                   {formatAmount(attempt.amountCents, attempt.currency ?? currency)} ·{' '}
                   {String(attempt.status).toLowerCase()} · {attempt.gateway}
-                  {attempt.createdAt ? ` · ${new Date(attempt.createdAt).toLocaleString()}` : ''}
+                  {attempt.createdAt ? ` · ${momentDateTime(attempt.createdAt)}` : ''}
                 </span>
                 <span className="flex gap-2">
                   <Button

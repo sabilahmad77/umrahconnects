@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applicantBody, applicantDraft,
   bookingEditBody, bookingMoves, centsField, centsOrZero, departureChanged, driverBody, hotelBody, hotelDraft, licenseWarning, scheduleBody, invoiceEditBody, invoiceMoves, newBookingBody,
   newBookingTotal, newTravelerBody, packageBody, packageDraft, paymentBody, roomBody, routeSeatsText, seatsLeft, stayBody, travelerBody, tripBody, vehicleBody, wholeNumber, groupPlacesLeft,
   groupTakesPeople, leftText, packageSeatsLeft, seatsTakenText, tripTimesOn,
@@ -223,4 +224,12 @@ test('a chosen vehicle or driver shows its open trips that day', () => {
   ];
   assert.deepEqual(tripTimesOn(trips, '2027-01-05'), ['09:30', '14:30']);
   assert.deepEqual(tripTimesOn(trips, '2027-01-05', 'a'), ['09:30']);
+});
+
+test('editing a visa applicant sends only what changed', () => {
+  const opened = applicantDraft({ applicantName: 'Traveler', applicantPassport: null, applicantNationality: null, visaType: 'UMRAH' });
+  assert.deepEqual(applicantBody({ ...opened, passport: ' ab123 ', nationality: 'pk' }, opened), { body: { applicantPassport: 'AB123', applicantNationality: 'PK' } });
+  assert.deepEqual(applicantBody(opened, opened), { body: {} });
+  assert.ok('problem' in applicantBody({ ...opened, name: ' ' }, opened));
+  assert.ok('problem' in applicantBody({ ...opened, nationality: 'Pakistan' }, opened));
 });

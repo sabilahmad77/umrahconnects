@@ -121,7 +121,7 @@ export function ConfirmDialog({ spec, onClose }: { spec: ConfirmSpec; onClose: (
         )}
 
         <div className="flex justify-end gap-2 mt-5">
-          <Button variant="quiet" type="button" onClick={onClose} disabled={busy} className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 disabled:opacity-50">
+          <Button variant="secondary" type="button" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button variant="quiet" type="button"

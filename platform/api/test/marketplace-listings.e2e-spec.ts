@@ -259,6 +259,52 @@ describe('marketplace listings lifecycle', () => {
       expect((await ok(w.opA, 'put', `/marketplace/quotes/${q.id}/reject`)).status).toBe('REJECTED');
       expect((await call(w.transportA, 'put', `/marketplace/quotes/${q.id}`, { offeredPriceCents: 100 })).status).toBe(409);
     });
+
+    it('each side is told what the other did', async () => {
+      const told = async (a: Actor, quoteId: string) =>
+        (await ctx.prisma.notification.findMany({ where: { recipientId: a.id }, orderBy: { createdAt: 'asc' } })).filter((n) => (n.data as any)?.quoteId === quoteId);
+      const q = await ok(w.opA, 'post', '/marketplace/quotes', { listingId: listing.id });
+      await ok(w.transportA, 'put', `/marketplace/quotes/${q.id}`, { offeredPriceCents: 5_000 });
+      await ok(w.transportA, 'put', `/marketplace/quotes/${q.id}`, { offeredPriceCents: 6_000 });
+      await ok(w.opA, 'put', `/marketplace/quotes/${q.id}/accept`, { offeredPriceCents: 6_000 });
+      const seller = await told(w.transportA, q.id);
+      const requester = await told(w.opA, q.id);
+      expect(seller.map((n) => n.type)).toEqual(['REQUEST_OFFER', 'REQUEST_OFFER']);
+      expect(seller.at(-1)!.title).toBe('Your quote was accepted');
+      expect(requester.map((n) => n.title)).toEqual([expect.stringMatching(/^You received a quote from /), expect.stringMatching(/ changed the price of your quote$/)]);
+      expect([seller[0].link, requester[0].link]).toEqual(['/marketplace?tab=quotes', '/marketplace?tab=quotes&side=requested']);
+      expect(await told(w.transportB, q.id)).toEqual([]);
+
+      const other = await ok(w.opA, 'post', '/marketplace/quotes', { listingId: listing.id });
+      await ok(w.opA, 'put', `/marketplace/quotes/${other.id}/reject`);
+      expect((await told(w.transportA, other.id)).map((n) => n.title).at(-1)).toBe('A quote request was withdrawn');
+    });
+
+    it('a price is accepted only as the requester saw it, and an accepted price stays', async () => {
+      const q = await ok(w.opA, 'post', '/marketplace/quotes', { listingId: listing.id });
+      await ok(w.transportA, 'put', `/marketplace/quotes/${q.id}`, { offeredPriceCents: 5_000 });
+      await ok(w.transportA, 'put', `/marketplace/quotes/${q.id}`, { offeredPriceCents: 9_000 });
+      expect((await call(w.opA, 'put', `/marketplace/quotes/${q.id}/accept`, { offeredPriceCents: 5_000 })).status).toBe(409);
+      expect((await ctx.prisma.quote.findUniqueOrThrow({ where: { id: q.id } })).status).toBe('OFFERED');
+
+      const [accept, reprice] = await Promise.all([
+        call(w.opA, 'put', `/marketplace/quotes/${q.id}/accept`, { offeredPriceCents: 9_000 }),
+        call(w.transportA, 'put', `/marketplace/quotes/${q.id}`, { offeredPriceCents: 12_000 }),
+      ]);
+      const row = await ctx.prisma.quote.findUniqueOrThrow({ where: { id: q.id } });
+      expect([accept.status, reprice.status].filter((s) => s === 200)).toHaveLength(1);
+      expect([row.status, Number(row.offeredPriceCents)]).toEqual(accept.status === 200 ? ['ACCEPTED', 9_000] : ['OFFERED', 12_000]);
+    });
+
+    it('a new price without an end date does not keep the old, expired one', async () => {
+      const q = await ok(w.opA, 'post', '/marketplace/quotes', { listingId: listing.id });
+      await ok(w.transportA, 'put', `/marketplace/quotes/${q.id}`, { offeredPriceCents: 5_000 });
+      await ctx.prisma.quote.update({ where: { id: q.id }, data: { validUntil: new Date('2026-01-01') } });
+      expect((await call(w.opA, 'put', `/marketplace/quotes/${q.id}/accept`)).status).toBe(409);
+      expect((await call(w.transportA, 'put', `/marketplace/quotes/${q.id}`, { offeredPriceCents: 5_000, validUntil: '2026-01-02' })).status).toBe(400);
+      await ok(w.transportA, 'put', `/marketplace/quotes/${q.id}`, { offeredPriceCents: 5_000 });
+      expect((await ok(w.opA, 'put', `/marketplace/quotes/${q.id}/accept`)).status).toBe('ACCEPTED');
+    });
   });
 
   describe('traveler booking cancellation', () => {

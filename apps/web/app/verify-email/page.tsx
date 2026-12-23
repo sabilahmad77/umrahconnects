@@ -17,6 +17,7 @@ import {
 import { useAuthContext, getDashboardPath } from '@/components/providers/auth-provider';
 import { Brandmark } from '@/components/public/public-chrome';
 import { Alert, Button, LoadingState } from '@/components/ui/system';
+import { registerOrganizationPath, signupInterest } from '@/lib/signup-interest';
 
 /**
  * `/verify-email?token=` — the link in the verification email.
@@ -80,6 +81,8 @@ export default function VerifyEmailPage() {
   const done = result?.kind === 'confirmed' || result?.kind === 'already-confirmed';
   // Someone who signed up from an invitation goes back to it.
   const invitation = done ? pendingInvitation(user?.id) : null;
+  // Someone who signed up for a company continues with registering it.
+  const organization = done && !invitation && user?.dashboardType === 'pilgrim' ? signupInterest(user.id) : null;
 
   return (
     <main className="flex min-h-dvh flex-col bg-ivory px-4 py-8">
@@ -159,8 +162,8 @@ export default function VerifyEmailPage() {
 
         <div className="flex flex-wrap gap-3 border-t border-gray-200 pt-5">
           {user ? (
-            <Link href={invitation?.path ?? getDashboardPath(user.dashboardType)} className={done ? 'uc-button uc-button-primary' : 'uc-button uc-button-secondary'}>
-              {invitation ? 'Open your invitation' : 'Continue to your workspace'}
+            <Link href={invitation?.path ?? (organization ? registerOrganizationPath(organization) : getDashboardPath(user.dashboardType))} className={done ? 'uc-button uc-button-primary' : 'uc-button uc-button-secondary'}>
+              {invitation ? 'Open your invitation' : organization ? 'Register your organization' : 'Continue to your workspace'}
             </Link>
           ) : (
             <Link href="/login" className={done ? 'uc-button uc-button-primary' : 'uc-button uc-button-secondary'}>

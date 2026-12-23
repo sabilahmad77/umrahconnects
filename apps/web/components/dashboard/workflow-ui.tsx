@@ -2,6 +2,7 @@
 
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/system';
+import { calendarDate, momentDateTime } from '@/lib/dates';
 
 /*
  * Small shared pieces for the business-role workflow screens (hotels, transport,
@@ -15,11 +16,11 @@ export const sar = (cents?: number | null, currency = 'SAR') =>
 
 /** Calendar days (stored at UTC midnight) are shown in UTC so they never shift by a day. */
 export const shortDate = (iso?: string | null) =>
-  iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—';
+  iso ? calendarDate(iso) : '—';
 
 /** Moments (departures, uploads) are shown in the viewer's local time. */
 export const dateTime = (iso?: string | null) =>
-  iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  iso ? momentDateTime(iso) : '—';
 
 export const humanize = (s?: string | null) => (s ? s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, ' ') : '—');
 

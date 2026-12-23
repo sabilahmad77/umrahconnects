@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { KycUploadField, useKycUploads, type KycDocument } from './kyc-upload';
 import { DetailChangeList, OrganizationDetails } from './organization-details';
 import { formatBytes, REGISTRY_SOURCES, submissionState, type DetailChanges } from './organization-rules';
+import { momentDateTime } from '@/lib/dates';
 
 export interface KycRecord {
   id: string;
@@ -28,7 +29,7 @@ export interface KycRecord {
   requestedChanges?: DetailChanges | null;
 }
 
-const date = (value?: string | null) => (value ? new Date(value).toLocaleString() : '');
+const date = (value?: string | null) => (value ? momentDateTime(value) : '');
 
 /** The organization's own KYC submissions, newest first. */
 export function useKycHistory(enabled: boolean, poll: boolean) {

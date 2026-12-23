@@ -81,7 +81,7 @@ export class HotelsService {
     if (search) where.name = { contains: search, mode: 'insensitive' };
     const [items, total] = await Promise.all([
       this.prisma.hotel.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           _count: { select: { roomTypes: true, allotments: true, rooms: true, hotelBookings: true } },
           // Only the caller's own rooms count towards its figures (shared hotels carry no rooms of theirs).

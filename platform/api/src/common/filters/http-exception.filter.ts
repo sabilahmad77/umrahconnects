@@ -39,6 +39,10 @@ function databaseUnavailable(exception: unknown): boolean {
   return exception instanceof Prisma.PrismaClientUnknownRequestError && POSTGRES_UNAVAILABLE.test(exception.message);
 }
 
+/** The static file server's own answer for a picture that is not on disk: an error with status 404. */
+const isMissingFile = (e: unknown) =>
+  e instanceof Error && (e as { status?: number }).status === 404 && (e as { code?: string }).code === 'ENOENT';
+
 /**
  * Converts every failure into the standard envelope. Internal details (stack
  * traces, SQL, Prisma messages) are logged server-side only; clients receive a
@@ -99,6 +103,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
       code = 'BAD_REQUEST';
       message = 'Request contains invalid values';
       this.logger.warn(`[${requestId}] Prisma validation error on ${request.method} ${request.path}`);
+    } else if (isMissingFile(exception)) {
+      status = HttpStatus.NOT_FOUND;
+      code = 'NOT_FOUND';
+      message = 'File not found';
     } else if (exception instanceof Error) {
       this.logger.error(`[${requestId}] Unhandled exception on ${request.method} ${request.path}: ${exception.message}`, exception.stack);
     }

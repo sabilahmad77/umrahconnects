@@ -1,6 +1,6 @@
 'use client';
 import { apiErrorMessage } from '@/lib/api-error';
-import { ModalSurface, Input, Select , Button , QueryFailure } from '@/components/ui/system';
+import { Button, EmptyState, Input, ModalSurface, QueryFailure, Select } from '@/components/ui/system';
 
 
 import { useRef, useState } from 'react';
@@ -9,6 +9,7 @@ import { Package, Pencil, Plus, X, Loader2, RefreshCw, Clock, Users } from 'luci
 import { usePackages, useCreatePackage, useUpdatePackage } from '@/hooks/use-api';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { centsToInput, centsToMajor, formatAmount, parseMajorToCents } from '@/components/finance/money';
+import { useOpenFromLink } from '@/hooks/use-open-from-link';
 
 const TYPES = ['UMRAH', 'HAJJ', 'ZIYARAH', 'CUSTOM'];
 const TYPE_TINT: Record<string, string> = {
@@ -24,6 +25,7 @@ export function PackagesView() {
   const { can } = useCapabilities();
   const canManage = can('booking:package:manage');
   const [open, setOpen] = useState(false);
+  useOpenFromLink(canManage, () => setOpen(true));
   const [editing, setEditing] = useState<any | null>(null);
   const list: any[] = Array.isArray(data) ? data : (data as any)?.items ?? [];
 
@@ -38,7 +40,7 @@ export function PackagesView() {
         <div className="flex items-center gap-2">
           <Button variant="quiet" type="button" aria-label="Refresh information" onClick={() => refetch()} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600"><RefreshCw className="h-4 w-4" /></Button>
           {canManage && (
-            <Button variant="quiet" type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-2 bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold px-4 py-2 rounded-xl transition-colors">
+            <Button type="button" onClick={() => setOpen(true)}>
               <Plus className="h-4 w-4" /> New package
             </Button>
           )}
@@ -48,10 +50,13 @@ export function PackagesView() {
       {isLoading ? (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-40 rounded-xl bg-white border border-gray-200 animate-pulse" />)}</div>
       ) : list.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 p-12 text-center">
-          <Package className="h-8 w-8 text-gray-300 mx-auto mb-2" />
-          <p className="text-sm text-gray-600">No packages yet.{canManage ? ' Create your first package so it can be selected on bookings.' : ''}</p>
-          {canManage && <Button variant="quiet" type="button" onClick={() => setOpen(true)} className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-brand-600"><Plus className="h-4 w-4" /> New package</Button>}
+        <div className="rounded-xl border border-gray-200 bg-white">
+          <EmptyState
+            icon={Package}
+            title="No packages yet"
+            description={canManage ? 'A package is a trip you sell, with its price and what it includes. You choose it when you make a booking.' : 'Packages your organization adds appear here.'}
+            action={canManage ? <Button onClick={() => setOpen(true)}><Plus aria-hidden="true" className="h-4 w-4" /> New package</Button> : undefined}
+          />
         </div>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -147,7 +152,7 @@ export function PackageModal({ initial, onClose, onSave, pending }: { initial?: 
             <div><label className="block text-xs font-semibold text-gray-600 mb-1">Maximum travellers</label>
               <Input aria-label="Maximum travellers" inputMode="numeric" value={maxCapacity} onChange={(e) => setMaxCapacity(e.target.value)} placeholder="40" className={inputCls} /></div>
           </div>
-          <Button variant="quiet" type="button" onClick={submit} disabled={pending} className="w-full inline-flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors disabled:opacity-60 mt-1">
+          <Button type="button" onClick={submit} disabled={pending} className="w-full mt-1">
             {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : initial ? null : <Plus className="h-4 w-4" />} {initial ? 'Save changes' : 'Create package'}
           </Button>
         </div>

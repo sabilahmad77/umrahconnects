@@ -8,7 +8,7 @@ import { Card, StatusBadge } from '@/components/UI';
 import { useApiAction, useApiGet } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
-import { dayRange, showDay, typedDay } from '@/lib/pure/dates';
+import { dayField, dayRange, endOfDay, showDay, todayLocal, typedDay } from '@/lib/pure/dates';
 import { humanize } from '@/lib/pure/documents';
 import { LISTING_STATUS, listingMoves, quoteActions } from '@/lib/pure/listings';
 import { formatMoney, toCents } from '@/lib/pure/payments';
@@ -82,7 +82,7 @@ export function Quotes({ incoming, listingId }: { incoming: boolean; listingId?:
   if (!list.data) return <ErrorState error={list.error} onRetry={() => void list.refetch()} compact />;
   const items = listingId ? list.data.filter((q) => q.listing?.id === listingId) : list.data;
   if (!items.length) return <Text style={s.meta}>{incoming ? 'No quote requests yet.' : 'Open a listing and choose Request a quote.'}</Text>;
-  const decide = (q: any, decision: 'accept' | 'reject') => act.mutate({ method: 'put', path: `/marketplace/quotes/${q.id}/${decision}` }, { onError: alertFailure('The quote was not changed') });
+  const decide = (q: any, decision: 'accept' | 'reject') => act.mutate({ method: 'put', path: `/marketplace/quotes/${q.id}/${decision}`, body: decision === 'accept' ? { offeredPriceCents: q.offeredPriceCents } : undefined }, { onError: alertFailure('The quote was not changed') });
   return (
     <View style={{ gap: spacing.sm }}>
       {items.map((q) => {
@@ -96,6 +96,7 @@ export function Quotes({ incoming, listingId }: { incoming: boolean; listingId?:
             {q.offeredPriceCents != null ? <Text style={s.name}>{incoming ? 'Your price: ' : 'Offered: '}{formatMoney(q.offeredPriceCents, q.currency)}</Text> : null}
             {q.validUntil ? <Text style={s.meta}>{can.expired ? 'Expired' : 'Valid until'} {new Date(q.validUntil).toLocaleDateString()}</Text> : null}
             {q.notes ? <Text style={s.meta}>{q.notes}</Text> : null}
+            {q.status === 'ACCEPTED' ? <Text style={s.meta}>Accepted. No booking is made here: agree the details and payment with the other organization.</Text> : null}
             <View style={s.actions}>
               {incoming ? (can.price ? <SmallButton title={q.status === 'OFFERED' ? 'Change price' : 'Send a price'} onPress={() => setPricing(q)} /> : null) : (
                 <>
@@ -115,7 +116,7 @@ export function Quotes({ incoming, listingId }: { incoming: boolean; listingId?:
 function PriceSheet({ quote, onClose }: { quote: any; onClose: () => void }) {
   const act = useApiAction('get');
   const [price, setPrice] = useState(quote.offeredPriceCents ? (quote.offeredPriceCents / 100).toFixed(2) : '');
-  const [until, setUntil] = useState('');
+  const [until, setUntil] = useState(dayField(quote.validUntil));
   const [notes, setNotes] = useState(quote.notes ?? '');
   const [error, setError] = useState<string | null>(null);
   const submit = () => {
@@ -123,8 +124,9 @@ function PriceSheet({ quote, onClose }: { quote: any; onClose: () => void }) {
     const day = typedDay(until);
     if (!cents) return setError('Enter a price greater than zero, with at most two decimals.');
     if (day === null) return setError('Enter the date as YYYY-MM-DD.');
+    if (day && day < todayLocal()) return setError('The valid until date has already passed.');
     setError(null);
-    const validUntil = day ? new Date(`${day}T23:59:59`).toISOString() : undefined;
+    const validUntil = day ? endOfDay(day) : undefined;
     act.mutate({ method: 'put', path: `/marketplace/quotes/${quote.id}`, body: { offeredPriceCents: cents, validUntil, notes: notes.trim() || undefined } }, { onSuccess: onClose, onError: (e) => setError(describeApiError(e).message) });
   };
   return (

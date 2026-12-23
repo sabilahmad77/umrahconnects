@@ -81,11 +81,10 @@ export function GroupDiscussion({ groupId, canPost, canPin }: { groupId: string;
               <span />
             )}
             <Button
-              variant="quiet"
+             
               onClick={submit}
               busy={createPost.isPending}
               disabled={!body.trim()}
-              className="flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm text-white disabled:opacity-50"
             >
               {!createPost.isPending && <Send aria-hidden="true" className="h-4 w-4" />} Post
             </Button>
@@ -251,7 +250,7 @@ function GroupComments({ groupId, postId, count, canPost, onReport }: { groupId:
                 placeholder="Write a comment…"
                 className="min-h-0 flex-1 rounded-lg border border-gray-200 px-2.5 py-2 text-xs outline-none"
               />
-              <Button variant="quiet" onClick={submit} busy={create.isPending} disabled={!body.trim()} className="rounded-lg bg-brand-500 px-3 py-2 text-xs text-white disabled:opacity-50">
+              <Button onClick={submit} busy={create.isPending} disabled={!body.trim()}>
                 Send
               </Button>
             </div>

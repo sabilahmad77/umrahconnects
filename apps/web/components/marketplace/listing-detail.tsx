@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import {
   ArrowLeft, BadgeCheck, CalendarCheck2, Edit3, FileText, ListChecks, MapPin, MessageSquare, Send, Store,
 } from 'lucide-react';
-import { Alert, Badge, Button, Input, LoadingState, ModalSurface, QueryFailure, UnavailablePage, Select, Textarea } from '@/components/ui/system';
+import { Alert, Badge, Button, EmptyState, Input, LoadingState, ModalSurface, QueryFailure, Select, Textarea, UnavailablePage } from '@/components/ui/system';
 import { tablistKeys } from '@/components/ui/tablist';
 import { apiErrorMessage } from '@/lib/api-error';
 import { bookingEstimateCents } from '@/lib/booking-estimate';
@@ -31,6 +31,7 @@ import { BookingsTable } from './bookings-received';
 import { ListingForm } from './listing-form';
 import { ListingStatusActions, STATUS_TONE } from './seller-workspace';
 import { categoryLabel, formatMoney, isDirectlyBookable, isTakenDown, listingPriceLabel, PRICING_MODEL_LABEL, sellerLabel, STATUS_LABEL } from './listing-rules';
+import { momentDate } from '@/lib/dates';
 
 // ─── Shared pieces ──────────────────────────────────────────────────────────
 
@@ -318,7 +319,7 @@ function SentInquiries({ listingId, enabled }: { listingId: string; enabled: boo
         {mine.map((q: any) => (
           <li key={q.id} className="text-sm text-gray-700">
             <p className="whitespace-pre-wrap">{q.message}</p>
-            <p className="mt-1 text-xs text-gray-600">Sent {new Date(q.createdAt).toLocaleDateString()}</p>
+            <p className="mt-1 text-xs text-gray-600">Sent {momentDate(q.createdAt)}</p>
             {q.response ? (
               <p className="mt-2 whitespace-pre-wrap rounded-lg bg-brand-50 p-3">
                 <strong className="block text-xs text-brand-700">Reply from the seller</strong>
@@ -396,7 +397,7 @@ export function InquiryList({ query, canManage, showListing = false }: {
   const [text, setText] = useState('');
   if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
   if (isLoading) return <LoadingState label="Loading inquiries…" />;
-  if (!data.length) return <p className="rounded-xl border border-gray-200 bg-white py-10 text-center text-sm text-gray-600">No inquiries yet.</p>;
+  if (!data.length) return <div className="rounded-xl border border-gray-200 bg-white"><EmptyState title="No inquiries yet" description="Questions travelers send about your listings appear here, and you answer them here." /></div>;
   return (
     <ul className="space-y-3">
       {data.map((q: any) => (

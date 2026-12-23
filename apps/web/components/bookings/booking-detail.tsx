@@ -50,7 +50,7 @@ import { formatAmount } from '@/components/finance/money';
 import { tablistKeys } from '@/components/ui/tablist';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useEditVersion } from '@/hooks/use-edit-version';
-import { calendarDate } from '@/lib/dates';
+import { calendarDate, momentDateTime } from '@/lib/dates';
 
 type TabKey = 'overview' | 'pilgrims' | 'assignments' | 'payment' | 'notes';
 
@@ -265,7 +265,7 @@ function Overview({ b, outstanding }: { b: any; outstanding: number }) {
           />
           <Field
             label="Created"
-            value={b.createdAt ? new Date(b.createdAt).toLocaleString() : '—'}
+            value={b.createdAt ? momentDateTime(b.createdAt) : '—'}
           />
           {b.status === 'CANCELLED' && (
             <Field label="Cancellation reason" value={b.cancellationReason ?? '—'} />
@@ -510,7 +510,8 @@ function AssignmentsTab({
   const { data: pkgs, error: packagesError, refetch: retryPackages } = usePackages();
   const assignGroup = useAssignGroupToBooking();
   const assignPkg = useAssignPackage();
-  const groups = groupsData?.items ?? [];
+  // Nobody can join a trip that is over or cancelled; the one already chosen stays visible.
+  const openGroups = (groupsData?.items ?? []).filter((g: any) => g.id === b.groupId || !['COMPLETED', 'CANCELLED'].includes(g.status));
   const packages = Array.isArray(pkgs) ? pkgs : ((pkgs as any)?.items ?? []);
   const [groupId, setGroupId] = useState<string>(b.groupId ?? '');
   const [packageId, setPackageId] = useState<string>(b.packageId ?? '');
@@ -550,7 +551,7 @@ function AssignmentsTab({
             className="flex-1"
           >
             <option value="">No group</option>
-            {groups.map((g: any) => (
+            {openGroups.map((g: any) => (
               <option key={g.id} value={g.id}>
                 {g.name} ({g.status})
               </option>

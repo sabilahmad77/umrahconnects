@@ -1,12 +1,19 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Loader2, CalendarCheck2, Bus } from 'lucide-react';
-import { QueryFailure } from '@/components/ui/system';
+import { CalendarCheck2, Bus } from 'lucide-react';
+import { Alert, LoadingState, QueryFailure } from '@/components/ui/system';
 import { LinkedTrips } from '@/components/travelers/linked-trips';
 import { useMyMarketplaceBookings } from '@/hooks/use-marketplace';
 import { useMyGroups } from '@/hooks/use-groups';
 import { useMyRequests } from '@/hooks/use-platform';
+import { calendarDate } from '@/lib/dates';
+import { useAuthContext } from '@/components/providers/auth-provider';
+import type { OrganizationType } from '@/components/onboarding/organization-rules';
+import { withNewForm } from '@/hooks/use-open-from-link';
+import { registerOrganizationPath, signupInterest } from '@/lib/signup-interest';
+import { plural } from '@/components/social/social-utils';
 
 export function TravelPlanView() {
   const { data: bookings = [], isLoading: bl, error: bookingError, refetch: retryBookings } = useMyMarketplaceBookings();
@@ -17,13 +24,6 @@ export function TravelPlanView() {
   const isLoading = bl || rl || gl;
 
   if (bookingError || requestError || groupError) return <QueryFailure error={bookingError || requestError || groupError} onRetry={() => { retryBookings(); retryRequests(); retryGroups(); }} />;
-  if (isLoading) {
-    return <div className="flex items-center justify-center py-20 text-gray-600 text-sm"><Loader2 className="h-5 w-5 animate-spin mr-2" /> Building your travel plan…</div>;
-  }
-
-
-
-
   return (
     <div className="space-y-5 pb-6">
       <div>
@@ -31,65 +31,72 @@ export function TravelPlanView() {
         <p className="text-sm text-gray-600 mt-0.5">Trips your travel organizers share with you, plus your marketplace bookings and service requests.</p>
       </div>
 
+      <RegisterOrganizationPrompt />
+
       {/* Booking, group and visa status from organizations the traveler linked to (P06). */}
       <LinkedTrips />
 
-      {/* Hero stats */}
-      <div className="grid grid-cols-2 md:grid-cols-2 gap-3">
+      {/* The linked trips above load on their own: they do not wait for these three lists. */}
+      {isLoading ? <LoadingState label="Loading your bookings, requests and groups…" /> : (
+        <>
+          {/* Hero stats */}
+          <div className="grid grid-cols-2 md:grid-cols-2 gap-3">
 
-        <Tile label="Bookings" value={bookings.length} icon={CalendarCheck2} color="bg-brand-50 text-brand-700" />
-        <Tile label="Requests" value={myRequests.length} icon={Bus} color="bg-blue-50 text-blue-700" />
+            <Tile label="Bookings" value={bookings.length} icon={CalendarCheck2} color="bg-brand-50 text-brand-700" />
+            <Tile label="Requests" value={myRequests.length} icon={Bus} color="bg-blue-50 text-blue-700" />
 
-      </div>
+          </div>
 
-      {/* Bookings */}
-      <Section title="My bookings" icon={CalendarCheck2} link="/my-bookings">
-        {bookings.length === 0 ? <Empty>You have no marketplace bookings yet.</Empty> : (
-          <ul className="space-y-2">
-            {bookings.slice(0, 5).map((b: any) => (
-              <li key={b.id}>
-                <Link href={b.listing?.id ? `/marketplace/${b.listing.id}` : '/my-bookings'} className="block bg-white rounded-xl border border-gray-200 p-3 hover:border-brand-200 hover:shadow-sm transition-all">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-semibold text-gray-900">{b.listing?.name ?? 'Booking'}</p>
-                      <p className="text-xs text-gray-600">
-                        {b.partySize} pax · {b.startDate ? new Date(b.startDate).toLocaleDateString() : '?'}
-                        {b.endDate && ` → ${new Date(b.endDate).toLocaleDateString()}`}
-                      </p>
-                    </div>
-                    <p className="text-sm font-bold text-gray-900">{b.currency} {(Number(b.totalAmountCents) / 100).toLocaleString()}</p>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+          {/* Bookings */}
+          <Section title="My bookings" icon={CalendarCheck2} link="/my-bookings">
+            {bookings.length === 0 ? <Empty>You have no marketplace bookings yet. <NextStep href="/marketplace">Browse the marketplace</NextStep></Empty> : (
+              <ul className="space-y-2">
+                {bookings.slice(0, 5).map((b: any) => (
+                  <li key={b.id}>
+                    <Link href={b.listing?.id ? `/marketplace/${b.listing.id}` : '/my-bookings'} className="block bg-white rounded-xl border border-gray-200 p-3 hover:border-brand-200 hover:shadow-sm transition-all">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-semibold text-gray-900">{b.listing?.name ?? 'Booking'}</p>
+                          <p className="text-xs text-gray-600">
+                            {plural(b.partySize, 'person', 'people')} · {b.startDate ? calendarDate(b.startDate) : 'no date set'}
+                            {b.endDate && ` → ${calendarDate(b.endDate)}`}
+                          </p>
+                        </div>
+                        <p className="text-sm font-bold text-gray-900">{b.currency} {(Number(b.totalAmountCents) / 100).toLocaleString()}</p>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
 
-      {/* Open requests */}
-      <Section title="My requests" icon={Bus} link="/requests">
-        {myRequests.length === 0 ? <Empty>You have no marketplace requests yet.</Empty> : (
-          <ul className="space-y-2">
-            {myRequests.slice(0, 5).map((r: any) => (
-              <li key={r.id}>
-                <Link href={`/requests/${r.id}`} className="block bg-white rounded-xl border border-gray-200 p-3 hover:border-brand-200 hover:shadow-sm transition-all">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-semibold text-gray-900">{r.title}</p>
-                      <p className="text-xs text-gray-600">{r.serviceType} · {r.status} · {r.offers?.length ?? 0} offers</p>
-                    </div>
-                    {r.budgetMaxCents && (
-                      <p className="text-xs text-gray-600">Up to {r.currency} {(Number(r.budgetMaxCents) / 100).toLocaleString()}</p>
-                    )}
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+          {/* Open requests */}
+          <Section title="My requests" icon={Bus} link="/requests">
+            {myRequests.length === 0 ? <Empty>You have no marketplace requests yet. <NextStep href={withNewForm('/requests')}>Tell providers what you need</NextStep></Empty> : (
+              <ul className="space-y-2">
+                {myRequests.slice(0, 5).map((r: any) => (
+                  <li key={r.id}>
+                    <Link href={`/requests/${r.id}`} className="block bg-white rounded-xl border border-gray-200 p-3 hover:border-brand-200 hover:shadow-sm transition-all">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-semibold text-gray-900">{r.title}</p>
+                          <p className="text-xs text-gray-600">{r.serviceType} · {r.status} · {plural(r.offers?.length ?? 0, 'offer')}</p>
+                        </div>
+                        {r.budgetMaxCents && (
+                          <p className="text-xs text-gray-600">Up to {r.currency} {(Number(r.budgetMaxCents) / 100).toLocaleString()}</p>
+                        )}
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
 
-      <section id="my-groups" className="space-y-3"><h2 className="text-sm font-semibold">My groups</h2>{groups.length ? <ul className="space-y-2">{groups.map((group: any) => <li key={group.id} className="uc-card"><Link href={`/social/groups/${group.id}`} className="font-semibold text-brand-700 underline-offset-2 hover:underline">{group.name}</Link><p className="mt-1 text-sm text-gray-600">{group.description || group.status || "Group membership"}</p></li>)}</ul> : <Empty>You are not a member of any groups yet.</Empty>}</section>
+          <section id="my-groups" className="space-y-3"><h2 className="text-sm font-semibold">My groups</h2>{groups.length ? <ul className="space-y-2">{groups.map((group: any) => <li key={group.id} className="uc-card"><Link href={`/social/groups/${group.id}`} className="font-semibold text-brand-700 underline-offset-2 hover:underline">{group.name}</Link><p className="mt-1 text-sm text-gray-600">{group.description || group.status || "Group membership"}</p></li>)}</ul> : <Empty>You are not a member of any groups yet. <NextStep href="/social/groups">See invitations and public groups</NextStep></Empty>}</section>
+        </>
+      )}
     </div>
   );
 }
@@ -119,6 +126,24 @@ function Section({ title, icon: Icon, link, children }: { title: string; icon: a
       </div>
       {children}
     </div>
+  );
+}
+
+function NextStep({ href, children }: { href: string; children: React.ReactNode }) {
+  return <Link href={href} className="font-semibold text-brand-700 underline underline-offset-2">{children}</Link>;
+}
+
+/** Someone who signed up for a company but has not registered it yet is shown the way back to it. */
+function RegisterOrganizationPrompt() {
+  const { user } = useAuthContext();
+  const [type, setType] = useState<OrganizationType | null>(null);
+  useEffect(() => setType(signupInterest(user?.id)), [user?.id]);
+  if (!type) return null;
+  return (
+    <Alert tone="info" title="Finish setting up your organization">
+      <p>You signed up as a service provider. Register your organization to open its workspace. Until then, this account works as a traveler account.</p>
+      <Link href={registerOrganizationPath(type)} className="uc-button uc-button-primary mt-3">Register your organization</Link>
+    </Alert>
   );
 }
 

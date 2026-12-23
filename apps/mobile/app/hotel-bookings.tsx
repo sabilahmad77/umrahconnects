@@ -135,7 +135,7 @@ function StayForm({ stay: opened, needsRoom, hotelId, onClose }: { stay?: any; n
       <Field label="Guest name" value={d.guestName} onChangeText={set('guestName')} maxLength={200} />
       <Field label="Phone" value={d.guestPhone} onChangeText={set('guestPhone')} keyboardType="phone-pad" maxLength={40} />
       <Field label="Email" value={d.guestEmail} onChangeText={set('guestEmail')} keyboardType="email-address" autoCapitalize="none" />
-      <Field label="Nationality (2-letter code)" value={d.guestNationality} onChangeText={set('guestNationality')} autoCapitalize="characters" maxLength={2} />
+      <Field label="Nationality (2-letter code)" value={d.guestNationality} onChangeText={set('guestNationality')} autoCapitalize="characters" />
       <Field label="Check-in (YYYY-MM-DD)" value={d.checkIn} onChangeText={setDay('checkIn')} keyboardType="numbers-and-punctuation" placeholder="2027-01-15" />
       <Field label="Check-out (YYYY-MM-DD)" value={d.checkOut} onChangeText={setDay('checkOut')} keyboardType="numbers-and-punctuation" placeholder="2027-01-20" />
       <Field label="Guests" value={d.guests} onChangeText={set('guests')} keyboardType="number-pad" />

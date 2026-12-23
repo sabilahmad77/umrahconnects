@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma, VisaStatus } from '@prisma/client';
 import { leadingTotal } from '../../common/currency';
 import { PrismaService } from '../../prisma/prisma.service';
+import { calendarDay, saudiToday } from '../../common/dates';
 import { type Notice, NotificationsService } from '../notifications/notifications.service';
 import { assertAllOwned, assertOwnedIfPresent, requireId } from '../../common/tenant-scope';
 import { LegacyVisaDocumentDto, QueryVisaDto, VISA_DECISION_STATUSES } from './dto/compliance.dto';
@@ -82,7 +83,7 @@ export class ComplianceService {
       { externalRef: { contains: search, mode: 'insensitive' } },
     ];
     const [items, total] = await Promise.all([
-      this.prisma.visaApplication.findMany({ where, skip, take: +limit, orderBy: { createdAt: 'desc' } }),
+      this.prisma.visaApplication.findMany({ where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
       this.prisma.visaApplication.count({ where }),
     ]);
     // Applications filed for a traveler record show that traveler; tenant-scoped so a
@@ -315,6 +316,11 @@ export class ComplianceService {
       if (dto.status === 'SUBMITTED') await this.assertReadyToSubmit(tenantId, { ...current, ...data });
       else if (!VISA_EDIT_STATUSES.includes(dto.status) && dto.status !== 'CANCELLED') {
         throw new BadRequestException(`Status ${dto.status} cannot be set from the edit form`);
+      }
+      // Expired is final, so not on a visa that is still valid. A wrong date is corrected first.
+      const validUntil: Date | null = data.expiresAt !== undefined ? data.expiresAt : current.expiresAt;
+      if (dto.status === 'EXPIRED' && validUntil && calendarDay(validUntil) >= saudiToday()) {
+        throw new ConflictException(`This visa is valid until ${calendarDay(validUntil).toISOString().slice(0, 10)}, so it has not expired yet`);
       }
       return this.serialize(await this.transition(tenantId, current, dto.status, actor, {}, data));
     }
