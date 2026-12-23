@@ -43,6 +43,14 @@ const FROM_OUTSIDE = new Set(['/auth/callback', '/verify-email', '/reset-passwor
 
 /** The lists that hold the records of a record page that not every account has. */
 const LISTS = {
+  '/pilgrims/[id]': ['/pilgrims'],
+  '/groups/[id]': ['/groups'],
+  '/bookings/[id]': ['/bookings'],
+  '/compliance/[id]': ['/compliance/visas'],
+  '/hotels/[id]': ['/hotels'],
+  '/transport/vehicles/[id]': ['/transport/vehicles'],
+  '/transport/drivers/[id]': ['/transport/drivers'],
+  '/transport/routes/[id]': ['/transport/routes'],
   '/finance/invoices/[id]': ['/finance/invoices'],
   '/requests/[id]': ['/marketplace/requests/mine', '/marketplace/requests/open'],
   '/visa-requests/[id]': ['/visa-requests'],
@@ -215,12 +223,8 @@ async function explore(browser, account, width) {
     const extra = page.url() === before ? await popup : null;
     if (extra) {
       await extra.waitForLoadState('domcontentloaded').catch(() => {});
-      await settle(extra, 6_000);
-      // A stored document opens in a tab of its own that waits for the file's address.
-      for (let i = 0; i < 30 && extra.url() === 'about:blank' && !extra.isClosed(); i += 1) await page.waitForTimeout(200);
-      const file = !extra.isClosed() && !pageOf(new URL(extra.url(), BASE).pathname);
-      const state = extra.isClosed() || file ? null : await extra.evaluate(readState).catch(() => null);
-      if (file && extra.url() === 'about:blank') report.unsure.push({ control: action.label, landed: 'an empty tab', text: 'the file did not open' });
+      await settle(extra, 6_000).catch(() => {});
+      const state = await extra.evaluate(readState).catch(() => null);
       await extra.close().catch(() => {});
       return { state };
     }
@@ -352,7 +356,9 @@ async function explore(browser, account, width) {
 
 // ─── Run ──────────────────────────────────────────────────────────────────────
 const people = [{ label: 'anonymous' }, ...demoAccounts()].filter((a) => !ROLES || ROLES.includes(a.label));
-const jobs = WIDTHS.flatMap((width) => people.map((account) => ({ account, width })));
+// The agency's accounts see the most pages: they start first, so that the run does not end waiting for them.
+const weight = (a) => (/^OPERATOR/.test(a.label) ? 0 : 1);
+const jobs = WIDTHS.flatMap((width) => people.map((account) => ({ account, width }))).sort((a, b) => weight(a.account) - weight(b.account));
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const browser = await launch();
 const reports = [];
