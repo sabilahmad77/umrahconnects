@@ -46,7 +46,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
           </Text>
         </View>
 
-        <TouchableOpacity onPress={this.reset} style={s.btn} activeOpacity={0.85}>
+        <TouchableOpacity accessibilityRole="button" onPress={this.reset} style={s.btn} activeOpacity={0.85}>
           <RefreshCcw color={colors.white} size={16} />
           <Text style={s.btnText}>Retry</Text>
         </TouchableOpacity>

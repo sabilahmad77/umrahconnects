@@ -243,7 +243,7 @@ export function GroupRelated({ groupId }: { groupId: string }) {
     <View style={{ gap: spacing.md }}>
       <SectionHead title="Bookings" />
       {bookings.length === 0 ? <Text style={s.meta}>No bookings linked to this group yet.</Text> : bookings.map((b) => (
-        <Pressable key={b.id} disabled={!openBooking} onPress={() => router.push({ pathname: '/booking/[id]', params: { id: b.id } } as any)} accessibilityRole={openBooking ? 'button' : undefined}>
+        <Pressable key={b.id} disabled={!openBooking} onPress={() => router.push({ pathname: '/booking/[id]', params: { id: b.id } } as any)} accessibilityLabel={`${b.bookingRef ?? 'Booking'}, ${humanize(b.status)}`} accessibilityRole={openBooking ? 'button' : undefined}>
           <Item title={b.bookingRef ?? 'Booking'} meta={b.package?.name ?? 'No package'} badge={<StatusBadge label={humanize(b.status)} />} />
         </Pressable>
       ))}

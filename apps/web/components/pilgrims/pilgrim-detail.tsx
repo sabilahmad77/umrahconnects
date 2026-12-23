@@ -90,7 +90,7 @@ export function PilgrimDetail({ id }: { id: string }) {
               toast.success('Pilgrim archived');
               router.push('/pilgrims');
             } catch (e: any) {
-              toast.error(apiErrorMessage(e, 'Failed'));
+              toast.error(apiErrorMessage(e, 'The pilgrim could not be archived. Try again.'));
             }
           }}
           className="px-3 py-2 text-sm bg-red-50 hover:bg-red-100 text-red-700 rounded-xl"
@@ -220,7 +220,7 @@ function DocumentsTab({ p, refetch }: { p: any; refetch: () => void }) {
         <div className="flex justify-end mt-3">
           <Button variant="quiet" type="button"
             onClick={async () => {
-              if (!form.fileUrl.trim() || !form.fileName.trim()) { toast.error('File name + URL required'); return; }
+              if (!form.fileUrl.trim() || !form.fileName.trim()) { toast.error('Enter the file name and its web address.'); return; }
               try {
                 await add.mutateAsync({
                   pilgrimId: p.id,
@@ -233,7 +233,7 @@ function DocumentsTab({ p, refetch }: { p: any; refetch: () => void }) {
                 setForm({ type: 'PASSPORT', fileUrl: '', fileName: '', expiresAt: '' });
                 refetch();
               } catch (e: any) {
-                toast.error(apiErrorMessage(e, 'Failed'));
+                toast.error(apiErrorMessage(e, 'The document could not be added. Try again.'));
               }
             }}
             disabled={add.isPending}
@@ -300,7 +300,7 @@ function BookingsTab({ p, refetch }: { p: any; refetch: () => void }) {
                 setSelected('');
                 refetch();
               } catch (e: any) {
-                toast.error(apiErrorMessage(e, 'Failed'));
+                toast.error(apiErrorMessage(e, 'The pilgrim could not be added to the booking. Try again.'));
               }
             }}
             disabled={!selected || assign.isPending}
@@ -402,7 +402,7 @@ function EditTab({ p, refetch }: { p: any; refetch: () => void }) {
               toast.success('Pilgrim saved');
               refetch();
             } catch (e: any) {
-              toast.error(apiErrorMessage(e, 'Failed'));
+              toast.error(apiErrorMessage(e, 'The changes could not be saved. Try again.'));
             }
           }}
           disabled={update.isPending}

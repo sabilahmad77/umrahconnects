@@ -215,29 +215,29 @@ function AddInvoiceModal({ onClose }: { onClose: () => void }) {
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
       <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>New invoice</Text>
-          <Pressable onPress={submit} disabled={createM.isPending}>
+          <Pressable onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save invoice" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
         <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
           <View>
             <Text style={s.fLabel}>Client name *</Text>
-            <TextInput value={clientName} onChangeText={setClientName} placeholder="Al-Haramain Tours" placeholderTextColor={colors.gray400} style={s.input} />
+            <TextInput accessibilityLabel="Client name" value={clientName} onChangeText={setClientName} placeholder="Al-Haramain Tours" placeholderTextColor={colors.gray400} style={s.input} />
           </View>
           <View>
             <Text style={s.fLabel}>Description</Text>
-            <TextInput value={description} onChangeText={setDescription} placeholder="Service rendered" placeholderTextColor={colors.gray400} style={s.input} />
+            <TextInput accessibilityLabel="Description" value={description} onChangeText={setDescription} placeholder="Service rendered" placeholderTextColor={colors.gray400} style={s.input} />
           </View>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <View style={{ flex: 1 }}>
               <Text style={s.fLabel}>Amount (SAR) *</Text>
-              <TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={s.input} />
+              <TextInput accessibilityLabel="Amount" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={s.input} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.fLabel}>Due date (YYYY-MM-DD)</Text>
-              <TextInput value={dueDate} keyboardType="numbers-and-punctuation" onChangeText={setDueDate} placeholder="2026-08-01" placeholderTextColor={colors.gray400} style={s.input} />
+              <TextInput accessibilityLabel="Due date, year-month-day" value={dueDate} keyboardType="numbers-and-punctuation" onChangeText={setDueDate} placeholder="2026-08-01" placeholderTextColor={colors.gray400} style={s.input} />
             </View>
           </View>
         </FormScroll>

@@ -2,7 +2,7 @@ import { Sparkles, Heart, Rocket, Globe2 } from 'lucide-react';
 import { PublicShell, PublicHero } from '@/components/public/public-chrome';
 import { InquiryForm } from '@/components/public/inquiry-form';
 
-export const metadata = { title: 'Careers — Umrah Connect' };
+export const metadata = { title: 'Careers' };
 
 const PERKS = [
   { Icon: Heart, t: 'Meaningful mission', d: 'Build technology that serves millions of pilgrims and the people who care for them.' },

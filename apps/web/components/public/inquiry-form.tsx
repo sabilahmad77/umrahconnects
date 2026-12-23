@@ -3,7 +3,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { Textarea, Input , Button } from '@/components/ui/system';
 
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Loader2, CheckCircle2, Send } from 'lucide-react';
 import { apiClient } from '@/lib/api';
 
@@ -27,6 +27,9 @@ export function InquiryForm({
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
+  // The form that had focus is replaced by the confirmation, so focus moves with it (WCAG 2.4.3).
+  const confirmation = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { if (done) confirmation.current?.focus(); }, [done]);
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -41,7 +44,7 @@ export function InquiryForm({
       await apiClient.post('/inquiries', { type, ...form, metadata });
       setDone(true);
     } catch (e: any) {
-      setError(apiErrorMessage(e, 'Something went wrong. Please try again.'));
+      setError(apiErrorMessage(e, 'Your message could not be sent. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -49,7 +52,7 @@ export function InquiryForm({
 
   if (done) {
     return (
-      <div className="bg-white rounded-xl border border-sandstone/60 p-8 text-center">
+      <div ref={confirmation} tabIndex={-1} role="status" className="bg-white rounded-xl border border-sandstone/60 p-8 text-center outline-none">
         <div className="w-12 h-12 rounded-xl bg-brand-50 flex items-center justify-center mx-auto mb-4">
           <CheckCircle2 className="h-6 w-6 text-brand-600" />
         </div>

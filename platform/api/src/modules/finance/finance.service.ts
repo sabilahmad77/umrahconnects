@@ -13,10 +13,13 @@ import {
   assertNoOpenDispute,
   bookingCreditedByInvoice,
   liveCustomerInvoiceWhere,
+  NET_SUM,
+  netCents,
   inPaymentLocks,
   lockBookingMoney,
   moveBookingMoneyOntoInvoice,
 } from '../bookings/booking-money';
+import { LineItemDto } from './dto/finance.dto';
 
 /** Gateways driven by the payments module — refunds/edits must go through it. */
 const PROVIDER_GATEWAYS = new Set(['sandbox', 'stripe']);
@@ -160,6 +163,7 @@ export class FinanceService {
       ...rest,
       amountCents: Number(p.amountCents ?? 0),
       ...(p.refundedCents !== undefined ? { refundedCents: Number(p.refundedCents ?? 0) } : {}),
+      ...(p.chargebackCents !== undefined ? { chargebackCents: Number(p.chargebackCents ?? 0) } : {}),
       ...(p.invoice?.totalCents !== undefined
         ? { invoice: { ...p.invoice, totalCents: Number(p.invoice.totalCents) } }
         : {}),
@@ -254,6 +258,18 @@ export class FinanceService {
     return { ...(base ?? {}), email: dto.counterpartyEmail } as Prisma.InputJsonValue;
   }
 
+  /** What the lines add up to, before tax: quantity times unit price, or the line's own total. */
+  private static linesCents(lines?: LineItemDto[] | null): bigint {
+    return (lines ?? []).reduce((sum, line) => {
+      const unit = line.unitPriceCents ?? (line.unitPrice == null ? null : line.unitPrice * 100);
+      const cents =
+        unit == null
+          ? (line.totalCents ?? (line.total ?? 0) * 100)
+          : unit * (line.qty ?? line.quantity ?? 1);
+      return sum + BigInt(Math.round(cents));
+    }, BigInt(0));
+  }
+
   async createInvoice(tenantId: string, dto: any, createdBy?: string) {
     await this.assertInvoiceParties(tenantId, dto);
     if (dto.bookingId && (dto.type ?? 'CUSTOMER') === 'CUSTOMER') {
@@ -267,9 +283,11 @@ export class FinanceService {
     const invoiceRef = await this.references.next(tenantId, 'INV', async (ref) =>
       (await this.prisma.invoice.count({ where: { tenantId, invoiceRef: ref } })) > 0,
     );
-    const subtotalCents = BigInt(
-      Math.round((dto.subtotal ?? dto.subtotalCents ?? 0) * (dto.subtotal ? 100 : 1)),
-    );
+    // The mobile form sends only its lines, so the subtotal is their sum when none is given.
+    const subtotalCents =
+      dto.subtotal == null && dto.subtotalCents == null
+        ? FinanceService.linesCents(dto.lineItems)
+        : BigInt(Math.round((dto.subtotal ?? dto.subtotalCents ?? 0) * (dto.subtotal ? 100 : 1)));
     const taxCents = BigInt(Math.round((dto.tax ?? dto.taxCents ?? 0) * (dto.tax ? 100 : 1)));
     const discountCents = BigInt(Math.round(Number(dto.discountCents ?? 0)));
     if (subtotalCents < BigInt(0) || taxCents < BigInt(0) || discountCents < BigInt(0)) {
@@ -1051,7 +1069,7 @@ export class FinanceService {
           listingBookingId: { not: null },
           status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED'] as any },
         },
-        _sum: { amountCents: true, refundedCents: true },
+        _sum: NET_SUM,
         _count: { _all: true },
       }),
     ]);
@@ -1070,8 +1088,7 @@ export class FinanceService {
       budgetPlans: { total: plans.length, active: activeBudgetPlans },
       commissionEarnedCents: commissionEarned,
       marketplace: {
-        amountCents:
-          Number(marketplace._sum.amountCents ?? 0) - Number(marketplace._sum.refundedCents ?? 0),
+        amountCents: Number(netCents(marketplace._sum)),
         count: marketplace._count._all,
       },
       recentTransactions: recentPayments.map((p: any) => ({

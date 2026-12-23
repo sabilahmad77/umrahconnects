@@ -2,7 +2,7 @@ import { Handshake, Hotel, Bus, FileCheck2, Code2, Building2 } from 'lucide-reac
 import { PublicShell, PublicHero } from '@/components/public/public-chrome';
 import { InquiryForm } from '@/components/public/inquiry-form';
 
-export const metadata = { title: 'Partners — Umrah Connect' };
+export const metadata = { title: 'Partners' };
 
 const TYPES = [
   { Icon: Hotel, t: 'Hotels & accommodation', d: 'List rooms and reach operators and pilgrims directly.' },

@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Bus, ClipboardList, MapPin, Plus, UserCircle } from 'lucide-react-native';
 import { SmallButton } from '@/components/Actions';
+import { driverName } from '@/components/ops/pickers';
 import { FLEET_NOUN, FleetForm, type FleetKind } from '@/components/ops/FleetForm';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
@@ -79,6 +80,8 @@ function TransportScreen() {
               {(['vehicles', 'drivers', 'routes'] as Tab[]).map(t => (
                 <Pressable
                   key={t}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: tab === t }}
                   onPress={() => setTab(t)}
                   style={[s.tab, tab === t && s.tabActive]}
                 >
@@ -93,7 +96,7 @@ function TransportScreen() {
         }
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
         renderItem={({ item }) => (
-          <Pressable disabled={!canManage} onPress={() => setForm({ item })} accessibilityRole={canManage ? 'button' : undefined} accessibilityHint={canManage ? `Edit this ${FLEET_NOUN[tab]}` : undefined}>
+          <Pressable disabled={!canManage} onPress={() => setForm({ item })} accessibilityLabel={`${item.plateNumber ?? item.name ?? driverName(item)}, ${humanize(item.status)}`} accessibilityRole={canManage ? 'button' : undefined} accessibilityHint={canManage ? `Edit this ${FLEET_NOUN[tab]}` : undefined}>
             {tab === 'vehicles' ? <VehicleCard item={item} /> : tab === 'drivers' ? <DriverCard item={item} /> : <RouteCard item={item} />}
           </Pressable>
         )}

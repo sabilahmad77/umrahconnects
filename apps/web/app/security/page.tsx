@@ -1,7 +1,7 @@
 import { ShieldCheck, Lock, KeyRound, ScrollText, Users, Database } from 'lucide-react';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
 
-export const metadata = { title: 'Security — Umrah Connect' };
+export const metadata = { title: 'Security' };
 
 const ITEMS = [
   { Icon: Lock, t: 'Account authentication', d: 'JWT-based sessions with short-lived access tokens and rotating refresh tokens. Passwords are hashed with bcrypt.' },

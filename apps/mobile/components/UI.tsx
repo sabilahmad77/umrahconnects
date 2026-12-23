@@ -97,6 +97,9 @@ export function Button({
   const borderColor = variant === 'secondary' ? colors.gray200 : 'transparent';
   return (
     <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       onPress={onPress}
       disabled={disabled || loading}
       style={[
@@ -123,7 +126,7 @@ export function ScreenTitle({ title, subtitle, right }: { title: string; subtitl
   return (
     <View style={s.screenTitleRow}>
       <View style={{ flex: 1 }}>
-        <Text style={s.screenTitle}>{title}</Text>
+        <Text style={s.screenTitle} accessibilityRole="header">{title}</Text>
         {subtitle && <Text style={s.screenSubtitle}>{subtitle}</Text>}
       </View>
       {right}
@@ -132,7 +135,7 @@ export function ScreenTitle({ title, subtitle, right }: { title: string; subtitl
 }
 
 export function SectionTitle({ children, style }: { children: ReactNode; style?: TextStyle }) {
-  return <Text style={[s.sectionTitle, style]}>{children}</Text>;
+  return <Text style={[s.sectionTitle, style]} accessibilityRole="header">{children}</Text>;
 }
 
 // ─── Empty state ─────────────────────────────────────────────────────────────

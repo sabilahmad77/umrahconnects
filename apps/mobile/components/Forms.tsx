@@ -40,7 +40,7 @@ export function FormSheet({ title, cta, busy, error, onClose, onSubmit, children
         <View style={s.header}>
           <Pressable onPress={onClose} disabled={busy} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.title} numberOfLines={1}>{title}</Text>
-          <Pressable onPress={onSubmit} disabled={busy} accessibilityRole="button" hitSlop={8}>
+          <Pressable onPress={onSubmit} disabled={busy} accessibilityRole="button" accessibilityLabel={cta} accessibilityState={{ disabled: !!busy, busy: !!busy }} hitSlop={8}>
             {busy ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.cta}>{cta}</Text>}
           </Pressable>
         </View>

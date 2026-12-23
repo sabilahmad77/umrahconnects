@@ -57,6 +57,8 @@ function BookingsScreen() {
               {FILTERS.map(f => (
                 <TouchableOpacity
                   key={f}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: filter === f }}
                   onPress={() => setFilter(f)}
                   style={[s.filterChip, filter === f && s.filterChipActive]}
                 >

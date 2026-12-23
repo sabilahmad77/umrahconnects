@@ -90,7 +90,7 @@ export function CommunityGroupDetail({ id }: { id: string }) {
               {g.tripType && <span className="rounded-full bg-saudi-50 px-2 py-1 text-xs font-medium text-saudi-700">{g.tripType}</span>}
               {isMember && <span className="rounded-full bg-brand-50 px-2 py-1 text-xs font-medium text-brand-700">You are a {String(viewer.membership.role).toLowerCase()}</span>}
             </div>
-            {g.description && <p className="mt-2 max-w-2xl text-sm text-gray-600">{g.description}</p>}
+            {g.description && <p dir="auto" className="mt-2 max-w-2xl text-sm text-gray-600">{g.description}</p>}
             <div className="mt-3 flex flex-wrap gap-4 text-xs text-gray-600">
               <span className="inline-flex items-center gap-1">
                 <Users2 aria-hidden="true" className="h-3.5 w-3.5" /> {members} / {g.capacity ?? '—'} travelers

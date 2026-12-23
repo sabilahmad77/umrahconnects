@@ -65,6 +65,7 @@ function PilgrimsScreen() {
               <TextInput
                 value={search}
                 onChangeText={setSearch}
+                accessibilityLabel="Search pilgrims by name, passport or phone"
                 placeholder="Search by name, passport, phone…"
                 placeholderTextColor={colors.gray400}
                 style={s.searchInput}
