@@ -218,7 +218,13 @@ export class FinanceService {
       include: { payments: { orderBy: { createdAt: 'asc' } } },
     });
     if (!inv) throw new NotFoundException('Invoice not found');
-    return this.normalizeInvoice(inv);
+    // Who the invoice is from. Finance staff need it on the printed invoice and may not hold
+    // the permission to read the organization's profile.
+    const issuer = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { name: true, nameAr: true, licenseNumber: true, email: true, phone: true, website: true, country: true },
+    });
+    return { ...this.normalizeInvoice(inv), issuer };
   }
 
   /**

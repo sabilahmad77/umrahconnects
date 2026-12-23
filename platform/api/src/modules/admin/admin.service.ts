@@ -8,6 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MODERATION_CLEAR, MODERATION_TAKEN_DOWN } from '../marketplace/listing-rules';
 import { DocumentAccessService } from '../storage/document-access.service';
+import { toCsv } from '../../common/csv';
 
 /** Who performed a privileged action — threaded into every audit row. */
 export interface AdminActor {
@@ -370,7 +371,7 @@ export class AdminService {
       t.id, t.name, t.slug, t.type, t.status, t.country ?? '', t.email ?? '',
       t._count?.users ?? 0, t.createdAt?.toISOString?.() ?? t.createdAt,
     ]);
-    return AdminService.toCsv(head, rows);
+    return toCsv([head, ...rows]);
   }
 
   // ── Users ────────────────────────────────────────────────────────────
@@ -550,13 +551,7 @@ export class AdminService {
       u.lastLoginAt?.toISOString?.() ?? u.lastLoginAt ?? '',
       u.createdAt?.toISOString?.() ?? u.createdAt,
     ]);
-    return AdminService.toCsv(head, rows);
-  }
-
-  /** RFC-4180-ish CSV: quote everything, double embedded quotes. */
-  private static toCsv(head: string[], rows: unknown[][]) {
-    const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    return [head.map(cell).join(','), ...rows.map((r) => r.map(cell).join(','))].join('\n');
+    return toCsv([head, ...rows]);
   }
 
   // ── KYC verification ────────────────────────────────────────────────
