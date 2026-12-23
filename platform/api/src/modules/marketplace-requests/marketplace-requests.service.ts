@@ -246,20 +246,24 @@ export class MarketplaceRequestsService {
     if (offer.validUntil && offer.validUntil < new Date()) throw new BadRequestException('Offer has expired');
 
     // Accept the chosen offer; auto-reject the rest
-    const [accepted] = await this.prisma.$transaction([
-      this.prisma.requestOffer.update({
-        where: { id: offerId },
-        data: { status: 'ACCEPTED' as any, respondedAt: new Date() },
-      }),
-      this.prisma.requestOffer.updateMany({
-        where: { requestId, id: { not: offerId }, status: 'PENDING' as any },
-        data: { status: 'REJECTED' as any, respondedAt: new Date() },
-      }),
-      this.prisma.marketplaceRequest.update({
+    const accepted = await this.prisma.$transaction(async (tx) => {
+      // The request first, as every change to its offers does; then the offer as it is now.
+      await tx.$queryRaw`SELECT id FROM marketplace.marketplace_requests WHERE id = ${requestId}::uuid FOR UPDATE`;
+      const { count } = await tx.requestOffer.updateMany({
+        where: { id: offerId, status: OfferStatus.PENDING },
+        data: { status: OfferStatus.ACCEPTED, respondedAt: new Date() },
+      });
+      if (count !== 1) throw new ConflictException('Offer is no longer pending');
+      await tx.requestOffer.updateMany({
+        where: { requestId, id: { not: offerId }, status: OfferStatus.PENDING },
+        data: { status: OfferStatus.REJECTED, respondedAt: new Date() },
+      });
+      await tx.marketplaceRequest.update({
         where: { id: requestId },
         data: { status: 'FULFILLED' as any, acceptedOfferId: offerId },
-      }),
-    ]);
+      });
+      return tx.requestOffer.findUniqueOrThrow({ where: { id: offerId } });
+    });
 
     // Notify the accepted provider
     await this.notifications.fire({
@@ -404,7 +408,11 @@ export class MarketplaceRequestsService {
     const result: any = await this.prisma.$transaction(async (tx) => {
       // Serialize conversions of the same request and re-check the one-time marker under the lock.
       await tx.$queryRaw`SELECT id FROM marketplace.marketplace_requests WHERE id = ${requestId}::uuid FOR UPDATE`;
-      const fresh = await tx.marketplaceRequest.findUnique({ where: { id: requestId }, select: { requirements: true } });
+      const fresh = await tx.marketplaceRequest.findUnique({
+        where: { id: requestId },
+        select: { requirements: true, offers: { where: { id: offerId }, select: { status: true } } },
+      });
+      if (fresh?.offers[0]?.status !== 'ACCEPTED') throw new ConflictException('The provider of this offer is no longer available');
       const requirements = asObject(fresh?.requirements);
       if (requirements[CONVERSION_KEY]) throw new ConflictException('This offer has already been converted');
 
