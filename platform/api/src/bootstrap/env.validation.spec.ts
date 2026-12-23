@@ -32,6 +32,29 @@ describe('production configuration check', () => {
     expect(() => assertProductionConfig(safe())).not.toThrow();
   });
 
+  it('treats a redirect URI on its own as Google Sign-In not set up yet', () => {
+    const redirect = 'https://umrahconnect.io/proxy-api/auth/google/callback';
+    const partial =
+      'Google Sign-In needs GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI together';
+    // .env.production.example ships the redirect URI filled in and the credentials empty.
+    expect(productionConfigProblems({ ...safe(), GOOGLE_REDIRECT_URI: redirect })).toEqual([]);
+    for (const half of [
+      { GOOGLE_CLIENT_ID: 'id', GOOGLE_REDIRECT_URI: redirect },
+      { GOOGLE_CLIENT_SECRET: 'secret', GOOGLE_REDIRECT_URI: redirect },
+      { GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' },
+    ])
+      expect(productionConfigProblems({ ...safe(), ...half })).toEqual([partial]);
+  });
+
+  it('requires the region the s3 storage driver needs', () => {
+    expect(productionConfigProblems({ ...safe(), STORAGE_DRIVER: 's3' })).toEqual([
+      'S3_REGION is required',
+    ]);
+    expect(
+      productionConfigProblems({ ...safe(), STORAGE_DRIVER: 's3', S3_REGION: 'eu-west-1' }),
+    ).toEqual([]);
+  });
+
   it('does not apply outside production', () => {
     expect(
       productionConfigProblems({

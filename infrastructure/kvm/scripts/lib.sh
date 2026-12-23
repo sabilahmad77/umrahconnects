@@ -22,6 +22,20 @@ env_get() {
 # docker compose bound to the production env file (COMPOSE_FILE inside it selects the proxy mode).
 compose() { docker compose --env-file "$ENV_FILE" "$@"; }
 
+# Commit an API image was built from (scripts/deploy.sh labels it); empty when the image does not exist.
+image_revision() { # <image>
+  docker image inspect "$1" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null || true
+}
+
+# Number of application tables in the configured database; 0 on a new, still empty server.
+application_tables() {
+  local db db_user
+  db="$(env_get POSTGRES_DB)"
+  db_user="$(env_get POSTGRES_USER)"
+  compose exec -T uc-postgres psql -X -At -U "${db_user:-umrah}" -d "${db:-umrah_connects}" \
+    -c "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')"
+}
+
 # SHA-256 helpers. The .sha256 file names the dump by basename, so a copy can be verified wherever it
 # lives (weekly directory, a download from the off-site bucket, another server).
 if command -v sha256sum >/dev/null 2>&1; then SHA256="sha256sum"; else SHA256="shasum -a 256"; fi

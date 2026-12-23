@@ -55,6 +55,8 @@ single API container; move the throttler storage to Redis before ever running se
 | `scripts/host-setup.sh` | root, idempotent: backup and state directories for the deploy user, env-file mode, systemd units |
 | `scripts/preflight.sh` | read-only gate before every deployment |
 | `scripts/deploy.sh` | preflight → build → config check → backup → migrate (owner) → runtime login → start → health → tag, or roll back |
+| `scripts/rollback.sh` | put the API back on an earlier release that is still on the host; never touches the database |
+| `scripts/rehearse.sh` | run this whole stack once on any machine with Docker, with throwaway secrets, then remove it — also run by `api-ci` |
 | `scripts/runtime-role.sh` | create/update the API's database login and re-apply its grants (`platform/api/prisma/rls/runtime-role.sql`) — after a manual restore |
 | `scripts/pg-backup.sh` · `check-offsite.sh` · `pg-restore.sh` | backups with integrity check and off-site copy · off-site reachability · restore drill / replace |
 | `scripts/healthcheck.sh` · `alert.sh` | host health check with alert transitions · notification hook |
@@ -110,7 +112,11 @@ cd /opt/umrah-connect/infrastructure/kvm
 docker compose --env-file .env.production up -d uc-postgres
 # Fresh database: there is no legacy data to restore (§3).
 ./scripts/deploy.sh <reviewed-commit-sha>        # build, check-config, backup, migrate, runtime login, start, health, tag :current
-docker compose --env-file .env.production run --rm -e PLATFORM_ADMIN_EMAIL=… -e PLATFORM_ADMIN_PASSWORD=… uc-api bootstrap-admin
+# First administrator. Typed at the prompt, so the password stays out of the shell history and the process list.
+read -rp 'Admin e-mail: ' PLATFORM_ADMIN_EMAIL; read -rsp 'Admin password: ' PLATFORM_ADMIN_PASSWORD; echo
+export PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD
+docker compose --env-file .env.production run --rm -e PLATFORM_ADMIN_EMAIL -e PLATFORM_ADMIN_PASSWORD uc-api bootstrap-admin
+unset PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD
 docker compose --env-file .env.production run --rm uc-api sync-rbac
 sudo systemctl enable --now umrah-backup.timer umrah-healthcheck.timer umrah-orphan-cleanup.timer
 curl -fsS https://api.umrahconnect.io/api/v1/health/ready
@@ -142,8 +148,9 @@ one-off `uc-migrate` container, as the owner), creates/updates the API's runtime
 (`runtime-role.sql`; the password travels only in the environment of that one `psql`, and the step fails unless the
 login is not superuser, not BYPASSRLS and owns nothing), starts the stack with `--wait`, checks readiness (which in
 production also fails when the API's login could bypass Row-Level Security), then tags the image `:current` (the old one becomes `:previous`;
-five release images are kept). On a failed health check it starts `:previous` again, waits until it is healthy,
-and returns the checkout to that release's commit. Rehearsed end to end: `docs/control-tower/evidence/eng100/a09/deploy-rehearsal.md`.
+five release images are kept; deploying the running commit again leaves `:previous` alone). On a failed health check it
+starts the release that was running again and waits until it is healthy. A deploy that stops at any step returns the
+checkout to the running release's commit, because the timers run their scripts from it. Rehearsed end to end: `docs/control-tower/evidence/eng100/a09/deploy-rehearsal.md`.
 
 ## 5. Backups and restore
 
@@ -171,7 +178,8 @@ copy failed; the unit fails either way and `umrah-alert@` raises an alert.
 verifies the checksum, lists the archive, restores into a scratch database, prints every table's row count, checks
 table count and applied migrations, and always drops the scratch database.
 
-**Disaster recovery on a new host.** Prepare the host (§1), `docker compose … up -d uc-postgres`, download the newest
+**Disaster recovery on a new host.** (`replace` takes no safety copy of an empty database and leaves starting the API
+to the deploy that follows.) Prepare the host (§1), `docker compose … up -d uc-postgres`, download the newest
 dump **and** its `.sha256` from `OFFSITE_REMOTE/daily/` (`rclone copy`), `scripts/pg-restore.sh <dump> verify`, then
 `scripts/pg-restore.sh <dump> replace`, then `scripts/deploy.sh <sha>`.
 
@@ -227,13 +235,18 @@ so it complements the provider monitor rather than replacing it.
 
 ## 9. Rollback
 
-1. **Application only**: `API_IMAGE=umrah-connect-api:previous docker compose --env-file .env.production up -d --no-deps uc-api`
-   (then `docker tag umrah-connect-api:previous umrah-connect-api:current` to make it stick).
+1. **Application only**: `scripts/rollback.sh` (the release before the running one) or `scripts/rollback.sh <sha12>` (one
+   listed by `docker images umrah-connect-api`). It waits until that release is healthy, and starts the running one
+   again if it is not. Run it a second time to return.
 2. **Release with migrations**: migrations here are additive (new columns, tables, indexes, enum values), so the
    previous image keeps working against the newer schema and step 1 is normally enough.
 3. **Data damage**: `scripts/pg-restore.sh <pre-deploy dump> replace`, then redeploy the previous release. Everything
    written after the dump is lost.
-4. Never run `prisma migrate reset` or `db push --accept-data-loss` in production.
+4. **A migration failed** (`P3018`; later deploys stop with `P3009`): the running API was not touched. Find out what the
+   migration left behind (a migration without its own `BEGIN`/`COMMIT` normally leaves nothing), then record it as rolled
+   back and deploy a commit with the corrected migration:
+   `docker compose --env-file .env.production run --rm uc-migrate ./node_modules/.bin/prisma migrate resolve --rolled-back <migration name>`.
+5. Never run `prisma migrate reset` or `db push --accept-data-loss` in production.
 
 ## 10. External configuration
 
