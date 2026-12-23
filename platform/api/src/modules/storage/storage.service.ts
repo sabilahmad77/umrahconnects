@@ -164,9 +164,28 @@ export class StorageService {
           accessKeyId: this.config.get<string>('S3_ACCESS_KEY_ID')!,
           secretAccessKey: this.config.get<string>('S3_SECRET_ACCESS_KEY')!,
         },
+        // Without these a hung storage service holds an upload open for ever. Idle time, not total time:
+        // a large file on a slow link may take longer as long as it keeps moving.
+        requestHandler: { connectionTimeout: 3_000, socketTimeout: 8_000 },
+        maxAttempts: 2,
       });
     }
     return this.s3;
+  }
+
+  /** A storage call whose failure must reach the caller as "try again later", not as an internal error. */
+  private async viaStorage<T>(what: string, call: () => Promise<T>): Promise<T> {
+    try {
+      return await call();
+    } catch (err) {
+      const e = err as Error & { code?: string; $metadata?: { httpStatusCode?: number } };
+      const reason = [e.name, e.code, e.$metadata?.httpStatusCode].filter(Boolean).join(' ');
+      this.logger.error(`File storage is failing (${what}): ${reason}`);
+      throw new ServiceUnavailableException({
+        code: 'STORAGE_UNAVAILABLE',
+        message: 'File storage is not responding, so the file was not saved. Try again in a few minutes.',
+      });
+    }
   }
 
   private validate(input: PutFileInput, allowed: SniffedType[], maxBytes: number, label: string) {
@@ -208,16 +227,18 @@ export class StorageService {
       mkdirSync(join(full, '..'), { recursive: true });
       writeFileSync(full, input.buffer, { mode: 0o640 });
     } else {
-      await this.client().send(
-        new PutObjectCommand({
-          Bucket: this.config.get<string>('S3_BUCKET'),
-          Key: key,
-          Body: input.buffer,
-          ContentType: sniffed.mime,
-          ContentDisposition: 'attachment',
-          ChecksumSHA256: Buffer.from(checksum, 'hex').toString('base64'),
-          Metadata: { sha256: checksum },
-        }),
+      await this.viaStorage('store a document', () =>
+        this.client().send(
+          new PutObjectCommand({
+            Bucket: this.config.get<string>('S3_BUCKET'),
+            Key: key,
+            Body: input.buffer,
+            ContentType: sniffed.mime,
+            ContentDisposition: 'attachment',
+            ChecksumSHA256: Buffer.from(checksum, 'hex').toString('base64'),
+            Metadata: { sha256: checksum },
+          }),
+        ),
       );
     }
     return {
@@ -246,14 +267,16 @@ export class StorageService {
       url = `/uploads/${name}`;
     } else {
       const { bucket, base } = this.publicBucket();
-      await this.client().send(
-        new PutObjectCommand({
-          Bucket: bucket,
-          Key: `media/${name}`,
-          Body: buffer,
-          ContentType: sniffed.mime,
-          CacheControl: 'public, max-age=31536000, immutable',
-        }),
+      await this.viaStorage('store an image', () =>
+        this.client().send(
+          new PutObjectCommand({
+            Bucket: bucket,
+            Key: `media/${name}`,
+            Body: buffer,
+            ContentType: sniffed.mime,
+            CacheControl: 'public, max-age=31536000, immutable',
+          }),
+        ),
       );
       url = `${base}/media/${name}`;
     }

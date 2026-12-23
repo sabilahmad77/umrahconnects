@@ -118,7 +118,7 @@ if command -v systemd-analyze > /dev/null 2>&1; then
   # Template instances need a concrete name to be verified.
   cp "$WORK/units/umrah-alert@.service" "$WORK/units/umrah-alert@umrah-backup.service.service"
   (cd "$WORK/units" && SYSTEMD_LOG_LEVEL=warning systemd-analyze verify ./*.timer ./umrah-backup.service ./umrah-healthcheck.service \
-    ./umrah-orphan-cleanup.service ./umrah-retention-cleanup.service ./umrah-alert@umrah-backup.service.service)
+    ./umrah-orphan-cleanup.service ./umrah-retention-cleanup.service ./umrah-restore-check.service ./umrah-alert@umrah-backup.service.service)
   result $? "systemd-analyze verify"
 else
   printf 'SKIP systemd-analyze (not available)\n'
