@@ -4,6 +4,7 @@ import { join } from 'path';
 import { SYSTEM_ROLES, type RoleCode } from '../../../platform/api/src/modules/rbac/catalog';
 import type { DashboardType } from '../lib/auth';
 import {
+  areaLinksFor,
   canOpenRoute,
   deniedReason,
   isPlatformAccount,
@@ -106,7 +107,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
     expect(hrefs(operator)).toEqual([
       '/dashboard', '/pilgrims', '/bookings', '/packages', '/groups',
       '/hotels', '/transport', '/compliance', '/finance', '/reports',
-      '/marketplace', '/social', '/connections', '/requests', '/notifications', '/my-bookings', '/team',
+      '/marketplace', '/social', '/connections', '/messages', '/requests', '/notifications', '/my-bookings', '/team',
     ]);
     expect(landingPathFor(operator)).toBe('/dashboard');
   });
@@ -126,7 +127,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
   it('hotel manager: hotel CRM, finance and the shared platform; reports as an extra tool', () => {
     expect(hrefs(hotel)).toEqual([
       '/hotel-dashboard', '/hotels', '/hotel-bookings', '/finance',
-      '/marketplace', '/social', '/connections', '/requests', '/reports', '/notifications', '/my-bookings', '/team',
+      '/marketplace', '/social', '/connections', '/messages', '/requests', '/reports', '/notifications', '/my-bookings', '/team',
     ]);
     expect(sectionOf(hotel, 'More tools')).toEqual(['/reports']);
     expect(canOpenRoute(hotel, '/pilgrims')).toBe(false);
@@ -138,7 +139,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
     expect(hrefs(transport)).toEqual([
       '/transport-dashboard', '/transport/vehicles', '/transport/drivers', '/transport/routes',
       '/transport/assignments', '/transport/bookings', '/finance',
-      '/marketplace', '/social', '/connections', '/requests', '/reports', '/notifications', '/my-bookings', '/team',
+      '/marketplace', '/social', '/connections', '/messages', '/requests', '/reports', '/notifications', '/my-bookings', '/team',
     ]);
     expect(canOpenRoute(transport, '/hotels')).toBe(false);
   });
@@ -153,7 +154,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
   it('visa officer: visa CRM, applicants and operational reports; no money reports', () => {
     expect(hrefs(visa)).toEqual([
       '/visa-dashboard', '/compliance', '/pilgrims', '/visa-documents', '/visa-requests', '/finance',
-      '/reports', '/marketplace', '/social', '/connections', '/groups', '/requests', '/notifications', '/my-bookings', '/team',
+      '/reports', '/marketplace', '/social', '/connections', '/messages', '/groups', '/requests', '/notifications', '/my-bookings', '/team',
     ]);
     expect(canOpenRoute(visa, '/reports')).toBe(true);
     expect(canOpenRoute(visa, '/budget-plans')).toBe(false);
@@ -163,7 +164,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
   it('finance manager: finance, social read and package reads; no marketplace or CRM', () => {
     expect(hrefs(finance)).toEqual([
       '/finance-dashboard', '/finance', '/finance-payments', '/bookings', '/budget-plans', '/reports',
-      '/social', '/connections', '/packages', '/notifications',
+      '/social', '/connections', '/messages', '/packages', '/notifications',
     ]);
     expect(sectionOf(finance, 'More tools')).toEqual(['/packages']);
     expect(canOpenRoute(finance, '/pilgrims')).toBe(false);
@@ -241,7 +242,7 @@ describe('capabilities, not roles, decide', () => {
 
   it('a custom role sees exactly what it holds, whatever its dashboard', () => {
     const custom = account([], 'operator', { permissions: ['finance:invoice:read', 'social:post:read'] });
-    expect(hrefs(custom)).toEqual(['/finance', '/social', '/connections', '/notifications']);
+    expect(hrefs(custom)).toEqual(['/finance', '/social', '/connections', '/messages', '/notifications']);
     // Its dashboard does not open, so it lands on the first page that does.
     expect(landingPathFor(custom)).toBe('/finance');
     expect(routeDecision(custom, '/dashboard')).toEqual({ kind: 'redirect', to: '/finance' });
@@ -290,6 +291,52 @@ describe('an organization pending verification', () => {
 
   it('gets its whole workspace back once ACTIVE', () => {
     expect(hrefs({ ...pending, tenantStatus: 'ACTIVE' })).toEqual(hrefs(hotel));
+  });
+});
+
+describe('every page can be reached', () => {
+  const root = join(__dirname, '..', 'app', '(dashboard)');
+  const pages: string[] = [];
+  const walk = (dir: string, route: string) => {
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name);
+      // A record's own page is opened from its list.
+      if (statSync(full).isDirectory()) { if (!name.startsWith('[')) walk(full, `${route}/${name}`); }
+      else if (name === 'page.tsx') pages.push(route);
+    }
+  };
+  walk(root, '');
+  // Opened from somewhere other than the menu, and why.
+  const elsewhere: Record<string, string> = {
+    '/settings': 'the account menu',
+    '/onboarding': 'settings',
+    '/join-organization': 'an invitation email',
+    '/transport': 'sends the reader on to the vehicles',
+    '/travel-plan/link': 'an invitation from the operator',
+    '/dashboard': 'signing in, for the accounts it is home to',
+    '/profile': 'the account menu',
+    '/discover': 'the Social Hub',
+    '/social/groups': 'the Social Hub',
+  };
+
+  for (const [name, user] of Object.entries({ operator, staff, hotel, transport, visa, finance, traveler, superAdmin })) {
+    it(`from the menu or from the links of its area: ${name}`, () => {
+      const menu = hrefs(user).map(normalizePath);
+      const linked = [...menu, '/transport/vehicles'].flatMap((href) => areaLinksFor(user, href)?.items.map((i) => i.href) ?? []);
+      const reachable = new Set([...menu, ...linked, ...Object.keys(elsewhere)]);
+      expect(pages.filter((page) => canOpenRoute(user, page) && !reachable.has(page))).toEqual([]);
+    });
+  }
+
+  it('shows area links only where the menu leaves pages out, and never a page the account may not open', () => {
+    expect(areaLinksFor(transport, '/transport/drivers')).toBeNull();
+    expect(areaLinksFor(operator, '/transport/drivers')?.items.map((i) => i.label)).toEqual(['Overview', 'Vehicles', 'Drivers', 'Routes', 'Trips', 'Bookings']);
+    expect(areaLinksFor(operator, '/transport/drivers/sample-id')).toBeNull();
+    expect(areaLinksFor(operator, '/bookings')).toBeNull();
+    expect(areaLinksFor(null, '/finance')).toBeNull();
+    for (const user of [operator, staff, visa, finance]) {
+      for (const i of areaLinksFor(user, '/finance')?.items ?? []) expect(canOpenRoute(user, i.href), i.href).toBe(true);
+    }
   });
 });
 

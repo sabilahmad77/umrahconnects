@@ -18,6 +18,7 @@ import {
 import { EmailVerificationNotice } from './email-verification';
 import { Sidebar } from './sidebar';
 import { Header } from './header';
+import { AreaLinks } from './area-links';
 
 const NavigationContext = createContext({ openNavigation: () => {} });
 export const useWorkspaceNavigation = () => useContext(NavigationContext);
@@ -113,6 +114,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             </Alert>
           </div>
         )}
+        <AreaLinks user={user} pathname={path} />
         {children}
       </>
     );
