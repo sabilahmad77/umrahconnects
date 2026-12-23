@@ -1,6 +1,7 @@
 import { assertRefundBalanceUnchanged, assertRefundProtected } from '../payments/refund-balance';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Invoice, Prisma } from '@prisma/client';
+import { assertVersion, atVersion, changedMeanwhile, NEXT_VERSION } from '../../common/edit-version';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { formatMoney } from '../../common/display';
@@ -111,7 +112,7 @@ export class FinanceService {
             throw new ConflictException('This invoice changed meanwhile. Refresh and try again.');
           }
         },
-        apply: (tx) => tx.invoice.update({ where: { id: current.id }, data }),
+        apply: (tx) => tx.invoice.update({ where: { id: current.id }, data: { ...data, ...NEXT_VERSION } }),
       },
     );
   }
@@ -119,11 +120,13 @@ export class FinanceService {
   /**
    * Write an invoice that must still be as it was read: money or another person may have
    * moved it since, and an unconditional write would put its old status back over that.
+   * `version` is the one an edit form was opened with, when it says.
    */
   private async updateUnchanged(
     db: Pick<Tx, 'invoice'>,
     current: { id: string; tenantId: string; status: string; paidCents: number | bigint },
     data: Prisma.InvoiceUncheckedUpdateManyInput,
+    version?: number,
   ) {
     const { count } = await db.invoice.updateMany({
       where: {
@@ -131,9 +134,11 @@ export class FinanceService {
         tenantId: current.tenantId,
         status: current.status as any,
         paidCents: BigInt(current.paidCents),
+        ...atVersion(version),
       },
-      data,
+      data: { ...data, ...NEXT_VERSION },
     });
+    if (!count && version != null) throw changedMeanwhile('invoice');
     if (!count) throw new ConflictException('This invoice changed meanwhile. Refresh and try again.');
     return db.invoice.findUniqueOrThrow({ where: { id: current.id } });
   }
@@ -404,6 +409,7 @@ export class FinanceService {
     data: Prisma.InvoiceUncheckedUpdateManyInput,
     next: { bookingId: string | null; type: string },
     actor?: PayActor,
+    version?: number,
   ) {
     const bills = next.type === 'CUSTOMER' && !FinanceService.closes(current.status) ? next.bookingId : null;
     return this.prisma.$transaction(async (tx) => {
@@ -428,7 +434,7 @@ export class FinanceService {
         });
         if (live) throw FinanceService.liveInvoiceConflict(live.id);
       }
-      const updated = await this.updateUnchanged(tx, current, data);
+      const updated = await this.updateUnchanged(tx, current, data, version);
       return bills ? this.takeBookingMoney(tx, updated, bills, actor?.sub) : updated;
     }, LOCKED_TX);
   }
@@ -627,6 +633,7 @@ export class FinanceService {
   // ── Invoice edit / status / delete ─────────────────────────────────────
   async updateInvoice(tenantId: string, id: string, dto: any, actor?: PayActor) {
     const current = await this.findOne(tenantId, id);
+    assertVersion(current, dto.rowVersion, 'invoice');
     await this.assertInvoiceParties(tenantId, {
       bookingId: dto.bookingId,
       pilgrimId: dto.pilgrimId,
@@ -726,8 +733,8 @@ export class FinanceService {
         (next.type !== current.type || (data.currency ?? current.currency) !== current.currency));
     return this.normalizeInvoice(
       relinked
-        ? await this.relinkInvoice(tenantId, current, data, next, actor)
-        : await this.updateUnchanged(this.prisma, current, data),
+        ? await this.relinkInvoice(tenantId, current, data, next, actor, dto.rowVersion)
+        : await this.updateUnchanged(this.prisma, current, data, dto.rowVersion),
     );
   }
 

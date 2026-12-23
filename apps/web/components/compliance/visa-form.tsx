@@ -18,11 +18,11 @@ export const SYSTEM_LABEL: Record<string, string> = {
   TABUNG_HAJI: 'Tabung Haji (Malaysia)', MOTAC: 'MOTAC (Malaysia)', IBA_DGRP: 'IBA / DGRP', MANUAL: 'Manual / other',
 };
 
-export interface VisaForm {
+export type VisaForm = {
   applicantName: string; applicantPassport: string; applicantNationality: string; visaType: string; regulatorySystem: string;
   destinationCountry: string; applicationNumber: string; assignedOfficer: string; expectedCompletionAt: string; price: string; notes: string;
   externalRef: string;
-}
+};
 
 export const emptyVisaForm = (): VisaForm => ({
   applicantName: '', applicantPassport: '', applicantNationality: '', visaType: 'UMRAH', regulatorySystem: 'NUSUK_MASAR',

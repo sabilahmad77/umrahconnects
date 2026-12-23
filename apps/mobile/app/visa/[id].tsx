@@ -4,9 +4,11 @@ import { Alert, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View }
 import { Button, Card, SectionTitle, Skeleton, StatusBadge } from '@/components/UI';
 import { SmallButton } from '@/components/Actions';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
+import { EditNotice } from '@/components/EditNotice';
 import { Field, FormSheet, ReasonSheet, type ReasonPrompt } from '@/components/Forms';
 import { VisaDocumentsPanel } from '@/components/VisaDocuments';
 import { useApiAction, useVisa, useVisaAction, useVisaDocuments } from '@/hooks/use-api';
+import { useEditForm } from '@/hooks/use-edit-form';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
@@ -168,21 +170,19 @@ function NextSteps({ v, canSubmit, canManage, documentsState }: { v: any; canSub
 }
 
 /** The applicant's own details: an application that came from the marketplace starts without them. */
-function ApplicantSheet({ v, onClose }: { v: any; onClose: () => void }) {
+function ApplicantSheet({ v: opened, onClose }: { v: any; onClose: () => void }) {
   const save = useApiAction('compliance');
-  const [opened] = useState(() => applicantDraft(v));
-  const [d, setD] = useState(opened);
-  const [error, setError] = useState<string | null>(null);
+  const { d, setD, item: v, version, error, setError, fail, notice } = useEditForm(opened, applicantDraft, `/compliance/visas/${opened.id}`);
   const field = (key: keyof typeof d) => ({ value: d[key], onChangeText: (value: string) => setD((x) => ({ ...x, [key]: value })) });
   const submit = () => {
-    const result = applicantBody(d, opened);
+    const result = applicantBody(d, applicantDraft(v));
     if ('problem' in result) return setError(result.problem);
     if (!Object.keys(result.body).length) return onClose();
     setError(null);
-    save.mutate({ method: 'put', path: `/compliance/visas/${v.id}`, body: result.body }, { onSuccess: onClose, onError: (e) => setError(describeApiError(e).message) });
+    save.mutate({ method: 'put', path: `/compliance/visas/${v.id}`, body: { ...result.body, rowVersion: version } }, { onSuccess: onClose, onError: (e) => fail(e) });
   };
   return (
-    <FormSheet title="Edit applicant" cta="Save" busy={save.isPending} error={error} onClose={onClose} onSubmit={submit}>
+    <FormSheet title="Edit applicant" cta="Save" busy={save.isPending} error={error} notice={<EditNotice notice={notice} noun="application" labels={{ name: 'Applicant name', passport: 'Passport number' }} />} onClose={onClose} onSubmit={submit}>
       <Field label="Applicant name, as in the passport" {...field('name')} maxLength={200} />
       <Field label="Passport number" {...field('passport')} autoCapitalize="characters" autoCorrect={false} />
       <Field label="Nationality (2-letter code)" {...field('nationality')} autoCapitalize="characters" placeholder="PK" />

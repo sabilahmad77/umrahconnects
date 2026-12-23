@@ -1,4 +1,5 @@
 import { RawJson } from '../../../common/decorators/raw-json.decorator';
+import { EditVersion } from '../../../common/edit-version';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
@@ -97,7 +98,9 @@ export class CreateInvoiceDto {
   @IsOptional() @IsString() @MaxLength(5000) notes?: string;
 }
 
-export class UpdateInvoiceDto extends CreateInvoiceDto {}
+export class UpdateInvoiceDto extends CreateInvoiceDto {
+  @EditVersion() rowVersion?: number;
+}
 
 export class SetInvoiceStatusDto {
   @ApiProperty({ enum: InvoiceStatus })

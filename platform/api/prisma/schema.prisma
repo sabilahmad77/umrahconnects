@@ -1153,6 +1153,7 @@ model VisaApplication {
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion Int      @default(1) @map("row_version")
   createdBy String?  @map("created_by") @db.Uuid
 
   @@index([tenantId])
@@ -1611,6 +1612,7 @@ model Invoice {
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion Int      @default(1) @map("row_version")
   createdBy String?  @map("created_by") @db.Uuid
 
   payments Payment[]
