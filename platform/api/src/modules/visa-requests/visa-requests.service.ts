@@ -196,7 +196,7 @@ export class VisaRequestsService {
     const [items, total] = await Promise.all([
       this.prisma.visaServiceRequest.findMany({
         where,
-        orderBy: [{ createdAt: 'desc' }],
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
         include: { _count: { select: { notes: true, events: true } } },

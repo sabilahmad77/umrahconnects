@@ -80,7 +80,7 @@ export class AuditService {
             ? { occurredAt: { ...(where.from && { gte: where.from }), ...(where.to && { lte: where.to }) } }
             : {}),
         },
-        orderBy: { occurredAt: 'desc' },
+        orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
         skip,
         take: limit,
       }),

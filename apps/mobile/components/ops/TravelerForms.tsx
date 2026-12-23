@@ -30,7 +30,7 @@ export function NewTravelerForm({ onClose }: { onClose: () => void }) {
       <Field label="Last name, as in the passport" {...field('lastName')} />
       <Field label="Passport number" {...field('passport')} autoCapitalize="characters" />
       <Field label="Date of birth (YYYY-MM-DD)" {...field('birth')} keyboardType="numbers-and-punctuation" />
-      <Field label="Nationality (2-letter code)" {...field('nationality')} autoCapitalize="characters" maxLength={2} placeholder="PK" />
+      <Field label="Nationality (2-letter code)" {...field('nationality')} autoCapitalize="characters" placeholder="PK" />
       <ChipPicker label="Gender" options={['MALE', 'FEMALE']} value={d.gender} onChange={(gender) => setD((x) => ({ ...x, gender }))} format={humanize} />
       <Field label="Phone" {...field('phone')} keyboardType="phone-pad" />
       <Field label="Email" {...field('email')} keyboardType="email-address" autoCapitalize="none" />
@@ -69,7 +69,7 @@ export function EditTravelerForm({ traveler: opened, onClose, onRemoved }: { tra
       <Field label="Passport number" {...field('passport')} autoCapitalize="characters" />
       <Field label="Passport expiry (YYYY-MM-DD)" {...field('passportExpiry')} keyboardType="numbers-and-punctuation" />
       <Field label="Date of birth (YYYY-MM-DD)" {...field('birth')} keyboardType="numbers-and-punctuation" />
-      <Field label="Nationality (2-letter code)" {...field('nationality')} autoCapitalize="characters" maxLength={2} />
+      <Field label="Nationality (2-letter code)" {...field('nationality')} autoCapitalize="characters" />
       <ChipPicker label="Gender" options={['MALE', 'FEMALE']} value={d.gender} onChange={(gender) => setD((x) => ({ ...x, gender }))} format={humanize} />
       <Field label="Phone" {...field('phone')} keyboardType="phone-pad" />
       <Field label="Email" {...field('email')} keyboardType="email-address" autoCapitalize="none" />

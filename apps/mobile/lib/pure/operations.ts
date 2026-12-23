@@ -473,3 +473,21 @@ export function newBookingBody(d: NewBookingDraft): FormResult {
     },
   };
 }
+
+// ── Visa applicant ───────────────────────────────────────────────────────
+
+export const applicantDraft = (v: any) => ({
+  name: v.applicantName ?? '', passport: v.applicantPassport ?? '', nationality: v.applicantNationality ?? '', visaType: v.visaType ?? '',
+});
+
+/** Only what was changed, so an older copy of the application on this phone does not undo a colleague's edit. */
+export function applicantBody(d: ReturnType<typeof applicantDraft>, opened: ReturnType<typeof applicantDraft>): FormResult {
+  if (!d.name.trim()) return { problem: 'Enter the name of the applicant.' };
+  const nationality = d.nationality.trim().toUpperCase();
+  if (nationality && !/^[A-Z]{2}$/.test(nationality)) return { problem: 'Enter the nationality as a 2-letter code, such as PK.' };
+  const next = { name: d.name.trim(), passport: d.passport.trim().toUpperCase(), nationality, visaType: d.visaType.trim() };
+  const names = { name: 'applicantName', passport: 'applicantPassport', nationality: 'applicantNationality', visaType: 'visaType' } as const;
+  const body: Record<string, string> = {};
+  for (const key of Object.keys(names) as (keyof typeof names)[]) if (next[key] !== opened[key]) body[names[key]] = next[key];
+  return { body };
+}

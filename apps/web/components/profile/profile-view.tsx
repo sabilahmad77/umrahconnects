@@ -179,7 +179,7 @@ export function ProfileView() {
             <Input aria-label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input" placeholder="+966 5xx xxx xxx" />
           </Field>
           <Field label="Nationality (ISO-2)">
-            <Input aria-label="Nationality" value={form.nationality} maxLength={2} onChange={(e) => setForm({ ...form, nationality: e.target.value.toUpperCase() })} className="input" placeholder="SA" />
+            <Input aria-label="Nationality" value={form.nationality} onChange={(e) => setForm({ ...form, nationality: e.target.value.toUpperCase() })} className="input" placeholder="SA" />
           </Field>
           <Field label="City">
             <Input aria-label="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="input" />

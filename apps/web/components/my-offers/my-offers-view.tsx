@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useMyRequests, useAcceptOffer, useRejectOffer } from '@/hooks/use-platform';
 import { useConvertOfferToBooking } from '@/hooks/use-marketplace-requests';
+import { AcceptNotice, sharesContact } from '@/components/requests/offer-contact';
 import { plural } from '@/components/social/social-utils';
 
 export function MyOffersView() {
@@ -73,6 +74,7 @@ export function MyOffersView() {
                         'bg-gray-100 text-gray-600',
                       )}>{o.status}</span>
                     </div>
+                    {o.status === 'PENDING' && <div className="mt-2"><AcceptNotice request={r} offer={o} /></div>}
                     <div className="mt-2 flex items-center justify-between">
                       <p className="text-sm font-bold inline-flex items-center gap-1 text-gray-900">
                         <Wallet className="h-3.5 w-3.5 text-gray-600" />
@@ -84,7 +86,7 @@ export function MyOffersView() {
                             <Button busy={accept.isPending} variant="quiet" type="button"
                               onClick={async () => {
                                 try {
-                                  await accept.mutateAsync({ requestId: r.id, offerId: o.id });
+                                  await accept.mutateAsync({ requestId: r.id, offerId: o.id, shareContact: sharesContact(r) });
                                   toast.success('Offer accepted');
                                   refetch();
                                 } catch (e: any) {

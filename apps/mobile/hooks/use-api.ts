@@ -370,10 +370,9 @@ export function useRequestConnection() {
 // Notifications
 // ─────────────────────────────────────────────────────────────────────────────
 export function useNotifications() {
-  return useQuery({
-    queryKey: ['notifications'],
-    queryFn: async () => (await apiClient.get('/notifications', { params: { limit: 50 } })).data?.data,
-  });
+  const list = usePagedList(['notifications'], '/notifications');
+  // Every page carries the count for the whole inbox; the last one was read last.
+  return { ...list, unread: (list.data?.pages.at(-1) as { unread?: number } | undefined)?.unread };
 }
 
 export function useMarkAllRead() {
