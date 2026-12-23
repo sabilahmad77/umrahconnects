@@ -3,10 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CheckCircle2, Clock, FileText, RefreshCw, XCircle } from 'lucide-react';
-import {
-  Alert, Badge, Button, Card, EmptyState, FileUpload, Input, LoadingState, QueryFailure, Select,
-} from '@/components/ui/system';
+import { FileText, RefreshCw } from 'lucide-react';
+import { Alert, Badge, Button, Card, EmptyState, Input, LoadingState, QueryFailure, Select } from '@/components/ui/system';
 import { DocumentLink } from '@/components/ui/document-link';
 import { useAuthContext } from '@/components/providers/auth-provider';
 import { useCapabilities } from '@/hooks/use-capabilities';
@@ -14,16 +12,9 @@ import { apiClient } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-error';
 import { loadSessionUser } from '@/lib/session';
 import { cn } from '@/lib/utils';
-import {
-  formatBytes, kycFileProblem, KYC_ACCEPT, KYC_MAX_FILES, REGISTRY_SOURCES, submissionState,
-} from './organization-rules';
-
-interface KycDocument {
-  storageKey: string;
-  name?: string;
-  mimeType?: string;
-  sizeBytes?: number;
-}
+import { KycUploadField, useKycUploads, type KycDocument } from './kyc-upload';
+import { DetailChangeList, OrganizationDetails } from './organization-details';
+import { formatBytes, REGISTRY_SOURCES, submissionState, type DetailChanges } from './organization-rules';
 
 export interface KycRecord {
   id: string;
@@ -33,15 +24,8 @@ export interface KycRecord {
   createdAt: string;
   updatedAt?: string;
   documents: KycDocument[];
-}
-
-interface QueuedFile {
-  id: string;
-  file: File;
-  status: 'uploading' | 'done' | 'error';
-  progress: number;
-  error?: string;
-  result?: KycDocument;
+  /** Set when this record asks to change the verified details of an approved organization. */
+  requestedChanges?: DetailChanges | null;
 }
 
 const date = (value?: string | null) => (value ? new Date(value).toLocaleString() : '');
@@ -112,6 +96,8 @@ export function KycPanel() {
           <StatusSummary status={status} latest={latest} rejected={rejected} canSubmit={canSubmit} loading={history.isLoading} />
         </div>
       </Card>
+
+      {acceptsDocuments && canSubmit && <OrganizationDetails />}
 
       {acceptsDocuments && canSubmit && (
         <KycUploader
@@ -234,15 +220,17 @@ function StatusSummary({
   );
 }
 
-function SubmissionItem({ record }: { record: KycRecord }) {
+export function SubmissionItem({ record }: { record: KycRecord }) {
   const state = submissionState(record);
   const source = REGISTRY_SOURCES.find((s) => s.value === record.registrySource)?.label ?? record.registrySource;
   return (
     <li className="rounded-lg border border-gray-200 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold">Submitted {date(record.createdAt)}</p>
+        <p className="text-sm font-semibold">
+          {record.requestedChanges ? 'Change of details requested' : 'Submitted'} {date(record.createdAt)}
+        </p>
         {state === 'approved' ? (
-          <Badge tone="success">Verified</Badge>
+          <Badge tone="success">{record.requestedChanges ? 'Approved' : 'Verified'}</Badge>
         ) : state === 'rejected' ? (
           <Badge tone="danger">Changes required</Badge>
         ) : (
@@ -250,6 +238,7 @@ function SubmissionItem({ record }: { record: KycRecord }) {
         )}
       </div>
       <p className="mt-1 text-xs text-gray-600">Licensing authority: {source}</p>
+      {record.requestedChanges && <DetailChangeList changes={record.requestedChanges} />}
       {state === 'approved' && <p className="mt-2 text-sm text-gray-700">Approved {date(record.verifiedAt)}.</p>}
       {state === 'rejected' && (
         <p className="mt-2 whitespace-pre-line text-sm text-red-800">
@@ -279,14 +268,13 @@ function SubmissionItem({ record }: { record: KycRecord }) {
  * and a second click while the first is in flight does nothing.
  */
 function KycUploader({ resubmission, onSubmitted }: { resubmission: boolean; onSubmitted: () => Promise<void> }) {
-  const [queue, setQueue] = useState<QueuedFile[]>([]);
+  const uploads = useKycUploads();
+  const { uploaded, uploading } = uploads;
   const [registrySource, setRegistrySource] = useState<string>('MANUAL');
   const [licenseNumber, setLicenseNumber] = useState('');
-  const [pickError, setPickError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
-  const sequence = useRef(0);
 
   // Pre-fill the licence number the organization gave when it was created.
   const { user } = useAuthContext();
@@ -297,53 +285,6 @@ function KycUploader({ resubmission, onSubmitted }: { resubmission: boolean; onS
   useEffect(() => {
     if (profile.data?.licenseNumber) setLicenseNumber((current) => current || profile.data?.licenseNumber || '');
   }, [profile.data?.licenseNumber]);
-
-  const update = (id: string, patch: Partial<QueuedFile>) =>
-    setQueue((items) => items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-
-  const upload = async (item: QueuedFile) => {
-    update(item.id, { status: 'uploading', progress: 0, error: undefined });
-    const body = new FormData();
-    body.append('file', item.file);
-    try {
-      const { data } = await apiClient.post('/documents/kyc', body, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        onUploadProgress: (event) => {
-          if (event.total) update(item.id, { progress: Math.min(99, Math.round((event.loaded / event.total) * 100)) });
-        },
-      });
-      update(item.id, { status: 'done', progress: 100, result: data.data });
-    } catch (e: any) {
-      const message =
-        e?.response?.status === 413
-          ? 'This file is larger than 15 MB.'
-          : apiErrorMessage(e, 'The upload failed. Check your connection and try again.');
-      update(item.id, { status: 'error', error: message });
-    }
-  };
-
-  const pick = (files: FileList | null) => {
-    setPickError('');
-    setError('');
-    const chosen = Array.from(files ?? []);
-    const room = KYC_MAX_FILES - queue.length;
-    if (chosen.length > room) setPickError(`Attach at most ${KYC_MAX_FILES} documents.`);
-    const refused: string[] = [];
-    const accepted: QueuedFile[] = [];
-    for (const file of chosen.slice(0, Math.max(0, room))) {
-      const problem = kycFileProblem(file);
-      if (problem) refused.push(`${file.name}: ${problem}`);
-      else accepted.push({ id: `kyc-${++sequence.current}`, file, status: 'uploading', progress: 0 });
-    }
-    if (refused.length) setPickError(refused.join(' '));
-    if (accepted.length) {
-      setQueue((items) => [...items, ...accepted]);
-      accepted.forEach((item) => void upload(item));
-    }
-  };
-
-  const uploaded = queue.filter((item) => item.status === 'done' && item.result);
-  const uploading = queue.some((item) => item.status === 'uploading');
 
   const submit = async () => {
     if (submitting.current) return;
@@ -368,7 +309,7 @@ function KycUploader({ resubmission, onSubmitted }: { resubmission: boolean; onS
         licenseNumber: licenseNumber.trim() || undefined,
         documents: uploaded.map((item) => item.result),
       });
-      setQueue([]);
+      uploads.clear();
       toast.success('Your documents were submitted for review.');
       await onSubmitted();
     } catch (e) {
@@ -402,78 +343,7 @@ function KycUploader({ resubmission, onSubmitted }: { resubmission: boolean; onS
           <Input maxLength={100} value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
         </label>
       </div>
-      <div className="mt-5">
-        <FileUpload
-          label="Add documents"
-          multiple
-          accept={KYC_ACCEPT}
-          disabled={busy || queue.length >= KYC_MAX_FILES}
-          onChange={(e) => {
-            pick(e.target.files);
-            e.target.value = '';
-          }}
-        />
-        {pickError && (
-          <p role="alert" className="mt-2 text-sm text-red-700">
-            {pickError}
-          </p>
-        )}
-      </div>
-      {queue.length > 0 && (
-        <ul aria-label="Documents to submit" className="mt-5 space-y-3">
-          {queue.map((item) => (
-            <li key={item.id} className="rounded-lg border border-gray-200 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  {item.status === 'done' ? (
-                    <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-brand-600" />
-                  ) : item.status === 'error' ? (
-                    <XCircle aria-hidden="true" className="h-4 w-4 shrink-0 text-red-700" />
-                  ) : (
-                    <Clock aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-600" />
-                  )}
-                  <span className="min-w-0 break-all text-sm font-medium">{item.file.name}</span>
-                  <span className="text-xs text-gray-600">{formatBytes(item.file.size)}</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  {item.status === 'error' && (
-                    <Button variant="quiet" onClick={() => void upload(item)} aria-label={`Retry ${item.file.name}`}>
-                      Retry
-                    </Button>
-                  )}
-                  <Button
-                    variant="quiet"
-                    disabled={item.status === 'uploading' || busy}
-                    onClick={() => setQueue((items) => items.filter((other) => other.id !== item.id))}
-                    aria-label={`Remove ${item.file.name}`}
-                  >
-                    Remove
-                  </Button>
-                </div>
-              </div>
-              {item.status === 'uploading' && (
-                <div
-                  role="progressbar"
-                  aria-label={`Uploading ${item.file.name}`}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={item.progress}
-                  className="mt-2 h-2 overflow-hidden rounded-full bg-gray-100"
-                >
-                  <div className="h-full bg-brand-500 transition-[width]" style={{ width: `${item.progress}%` }} />
-                </div>
-              )}
-              {item.status === 'uploading' && <p className="mt-1 text-xs text-gray-600">Uploading… {item.progress}%</p>}
-              {item.status === 'done' && <p className="mt-1 text-xs text-brand-700">Uploaded</p>}
-              {item.status === 'error' && (
-                <p role="alert" className="mt-1 text-xs text-red-700">
-                  {item.error}
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <KycUploadField uploads={uploads} busy={busy} />
       {error && (
         <div className="mt-5">
           <Alert title="Not submitted">{error}</Alert>
@@ -484,11 +354,7 @@ function KycUploader({ resubmission, onSubmitted }: { resubmission: boolean; onS
           {resubmission ? 'Submit corrected documents' : 'Submit for review'}
         </Button>
         <p className="text-sm text-gray-600" aria-live="polite">
-          {uploading
-            ? 'Uploading…'
-            : uploaded.length
-              ? `${uploaded.length} document${uploaded.length === 1 ? '' : 's'} ready`
-              : 'No documents added yet'}
+          {uploads.summary}
         </p>
       </div>
     </Card>
