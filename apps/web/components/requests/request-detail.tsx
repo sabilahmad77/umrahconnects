@@ -267,15 +267,15 @@ function OfferCard({ request, offer, viewerId, isOwner, accepting }: { request: 
 
       {isOwner && offer.status === 'PENDING' && accepting && (
         <>
-        <AcceptNotice request={request} offer={offer} />
-        <div className="flex gap-2 pt-1">
-          <Button className="px-3 py-1.5 text-xs" disabled={accept.isPending || reject.isPending} busy={accept.isPending} onClick={() => void decide('accept')}>
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Accept
-          </Button>
-          <Button variant="secondary" className="px-3 py-1.5 text-xs" disabled={accept.isPending || reject.isPending} busy={reject.isPending} onClick={() => void decide('reject')}>
-            <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> Decline
-          </Button>
-        </div>
+          <AcceptNotice request={request} offer={offer} />
+          <div className="flex gap-2 pt-1">
+            <Button className="px-3 py-1.5 text-xs" disabled={accept.isPending || reject.isPending} busy={accept.isPending} onClick={() => void decide('accept')}>
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Accept
+            </Button>
+            <Button variant="secondary" className="px-3 py-1.5 text-xs" disabled={accept.isPending || reject.isPending} busy={reject.isPending} onClick={() => void decide('reject')}>
+              <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> Decline
+            </Button>
+          </div>
         </>
       )}
       {offer.status === 'ACCEPTED' && !converted && isOwner && !transport && (
