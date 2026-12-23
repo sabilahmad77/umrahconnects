@@ -9,6 +9,7 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { useMarketplaceVendors } from '@/hooks/use-marketplace';
 import { cn } from '@/lib/utils';
 import { ListingBrowser } from './listing-browser';
+import { sellerOrganization } from './listing-rules';
 import { CategoryIcon } from './listing-visual';
 import { QuotesPanel, SellerWorkspace } from './seller-workspace';
 
@@ -37,6 +38,7 @@ function VendorDirectory() {
               </div>
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-gray-900">{v.name}</p>
+                {sellerOrganization(v) && <p className="truncate text-xs text-gray-700">Organization: {sellerOrganization(v)}</p>}
                 <p className="text-xs text-gray-600">
                   {v.city ?? 'City not set'} · {v._count?.listings ?? 0} published listing{v._count?.listings === 1 ? '' : 's'}
                 </p>

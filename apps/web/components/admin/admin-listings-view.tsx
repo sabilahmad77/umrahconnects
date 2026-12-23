@@ -8,6 +8,7 @@ import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog'
 import { Store, RefreshCw, Loader2, AlertCircle, Search, Trash2, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { sellerLabel } from '@/components/marketplace/listing-rules';
 import { useAdminListings, useApproveListing, useAdminRemoveListing } from '@/hooks/use-admin';
 
 const STATUSES = ['ALL', 'DRAFT', 'PUBLISHED', 'PAUSED', 'ARCHIVED', 'TAKEN_DOWN'];
@@ -102,7 +103,7 @@ export function AdminListingsView() {
                     <p className="text-xs text-gray-600">Created {new Date(l.createdAt).toLocaleDateString()}</p>
                   </td>
                   <td className="p-3 text-xs text-gray-600">{l.type?.replace(/_/g, ' ')}</td>
-                  <td className="p-3 text-xs text-gray-600">{l.vendor?.name ?? '—'} <span className="text-xs text-gray-600">{l.vendor?.status}</span></td>
+                  <td className="p-3 text-xs text-gray-600">{l.vendor ? sellerLabel(l.vendor) : '—'} <span className="text-xs text-gray-600">{l.vendor?.status}</span></td>
                   <td className="p-3 font-medium">{l.currency} {(l.priceCents / 100).toLocaleString()}</td>
                   <td className="p-3">
                     {takenDown(l) ? (

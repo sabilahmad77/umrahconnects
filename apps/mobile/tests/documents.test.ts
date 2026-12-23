@@ -1,8 +1,8 @@
-import { test } from 'node:test';
+import {  test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   classifyLinkStatus, documentActions, documentFileProblem, documentMatches, DOCUMENT_MAX_BYTES, documentUploadPart, isIsoDate, isTransientFailure,
-  uploadLanded, uploadPercent,
+  uploadLanded, uploadPercent, imageFileProblem
 } from '../lib/pure/documents.ts';
 
 test('accepts what the server accepts, by extension or declared type', () => {
@@ -103,4 +103,12 @@ test('the register search covers the applicant', () => {
   assert.equal(documentMatches(doc, 'suleiman'), true);
   assert.equal(documentMatches(doc, 'visa-1'), true);
   assert.equal(documentMatches(doc, 'hotel'), false);
+});
+
+test('listing photos: images up to 5 MB, checked before uploading', () => {
+  assert.equal(imageFileProblem({ name: 'a.JPG', size: 10 }), null);
+  assert.equal(imageFileProblem({ name: 'photo', mimeType: 'image/png' }), null);
+  assert.match(imageFileProblem({ name: 'a.pdf', mimeType: 'application/pdf' }) ?? '', /JPEG/);
+  assert.match(imageFileProblem({ name: 'a.heic', mimeType: 'image/heic' }) ?? '', /JPEG/);
+  assert.match(imageFileProblem({ name: 'a.png', size: 5 * 1024 * 1024 + 1 }) ?? '', /5 MB/);
 });

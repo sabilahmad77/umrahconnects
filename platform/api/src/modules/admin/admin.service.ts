@@ -806,8 +806,17 @@ export class AdminService {
       }),
       this.prisma.listing.count({ where }),
     ]);
+    const owners = await this.prisma.tenant.findMany({
+      where: { id: { in: [...new Set(items.flatMap((l) => l.vendor.tenantId ?? []))] } },
+      select: { id: true, name: true },
+    });
+    const names = new Map(owners.map((t) => [t.id, t.name]));
     return {
-      items: items.map((l: any) => ({ ...l, priceCents: Number(l.priceCents) })),
+      items: items.map((l) => ({
+        ...l,
+        priceCents: Number(l.priceCents),
+        vendor: { ...l.vendor, organizationName: names.get(l.vendor.tenantId ?? '') ?? null },
+      })),
       total, page: +page, limit: +limit, totalPages: Math.ceil(total / +limit),
     };
   }

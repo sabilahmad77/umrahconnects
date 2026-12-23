@@ -55,6 +55,13 @@ export function documentFileProblem(file: Pick<PickedFile, 'name' | 'size' | 'mi
   return null;
 }
 
+/** Photos on public listings (the server's IMAGE_TYPES and IMAGE_MAX_BYTES). */
+export const IMAGE_PICKER_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+export function imageFileProblem(file: Pick<PickedFile, 'name' | 'size' | 'mimeType'>): string | null {
+  if (!IMAGE_PICKER_TYPES.includes((file.mimeType ?? '').toLowerCase()) && !/\.(jpe?g|png|webp|gif)$/i.test(file.name)) return 'Choose a JPEG, PNG, WebP or GIF photo.';
+  return typeof file.size === 'number' && file.size > 5 * 1024 * 1024 ? `${file.name} is larger than 5 MB.` : null;
+}
+
 /** The multipart part React Native sends: it reads the bytes from `uri` itself. */
 export function documentUploadPart(file: PickedFile): { uri: string; name: string; type: string } {
   const declared = (file.mimeType ?? '').toLowerCase();

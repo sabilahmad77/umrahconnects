@@ -10,7 +10,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { humanize } from '@/lib/pure/documents';
 import { ticketActions } from '@/lib/pure/workflow';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { FormScreen, FormScroll } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
@@ -64,7 +64,7 @@ function VisaRequestDetail() {
     <FormScreen>
       <FormScroll
         style={{ backgroundColor: colors.gray50 }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         {ticket.isLoading ? <Skeleton h={160} style={{ borderRadius: radius.xl }} />

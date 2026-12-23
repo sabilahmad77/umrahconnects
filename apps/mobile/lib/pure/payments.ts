@@ -22,6 +22,37 @@ export function customerMayCancel(b: ListingBookingLike): boolean {
   return b.status === 'PENDING' && b.paymentStatus === 'UNPAID';
 }
 
+/** The server takes a rating only for the customer's own completed booking. */
+export function mayRateSeller(b: ListingBookingLike & { listing?: { vendorId?: string } | null }): boolean {
+  return b.status === 'COMPLETED' && !!b.listing?.vendorId;
+}
+
+export interface SellerLike {
+  name?: string | null;
+  /** The name the platform approved; the seller chooses `name` itself. */
+  organizationName?: string | null;
+  rating?: number | string | null;
+  ratingCount?: number | null;
+}
+
+/** The approved organization, when it says something the seller name does not. */
+export function sellerOrganization(v?: SellerLike | null): string | null {
+  const organization = v?.organizationName?.trim();
+  return organization && organization.toLowerCase() !== v?.name?.trim().toLowerCase() ? organization : null;
+}
+
+/** "Seller (Organization)", or just the seller where both are the same. */
+export function sellerLabel(v?: SellerLike | null): string {
+  const organization = sellerOrganization(v);
+  return `${v?.name?.trim() ?? ''}${organization ? ` (${organization})` : ''}`;
+}
+
+/** The seller's average, or null while nobody has rated a completed booking. */
+export function sellerScore(v?: SellerLike | null): number | null {
+  const score = Number(v?.rating);
+  return Number(v?.ratingCount) > 0 && Number.isFinite(score) && score > 0 ? score : null;
+}
+
 /**
  * A provider's moves on a booking of its own listing (BOOKING_TRANSITIONS in the marketplace
  * service). PAID and REFUNDED are never offered: they follow the payments module.
