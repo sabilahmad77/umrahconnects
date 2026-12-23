@@ -238,9 +238,9 @@ async function explore(browser, account, width) {
     for (const action of route) {
       const result = await press(action);
       if (typeof result === 'string') return false;
+      // "Add a hotel" opens the list with its form on top: close the form, as a person would, to use the page.
+      if (await page.locator('[role="dialog"]').count()) await closeLayer();
     }
-    // "Add a hotel" opens the list with its form on top: close the form, as a person would, to use the page.
-    if (await page.locator('[role="dialog"]').count()) await closeLayer();
     return true;
   };
 
@@ -261,7 +261,7 @@ async function explore(browser, account, width) {
   };
 
   const survey = async (item) => {
-    if (!(await walk(item.route))) { report.unsure.push({ control: item.pattern, landed: '', text: 'the clicks that led here did not work a second time' }); return; }
+    if (!(await walk(item.route))) { report.unclickable.push({ page: item.pattern, control: report.reached[item.pattern], why: 'the clicks that led here did not work a second time' }); return; }
     const here = (await read()).url;
     const pathHere = here.split(/[?#]/)[0];
     const views = [{}];
@@ -331,7 +331,7 @@ async function explore(browser, account, width) {
     try {
       await survey(item);
     } catch (e) {
-      report.unsure.push({ control: item.pattern, landed: page.url(), text: `stopped: ${String(e.message).split('\n')[0]}` });
+      report.unclickable.push({ page: item.pattern, control: 'the page', why: `the check stopped: ${String(e.message).split('\n')[0]}` });
     }
   }
 
@@ -377,7 +377,7 @@ await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
     for (const p of report.noRecord) console.log(`  not run, the account has no such record: ${p}`);
     for (const d of report.dead) console.log(`  dead: ${d.control} → ${d.landed} (${d.why})`);
     for (const w of report.noWayBack) console.log(`  no way back: ${w.page} (${w.why})`);
-    for (const u of report.unclickable) console.log(`  not clickable: ${u.page}: ${u.control} (${u.why})`);
+    for (const u of report.unclickable) console.log(`  not clickable or not checked: ${u.page}: ${u.control} (${u.why})`);
     for (const u of report.unsure) console.log(`  look at: ${u.control} → ${u.landed} "${u.text}"`);
   }
 }));
