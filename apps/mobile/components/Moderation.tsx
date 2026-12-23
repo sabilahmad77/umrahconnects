@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { Ban, Flag, X } from 'lucide-react-native';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
@@ -9,7 +9,7 @@ import {
 import { useBlockUser, useReport } from '@/hooks/use-api';
 import { testId } from '@/lib/pure/test-id';
 import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
-import { SignInAgain } from '@/components/SignInAgain';
+import { Popup } from '@/components/Popup';
 import { Text, TextInput } from '@/components/Type';
 
 export interface ModerationTarget {
@@ -66,57 +66,47 @@ export function ModerationSheet({ target, onClose }: { target: ModerationTarget 
   );
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={close}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-        {/* Not accessibility elements: on iOS an accessible parent hides every button inside it from VoiceOver. */}
-        <Pressable style={s.backdrop} onPress={close} accessible={false}>
-          <Pressable style={s.sheet} onPress={() => undefined} accessible={false}>
-            <View style={s.head}>
-              <Text style={s.title}>{step === 'report' ? reportTitle(target.type) : 'Options'}</Text>
-              <Pressable testID="moderation-close" onPress={close} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close"><X color={colors.gray500} size={20} /></Pressable>
-            </View>
+    <Popup place="bottom" scroll onClose={close}>
+      <View style={s.head}>
+        <Text style={s.title}>{step === 'report' ? reportTitle(target.type) : 'Options'}</Text>
+        <Pressable testID="moderation-close" onPress={close} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close"><X color={colors.gray500} size={20} /></Pressable>
+      </View>
 
-            {step === 'menu' ? (
-              <View style={{ gap: spacing.sm }}>
-                {actions.report ? (
-                  <Pressable testID="moderation-report" style={s.option} onPress={() => setStep('report')} accessibilityRole="button">
-                    <Flag color={colors.red600} size={18} /><Text style={s.optionText}>{reportTitle(target.type)}</Text>
-                  </Pressable>
-                ) : null}
-                {actions.block ? (
-                  <Pressable testID="moderation-block" style={s.option} onPress={() => confirmBlock(actions.block!)} disabled={block.isPending} accessibilityRole="button">
-                    <Ban color={colors.red600} size={18} /><Text style={s.optionText}>Block {who}</Text>
-                  </Pressable>
-                ) : null}
-                {!actions.report && !actions.block ? <Text style={s.meta}>This is yours.</Text> : null}
-              </View>
-            ) : (
-              <View style={{ gap: spacing.sm }}>
-                <Text style={s.meta}>Why are you reporting this?</Text>
-                {REPORT_REASONS.map((r) => (
-                  <Pressable key={r.key} testID={testId('reason', r.key)} onPress={() => setReason(r.key)} style={[s.reason, reason === r.key && s.reasonOn]}
-                    accessibilityRole="radio" accessibilityState={{ selected: reason === r.key }}>
-                    <Text style={[s.reasonText, reason === r.key && { color: colors.brand700 }]}>{r.label}</Text>
-                  </Pressable>
-                ))}
-                <TextInput testID="report-details" value={note} onChangeText={setNote} placeholder="Add details (optional)" placeholderTextColor={colors.gray400}
-                  maxLength={REPORT_NOTE_MAX} multiline style={s.note} accessibilityLabel="Report details" />
-                <Pressable testID="report-send" onPress={sendReport} disabled={!reason || report.isPending} style={[s.submit, (!reason || report.isPending) && { opacity: 0.6 }]} accessibilityRole="button">
-                  {report.isPending ? <ActivityIndicator color={colors.white} /> : <Text style={s.submitText}>Send report</Text>}
-                </Pressable>
-              </View>
-            )}
+      {step === 'menu' ? (
+        <View style={{ gap: spacing.sm }}>
+          {actions.report ? (
+            <Pressable testID="moderation-report" style={s.option} onPress={() => setStep('report')} accessibilityRole="button">
+              <Flag color={colors.red600} size={18} /><Text style={s.optionText}>{reportTitle(target.type)}</Text>
+            </Pressable>
+          ) : null}
+          {actions.block ? (
+            <Pressable testID="moderation-block" style={s.option} onPress={() => confirmBlock(actions.block!)} disabled={block.isPending} accessibilityRole="button">
+              <Ban color={colors.red600} size={18} /><Text style={s.optionText}>Block {who}</Text>
+            </Pressable>
+          ) : null}
+          {!actions.report && !actions.block ? <Text style={s.meta}>This is yours.</Text> : null}
+        </View>
+      ) : (
+        <View style={{ gap: spacing.sm }}>
+          <Text style={s.meta}>Why are you reporting this?</Text>
+          {REPORT_REASONS.map((r) => (
+            <Pressable key={r.key} testID={testId('reason', r.key)} onPress={() => setReason(r.key)} style={[s.reason, reason === r.key && s.reasonOn]}
+              accessibilityRole="radio" accessibilityState={{ selected: reason === r.key }}>
+              <Text style={[s.reasonText, reason === r.key && { color: colors.brand700 }]}>{r.label}</Text>
+            </Pressable>
+          ))}
+          <TextInput testID="report-details" value={note} onChangeText={setNote} placeholder="Add details (optional)" placeholderTextColor={colors.gray400}
+            maxLength={REPORT_NOTE_MAX} multiline style={s.note} accessibilityLabel="Report details" />
+          <Pressable testID="report-send" onPress={sendReport} disabled={!reason || report.isPending} style={[s.submit, (!reason || report.isPending) && { opacity: 0.6 }]} accessibilityRole="button">
+            {report.isPending ? <ActivityIndicator color={colors.white} /> : <Text style={s.submitText}>Send report</Text>}
           </Pressable>
-        </Pressable>
-        <SignInAgain />
-      </KeyboardAvoidingView>
-    </Modal>
+        </View>
+      )}
+    </Popup>
   );
 }
 
 const s = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.white, borderTopLeftRadius: radius['2xl'], borderTopRightRadius: radius['2xl'], padding: spacing.lg, paddingBottom: spacing['3xl'], gap: spacing.md },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontSize: fontSize.base, fontFamily: font.headingSemi, color: colors.gray900 },
   meta: { fontSize: fontSize.sm, color: colors.gray500, fontFamily: font.body },
