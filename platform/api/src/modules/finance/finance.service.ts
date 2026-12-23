@@ -13,6 +13,8 @@ import {
   assertNoOpenDispute,
   bookingCreditedByInvoice,
   liveCustomerInvoiceWhere,
+  NET_SUM,
+  netCents,
   inPaymentLocks,
   lockBookingMoney,
   moveBookingMoneyOntoInvoice,
@@ -160,6 +162,7 @@ export class FinanceService {
       ...rest,
       amountCents: Number(p.amountCents ?? 0),
       ...(p.refundedCents !== undefined ? { refundedCents: Number(p.refundedCents ?? 0) } : {}),
+      ...(p.chargebackCents !== undefined ? { chargebackCents: Number(p.chargebackCents ?? 0) } : {}),
       ...(p.invoice?.totalCents !== undefined
         ? { invoice: { ...p.invoice, totalCents: Number(p.invoice.totalCents) } }
         : {}),
@@ -1051,7 +1054,7 @@ export class FinanceService {
           listingBookingId: { not: null },
           status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED'] as any },
         },
-        _sum: { amountCents: true, refundedCents: true },
+        _sum: NET_SUM,
         _count: { _all: true },
       }),
     ]);
@@ -1070,8 +1073,7 @@ export class FinanceService {
       budgetPlans: { total: plans.length, active: activeBudgetPlans },
       commissionEarnedCents: commissionEarned,
       marketplace: {
-        amountCents:
-          Number(marketplace._sum.amountCents ?? 0) - Number(marketplace._sum.refundedCents ?? 0),
+        amountCents: Number(netCents(marketplace._sum)),
         count: marketplace._count._all,
       },
       recentTransactions: recentPayments.map((p: any) => ({
