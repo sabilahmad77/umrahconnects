@@ -35,6 +35,17 @@ import {
   RefundResult,
   WebhookVerification,
 } from './providers/payment-provider';
+import {
+  AMOUNT_MISMATCH,
+  bookingMoney,
+  CAPTURED_AFTER_CANCEL,
+  capturedCents,
+  countsTowardsTarget,
+  isHeldForRefund,
+  ListingBookingMoney,
+  UNCOUNTED_HOLDS,
+} from './payment-money';
+import { ReceiptsService } from './receipts.service';
 import { SandboxProvider } from './providers/sandbox.provider';
 import { StripeProvider } from './providers/stripe.provider';
 import { assertRefundBalanceUnchanged, assertRefundProtected } from './refund-balance';
@@ -86,57 +97,10 @@ const CAPTURE_FINAL: PaymentStatus[] = [
 /** Gateways the payments module drives; everything else is manual bookkeeping. */
 export const PROVIDER_GATEWAYS = new Set(['sandbox', 'stripe']);
 
-/**
- * `gatewayStatus` of a capture that reached us after the record it paid for was
- * closed (a cancelled booking, a void invoice). Such money is held as DISPUTED —
- * never counted towards the record, never reviving it — until it is refunded;
- * the payment then becomes REFUNDED and keeps this marker as its history.
- */
-export const CAPTURED_AFTER_CANCEL = 'CAPTURED_AFTER_CANCEL';
-/** `gatewayStatus` of a capture whose amount or currency differs from the record; held the same way. */
-const AMOUNT_MISMATCH = 'AMOUNT_MISMATCH';
-/** Holds whose money was never counted towards what the payment was for. */
-const UNCOUNTED_HOLDS = [CAPTURED_AFTER_CANCEL, AMOUNT_MISMATCH];
 /** Booking states (marketplace and operator) that take no more money. */
 const CLOSED_BOOKING = ['CANCELLED', 'REFUNDED'];
 /** Invoice states that take no more money. */
 const CLOSED_INVOICE = ['VOID', 'CANCELLED'];
-
-/**
- * Captured money that is held, uncounted, until it is refunded in full: what it paid for was
- * closed first, or the provider captured something else than the payment's record says.
- */
-function isHeldForRefund(p: Pick<Payment, 'status' | 'gatewayStatus' | 'paidAt'>): boolean {
-  if (p.status !== PaymentStatus.DISPUTED) return false;
-  return p.gatewayStatus === AMOUNT_MISMATCH || (p.gatewayStatus === CAPTURED_AFTER_CANCEL && !!p.paidAt);
-}
-
-/** What the provider took: the record's amount, unless the payment is held for a different one. */
-const capturedCents = (p: Pick<Payment, 'amountCents' | 'capturedCents'>) =>
-  BigInt(p.capturedCents ?? p.amountCents);
-
-/**
- * Whether this captured payment is part of the paid total of what it pays for. An open dispute
- * still counts; a lost one was taken off when it closed; an uncounted hold never went on, and
- * keeps its marker after it is refunded.
- */
-function countsTowardsTarget(p: Pick<Payment, 'status' | 'gatewayStatus' | 'paidAt'>): boolean {
-  if (UNCOUNTED_HOLDS.includes(p.gatewayStatus ?? '')) return false;
-  return p.status !== PaymentStatus.DISPUTED || (p.gatewayStatus === 'DISPUTE_OPEN' && !!p.paidAt);
-}
-
-/** One marketplace booking's money, in cents of the booking's currency unless said otherwise. */
-export interface ListingBookingMoney {
-  /** Received, net of refunds and lost disputes. */
-  paidCents: number;
-  /** Given back out of money that had counted. */
-  refundedCents: number;
-  /** Taken but never counted, and not refunded yet; in `heldCurrency`. */
-  heldCents: number;
-  heldCurrency?: string;
-  /** Such money after its refund. */
-  heldRefundedCents: number;
-}
 
 type RedactableCustomer = { id: string; provider: string; providerCustomerId: string; livemode: boolean };
 
@@ -201,6 +165,7 @@ export class PaymentsService {
     private config: ConfigService,
     private audit: AuditService,
     private notifications: NotificationsService,
+    private receipts: ReceiptsService,
   ) {
     // The sandbox gateway never exists in production: it settles without moving money.
     if (
@@ -1203,6 +1168,7 @@ export class PaymentsService {
       metadata: { providerRef, overpaidCents: Number(result.overpaid) },
     });
     await this.announceCapture(updated, expected);
+    await this.receipts.email(updated, 'payment', expected);
     return { payment: updated, outcome: 'captured' };
   }
 
@@ -1607,7 +1573,7 @@ export class PaymentsService {
    * and only that one changes money; any other finds it settled and changes nothing.
    */
   private async recordRefundAttempt(providerName: string, id: string, attemptId: string, res: RefundResult) {
-    return this.inMoneyLocks(id, async (tx, payment) => {
+    const outcome = await this.inMoneyLocks(id, async (tx, payment) => {
       const taken = await tx.paymentTransaction.updateMany({
         where: { id: attemptId, status: 'PENDING' },
         data: { status: 'SENT', providerRef: res.providerRef },
@@ -1642,6 +1608,8 @@ export class PaymentsService {
       });
       return { updated: row, recorded: refunded };
     });
+    await this.receipts.email(outcome.updated, 'refund', outcome.recorded);
+    return outcome;
   }
 
   /** A transaction holding the payment's money locks: booking, invoice, payment (R2, R3, B10). */
@@ -1847,24 +1815,12 @@ export class PaymentsService {
    */
   @SystemScoped('payments.traveler-checkout')
   async listingBookingMoney(ids: string[]): Promise<Map<string, ListingBookingMoney>> {
-    const out = new Map<string, ListingBookingMoney>(ids.map((id) => [id, { paidCents: 0, refundedCents: 0, heldCents: 0, heldRefundedCents: 0 }]));
+    const out = new Map<string, ListingBookingMoney>();
     if (!ids.length) return out;
     const payments = await this.prisma.payment.findMany({
       where: { listingBookingId: { in: ids }, status: { in: [...SETTLED, PaymentStatus.REFUNDED, PaymentStatus.DISPUTED] } },
     });
-    for (const p of payments) {
-      const money = out.get(p.listingBookingId!)!;
-      if (UNCOUNTED_HOLDS.includes(p.gatewayStatus ?? '')) {
-        money.heldRefundedCents += Number(p.refundedCents);
-        if (isHeldForRefund(p)) {
-          money.heldCents += Number(capturedCents(p) - BigInt(p.refundedCents));
-          money.heldCurrency = p.capturedCurrency ?? p.currency;
-        }
-        continue;
-      }
-      if (countsTowardsTarget(p)) money.paidCents += Number(netCents(p));
-      money.refundedCents += Number(p.refundedCents);
-    }
+    for (const id of ids) out.set(id, bookingMoney(payments.filter((p) => p.listingBookingId === id)));
     return out;
   }
 
@@ -2300,7 +2256,7 @@ export class PaymentsService {
     // A refund attempt whose answer was lost is settled from the provider first (R4).
     const provider = this.providers.get(providerName);
     if (provider) await this.settleRefundAttempts(provider, payment);
-    return this.inMoneyLocks(payment.id, async (tx, p) => {
+    const outcome = await this.inMoneyLocks(payment.id, async (tx, p) => {
       if (cumulative > capturedCents(p)) {
         this.logger.warn(`Refund event ${ev.eventId} exceeds payment ${p.id}`);
         return 'ignored: refund exceeds amount';
@@ -2334,7 +2290,7 @@ export class PaymentsService {
         // Money returned on a held payment: keep the hold, record what the provider reports.
         // Money held until it is refunded is resolved by its full refund.
         const resolved = isHeldForRefund(p) && newTotal >= capturedCents(p);
-        await tx.payment.update({
+        const row = await tx.payment.update({
           where: { id: p.id },
           data: {
             refundedCents: newTotal,
@@ -2353,7 +2309,7 @@ export class PaymentsService {
             ? 'the held payment was refunded in full'
             : 'refund recorded on a held payment',
         });
-        return resolved ? 'held payment refunded' : 'refund recorded on held payment';
+        return { row, delta, result: resolved ? 'held payment refunded' : 'refund recorded on held payment' };
       }
       if (!SETTLED.includes(p.status)) return 'deferred: capture not recorded';
       const row = await tx.payment.update({
@@ -2375,8 +2331,11 @@ export class PaymentsService {
         status: row.status,
         message: 'refund reported by the provider',
       });
-      return 'refund synced';
+      return { row, delta, result: 'refund synced' };
     });
+    if (typeof outcome === 'string') return outcome;
+    await this.receipts.email(outcome.row, 'refund', outcome.delta);
+    return outcome.result;
   }
 
   private async openDispute(providerName: string, payment: Payment, ev: WebhookVerification) {
@@ -2568,7 +2527,7 @@ export class PaymentsService {
         message: `the refund failed at the provider${ev.failureReason ? `: ${ev.failureReason}` : ''}`.slice(0, 400),
         payload: { eventId: ev.eventId, eventCreated: (ev.raw as Record<string, unknown>)?.created ?? null },
       });
-      return { before, after, status: row.status };
+      return { before, after, status: row.status, row };
     });
     if (typeof outcome === 'string') return outcome;
     await this.audit.log({
@@ -2581,6 +2540,7 @@ export class PaymentsService {
       afterState: { refundedCents: Number(outcome.after), status: outcome.status },
       metadata: { eventId: ev.eventId, refundRef, reason: 'refund failed at the provider' },
     });
+    await this.receipts.email(outcome.row, 'refund-failed', outcome.before - outcome.after);
     return 'refund reversed';
   }
 

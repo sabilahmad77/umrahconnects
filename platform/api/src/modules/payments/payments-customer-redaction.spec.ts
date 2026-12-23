@@ -71,7 +71,7 @@ describe('PaymentsService.redactCustomerRecords', () => {
       STRIPE_WEBHOOK_SECRET: 'whsec_unit',
       STRIPE_PUBLISHABLE_KEY: 'pk_test_unit',
     });
-    return { service: new PaymentsService(prisma, config, {} as AuditService, {} as never), findMany };
+    return { service: new PaymentsService(prisma, config, {} as AuditService, {} as never, {} as never), findMany };
   }
 
   it('redacts each reachable customer, counts a failure and never throws', async () => {
