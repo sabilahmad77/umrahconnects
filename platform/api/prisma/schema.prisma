@@ -383,16 +383,16 @@ model User {
   rowVersion Int       @default(1) @map("row_version")
 
   // Relations
-  userRoles     UserRole[]
-  refreshTokens RefreshToken[]
-  otpCodes      OtpCode[]
-  identities    UserIdentity[]
-  socialAccount SocialAccount?
-  pilgrimLinks  PilgrimAccountLink[] // eng100-a07
-  preferences   UserPreference? // eng100-a02
-  blocksMade     UserBlock[]     @relation("UserBlocksMade") // safety lane: Play UGC policy
-  blocksReceived UserBlock[]     @relation("UserBlocksReceived")
-  reportsFiled   ContentReport[] @relation("ContentReportsFiled")
+  userRoles      UserRole[]
+  refreshTokens  RefreshToken[]
+  otpCodes       OtpCode[]
+  identities     UserIdentity[]
+  socialAccount  SocialAccount?
+  pilgrimLinks   PilgrimAccountLink[] // eng100-a07
+  preferences    UserPreference? // eng100-a02
+  blocksMade     UserBlock[]          @relation("UserBlocksMade") // safety lane: Play UGC policy
+  blocksReceived UserBlock[]          @relation("UserBlocksReceived")
+  reportsFiled   ContentReport[]      @relation("ContentReportsFiled")
 
   @@unique([tenantId, email])
   @@unique([tenantId, phone])
@@ -1602,14 +1602,17 @@ model Payment {
   bnplProvider    String? @map("bnpl_provider") @db.VarChar(50)
   installmentPlan Json?   @map("installment_plan") @db.JsonB
 
-  idempotencyKey String    @unique @map("idempotency_key")
-  paidAt         DateTime? @map("paid_at") @db.Timestamptz
-  failedAt       DateTime? @map("failed_at") @db.Timestamptz
-  failureReason  String?   @map("failure_reason")
-  refundedCents  BigInt    @default(0) @map("refunded_cents")
-  refundedAt     DateTime? @map("refunded_at") @db.Timestamptz
+  idempotencyKey   String    @unique @map("idempotency_key")
+  paidAt           DateTime? @map("paid_at") @db.Timestamptz
+  failedAt         DateTime? @map("failed_at") @db.Timestamptz
+  failureReason    String?   @map("failure_reason")
+  refundedCents    BigInt    @default(0) @map("refunded_cents")
+  refundedAt       DateTime? @map("refunded_at") @db.Timestamptz
   /// Taken back by lost disputes. Net received = amount - refunded - chargeback.
-  chargebackCents BigInt   @default(0) @map("chargeback_cents")
+  chargebackCents  BigInt    @default(0) @map("chargeback_cents")
+  /// Set only on a capture held because it differs from the record: what the provider really took.
+  capturedCents    BigInt?   @map("captured_cents")
+  capturedCurrency String?   @map("captured_currency") @db.Char(3)
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -2621,12 +2624,12 @@ model PaymentTransaction {
 /// Every webhook delivery, stored so a replay is recognised and ignored.
 /// A payer's customer record at a payment provider (e.g. Stripe customer id).
 model PaymentCustomer {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId             String   @map("user_id") @db.Uuid
-  provider           String   @db.VarChar(40)
-  providerCustomerId String   @map("provider_customer_id") @db.VarChar(200)
-  livemode           Boolean  @default(false)
-  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  provider           String    @db.VarChar(40)
+  providerCustomerId String    @map("provider_customer_id") @db.VarChar(200)
+  livemode           Boolean   @default(false)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
   /// Set once a deleted person's details are gone at the provider; until then it is retried.
   redactedAt         DateTime? @map("redacted_at") @db.Timestamptz
   redactionAttempts  Int       @default(0) @map("redaction_attempts")

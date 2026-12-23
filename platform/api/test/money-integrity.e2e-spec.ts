@@ -938,4 +938,76 @@ describe('money integrity (B6–B14, R2–R5)', () => {
     ).toBe(5_997 + 2_000 + 500);
     expect(await cents({ subtotalCents: 900, lineItems: [{ description: 'Service', qty: 1, unitPriceCents: 700 }] })).toBe(900);
   });
+
+  describe('money held for another amount than its record', () => {
+    const issued = async () => {
+      const inv = await ok(w.financeA, 'post', '/finance/invoices', { issuedToName: `Held ${uniq()}`, subtotal: 500 });
+      await ok(w.financeA, 'put', `/finance/invoices/${inv.id}/issue`);
+      return inv;
+    };
+
+    it.each([
+      ['less', 10_000],
+      ['more', 60_000],
+    ])('a capture of %s is refundable up to what was captured, then closed, and never touches the invoice', async (_, took) => {
+      const inv = await issued();
+      const intent = await ok(w.financeA, 'post', '/payments/intents', { invoiceId: inv.id, amount: 500 });
+      const { gatewayRef } = await paymentRow(intent.id);
+      const event = await sandboxEvent('payment.captured', { providerRef: gatewayRef, amountCents: took });
+      expect(event.body.data?.result).toBe('held: amount mismatch');
+      const refund = (body: Record<string, unknown>) => call(w.financeA, 'post', `/payments/${intent.id}/refund`, { reason: 'held', ...body }, key());
+
+      expect((await refund({ amount: took / 100 + 1 })).status).toBe(400);
+      expect((await refund({ amount: 40 })).status).toBeLessThan(300);
+      expect([(await paymentRow(intent.id)).status, Number((await paymentRow(intent.id)).refundedCents)]).toEqual(['DISPUTED', 4_000]);
+      expect((await refund({})).status).toBeLessThan(300);
+      const row = await paymentRow(intent.id);
+      expect([row.status, row.gatewayStatus, Number(row.refundedCents)]).toEqual(['REFUNDED', 'AMOUNT_MISMATCH', took]);
+      expect((await refund({})).status).toBe(400);
+      const after = await invoiceRow(inv.id);
+      expect([after.status, Number(after.paidCents)]).toEqual(['ISSUED', 0]);
+    });
+
+    it('a refund made at the provider closes the hold once everything captured is returned', async () => {
+      const inv = await issued();
+      const pi = `pi_${uniq()}`;
+      const p = await ctx.prisma.payment.create({
+        data: { tenantId: w.tenants.opA, invoiceId: inv.id, amountCents: BigInt(50_000), currency: 'SAR', gateway: 'stripe', gatewayRef: pi, idempotencyKey: `held-${uniq()}`, status: 'PENDING' },
+      });
+      const charge = (refunded: number) =>
+        stripeEvent('charge.refunded', { id: `ch_${pi}`, object: 'charge', payment_intent: pi, amount: 100, amount_refunded: refunded, amount_captured: 100, captured: true, currency: 'usd' });
+      await charge(50);
+      const held = await paymentRow(p.id);
+      expect([held.status, Number(held.capturedCents), held.capturedCurrency, Number(held.refundedCents)]).toEqual(['DISPUTED', 100, 'USD', 50]);
+      expect((await charge(100)).body.data?.result).toBe('held payment refunded');
+      expect((await paymentRow(p.id)).status).toBe('REFUNDED');
+      expect(Number((await invoiceRow(inv.id)).paidCents)).toBe(0);
+    });
+  });
+
+  describe('bookings invoiced through finance', () => {
+    it('a currency stored in lower case is the same currency: one deposit, on the invoice', async () => {
+      for (const path of ['generate', 'finance']) {
+        const b = await booking(1000, 400);
+        await ctx.prisma.booking.update({ where: { id: b.id }, data: { currency: 'sar' } });
+        const inv =
+          path === 'generate'
+            ? await ok(w.opA, 'post', `/bookings/${b.id}/generate-invoice`)
+            : await ok(w.opA, 'post', '/finance/invoices', { bookingId: b.id, issuedToName: 'X', subtotal: 1000 });
+        const row = await invoiceRow(inv.id);
+        expect([path, row.currency, Number(row.paidCents)]).toEqual([path, 'SAR', 40_000]);
+        const payments = await ctx.prisma.payment.findMany({ where: { bookingId: b.id } });
+        expect(payments.map((x) => Number(x.amountCents))).toEqual([40_000]);
+      }
+    });
+
+    it('a cancelled booking takes no new invoice, and an invoice cannot be moved onto it', async () => {
+      const b = await booking(1000, 400);
+      const loose = await ok(w.opA, 'post', '/finance/invoices', { issuedToName: 'X', subtotal: 1000 });
+      await ok(w.opA, 'post', `/bookings/${b.id}/cancel`, { reason: 'x' });
+      expect((await call(w.opA, 'post', '/finance/invoices', { bookingId: b.id, issuedToName: 'X', subtotal: 1000 })).status).toBe(400);
+      expect((await call(w.opA, 'put', `/finance/invoices/${loose.id}`, { bookingId: b.id })).status).toBe(400);
+      expect(await ctx.prisma.invoice.count({ where: { bookingId: b.id } })).toBe(0);
+    });
+  });
 });
