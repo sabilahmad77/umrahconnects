@@ -162,3 +162,11 @@ export function lineTotalCents(line: any): number | null {
   const unit = num(line?.unitPriceCents) ?? (num(line?.unitPrice) === null ? null : Number(line.unitPrice) * 100);
   return unit === null ? null : Math.round(unit * (num(line?.qty) ?? num(line?.quantity) ?? 1));
 }
+
+/** A budget with one end left open says so, instead of showing a dash for it. */
+export function budgetText(min: number | string | null | undefined, max: number | string | null | undefined, currency?: string | null): string {
+  if (min == null && max == null) return '—';
+  if (min == null) return `Up to ${formatMoney(max, currency)}`;
+  if (max == null) return `From ${formatMoney(min, currency)}`;
+  return `${formatMoney(min, currency)} – ${formatMoney(max, currency)}`;
+}

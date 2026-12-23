@@ -19,6 +19,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { COMPANY, PRODUCT_OF } from '@/lib/pure/company';
 import { PreferencesCard, SecurityCard } from '@/components/AccountSettings';
 import { PrimaryButton } from '@/components/brand';
+import { humanize } from '@/lib/pure/documents';
 import { testId } from '@/lib/pure/test-id';
 import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { FormScreen, FormScroll } from '@/components/Keyboard';
@@ -89,7 +90,7 @@ export default function SettingsScreen() {
           <Row label="Email verified" value={profile?.emailVerified ? 'Yes' : 'No'} />
           <Row label="Organization" value={profile?.tenant?.name ?? '—'} />
           <Row label="Workspace" value={dashboard ? DASHBOARD_LABEL[dashboard] : '—'} />
-          <Row label="Roles" value={Array.from(new Set(profile?.roles ?? [])).join(', ') || '—'} />
+          <Row label="Roles" value={Array.from(new Set(profile?.roles ?? [])).map(humanize).join(', ') || '—'} />
           <Text style={s.hint}>Link Google or manage your organization on the Umrah Connect website.</Text>
         </View>
 

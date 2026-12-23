@@ -4,12 +4,15 @@ import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-nativ
 import { Button, Card, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { Field, FormSheet, ReasonSheet, type ReasonPrompt } from '@/components/Forms';
-import { useCloseRequest, useRequestDetail, useRequestOfferAction, useSubmitOffer } from '@/hooks/use-api';
+import { RoutePicker, VehiclePicker } from '@/components/ops/pickers';
+import { useApiAction, useCloseRequest, useRequestDetail, useRequestOfferAction, useSubmitOffer } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
+import { endOfDay, momentFields, showMoment, todayLocal } from '@/lib/pure/dates';
 import { humanize, isIsoDate } from '@/lib/pure/documents';
-import { formatMoney, toCents } from '@/lib/pure/payments';
+import { scheduleBody } from '@/lib/pure/operations';
+import { budgetText, formatMoney, toCents } from '@/lib/pure/payments';
 import { requestActions } from '@/lib/pure/workflow';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { OFFER_STATUS_TONE, REQUEST_STATUS_TONE } from '../requests';
@@ -32,10 +35,11 @@ function RequestDetail() {
   const { refreshing, onRefresh } = useRefresh(detail);
   const [busy, setBusy] = useState<string | null>(null);
   const [offering, setOffering] = useState(false);
+  const [scheduling, setScheduling] = useState<any | null>(null);
   const [prompt, setPrompt] = useState<ReasonPrompt | null>(null);
   const r = detail.data;
   const offers: any[] = Array.isArray(r?.offers) ? r.offers : [];
-  const can = r ? requestActions(r, { id: profile?.id, tenantId: profile?.tenantId, canManageListings: hasCapability(profile, 'marketplace:listing:manage') }) : null;
+  const can = r ? requestActions(r, { id: profile?.id, tenantId: profile?.tenantId, canManageListings: hasCapability(profile, 'marketplace:listing:manage'), canScheduleTrips: hasCapability(profile, 'transport:vehicle:read') }) : null;
 
   const run = async (key: string, fn: () => Promise<unknown>, failure: string) => {
     setBusy(key);
@@ -62,8 +66,11 @@ function RequestDetail() {
               <Row label="City" value={r.city ?? '—'} />
               <Row label="Travelers" value={r.travelers != null ? String(r.travelers) : '—'} />
               <Row label="Dates" value={`${date(r.dateFrom)} to ${date(r.dateTo)}`} />
-              <Row label="Budget" value={r.budgetMinCents != null || r.budgetMaxCents != null ? `${formatMoney(r.budgetMinCents, r.currency)} – ${formatMoney(r.budgetMaxCents, r.currency)}` : '—'} />
-              {r.requirements?._conversion ? <Text style={s.done}>Converted on {date((r.requirements._conversion as any).at)}.</Text> : null}
+              <Row label="Budget" value={budgetText(r.budgetMinCents, r.budgetMaxCents, r.currency)} />
+              {r.trip ? <Row label="Pickup" value={showMoment(r.trip.scheduledAt)} /> : null}
+              {r.trip ? <Row label="Vehicle" value={r.trip.vehicle?.plateNumber ?? '—'} /> : null}
+              {r.trip ? <Row label="Trip" value={humanize(r.trip.status)} />
+                : r.requirements?._conversion ? <Text style={s.done}>Converted on {date((r.requirements._conversion as any).at)}.</Text> : null}
               {can.close ? (
                 <View style={{ marginTop: spacing.md }}>
                   <Button title="Close this request" variant="secondary" loading={busy === 'CLOSE'} disabled={!!busy} onPress={() => Alert.alert('Close this request?', 'Providers can no longer send offers.', [
@@ -81,7 +88,7 @@ function RequestDetail() {
                 <View key={o.id} style={s.offer}>
                   <View style={s.head}>
                     <Text style={[s.offerTitle, { flex: 1 }]}>{o.title}</Text>
-                    <StatusBadge label={humanize(o.status)} tone={OFFER_STATUS_TONE[o.status] ?? 'gray'} />
+                    {can.offerExpired(o) ? <StatusBadge label="Expired" tone="gray" /> : <StatusBadge label={humanize(o.status)} tone={OFFER_STATUS_TONE[o.status] ?? 'gray'} />}
                   </View>
                   {o.seller?.name ? <Text style={s.meta}>{o.seller.name}{o.seller.verified ? ' · verified' : ''}</Text> : null}
                   {o.description ? <Text style={s.body}>{o.description}</Text> : null}
@@ -99,6 +106,7 @@ function RequestDetail() {
                       onSubmit: (notes) => offerAction.mutateAsync({ requestId: id, offerId: o.id, action: 'convert-to-booking', body: { notes: notes || undefined } }),
                     })} />
                   ) : null}
+                  {can.scheduleOffer(o) ? <Button title="Schedule trip" style={{ marginTop: spacing.sm }} disabled={!!busy} onPress={() => setScheduling(o)} /> : null}
                   {can.isOwner && r.serviceType === 'TRANSPORT' && o.status === 'ACCEPTED' && !r.requirements?._conversion ? (
                     <Text style={s.meta}>The provider now schedules the vehicle; you will be notified when the trip is booked.</Text>
                   ) : null}
@@ -108,6 +116,7 @@ function RequestDetail() {
           </>
         ) : null}
       {offering && r ? <OfferSheet request={r} onClose={() => setOffering(false)} /> : null}
+      {scheduling && r ? <ScheduleSheet request={r} offer={scheduling} onClose={() => setScheduling(null)} /> : null}
       {prompt ? <ReasonSheet prompt={prompt} onClose={() => setPrompt(null)} describeError={(e) => describeApiError(e).message} /> : null}
     </ScrollView>
   );
@@ -129,10 +138,11 @@ function OfferSheet({ request, onClose }: { request: any; onClose: () => void })
     const priceCents = toCents(price);
     if (!priceCents) return setError('Enter a price greater than zero, with at most two decimals.');
     if (validUntil && !isIsoDate(validUntil)) return setError('Use the format YYYY-MM-DD for the date.');
+    if (validUntil && validUntil < todayLocal()) return setError('The valid until date has already passed.');
     try {
       await submitOffer.mutateAsync({
         requestId: request.id,
-        data: { title: title.trim(), description: description.trim() || undefined, priceCents, currency, validUntil: validUntil || undefined },
+        data: { title: title.trim(), description: description.trim() || undefined, priceCents, currency, validUntil: validUntil ? endOfDay(validUntil) : undefined },
       });
       onClose();
     } catch (e) {
@@ -146,6 +156,39 @@ function OfferSheet({ request, onClose }: { request: any; onClose: () => void })
       <Field label="Details" value={description} onChangeText={setDescription} multiline maxLength={5000} />
       <Field label={`Price (${currency}) *`} value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
       <Field label="Valid until (YYYY-MM-DD)" keyboardType="numbers-and-punctuation" value={validUntil} onChangeText={setValidUntil} autoCapitalize="none" autoCorrect={false} />
+    </FormSheet>
+  );
+}
+
+/** The provider picks the vehicle and time; the trip then appears under Trips and the traveler is told. */
+function ScheduleSheet({ request, offer, onClose }: { request: any; offer: any; onClose: () => void }) {
+  const save = useApiAction('marketplace', 'transport', 'picker');
+  const [vehicle, setVehicle] = useState<any | null>(null);
+  const [route, setRoute] = useState<any | null>(null);
+  const [day, setDay] = useState(typeof request.dateFrom === 'string' ? momentFields(request.dateFrom).day : '');
+  const [time, setTime] = useState('');
+  const [passengers, setPassengers] = useState(String(request.travelers ?? 1));
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = () => {
+    const result = scheduleBody({ vehicle, route, day, time, passengers, notes });
+    if ('problem' in result) return setError(result.problem);
+    setError(null);
+    save.mutate({ path: `/marketplace/requests/${request.id}/offers/${offer.id}/convert-to-booking`, body: result.body }, {
+      onSuccess: () => { onClose(); Alert.alert('Trip scheduled', 'It is now in your trips, where you can add a driver.'); },
+      onError: (e) => setError(describeApiError(e).message),
+    });
+  };
+
+  return (
+    <FormSheet title="Schedule trip" cta="Schedule" busy={save.isPending} error={error} onClose={onClose} onSubmit={submit}>
+      <VehiclePicker value={vehicle} onChange={setVehicle} />
+      <RoutePicker value={route} onChange={setRoute} />
+      <Field label="Pickup day (YYYY-MM-DD)" value={day} onChangeText={setDay} keyboardType="numbers-and-punctuation" placeholder="2027-01-15" />
+      <Field label="Pickup time (24-hour)" value={time} onChangeText={setTime} keyboardType="numbers-and-punctuation" placeholder="14:30" />
+      <Field label="Passengers" value={passengers} onChangeText={setPassengers} keyboardType="number-pad" />
+      <Field label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={2000} />
     </FormSheet>
   );
 }

@@ -140,7 +140,22 @@ export class MarketplaceRequestsService {
    * holding marketplace:listing:manage while the request accepts offers (no offers shown).
    */
   async findOne(id: string, user: Principal) {
-    return (await this.attachSellers([await this.findVisible(id, user)]))[0];
+    const [request] = await this.attachSellers([await this.findVisible(id, user)]);
+    const trip = await this.bookedTrip(request, user.sub);
+    return trip ? { ...request, trip } : request;
+  }
+
+  /** When a transport offer has become a trip: the pickup as it stands now, for the two sides of it only. */
+  @SystemScoped('marketplace.offer-conversion')
+  private async bookedTrip(request: any, userId: string) {
+    const conversion = asObject(asObject(request.requirements)[CONVERSION_KEY]);
+    if (conversion.kind !== 'TRANSPORT_ASSIGNMENT') return null;
+    const provider = (request.offers ?? []).some((o: any) => o.id === conversion.offerId && o.providerId === userId);
+    if (request.travelerId !== userId && !provider) return null;
+    return this.prisma.transportAssignment.findUnique({
+      where: { id: conversion.resultId },
+      select: { scheduledAt: true, status: true, passengerCount: true, pickupLocation: true, vehicle: { select: { plateNumber: true } } },
+    });
   }
 
   private async findVisible(id: string, user: Principal) {
@@ -551,14 +566,12 @@ export class MarketplaceRequestsService {
       return created;
     });
 
-    // Notify the provider
-    await this.notifications.fire({
-      tenantId: req.tenantId,
-      recipientUserId: offer.providerId,
+    // Tell the other side: the provider schedules transport, the requester converts everything else.
+    await this.notifications.notifyUser(isRequester ? offer.providerId : req.travelerId, {
       actorUserId,
       type: 'REQUEST_OFFER_ACCEPTED',
-      title: 'Booking created from your offer',
-      body: `A booking was generated for "${req.title}".`,
+      title: isRequester ? 'Booking created from your offer' : 'Your trip is scheduled',
+      body: isRequester ? `A booking was generated for "${req.title}".` : `The pickup for "${req.title}" is set. Open the request to see when.`,
       link: `/requests/${requestId}`,
       data: { requestId, offerId, conversionResultId: result.id },
     });

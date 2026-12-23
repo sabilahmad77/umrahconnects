@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bookingHasBalance, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, draftInvoiceBody, formatMoney, listingBookingPaymentLabel, lineTotalCents, mayRateSeller, outstandingCents, providerBookingMoves, sellerLabel, sellerScore, toCents, webPages,
+  bookingHasBalance, budgetText, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, draftInvoiceBody, formatMoney, listingBookingPaymentLabel, lineTotalCents, mayRateSeller, outstandingCents, providerBookingMoves, sellerLabel, sellerScore, toCents, webPages,
 } from '../lib/pure/payments.ts';
 
 test('a marketplace booking is payable until it is paid or closed (createCheckout refusals)', () => {
@@ -114,4 +114,11 @@ test('a seller is shown with its approved organization, and with a score only on
   assert.equal(sellerScore({ rating: '4.33', ratingCount: 3 }), 4.33);
   assert.equal(sellerScore({ rating: '0', ratingCount: 0 }), null);
   assert.equal(sellerScore({ rating: null, ratingCount: 0 }), null);
+});
+
+test('a budget with one open end says so', () => {
+  assert.equal(budgetText(null, 200000, 'SAR'), 'Up to SAR 2,000');
+  assert.equal(budgetText(100000, null, 'SAR'), 'From SAR 1,000');
+  assert.equal(budgetText(100000, 200000, 'SAR'), 'SAR 1,000 – SAR 2,000');
+  assert.equal(budgetText(null, undefined), '—');
 });

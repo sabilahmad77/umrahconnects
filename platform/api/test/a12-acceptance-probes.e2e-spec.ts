@@ -959,22 +959,12 @@ describe('A12 acceptance probes', () => {
   // 9. Duplicate submits
   // ═════════════════════════════════════════════════════════════════════════
   describe('duplicate submits', () => {
-    /**
-     * DEFECT A12-1 (open). The duplicate-submit guard is client state in one tab
-     * (apps/web/lib/single-flight.ts — its own comment says so). Records that are
-     * not money have no server-side idempotency, so a determined double submit —
-     * two browser tabs, a retry, any non-browser client — still creates duplicates.
-     * This test CHARACTERISES the defect as it stands today: when the server gains
-     * an idempotency rule for /pilgrims it must be changed back to `toBe(1)`.
-     */
-    it('DEFECT A12-1: five identical pilgrim submits still create five records (no server-side idempotency)', async () => {
+    it('five identical traveler submits create one record', async () => {
       const passport = `A12DUP${uniq()}`;
       const body = { firstName: 'Double', lastName: 'Submit', passportNumber: passport };
       const results = await Promise.all([1, 2, 3, 4, 5].map(() => call(w.opA.token, 'post', '/pilgrims', body)));
-      const created = results.filter((r) => r.status < 300);
-      const stored = await ctx.prisma.pilgrim.count({ where: { tenantId: w.tenants.opA, passportNumber: passport } });
-      expect(created.length).toBe(5);
-      expect(stored, 'if this is now 1 the defect is fixed — restore the `toBe(1)` expectation').toBe(5);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409, 409, 409]);
+      expect(await ctx.prisma.pilgrim.count({ where: { tenantId: w.tenants.opA, passportNumber: passport } })).toBe(1);
     });
 
     it('a double-submitted marketplace booking and its checkout stay single', async () => {

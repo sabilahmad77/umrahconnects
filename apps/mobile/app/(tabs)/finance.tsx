@@ -10,7 +10,7 @@ import { useApiGet, useCreateInvoice, usePagedList } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
-import { isIsoDate } from '@/lib/pure/documents';
+import { humanize, isIsoDate } from '@/lib/pure/documents';
 import { countLabel } from '@/lib/pure/lists';
 import { draftInvoiceBody, formatMoney, toCents } from '@/lib/pure/payments';
 import { testId } from '@/lib/pure/test-id';
@@ -72,7 +72,7 @@ function FinanceScreen() {
                       <Text style={s.heroLabel}>Collected ({stats.data?.currency ?? 'SAR'})</Text>
                     </View>
                     <Text style={s.heroValue}>{stats.isLoading ? '…' : fmtSAR(stats.data?.paid?.amountCents)}</Text>
-                    <Text style={s.heroSub}>{countLabel(stats.data?.paid?.count, 'invoice')} paid</Text>
+                    <Text style={s.heroSub}>{countLabel(stats.data?.paid?.count, 'invoice')} paid in full</Text>
                   </View>
                   <View style={{ flexDirection: 'row', gap: spacing.md }}>
                     <Card style={{ flex: 1 }}>
@@ -170,7 +170,7 @@ function PaymentRow({ item }: { item: any }) {
       <View style={s.invHead}>
         <View style={{ flex: 1 }}>
           <Text style={s.invRef}>{formatMoney(item.amountCents, item.currency)}</Text>
-          <Text style={s.invMeta}>{item.gateway ?? '—'}{item.gatewayRef ? ` · ${item.gatewayRef}` : ''}</Text>
+          <Text style={s.invMeta}>{item.gateway ? humanize(item.gateway) : '—'}{item.gatewayRef ? ` · ${item.gatewayRef}` : ''}</Text>
         </View>
         <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={PAYMENT_STATUS_TONE[item.status] ?? 'gray'} />
       </View>

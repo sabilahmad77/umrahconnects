@@ -10,7 +10,6 @@ import { ErrorState, num, useRefresh } from '@/components/States';
 import { useApiGet } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, DASHBOARD_LABEL, displayName, hasCapability, isPendingOrganization, type ModuleKey } from '@/lib/pure/access';
-import { countLabel } from '@/lib/pure/lists';
 import { colors, fmtSAR, fontSize, page, radius, spacing } from '@/lib/theme';
 import SocialScreen from '../social';
 import { Text } from '@/components/Type';
@@ -96,7 +95,7 @@ function Dashboard() {
       { label: 'Vehicles', value: num(t?.vehicles?.total), icon: <Bus />, tint: 'purple' },
       { label: 'Available now', value: num(t?.vehicles?.available), icon: <Bus />, tint: 'green' },
       { label: 'Drivers', value: num(t?.drivers?.total), icon: <Users />, tint: 'blue' },
-      { label: 'Scheduled trips', value: num(t?.assignments?.scheduled), icon: <BookOpen />, tint: 'yellow' },
+      { label: 'Trips ahead', value: num(t?.assignments ? (t.assignments.scheduled ?? 0) + (t.assignments.confirmed ?? 0) : undefined), icon: <BookOpen />, tint: 'yellow' },
     ];
   } else if (dashboard === 'compliance') {
     const v = visas.data;
@@ -120,7 +119,7 @@ function Dashboard() {
   if (finance.data && dashboard !== 'operator') {
     const f = finance.data;
     kpis.push(
-      { label: `Collected (${countLabel(f.paid?.count, 'invoice')})`, value: fmtSAR(f.paid?.amountCents), icon: <DollarSign />, tint: 'brand' },
+      { label: 'Collected', value: fmtSAR(f.paid?.amountCents), icon: <DollarSign />, tint: 'brand' },
       { label: `Outstanding (${f.outstanding?.count ?? '—'})`, value: fmtSAR(f.outstanding?.amountCents), icon: <Wallet />, tint: 'red' },
     );
     if (dashboard === 'finance') kpis.push({ label: `Drafts (${f.draft?.count ?? '—'})`, value: fmtSAR(f.draft?.amountCents), icon: <FileCheck2 />, tint: 'yellow' });

@@ -10,7 +10,7 @@ import { ListState, num, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { countLabel, searchParam } from '@/lib/pure/lists';
 import { humanize } from '@/lib/pure/documents';
-import { seatsLeft } from '@/lib/pure/operations';
+import { licenseWarning, seatsLeft } from '@/lib/pure/operations';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { usePagedList, useTransportStats } from '@/hooks/use-api';
@@ -139,6 +139,7 @@ function VehicleCard({ item }: { item: any }) {
   );
 }
 function DriverCard({ item }: { item: any }) {
+  const license = licenseWarning(item.licenseExpiry);
   return (
     <Card>
       <View style={{ flexDirection: 'row', gap: spacing.md }}>
@@ -148,6 +149,7 @@ function DriverCard({ item }: { item: any }) {
         <View style={{ flex: 1 }}>
           <Text style={s.name}>{item.firstName} {item.lastName}</Text>
           <Text style={s.meta}>{item.licenseNumber ?? '—'} · {item.phone ?? ''}</Text>
+          {license ? <Text style={[s.meta, { color: colors.red600 }]}>{license}</Text> : null}
         </View>
         <StatusBadge label={item.status ? String(item.status).replace(/_/g, ' ') : '—'} tone={item.status === 'AVAILABLE' ? 'green' : 'gray'} />
       </View>

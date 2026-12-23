@@ -5,7 +5,7 @@
  *
  * Pure (no React Native imports) so it can be unit tested with node.
  */
-import { dayField, typedDay, typedMoment } from './dates.ts';
+import { dayField, showDay, todayLocal, typedDay, typedMoment } from './dates.ts';
 import { plainAmount, toWesternDigits } from './numbers.ts';
 import { toCents } from './payments.ts';
 
@@ -205,6 +205,27 @@ export function tripBody(d: TripDraft, trip?: any): FormResult {
   };
 }
 
+/** The trip a provider plans for a transport offer that was accepted. */
+export function scheduleBody(d: { vehicle: any | null; route: any | null; day: string; time: string; passengers: string; notes: string }): FormResult {
+  if (!d.vehicle) return { problem: 'Choose the vehicle.' };
+  const scheduledAt = typedMoment(d.day, d.time);
+  if (!scheduledAt) return { problem: 'Enter the pickup day as YYYY-MM-DD and the time as 14:30.' };
+  const passengerCount = wholeNumber(d.passengers, 1, 500);
+  if (!passengerCount) return { problem: 'Enter between 1 and 500 passengers.' };
+  if (d.vehicle.capacity && passengerCount > d.vehicle.capacity) return { problem: `Vehicle ${d.vehicle.plateNumber} seats ${d.vehicle.capacity}.` };
+  const left = d.route ? seatsLeft(d.route) : null;
+  if (left !== null && passengerCount > left) return { problem: `Only ${left} seats are left on this route.` };
+  return { body: { vehicleId: d.vehicle.id, routeId: d.route?.id, scheduledAt, passengerCount, notes: text(d.notes) || undefined } };
+}
+
+/** What to say about a driver's license, or null when nothing is wrong. The server refuses a trip after it expires. */
+export function licenseWarning(expiry?: string | null, now = Date.now()): string | null {
+  const at = new Date(expiry ?? '').getTime();
+  if (!expiry || Number.isNaN(at)) return null;
+  if (at < now) return `License expired ${showDay(expiry)}`;
+  return at - now <= 30 * 86_400_000 ? `License expires ${showDay(expiry)}` : null;
+}
+
 // ── Fleet ────────────────────────────────────────────────────────────────
 
 export const VEHICLE_TYPES: Readonly<Record<string, string>> = {
@@ -365,12 +386,14 @@ export const TRAVELER_STATUSES = [
 export interface TravelerDraft {
   firstName: string; lastName: string; firstNameAr: string; lastNameAr: string; passport: string; passportExpiry: string; birth: string; nationality: string; gender: string; phone: string; email: string; address: string; status: string; notes: string;
 }
+const BORN_LATER = 'The date of birth cannot be in the future.';
 export function travelerBody(d: TravelerDraft): FormResult {
   if (!text(d.firstName) || !text(d.lastName)) return { problem: 'Enter the first and last name.' };
   if (text(d.email) && !EMAIL.test(text(d.email))) return { problem: 'Enter a valid email address.' };
   const passportExpiry = typedDay(d.passportExpiry);
   const dateOfBirth = typedDay(d.birth);
   if (passportExpiry === null || dateOfBirth === null) return { problem: 'Enter dates as YYYY-MM-DD.' };
+  if (dateOfBirth && dateOfBirth > todayLocal()) return { problem: BORN_LATER };
   if (text(d.nationality) && !/^[A-Za-z]{2}$/.test(text(d.nationality))) return { problem: 'Use the 2-letter country code for the nationality.' };
   return {
     body: {
@@ -386,6 +409,7 @@ export function newTravelerBody(d: { firstName: string; lastName: string; passpo
   if (!text(d.firstName) || !text(d.lastName) || !text(d.passport)) return { problem: 'Enter the first name, last name and passport number.' };
   const dateOfBirth = typedDay(d.birth);
   if (dateOfBirth === null) return { problem: 'Enter the date of birth as YYYY-MM-DD.' };
+  if (dateOfBirth && dateOfBirth > todayLocal()) return { problem: BORN_LATER };
   if (text(d.nationality) && !/^[A-Za-z]{2}$/.test(text(d.nationality))) return { problem: 'Use the 2-letter country code for the nationality.' };
   if (text(d.email) && !EMAIL.test(text(d.email))) return { problem: 'Enter a valid email address.' };
   return {

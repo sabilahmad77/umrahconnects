@@ -73,6 +73,19 @@ describe('F14: offer conversion uses the hotel / transport availability checks',
       expect([trip.vehicleId, trip.passengerCount, trip.status]).toEqual([bus.id, 6, 'CONFIRMED']);
     });
 
+    it('tells the traveler when their trip is scheduled and shows them the pickup as it stands', async () => {
+      const { req, path } = await accepted('TRANSPORT', 2, w.transportA);
+      expect((await ok(w.travelerA, 'get', `/marketplace/requests/${req.id}`)).trip).toBeUndefined();
+      const trip = await ok(w.transportA, 'post', path, { vehicleId: bus.id, scheduledAt: at(30, 8) });
+      const notices = await ctx.prisma.notification.findMany({ where: { recipientId: w.travelerA.id, link: `/requests/${req.id}` } });
+      expect(notices.map((n) => n.title)).toContain('Your trip is scheduled');
+      await ok(w.transportA, 'put', `/transport/assignments/${trip.id}`, { scheduledAt: at(30, 10) });
+      for (const side of [w.travelerA, w.transportA]) {
+        const seen = (await ok(side, 'get', `/marketplace/requests/${req.id}`)).trip;
+        expect([seen.scheduledAt, seen.vehicle.plateNumber]).toEqual([at(30, 10), bus.plateNumber]);
+      }
+    });
+
     it('refuses a vehicle that is already on another trip at that time, and counts the seats it books', async () => {
       const first = await accepted('TRANSPORT', 3, w.transportA);
       await ok(w.transportA, 'post', first.path, { vehicleId: van.id, scheduledAt: at(12, 9) });

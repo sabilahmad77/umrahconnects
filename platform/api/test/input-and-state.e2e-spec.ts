@@ -102,6 +102,24 @@ describe('input checks, stored fields and concurrent changes', () => {
       expect((await ok(w.travelerA, 'get', '/social/accounts/me')).headline).toBeNull();
     });
 
+    it('refuses a birth date in the future and a passport number already in use', async () => {
+      const save = (body: object, who = w.opA) => call(who, 'post', '/pilgrims', { firstName: 'Pass', lastName: 'Port', ...body });
+      expect((await save({ dateOfBirth: '2090-01-01' })).status).toBe(400);
+      const number = `P_${uniq()}`;
+      const first = await save({ passportNumber: number, dateOfBirth: '1980-05-01' });
+      expect(first.status).toBe(201);
+      const again = await save({ passportNumber: ` ${number.toLowerCase()} ` });
+      expect(again.status).toBe(409);
+      expect(again.body.error.message).toContain('Pass Port');
+      // "_" is part of the number, not a wildcard; another organization is separate.
+      expect((await save({ passportNumber: number.replace('_', 'X') })).status).toBe(201);
+      expect((await save({ passportNumber: number }, w.opB)).status).toBe(201);
+      const other = await ok(w.opA, 'post', '/pilgrims', { firstName: 'No', lastName: 'Passport' });
+      expect((await call(w.opA, 'put', `/pilgrims/${other.id}`, { passportNumber: number })).status).toBe(409);
+      expect((await call(w.opA, 'put', `/pilgrims/${other.id}`, { dateOfBirth: '2090-01-01' })).status).toBe(400);
+      expect((await call(w.opA, 'put', `/pilgrims/${first.body.data.id}`, { passportNumber: number, notes: 'Same number' })).status).toBe(200);
+    });
+
     it('stores every traveler detail it is given and invents none', async () => {
       const bare = await ok(w.opA, 'post', '/pilgrims', { firstName: 'Only', lastName: 'Names' });
       expect(await ok(w.opA, 'get', `/pilgrims/${bare.id}`)).toMatchObject({ gender: null, nationality: null, dateOfBirth: null, country: null });
