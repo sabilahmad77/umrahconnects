@@ -10,8 +10,10 @@
  *   STUB_PORT=3203 STUB_MAIL_FILE=/tmp/mail.log node test/support/smtp-stub.mjs
  *   API: MAIL_DRIVER=smtp SMTP_HOST=127.0.0.1 SMTP_PORT=3203 SMTP_USER=any SMTP_PASS=any MAIL_FROM=…
  */
+import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import net from 'node:net';
+import process from 'node:process';
 
 const PORT = Number(process.env.STUB_PORT ?? 3203);
 const FILE = process.env.STUB_MAIL_FILE;
