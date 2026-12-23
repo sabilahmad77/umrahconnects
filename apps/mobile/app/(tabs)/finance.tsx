@@ -12,7 +12,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
 import { isIsoDate } from '@/lib/pure/documents';
 import { countLabel } from '@/lib/pure/lists';
-import { formatMoney, toCents } from '@/lib/pure/payments';
+import { draftInvoiceBody, formatMoney, toCents } from '@/lib/pure/payments';
 import { colors, fmtSAR, fontSize, page, radius, spacing } from '@/lib/theme';
 import { FormScroll, SheetBody } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';

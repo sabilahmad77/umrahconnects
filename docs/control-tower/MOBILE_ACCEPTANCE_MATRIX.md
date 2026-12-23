@@ -45,7 +45,7 @@ Branch `closure/claude-experience`, 2026-11-05. App `com.umrahconnects.mobile` 0
 
 ## Changed after the runs above (2026-12-23), not yet run on a device or simulator
 
-Checked by type check, lint, 152 unit tests and release JavaScript bundles for both platforms. "Browser" means the app's web export in Chromium against a local API.
+Checked by type check, lint, 154 unit tests and release JavaScript bundles for both platforms. "Browser" means the app's web export in Chromium against a local API.
 
 | Check | Result so far | Look for on a device |
 |---|---|---|
@@ -68,18 +68,18 @@ Checked by type check, lint, 152 unit tests and release JavaScript bundles for b
 | Session ends while in use | Browser: back to sign-in with the reason | Same |
 | Tablet | Browser at 1024 px wide: centred column | iPad and an Android tablet, portrait and landscape |
 
+**Not exercised on either platform:** visa approve, reject, cancel and status moves; ticket notes, resolve, escalate, close, reopen and assign; sending an offer; received bookings and My trips with real data; load-more; tapping a notification; opening an old version; expired-link retry.
+
+**Why Android stops here:** with other projects running on this Mac (load average 30 to 170, swap up to 24 GB), the emulator repeatedly stopped responding, and twice disk fell below 1 GB and it had to be shut down. The last attempt hung for over 11 minutes on `adb install`.
+
 ## Left on the website on purpose
 
 | Who | What |
 |---|---|
-| Everyone | Joining an organization's registration and its verification papers |
-| Travelers | Opening a trip invitation link (the email opens the website) |
+| Everyone | Registering an organization and sending its verification papers |
+| Travelers | Opening a trip invitation link (the email opens the website); a provider's public page |
 | Organizations | Members and roles, budget plans, refunds and card payments, traveler access links, hotel contracts, Tasreeh permits, report export |
 | Platform admins | All administration and moderation |
-
-**Not exercised on either platform:** visa approve, reject, cancel and status moves; ticket notes, resolve, escalate, close, reopen and assign; sending an offer; received bookings and My trips with real data; load-more; tapping a notification; opening an old version; expired-link retry.
-
-**Why Android stops here:** with other projects running on this Mac (load average 30 to 170, swap up to 24 GB), the emulator repeatedly stopped responding, and twice disk fell below 1 GB and it had to be shut down. The last attempt hung for over 11 minutes on `adb install`.
 
 ## Owner run on real devices (after the KVM API is live)
 
