@@ -9,6 +9,7 @@ function render(exception: unknown) {
   const sent: { status?: number; body?: any } = {};
   const response = {
     headersSent: false,
+    setHeader() {},
     status(code: number) {
       sent.status = code;
       return this;
@@ -73,5 +74,24 @@ describe('HttpExceptionFilter: two changes that waited for each other', () => {
       expect(status).toBe(409);
       expect(body.error.message).toContain('Nothing was saved');
     }
+  });
+});
+
+describe('HttpExceptionFilter — database unavailable', () => {
+  const known = (code: string, message = 'x') => new Prisma.PrismaClientKnownRequestError(message, { code, clientVersion: 'test' });
+
+  it.each([
+    ['unreachable', new Prisma.PrismaClientInitializationError("Can't reach database server", 'test')],
+    ['connection closed', known('P1017')],
+    ['no free connection', known('P2024')],
+    ['shutting down', known('P2010', 'Raw query failed. Code: `57P01`. Message: `terminating connection`')],
+  ])('%s is 503, to be tried again', (_name, error) => {
+    const { status, body } = render(error);
+    expect(status).toBe(503);
+    expect(body.error.code).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('a fault of ours stays 500', () => {
+    expect(render(known('P2010', 'Raw query failed. Code: `42P01`')).status).toBe(500);
   });
 });
