@@ -144,6 +144,7 @@ function People({ search }: { search: string }) {
                 </Dropdown.Portal>
               </Dropdown.Root>
             </div>
+            {p.headline && <p className="mt-2 line-clamp-1 text-xs font-medium text-gray-700">{p.headline}</p>}
             {p.bio && <p className="mt-2 line-clamp-2 text-xs text-gray-600">{p.bio}</p>}
             {(p.travelInterests ?? []).length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1">

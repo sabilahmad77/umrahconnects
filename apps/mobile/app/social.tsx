@@ -132,7 +132,7 @@ function PostList({ query, items, empty, header, footer }: {
                 <View style={s.avatar}><Text style={s.avatarTxt}>{initial(authorOf(item))}</Text></View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.name} numberOfLines={1}>{authorOf(item)}</Text>
-                  <Text style={s.meta} numberOfLines={1}>{[item?.author?.headline ?? 'Community', fmtDate(item?.createdAt), item?.editedAt ? 'edited' : null].filter(Boolean).join(' · ')}</Text>
+                  <Text style={s.meta} numberOfLines={1}>{[item?.author?.headline || 'Community', fmtDate(item?.createdAt), item?.editedAt ? 'edited' : null].filter(Boolean).join(' · ')}</Text>
                 </View>
                 <Pressable onPress={() => options(item)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Options for post by ${authorOf(item)}`}>
                   <MoreHorizontal color={colors.gray400} size={18} />

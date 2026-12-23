@@ -376,7 +376,7 @@ function PilgrimFormModal({
   const [lastName, setLastName]   = useState(initial?.lastNameEn ?? '');
   const [email, setEmail]         = useState(initial?.email ?? '');
   const [phone, setPhone]         = useState(initial?.phone ?? '');
-  const [nationality, setNationality] = useState(initial?.nationality ?? 'SA');
+  const [nationality, setNationality] = useState(initial?.nationality?.trim() ?? '');
   const [passportNumber, setPassportNumber] = useState(initial?.passportNumber ?? '');
   const [passportExpiry, setPassportExpiry] = useState(
     initial?.passportExpiry ? new Date(initial.passportExpiry).toISOString().slice(0, 10) : ''
@@ -384,24 +384,26 @@ function PilgrimFormModal({
   const [dateOfBirth, setDateOfBirth] = useState(
     initial?.dateOfBirth ? new Date(initial.dateOfBirth).toISOString().slice(0, 10) : ''
   );
-  const [gender, setGender]       = useState(initial?.gender ?? 'MALE');
+  const [gender, setGender]       = useState(initial?.gender ?? '');
   const [status, setStatus]       = useState(initial?.status ?? 'LEAD');
   const [notes, setNotes]         = useState(initial?.notes ?? '');
 
   const submit = async () => {
     if (!firstName.trim() || !lastName.trim()) return;
+    // Editing: a blank field clears the saved value. Adding: it is simply not given.
+    const blank = mode === 'edit' ? null : undefined;
     await onSubmit({
       firstName: firstName.trim(),
       lastName: lastName.trim(),
-      email: email.trim() || undefined,
-      phone: phone.trim() || undefined,
-      nationality,
-      passportNumber: passportNumber.trim() || undefined,
-      passportExpiry: passportExpiry ? new Date(passportExpiry).toISOString() : undefined,
-      dateOfBirth: dateOfBirth ? new Date(dateOfBirth).toISOString() : undefined,
-      gender,
+      email: email.trim() || blank,
+      phone: phone.trim() || blank,
+      nationality: nationality || blank,
+      passportNumber: passportNumber.trim() || blank,
+      passportExpiry: passportExpiry ? new Date(passportExpiry).toISOString() : blank,
+      dateOfBirth: dateOfBirth ? new Date(dateOfBirth).toISOString() : blank,
+      gender: gender || blank,
       status,
-      notes: notes.trim() || undefined,
+      notes: notes.trim() || blank,
     });
   };
 
@@ -427,11 +429,14 @@ function PilgrimFormModal({
           </Field>
           <Field label="Nationality">
             <Select aria-label="Nationality" value={nationality} onChange={(e) => setNationality(e.target.value)} className={inputCls}>
+              <option value="">Not given</option>
+              {nationality && !COUNTRIES.some((c) => c.code === nationality) && <option value={nationality}>{nationality}</option>}
               {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
             </Select>
           </Field>
           <Field label="Gender">
             <Select aria-label="Gender" value={gender} onChange={(e) => setGender(e.target.value)} className={inputCls}>
+              <option value="">Not given</option>
               <option value="MALE">Male</option>
               <option value="FEMALE">Female</option>
             </Select>

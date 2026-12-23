@@ -394,9 +394,8 @@ function EditTab({ p, refetch }: { p: any; refetch: () => void }) {
               await update.mutateAsync({
                 id: p.id,
                 ...form,
-                // An empty string is not a valid email; the validator only skips
-                // null/undefined, so a pilgrim with no email could never be saved.
-                email: form.email || undefined,
+                // An empty string is not a valid email; null clears it.
+                email: form.email || null,
                 passportExpiry: form.passportExpiry || null,
                 dateOfBirth: form.dateOfBirth || null,
               });

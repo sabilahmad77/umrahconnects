@@ -42,12 +42,14 @@ export default function SettingsScreen() {
   const { refreshing, onRefresh } = useRefresh({ refetch: refreshProfile }, ...(canSocial ? [account] : []));
 
   const [displayName, setDisplayName] = useState('');
+  const [headline, setHeadline] = useState('');
   const [city, setCity] = useState('');
   const [bio, setBio] = useState('');
 
   useEffect(() => {
     if (account.data) {
       setDisplayName(account.data.displayName ?? '');
+      setHeadline(account.data.headline ?? '');
       setCity(account.data.city ?? '');
       setBio(account.data.bio ?? '');
     }
@@ -57,7 +59,8 @@ export default function SettingsScreen() {
     mutationFn: async () =>
       (await apiClient.put('/social/accounts/me', {
         displayName: displayName.trim() || undefined,
-        // Sent even when empty, so a city or bio can be removed.
+        // Sent even when empty, so a headline, city or bio can be removed.
+        headline: headline.trim(),
         city: city.trim(),
         bio: bio.trim(),
       })).data?.data,
@@ -100,6 +103,7 @@ export default function SettingsScreen() {
             ) : (
               <>
                 <Field label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="Your name" maxLength={100} />
+                <Field label="Headline" value={headline} onChangeText={setHeadline} placeholder="e.g. Umrah guide" maxLength={200} />
                 <Field label="City" value={city} onChangeText={setCity} placeholder="e.g. Doha" maxLength={100} />
                 <Field label="Bio" value={bio} onChangeText={setBio} placeholder="Tell the community about yourself" multiline maxLength={2000} numberOfLines={3} style={{ minHeight: 80, textAlignVertical: 'top' }} />
                 <PrimaryButton title="Save profile" loading={save.isPending} onPress={() => save.mutate()} left={<Save color={colors.white} size={16} />} />
