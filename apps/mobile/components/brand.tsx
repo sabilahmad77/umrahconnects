@@ -1,10 +1,9 @@
 import React, { ReactNode, useState } from 'react';
-import {
-  ActivityIndicator, Image, Pressable, StyleSheet, Text, View, ViewStyle,
-} from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, View, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronLeft } from 'lucide-react-native';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 // Curated premium category photography (same set as the web marketplace) —
 // gives the photo-rich look from the reference; falls back to a branded panel.

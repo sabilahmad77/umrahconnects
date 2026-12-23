@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Inbox, Plus } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, RequireModule, useRefresh } from '@/components/States';
@@ -14,6 +14,7 @@ import { humanize, isIsoDate } from '@/lib/pure/documents';
 import { formatMoney, toCents } from '@/lib/pure/payments';
 import { countLabel } from '@/lib/pure/lists';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 export const SERVICE_TYPES = ['HOTEL', 'TRANSPORT', 'VISA', 'PACKAGE', 'GUIDE', 'CATERING', 'OTHER'] as const;
 export const REQUEST_STATUS_TONE: Record<string, any> = { OPEN: 'blue', IN_NEGOTIATION: 'yellow', FULFILLED: 'green', CLOSED: 'gray', EXPIRED: 'gray' };
@@ -163,8 +164,8 @@ function CreateRequestSheet({ onClose }: { onClose: () => void }) {
       <Field label="Details" value={description} onChangeText={setDescription} multiline maxLength={5000} />
       <Field label="City" value={city} onChangeText={setCity} maxLength={100} placeholder="Makkah" />
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        <View style={{ flex: 1 }}><Field label="From (YYYY-MM-DD)" value={dateFrom} onChangeText={setDateFrom} autoCapitalize="none" autoCorrect={false} /></View>
-        <View style={{ flex: 1 }}><Field label="To (YYYY-MM-DD)" value={dateTo} onChangeText={setDateTo} autoCapitalize="none" autoCorrect={false} /></View>
+        <View style={{ flex: 1 }}><Field label="From (YYYY-MM-DD)" keyboardType="numbers-and-punctuation" value={dateFrom} onChangeText={setDateFrom} autoCapitalize="none" autoCorrect={false} /></View>
+        <View style={{ flex: 1 }}><Field label="To (YYYY-MM-DD)" keyboardType="numbers-and-punctuation" value={dateTo} onChangeText={setDateTo} autoCapitalize="none" autoCorrect={false} /></View>
       </View>
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <View style={{ flex: 1 }}><Field label="Travelers" value={travelers} onChangeText={setTravelers} keyboardType="number-pad" /></View>

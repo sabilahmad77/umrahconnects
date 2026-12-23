@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
-import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
-  Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { MessageSquare, MoreHorizontal, Plus, Send, X } from 'lucide-react-native';
 import { GreenHeader } from '@/components/brand';
 import { ErrorState, ListState, RequireModule, useRefresh } from '@/components/States';
@@ -14,6 +11,8 @@ import {
 import { describeApiError } from '@/lib/api';
 import { BLOCKED_MESSAGE, conversationName, isBlockedError } from '@/lib/pure/moderation';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { ChatScreen, useBarInset } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 const initial = (n?: string) => (n ?? 'C').trim().slice(0, 2).toUpperCase();
 
@@ -73,6 +72,7 @@ function MessagesScreen() {
 function Thread({ conversationId, title, onBack }: { conversationId: string; title: string; onBack: () => void }) {
   const msgs = useMessages(conversationId);
   const send = useSendMessage();
+  const barInset = useBarInset();
   const [text, setText] = useState('');
   const [modTarget, setModTarget] = useState<ModerationTarget | null>(null);
   const listRef = useRef<FlatList>(null);
@@ -91,10 +91,12 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.gray50 }}>
+    <ChatScreen>
       <GreenHeader title={title} onBack={onBack} />
       <FlatList
         ref={listRef}
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm }}
         data={items}
         keyExtractor={(m, i) => String(m.id ?? i)}
@@ -119,7 +121,7 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
           <Text style={{ textAlign: 'center', color: colors.gray400, fontFamily: font.body, marginTop: 30 }}>No messages yet — say salaam 👋</Text>
         )}
       />
-      <View style={s.composer}>
+      <View style={[s.composer, { paddingBottom: spacing.sm + barInset }]}>
         <TextInput
           value={text} onChangeText={setText}
           placeholder="Type a message…" placeholderTextColor={colors.gray400} style={s.input}
@@ -129,7 +131,7 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
         </Pressable>
       </View>
       <ModerationSheet target={modTarget} onClose={() => setModTarget(null)} />
-    </KeyboardAvoidingView>
+    </ChatScreen>
   );
 }
 
@@ -158,7 +160,7 @@ function NewMessage({ onClose, onOpened }: { onClose: () => void; onOpened: (id:
           </View>
           {people.isLoading ? <ActivityIndicator color={colors.brand500} /> :
             items.length === 0 ? <Text style={{ color: colors.gray400, fontFamily: font.body }}>No one to message yet.</Text> :
-            items.map((p: any) => (
+            <ScrollView>{items.map((p: any) => (
               <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Pressable style={[s.personRow, { flex: 1 }]} onPress={() => start(p)} disabled={open.isPending}>
                   <View style={s.avatar}><Text style={s.avatarTxt}>{initial(p.displayName ?? p.name)}</Text></View>
@@ -172,7 +174,7 @@ function NewMessage({ onClose, onOpened }: { onClose: () => void; onOpened: (id:
                   </Pressable>
                 ) : null}
               </View>
-            ))}
+            ))}</ScrollView>}
         </View>
       </View>
       <ModerationSheet target={modTarget} onClose={() => setModTarget(null)} />
@@ -201,7 +203,7 @@ const s = StyleSheet.create({
   sendBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.brand500, alignItems: 'center', justifyContent: 'center' },
 
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
-  modalCard: { backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg, width: '100%', maxWidth: 420 },
+  modalCard: { backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg, width: '100%', maxWidth: 420, maxHeight: '80%' },
   modalTitle: { fontSize: fontSize.base, fontFamily: font.heading, color: colors.gray900 },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10 },
 });

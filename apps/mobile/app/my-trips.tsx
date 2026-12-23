@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Plane } from 'lucide-react-native';
 import { Card, EmptyState, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
@@ -7,6 +7,7 @@ import { useMyTrips, useUnlinkTrip } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { humanize } from '@/lib/pure/documents';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 const date = (v?: string | null) => (v ? new Date(v).toLocaleDateString() : '—');
 

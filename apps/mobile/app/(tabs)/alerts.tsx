@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import {
   BadgeCheck, Bell, CheckCheck, CheckCircle2, FileCheck2, Heart, MessageCircle, Tag, UserPlus,
 } from 'lucide-react-native';
@@ -11,6 +11,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, type ModuleKey } from '@/lib/pure/access';
 import { appRouteForLink } from '@/lib/pure/workflow';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 type Group = 'all' | 'bookings' | 'payments' | 'offers';
 

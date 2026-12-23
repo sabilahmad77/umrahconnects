@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { FolderOpen } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ErrorState, ListState, num, RequireModule, useRefresh } from '@/components/States';
@@ -10,6 +10,7 @@ import { useAllVisaDocuments, useVisaDocumentStats } from '@/hooks/use-api';
 import { openVisaDocument } from '@/lib/documents';
 import { documentMatches, humanize, VISA_DOCUMENT_STATUSES } from '@/lib/pure/documents';
 import { colors, fontSize, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 export default function VisaDocumentsRoute() {
   return <RequireModule module="compliance"><DocumentRegister /></RequireModule>;
