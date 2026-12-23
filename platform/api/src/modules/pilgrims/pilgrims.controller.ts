@@ -30,7 +30,7 @@ export class PilgrimsController {
   constructor(private readonly pilgrimsService: PilgrimsService) {}
 
   @Get('export')
-  @RequirePermissions('crm:pilgrim:read')
+  @RequirePermissions('crm:pilgrim:export')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Disposition', 'attachment; filename="umrah-connect-travelers.csv"')
