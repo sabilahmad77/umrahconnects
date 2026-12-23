@@ -170,6 +170,21 @@ describe('typed text that is not saved', () => {
     unsaved.noteChange(file);
     expect(unsaved.hasTypedText()).toBe(true);
   });
+
+  it('counts text in a panel without a form, but not a choice that takes effect at once', () => {
+    const inPanel = (text: boolean) => field('', {
+      matches: (selector: string) => selector === 'input, textarea, select' || (text && selector.startsWith('textarea')),
+      closest: (selector: string) => (selector.split(', ').includes('main') ? {} : null),
+    });
+    const sort = inPanel(false);
+    unsaved.rememberField(sort);
+    sort.value = 'newest';
+    expect(unsaved.hasTypedText()).toBe(false);
+    const note = inPanel(true);
+    unsaved.rememberField(note);
+    note.value = 'Bus leaves at 6';
+    expect(unsaved.hasTypedText()).toBe(true);
+  });
 });
 
 describe('what the API client does', () => {
