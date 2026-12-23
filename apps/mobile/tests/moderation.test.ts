@@ -37,6 +37,14 @@ test('a report without a target or with an unknown reason is not sent', () => {
 test('report titles name the thing being reported', () => {
   assert.equal(reportTitle('post'), 'Report this post');
   assert.equal(reportTitle('user'), 'Report this profile');
+  assert.notEqual(reportTitle('group_post'), reportTitle('group_comment'));
+});
+
+test('a group entry names its author by user id', () => {
+  assert.equal(reportBody('group_post', 'g1', 'spam')?.targetType, 'group_post');
+  assert.equal(blockTargetUserId({ authorId: 'user-4', authorName: 'A' }), 'user-4');
+  // Without the group shape, an author id may be a social account and is not used.
+  assert.equal(blockTargetUserId({ authorId: 'acct-4' }), null);
 });
 
 test('block uses a user id, never a social-account id', () => {

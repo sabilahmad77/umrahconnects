@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
@@ -72,12 +72,6 @@ export function useBookingStats() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Hotels
 // ─────────────────────────────────────────────────────────────────────────────
-export function useHotels(params: any = {}) {
-  return useQuery({
-    queryKey: ['hotels', params],
-    queryFn: async () => (await apiClient.get('/hotels', { params })).data?.data,
-  });
-}
 export function useHotelStats() {
   return useQuery({
     queryKey: ['hotels', 'stats'],
@@ -88,24 +82,6 @@ export function useHotelStats() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Transport
 // ─────────────────────────────────────────────────────────────────────────────
-export function useTransportVehicles() {
-  return useQuery({
-    queryKey: ['transport', 'vehicles'],
-    queryFn: async () => (await apiClient.get('/transport/vehicles')).data?.data,
-  });
-}
-export function useTransportDrivers() {
-  return useQuery({
-    queryKey: ['transport', 'drivers'],
-    queryFn: async () => (await apiClient.get('/transport/drivers')).data?.data,
-  });
-}
-export function useTransportRoutes() {
-  return useQuery({
-    queryKey: ['transport', 'routes'],
-    queryFn: async () => (await apiClient.get('/transport/routes')).data?.data,
-  });
-}
 export function useTransportStats() {
   return useQuery({
     queryKey: ['transport', 'stats'],
@@ -233,13 +209,11 @@ export function useSocialPost(id?: string) {
   });
 }
 
-export function useCreatePost() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: { content: string; visibility?: string; type?: string }) =>
-      // Backend PostType enum default is 'UPDATE'; don't pass invalid 'TEXT'
-      (await apiClient.post('/social/posts', { visibility: 'PUBLIC', type: 'UPDATE', ...vars })).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['social'] }); },
+/** Posts the signed-in person saved. */
+export function useSavedPosts() {
+  return useQuery<any[]>({
+    queryKey: ['social', 'saved'],
+    queryFn: async () => (await apiClient.get('/social/saved-posts')).data?.data,
   });
 }
 
@@ -249,32 +223,6 @@ export function useReactToPost() {
     mutationFn: async (vars: { postId: string; type?: 'LIKE' | 'LOVE' | 'SHARE' }) =>
       (await apiClient.post(`/social/posts/${vars.postId}/react`, { type: vars.type ?? 'LIKE' })).data?.data,
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['social'] }); },
-  });
-}
-
-export function usePostComments(postId?: string) {
-  return useQuery({
-    queryKey: ['social', 'post', postId, 'comments'],
-    enabled: !!postId,
-    queryFn: async () => {
-      // Backend doesn't have a dedicated /comments endpoint — the post detail returns
-      // comments inline. Fetch the post and shape the response like a list.
-      const res = await apiClient.get(`/social/posts/${postId}`);
-      const post = res.data?.data ?? res.data;
-      return { items: post?.comments ?? [] };
-    },
-  });
-}
-
-export function useAddComment() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: { postId: string; body: string }) =>
-      (await apiClient.post(`/social/posts/${vars.postId}/comments`, { body: vars.body, content: vars.body })).data?.data,
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: ['social', 'post', vars.postId, 'comments'] });
-      qc.invalidateQueries({ queryKey: ['social', 'feed'] });
-    },
   });
 }
 
@@ -439,50 +387,9 @@ export function useMarkAllRead() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Hotels — mutations
 // ─────────────────────────────────────────────────────────────────────────────
-export function useCreateHotel() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: any) => (await apiClient.post('/hotels', vars)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['hotels'] }); },
-  });
-}
-
-export function useUpdateHotel() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: { id: string; data: any }) =>
-      (await apiClient.put(`/hotels/${vars.id}`, vars.data)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['hotels'] }); },
-  });
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Transport — mutations
 // ─────────────────────────────────────────────────────────────────────────────
-export function useCreateVehicle() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: any) => (await apiClient.post('/transport/vehicles', vars)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['transport'] }); },
-  });
-}
-
-export function useCreateDriver() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: any) => (await apiClient.post('/transport/drivers', vars)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['transport'] }); },
-  });
-}
-
-export function useCreateRoute() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: any) => (await apiClient.post('/transport/routes', vars)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['transport'] }); },
-  });
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Marketplace — full
 // ─────────────────────────────────────────────────────────────────────────────
@@ -536,14 +443,6 @@ export function useSubmitOffer() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Pilgrims — mutations
 // ─────────────────────────────────────────────────────────────────────────────
-export function useCreatePilgrim() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: any) => (await apiClient.post('/pilgrims', vars)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pilgrims'] }); },
-  });
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Groups — mutations
 // ─────────────────────────────────────────────────────────────────────────────
@@ -558,14 +457,6 @@ export function useCreateGroup() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Bookings — mutations
 // ─────────────────────────────────────────────────────────────────────────────
-export function useCreateBooking() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: any) => (await apiClient.post('/bookings', vars)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['bookings'] }); },
-  });
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Finance — mutations
 // ─────────────────────────────────────────────────────────────────────────────
@@ -717,7 +608,7 @@ export function useMyListingBookings(enabled = true) {
 export function useRequestListingBooking() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (vars: { listingId: string; idempotencyKey: string; startDate?: string; endDate?: string; partySize?: number; notes?: string }) => {
+    mutationFn: async (vars: { listingId: string; idempotencyKey: string; customerName?: string; customerEmail?: string; customerPhone?: string; startDate?: string; endDate?: string; partySize?: number; notes?: string }) => {
       const { listingId, idempotencyKey, ...body } = vars;
       // The API settles a create carrying Idempotency-Key once: a retry or double tap replays the first answer.
       return (await apiClient.post(`/marketplace/listings/${listingId}/bookings`, body, { headers: { 'Idempotency-Key': idempotencyKey } })).data?.data;
@@ -731,6 +622,28 @@ export function useMarkNotificationsRead() {
   return useMutation({
     mutationFn: async (ids: string[]) => (await apiClient.patch('/notifications/read', { ids })).data?.data,
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['notifications'] }); },
+  });
+}
+
+/**
+ * One write to the API; whatever depends on it is re-read afterwards, also after a refusal,
+ * because the refusal usually means the screen was out of date.
+ */
+export function useApiAction<T = any>(...invalidates: string[]) {
+  const qc = useQueryClient();
+  // Sending the same thing again after a lost answer must not create it twice: the repeat carries the same key.
+  const attempt = useRef<{ what: string; key: string } | null>(null);
+  return useMutation({
+    mutationFn: async ({ method = 'post', path, body }: { method?: 'post' | 'put' | 'patch' | 'delete'; path: string; body?: unknown }): Promise<T> => {
+      if (method !== 'post') return (await apiClient.request({ method, url: path, data: body })).data?.data;
+      const what = `${path} ${JSON.stringify(body ?? null)}`;
+      if (attempt.current?.what !== what) attempt.current = { what, key: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}` };
+      const mine = attempt.current;
+      const res = await apiClient.post(path, body, { headers: { 'Idempotency-Key': mine.key } });
+      if (attempt.current === mine) attempt.current = null;
+      return res.data?.data;
+    },
+    onSettled: () => Promise.all(invalidates.map((key) => qc.invalidateQueries({ queryKey: [key] }))),
   });
 }
 
@@ -853,6 +766,18 @@ export function useUploadVisaDocument() {
       return data?.data;
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['compliance'] }),
+  });
+}
+
+/** Uploads one public photo and returns its address. */
+export function useUploadImage() {
+  return useMutation({
+    mutationFn: async (file: PickedFile): Promise<{ id: string; url: string }> => {
+      const body = new FormData();
+      const part = documentUploadPart(file);
+      body.append('file', { ...part, type: file.mimeType ?? part.type } as unknown as Blob);
+      return (await apiClient.post('/uploads', body, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: UPLOAD_TIMEOUT_MS })).data?.data;
+    },
   });
 }
 
