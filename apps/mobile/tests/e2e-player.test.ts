@@ -1,15 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error: the player is plain JavaScript, so that it runs without a build step
-import { inputText, parseDump } from '../e2e/player/android.mjs';
+import { androidDriver, inputText, parseDump } from '../e2e/player/android.mjs';
 // @ts-expect-error: as above
 import { parseYaml } from '../e2e/player/flow-file.mjs';
 // @ts-expect-error: as above
 import { parseTree } from '../e2e/player/ios.mjs';
 // @ts-expect-error: as above
-import { checkFlow, fill, select } from '../e2e/player/player.mjs';
+import { checkFlow, fill, playFlow, select } from '../e2e/player/player.mjs';
 
 const size = { width: 400, height: 800 };
 const node = (over: object) => ({ id: '', text: '', value: '', box: [0, 100, 100, 140], field: false, depth: 0, ...over });
@@ -57,4 +58,43 @@ test('reads an Android screen dump', () => {
 test('reads an iPhone screen', () => {
   const [n] = parseTree('{"id":"login-email","label":"Email","value":"","type":"textField","x":1,"y":2,"w":10,"h":20,"depth":3}\n');
   assert.deepEqual([n.id, n.field, n.box, n.depth], ['login-email', true, [1, 2, 11, 22], 3]);
+});
+
+test('a flow fails when the Android app closes or restarts by itself, not when the flow restarts it', async () => {
+  const sdk = mkdtempSync(join(tmpdir(), 'sdk-'));
+  const before = process.env.ANDROID_HOME;
+  try {
+    // A stand-in for adb: the app's process number is in the file "pid", and each start by the player adds one to "starts".
+    mkdirSync(join(sdk, 'platform-tools'));
+    const adb = join(sdk, 'platform-tools/adb');
+    writeFileSync(adb, `#!/bin/sh
+cd '${sdk}'
+case "$*" in
+  devices) printf 'List\\nemulator-1\\tdevice\\n';;
+  *"wm size"*) echo 'Physical size: 400x800';;
+  *"wm density"*) echo 'Physical density: 160';;
+  *monkey*) echo x >> starts; echo "10$(wc -l < starts | tr -d ' ')" > pid;;
+  *force-stop*) : > pid;;
+  *pidof*) cat pid;;
+  *"input tap"*) cat after-tap > pid;;
+  *uiautomator*) echo '<node text="Home" bounds="[0,0][90,40]" />';;
+esac
+`);
+    chmodSync(adb, 0o755);
+    process.env.ANDROID_HOME = sdk;
+    const play = async (afterTap: string, last: string) => {
+      rmSync(join(sdk, 'starts'), { force: true });
+      writeFileSync(join(sdk, 'after-tap'), afterTap);
+      const flow = join(sdk, 'flow.yaml');
+      writeFileSync(flow, `appId: x\n---\n- launchApp:\n    stopApp: true\n- launchApp:\n    stopApp: true\n- tapOn: "Home"\n${last}`);
+      await playFlow(flow, await androidDriver(), {});
+    };
+    await play('102', '- assertVisible: "Home"\n');
+    await assert.rejects(play('', '- assertNotVisible: "Trips"\n'), /closed by itself/);
+    await assert.rejects(play('555', '- assertVisible: "Home"\n'), /closed by itself/);
+    await assert.rejects(play('555', ''), /closed by itself/);
+  } finally {
+    if (before === undefined) delete process.env.ANDROID_HOME; else process.env.ANDROID_HOME = before;
+    rmSync(sdk, { recursive: true });
+  }
 });
