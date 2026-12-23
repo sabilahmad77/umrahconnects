@@ -24,6 +24,7 @@ import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { ModalFooter, ModalHeader, dateTime } from '@/components/dashboard/workflow-ui';
 import { FormField } from '@/components/hotels/hotel-form';
 import { cn } from '@/lib/utils';
+import { calendarDate } from '@/lib/dates';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -210,7 +211,7 @@ export function VisaRequestDetail({ id }: { id: string }) {
                   onChange={(e) => e.target.value && quiet('DUE', () => update.mutateAsync({ id, dueAt: new Date(`${e.target.value}T12:00:00Z`).toISOString() }), 'Due date updated')} />
                 {t.dueAt && <Button variant="quiet" type="button" className="text-xs text-gray-700 hover:underline" busy={busy === 'DUE'} onClick={() => quiet('DUE', () => update.mutateAsync({ id, dueAt: null }), 'Due date cleared')}>Clear</Button>}
               </div>
-            ) : <p {...p} className="text-sm text-gray-900">{t.dueAt ? new Date(t.dueAt).toLocaleDateString('en-GB') : 'No due date'}</p>}</FormField>
+            ) : <p {...p} className="text-sm text-gray-900">{t.dueAt ? calendarDate(t.dueAt) : 'No due date'}</p>}</FormField>
           </div>
 
           <div className="bg-white rounded-xl border border-gray-200 p-5">

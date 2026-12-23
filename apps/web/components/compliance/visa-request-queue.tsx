@@ -1,6 +1,6 @@
 'use client';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Input, ModalSurface, Textarea, Select , Button , QueryFailure } from '@/components/ui/system';
+import { EmptyState, Input, ModalSurface, Textarea, Select , Button , QueryFailure } from '@/components/ui/system';
 
 
 import { useState } from 'react';
@@ -21,6 +21,7 @@ import {
   VISA_REQUEST_PRIORITY_META, VISA_REQUEST_CATEGORIES, humanizeStatus,
 } from '@/lib/statuses';
 import { plural } from '@/components/social/social-utils';
+import { calendarDate } from '@/lib/dates';
 
 const STATUS_FILTERS = ['ALL', ...VISA_REQUEST_STATUSES] as const;
 
@@ -153,20 +154,11 @@ export function VisaRequestQueue() {
             ))}
           </div>
         ) : items.length === 0 ? (
-          <div className="py-20 text-center px-6">
-            <Inbox className="h-12 w-12 mx-auto mb-3 text-gray-200" />
-            <p className="text-sm font-semibold text-gray-700">No service requests yet</p>
-            <p className="text-xs text-gray-600 mt-1 max-w-sm mx-auto">
-              Raise a ticket when a pilgrim or operator needs something from the visa desk — a document
-              re-scan, an urgent filing, a status chase. Assign it, set a due date, and the timeline
-              records every step.
-            </p>
-            {canCreate && (
-              <Button variant="quiet" type="button" onClick={() => setShowCreate(true)} className="text-xs text-brand-500 hover:underline mt-3 inline-block">
-                Create the first request →
-              </Button>
-            )}
-          </div>
+          status !== 'ALL' || overdueOnly || q ? (
+            <EmptyState icon={Inbox} title="No service requests match this view" description="Clear the search or choose “All”." />
+          ) : <EmptyState icon={Inbox} title="No service requests yet"
+            description="Raise a ticket when a traveler or agency needs something from the visa desk: a document scanned again, an urgent filing or a status check."
+            action={canCreate ? <Button onClick={() => setShowCreate(true)}><Plus aria-hidden="true" className="h-4 w-4" /> New request</Button> : undefined} />
         ) : (
           <>
             <div role="region" aria-label="Scrollable records" tabIndex={0} className="max-w-full overflow-x-auto"><table className="w-full">
@@ -209,7 +201,7 @@ export function VisaRequestQueue() {
                       <td className="px-5 py-3.5 hidden lg:table-cell">
                         {t.dueAt ? (
                           <span className={cn('text-sm', t.isOverdue ? 'text-red-600 font-semibold' : 'text-gray-600')}>
-                            {new Date(t.dueAt).toLocaleDateString()}
+                            {calendarDate(t.dueAt)}
                             {t.isOverdue && ' · overdue'}
                           </span>
                         ) : <span className="text-sm text-gray-600">—</span>}
@@ -223,8 +215,8 @@ export function VisaRequestQueue() {
               <div className="flex items-center justify-between px-5 py-3 border-t border-gray-200">
                 <p className="text-xs text-gray-600">Page {page} of {totalPages} · {plural(total, 'result')}</p>
                 <div className="flex gap-1.5">
-                  <Button variant="quiet" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Prev</Button>
-                  <Button variant="quiet" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Next</Button>
+                  <Button variant="secondary" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1}>Prev</Button>
+                  <Button variant="secondary" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages}>Next</Button>
                 </div>
               </div>
             )}
@@ -378,7 +370,7 @@ function NewRequestModal({
         </div>
 
         <div className="flex justify-end gap-2 mt-5">
-          <Button variant="quiet" type="button" onClick={onClose} disabled={pending} className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 disabled:opacity-50">Cancel</Button>
+          <Button variant="secondary" type="button" onClick={onClose} disabled={pending}>Cancel</Button>
           <Button type="button" onClick={submit} busy={pending}>
             {!pending && <CheckCircle2 className="h-3.5 w-3.5" />} Create request
           </Button>

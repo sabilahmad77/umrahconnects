@@ -24,6 +24,7 @@ import {
 } from '@/hooks/use-marketplace-requests';
 import { formatMoney, toCents } from '@/components/marketplace/listing-rules';
 import { OfferSeller, REQUEST_STATUS_META, SERVICE_TYPE_META } from './requests-view';
+import { calendarDate, momentDate } from '@/lib/dates';
 
 const OFFER_STATUS_META: Record<string, { label: string; color: string }> = {
   PENDING: { label: 'Pending', color: 'bg-yellow-50 text-yellow-700' },
@@ -62,8 +63,8 @@ function DetailsCard({ r }: { r: any }) {
       <dl className="grid grid-cols-2 gap-3 border-t border-gray-50 pt-2 text-sm">
         <Field label="City" value={r.city ? <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-gray-600" aria-hidden="true" /> {r.city}</span> : null} />
         <Field label="Travelers" value={r.travelers != null ? String(r.travelers) : null} />
-        <Field label="From" value={r.dateFrom ? <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-gray-600" aria-hidden="true" />{new Date(r.dateFrom).toLocaleDateString()}</span> : null} />
-        <Field label="To" value={r.dateTo ? <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-gray-600" aria-hidden="true" />{new Date(r.dateTo).toLocaleDateString()}</span> : null} />
+        <Field label="From" value={r.dateFrom ? <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-gray-600" aria-hidden="true" />{calendarDate(r.dateFrom)}</span> : null} />
+        <Field label="To" value={r.dateTo ? <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-gray-600" aria-hidden="true" />{calendarDate(r.dateTo)}</span> : null} />
         <Field
           label="Budget"
           full
@@ -76,7 +77,7 @@ function DetailsCard({ r }: { r: any }) {
             ) : null
           }
         />
-        <Field label="Posted" value={r.createdAt ? new Date(r.createdAt).toLocaleDateString() : null} />
+        <Field label="Posted" value={r.createdAt ? momentDate(r.createdAt) : null} />
       </dl>
       {requirements.length > 0 && (
         <dl className="grid grid-cols-2 gap-2 border-t border-gray-50 pt-3 text-xs">
@@ -96,7 +97,7 @@ function DetailsCard({ r }: { r: any }) {
       )}
       {conversion && (
         <p className="rounded-lg bg-saudi-50 p-3 text-xs text-saudi-700">
-          Converted into a {String(conversion.kind).replace(/_/g, ' ').toLowerCase()} on {new Date(conversion.at).toLocaleDateString()}.
+          Converted into a {String(conversion.kind).replace(/_/g, ' ').toLowerCase()} on {momentDate(conversion.at)}.
         </p>
       )}
     </div>
@@ -247,7 +248,7 @@ function OfferCard({ request, offer, viewerId, isOwner, accepting }: { request: 
             <span className="inline-flex items-center gap-1 text-sm font-bold text-brand-700">
               <Wallet className="h-3.5 w-3.5" aria-hidden="true" /> {formatMoney(offer.priceCents, offer.currency ?? request.currency)}
             </span>
-            {offer.validUntil && <span>Valid until {new Date(offer.validUntil).toLocaleDateString()}</span>}
+            {offer.validUntil && <span>Valid until {momentDate(offer.validUntil)}</span>}
           </div>
         </div>
         <span className={cn('shrink-0 rounded-full px-2 py-1 text-xs font-bold', status.color)}>{status.label}</span>

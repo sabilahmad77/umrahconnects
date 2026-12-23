@@ -101,12 +101,11 @@ function CommentComposer({
         className="min-h-0 flex-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs outline-none transition-colors focus:border-brand-300"
       />
       <Button
-        variant="quiet"
+       
         aria-label={parentId ? 'Post reply' : 'Post comment'}
         onClick={submit}
         disabled={!text.trim()}
         busy={add.isPending}
-        className="rounded-xl bg-brand-500 p-2 text-white hover:bg-brand-600 disabled:opacity-50"
       >
         {!add.isPending && <Send aria-hidden="true" className="h-3.5 w-3.5" />}
       </Button>

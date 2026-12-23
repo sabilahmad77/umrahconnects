@@ -80,7 +80,7 @@ export function EmailVerificationNotice() {
     <div className="mb-6 space-y-3">
       <Alert tone="info" title="Confirm your email address">
         <p>
-          We sent a confirmation link to <strong>{user?.email}</strong>. Confirming it is required before you can register an organization.
+          We sent a confirmation link to <strong>{user?.email}</strong>. You need a confirmed address to accept a trip invitation or register an organization.
         </p>
         <div className="mt-3 flex flex-wrap gap-3">
           <Button variant="secondary" busy={busy} disabled={secondsLeft > 0} onClick={resend}>

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { Building2, Inbox, Plus, Store } from 'lucide-react';
-import { Badge, Button, Input, LoadingState, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
+import { Badge, Button, EmptyState, Input, LoadingState, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useAuthContext } from '@/components/providers/auth-provider';
 import {
@@ -23,6 +23,8 @@ import {
 import { cn } from '@/lib/utils';
 import { ListingForm, type ListingIntent } from './listing-form';
 import { formatMoney, isTakenDown, listingPriceLabel, listingTransitions, sellerLabel, STATUS_LABEL, toCents, TRANSITION_LABEL } from './listing-rules';
+import { calendarDate, momentDate } from '@/lib/dates';
+import { plural } from '@/components/social/social-utils';
 
 const VENDOR_TYPES = [
   { value: 'HOTEL', label: 'Hotel' },
@@ -309,8 +311,17 @@ export function SellerWorkspace({ canManage }: { canManage: boolean }) {
       ) : listings.isLoading ? (
         <LoadingState label="Loading your listings…" />
       ) : items.length === 0 ? (
-        <div className="rounded-xl border border-gray-200 bg-white py-12 text-center text-sm text-gray-600">
-          {status || search ? 'No listings match this filter.' : 'You have not created any listings yet.'}
+        <div className="rounded-xl border border-gray-200 bg-white">
+          {status || search ? (
+            <EmptyState icon={Store} title="No listings match this filter" description="Clear the search or choose “All”." />
+          ) : (
+            <EmptyState
+              icon={Store}
+              title="You have not created any listings yet"
+              description="A listing is what travelers find and book: a room, a transfer, a visa service. It stays a draft until you publish it."
+              action={canManage ? <Button onClick={() => setCreating(true)}><Plus aria-hidden="true" className="h-4 w-4" /> New listing</Button> : undefined}
+            />
+          )}
         </div>
       ) : (
         <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white" aria-label="My listings">
@@ -341,7 +352,7 @@ export function SellerWorkspace({ canManage }: { canManage: boolean }) {
                   <p className="mt-0.5 text-xs text-red-700">Reason: {l.moderationReason}</p>
                 )}
                 <p className="mt-0.5 text-xs text-gray-600">
-                  {listingPriceLabel(l)} · {l.vendor?.name} · {l._count?.inquiries ?? 0} inquiries · {l._count?.bookings ?? 0} bookings · {l._count?.quotes ?? 0} quotes
+                  {listingPriceLabel(l)} · {l.vendor?.name} · {plural(l._count?.inquiries ?? 0, 'inquiry', 'inquiries')} · {plural(l._count?.bookings ?? 0, 'booking')} · {l._count?.quotes ?? 0} quotes
                 </p>
               </div>
               {canManage && <ListingStatusActions listing={l} onDone={() => listings.refetch()} />}
@@ -469,7 +480,7 @@ export function QuotesPanel() {
                 {q.offeredPriceCents != null && (
                   <p className="mt-2 text-sm font-semibold text-gray-900">
                     Offered {formatMoney(q.offeredPriceCents, q.currency)}
-                    {q.validUntil && <span className="font-normal text-gray-600"> · valid until {new Date(q.validUntil).toLocaleDateString()}</span>}
+                    {q.validUntil && <span className="font-normal text-gray-600"> · valid until {momentDate(q.validUntil)}</span>}
                   </p>
                 )}
                 {q.notes && <p className="mt-1 text-xs text-gray-600">{q.notes}</p>}
@@ -497,9 +508,7 @@ export function QuotesPanel() {
         ) : incoming.isLoading ? (
           <LoadingState />
         ) : !incoming.data?.length ? (
-          <p className="flex flex-col items-center gap-2 p-6 text-center text-sm text-gray-600">
-            <Inbox className="h-6 w-6 text-gray-400" aria-hidden="true" /> No quote requests yet.
-          </p>
+          <EmptyState title="No quote requests yet" description="When a traveler asks for a price on one of your listings, you answer here." />
         ) : (
           <ul className="divide-y divide-gray-100">
             {incoming.data.map((q: any) => (
@@ -507,7 +516,7 @@ export function QuotesPanel() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-semibold text-gray-900">{q.requesterName ?? 'An organization'}</p>
-                    <p className="text-xs text-gray-600">for {q.listing?.name ?? 'a listing'} · {new Date(q.requestedAt).toLocaleDateString()}</p>
+                    <p className="text-xs text-gray-600">for {q.listing?.name ?? 'a listing'} · {momentDate(q.requestedAt)}</p>
                   </div>
                   <Badge tone={q.status === 'ACCEPTED' ? 'success' : q.status === 'REJECTED' ? 'danger' : q.status === 'OFFERED' ? 'warning' : 'neutral'}>{q.status}</Badge>
                 </div>

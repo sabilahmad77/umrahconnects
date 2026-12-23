@@ -1,10 +1,11 @@
 'use client';
-import { Button , QueryFailure } from '@/components/ui/system';
+import { Button, EmptyState, QueryFailure } from '@/components/ui/system';
 
 import Link from 'next/link';
 import { Send, RefreshCw, AlertCircle, Loader2, Inbox, MapPin, Calendar, Users, Wallet, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useOpenRequests } from '@/hooks/use-platform';
+import { calendarDate } from '@/lib/dates';
 
 /**
  * Visa service requests — marketplace requests of type VISA that the agency
@@ -35,10 +36,9 @@ export function VisaRequestsView() {
           <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2" /> Loading…
         </div>
       ) : items.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 py-16 text-center">
-          <Inbox className="h-12 w-12 mx-auto mb-3 text-gray-200" />
-          <p className="text-sm text-gray-600">No open visa service requests right now</p>
-          <Link href="/marketplace" className="text-xs text-brand-500 hover:underline mt-2 inline-block">Browse the marketplace →</Link>
+        <div className="rounded-xl border border-gray-200 bg-white">
+          <EmptyState icon={Inbox} title="No open visa requests right now" description="When a traveler or agency asks for a visa service, you can send an offer from here."
+            action={<Link href="/marketplace" className="uc-button uc-button-primary">Browse the marketplace</Link>} />
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -57,7 +57,7 @@ export function VisaRequestsView() {
               <div className="grid grid-cols-2 gap-2 text-xs text-gray-600">
                 {r.city && <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" /> {r.city}</span>}
                 {r.travelers && <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" /> {r.travelers} traveler(s)</span>}
-                {r.dateFrom && <span className="inline-flex items-center gap-1"><Calendar className="h-3 w-3" /> {new Date(r.dateFrom).toLocaleDateString()}</span>}
+                {r.dateFrom && <span className="inline-flex items-center gap-1"><Calendar className="h-3 w-3" /> {calendarDate(r.dateFrom)}</span>}
                 {r.budgetMaxCents != null && (
                   <span className="inline-flex items-center gap-1"><Wallet className="h-3 w-3" /> up to {r.currency} {(Number(r.budgetMaxCents) / 100).toLocaleString()}</span>
                 )}

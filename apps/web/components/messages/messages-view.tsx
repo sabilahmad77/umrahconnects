@@ -12,6 +12,7 @@ import { useDiscoverPeople } from '@/hooks/use-social';
 import { formatTimeAgo, initialsOf } from '@/components/social/social-utils';
 import { useSafetyActions } from '@/components/social/safety-actions';
 import { BLOCKED_MESSAGE, isBlockedRefusal, sendFailureMessage } from '@/lib/safety';
+import { momentDateTime } from '@/lib/dates';
 
 export function MessagesView() {
   const router = useRouter();
@@ -34,9 +35,8 @@ export function MessagesView() {
           <p className="mt-0.5 text-sm text-gray-600">Private conversations with people on Umrah Connect.</p>
         </div>
         <Button
-          variant="quiet"
+         
           onClick={() => setComposeOpen(true)}
-          className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm text-white shadow-sm transition-colors hover:bg-brand-600"
         >
           <Plus aria-hidden="true" className="h-4 w-4" /> New message
         </Button>
@@ -269,7 +269,7 @@ function ChatPane({ conversationId, title, otherUserId }: { conversationId: stri
                 {m.body}
               </div>
               <p className="mt-0.5 flex items-center gap-2 px-1 text-[11px] text-gray-600">
-                {new Date(m.createdAt).toLocaleString()}
+                {momentDateTime(m.createdAt)}
                 {!m.isMine && (
                   <button
                     type="button"
@@ -307,11 +307,10 @@ function ChatPane({ conversationId, title, otherUserId }: { conversationId: stri
           className="flex-1 rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-brand-400"
         />
         <Button
-          variant="quiet"
+         
           onClick={submit}
           disabled={!text.trim()}
           busy={send.isPending}
-          className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm text-white disabled:opacity-50"
         >
           {!send.isPending && <Send aria-hidden="true" className="h-4 w-4" />} Send
         </Button>

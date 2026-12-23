@@ -25,7 +25,7 @@ describe('platform bookings page', () => {
   it('names the organization, links to it and shows amounts in the booking currency', () => {
     const html = renderToStaticMarkup(<AdminBookingsView />);
     expect(html).toContain('href="/admin-tenants/t1"');
-    for (const text of ['UC-2026-00001', 'Winter Umrah', 'USD 1,500.50', 'USD 500.00', 'Partially Paid', '05/01/2027 – 15/01/2027']) expect(html).toContain(text);
+    for (const text of ['UC-2026-00001', 'Winter Umrah', 'USD 1,500.50', 'USD 500.00', 'Partially Paid', '5 Jan 2027 – 15 Jan 2027']) expect(html).toContain(text);
   });
 
   it('keeps currencies apart in the money totals', () => {
