@@ -39,7 +39,7 @@
   },
   "production": {
     "web": "Vercel (auto-deploys from main)",
-    "api": "Hostinger KVM 8 via infrastructure/kvm/scripts/deploy.sh"
+    "api": "Hostinger KVM 2 via infrastructure/kvm/scripts/deploy.sh"
   },
   "controlTower": "docs/control-tower",
   "verifyCommand": "scripts/verify-workspace.sh"

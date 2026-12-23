@@ -10,14 +10,14 @@ is finished and verified. Updated for the web integration closure loop.
 > the ordered steps with their verification commands are in
 > `PROVIDER_ACTIVATION_CHECKLIST.md`.
 
-> **Render is not used. Backend = Hostinger KVM 8** (2026-10-08). The owner deletes the Render account
+> **Render is not used. Backend = Hostinger KVM 2** (2026-10-08). The owner deletes the Render account
 > (no dependency, no data); that one action closes BLK-09 and BLK-13.
 
 | ID | Blocks | Owner | What is needed | Register row |
 |---|---|---|---|---|
 | BLK-14 | **Production mobile security and authentication** | Claude/mobile owner + release owner | Remove the real seeded-administrator credential/demo path; rotate/delete that account; replace AsyncStorage/body-token refresh with a secure, same-origin production contract; remove public API override/tunnel fallback; verify signed iOS and Android builds. See `CLAUDE_INTERFACE_FINDINGS.md`. | New closure P1 |
 | BLK-09 | **Credential exposure — act first** | Repository owner | Delete the Render account (or at least revoke its API key): the key exposed in pushed history was still active (200) on 2026-10-01. The GitHub token from the same file is already invalid (401). | W40.L (and S23) |
-| BLK-01 | Production API, launch | Platform owner | Hostinger KVM 8 host + SSH, DNS `api.umrahconnect.io`, authorization for a deployment loop | I06, N-DEP-1 |
+| BLK-01 | Production API, launch | Platform owner | Hostinger KVM 2 host + SSH, DNS `api.umrahconnect.io`, authorization for a deployment loop | I06, N-DEP-1 |
 | BLK-02 | Durable document/media storage | Platform owner | Cloudflare R2 buckets + scoped token (verified locally against MinIO only) | O03 |
 | BLK-03 | Verification and reset email | Platform owner | SMTP mailbox + SPF/DKIM/DMARC (verified locally through the log driver and Mailpit only) | A13 |
 | BLK-04 | Card payments | Platform owner | Stripe test keys and webhook endpoint, then live activation (verified locally against stripe-mock and the sandbox only) | T04, N-PRV-1 |
