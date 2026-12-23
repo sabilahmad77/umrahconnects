@@ -11,7 +11,10 @@ export function assertBookingOpen(status: string) {
   }
 }
 
-/** Gives back the place a booking held in its group, if any; the count never goes below zero. */
+/** A cancelled booking (or one refunded after it was cancelled) has already given its place back. */
+const RELEASED_BOOKING_STATUSES = ['CANCELLED', 'REFUNDED'];
+
+/** Gives back the place a booking held in a group; the counter never goes below zero. */
 export async function releaseGroupPlace(tx: Prisma.TransactionClient, tenantId: string, groupId: string | null) {
   if (!groupId) return;
   await tx.tripGroup.updateMany({
@@ -35,8 +38,7 @@ export async function moveBookingToGroup(prisma: PrismaClient, tenantId: string,
     if (booking.groupId === groupId) return booking;
     // A closed booking may still be taken out of a group, never put in one.
     if (groupId) assertBookingOpen(booking.status);
-    // Cancelling the booking already gave its place back.
-    if (!['CANCELLED', 'REFUNDED'].includes(booking.status)) await releaseGroupPlace(tx, tenantId, booking.groupId);
+    if (!RELEASED_BOOKING_STATUSES.includes(booking.status)) await releaseGroupPlace(tx, tenantId, booking.groupId);
     if (groupId) await tx.tripGroup.update({ where: { id: groupId }, data: { enrolledCount: { increment: 1 } } });
     return tx.booking.update({ where: { id: bookingId }, data: { groupId } });
   });
