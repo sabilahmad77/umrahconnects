@@ -5,6 +5,9 @@
  *
  * Pure (no React Native imports) so it can be unit tested with node.
  */
+import { dayRange } from './dates.ts';
+import { formatMoney } from './payments.ts';
+
 export interface VisaCaps {
   canSubmit: boolean;
   canManage: boolean;
@@ -89,6 +92,20 @@ export function requestActions(r: MarketplaceRequestLike, viewer: { id?: string 
     scheduleOffer: (offer: { status?: string; providerId?: string | null }) =>
       !!viewer.canScheduleTrips && !converted && r.serviceType === 'TRANSPORT' && offer.status === 'ACCEPTED' && !!viewer.id && offer.providerId === viewer.id,
   };
+}
+
+/** What the traveler agrees to when accepting an offer: who sells it, for how much and for which dates. */
+export function acceptOfferSummary(
+  offer: { title?: string | null; priceCents?: number | null; currency?: string | null; seller?: { name?: string | null } | null },
+  request: { currency?: string | null; serviceType?: string | null; dateFrom?: string | null; dateTo?: string | null },
+): string {
+  return [
+    offer.title,
+    `Seller: ${offer.seller?.name || 'not named'}`,
+    `Price: ${formatMoney(offer.priceCents, offer.currency ?? request.currency)}`,
+    `Dates: ${dayRange(request.dateFrom, request.dateTo) || 'not set'}`,
+    `\nThe other offers on this request are declined. ${request.serviceType === 'TRANSPORT' ? 'The seller then schedules your trip.' : 'You can then create the booking here.'}`,
+  ].filter(Boolean).join('\n');
 }
 
 /**

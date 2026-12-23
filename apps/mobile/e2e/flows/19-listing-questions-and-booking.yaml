@@ -1,0 +1,201 @@
+appId: com.umrahconnects.mobile
+name: A listing: price, question, booking, completion and rating
+tags:
+  - smoke
+  - market
+env:
+  TITLE: "E2E room ${MAESTRO_RUN}"
+  ASK: "Is breakfast included ${MAESTRO_RUN}"
+  REPLY: "Yes, from six ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_HOTEL_A_EMAIL}"
+      PASSWORD: "${MAESTRO_HOTEL_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-my-listings-and-quotes"
+- extendedWaitUntil:
+    visible:
+      id: button-new-listing
+    timeout: 30000
+- tapOn:
+    id: button-new-listing
+# A price of zero is refused; an empty price means "on request".
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-title"
+      TEXT: "${TITLE}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-price-in-sar"
+      TEXT: "0"
+- runFlow:
+    file: ../steps/refused.yaml
+    env:
+      REASON: "Enter a price above zero.*"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-price-in-sar"
+      TEXT: "400"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-city"
+      TEXT: "Makkah"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible:
+      id: button-publish
+    timeout: 30000
+- tapOn:
+    id: button-publish
+- extendedWaitUntil:
+    visible:
+      id: button-unpublish
+    timeout: 30000
+# A traveler finds it, asks a question and requests a booking.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- tapOn:
+    id: tab-marketplace
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${TITLE}"
+- scrollUntilVisible:
+    element: "Send an inquiry"
+    timeout: 30000
+- tapOn: "Send an inquiry"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-your-question"
+      TEXT: "${ASK}"
+      MULTILINE: "yes"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "The seller can answer.*"
+      BUTTON: "OK"
+- scrollUntilVisible:
+    element: "Request a booking"
+    timeout: 30000
+- tapOn: "Request a booking"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-number-of-people"
+      TEXT: "2"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-start-date"
+      TEXT: "${MAESTRO_START}"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Total: SAR 800.*"
+      BUTTON: "OK"
+# The seller answers and moves the booking on.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_HOTEL_A_EMAIL}"
+      PASSWORD: "${MAESTRO_HOTEL_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-my-listings-and-quotes"
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${TITLE}"
+- scrollUntilVisible:
+    element: "${ASK}"
+    timeout: 30000
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-record-answer"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-answer"
+      TEXT: "${REPLY}"
+      MULTILINE: "yes"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "Your answer: ${REPLY}"
+    timeout: 30000
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-bookings-received"
+- runFlow:
+    file: ../steps/find.yaml
+    env:
+      NAME: "${TITLE}"
+- tapOn: "Confirm"
+- extendedWaitUntil:
+    visible: "Confirmed.*"
+    timeout: 30000
+- tapOn: "Mark completed"
+- extendedWaitUntil:
+    visible: "Completed"
+    timeout: 30000
+# The traveler sees it completed and rates it once; a second time changes the same rating.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-my-bookings"
+- extendedWaitUntil:
+    visible: "${TITLE}"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "COMPLETED"
+    timeout: 30000
+- tapOn:
+    text: "Rate the seller"
+    below: "${TITLE}"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: sheet-submit
+    timeout: 30000
+- runFlow:
+    file: ../steps/refused.yaml
+    env:
+      REASON: "Choose a score.*"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "option-how-was-this-booking-5"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-my-bookings"
+- extendedWaitUntil:
+    visible: "${TITLE}"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Your rating: 5 of 5.*"
+    timeout: 30000

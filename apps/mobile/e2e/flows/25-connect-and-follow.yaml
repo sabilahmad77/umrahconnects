@@ -1,0 +1,154 @@
+appId: com.umrahconnects.mobile
+name: Two travelers connect, and one follows the other
+tags:
+  - social
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- runFlow: ../steps/unblock-everyone.yaml
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-connections"
+- extendedWaitUntil:
+    visible: "My connections"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 4000
+# An earlier run that stopped half way can have left a request or a connection.
+- runFlow:
+    when:
+      visible: "Withdraw request to Bilal Hamid"
+    commands:
+      - tapOn: "Withdraw request to Bilal Hamid"
+      - extendedWaitUntil:
+          notVisible: "Withdraw request to Bilal Hamid"
+          timeout: 30000
+- runFlow:
+    when:
+      visible: "Remove Bilal Hamid"
+    commands:
+      - tapOn: "Remove Bilal Hamid"
+      - runFlow:
+          file: ../steps/answer.yaml
+          env:
+            QUESTION: "You can send a new request later.*"
+            BUTTON: "Remove"
+      - extendedWaitUntil:
+          notVisible: "Remove Bilal Hamid"
+          timeout: 30000
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "search"
+      TEXT: "Bilal"
+- scrollUntilVisible:
+    element: "Connect with Bilal Hamid"
+    timeout: 30000
+- tapOn: "Connect with Bilal Hamid"
+- scrollUntilVisible:
+    element: "Withdraw request to Bilal Hamid"
+    direction: UP
+    timeout: 30000
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_B_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_B_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-connections"
+- scrollUntilVisible:
+    element: "Accept Amina Rahman"
+    timeout: 30000
+- tapOn: "Accept Amina Rahman"
+- scrollUntilVisible:
+    element: "Remove Amina Rahman"
+    timeout: 30000
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-connections"
+- scrollUntilVisible:
+    element: "Remove Amina Rahman"
+    timeout: 30000
+- assertNotVisible:
+    id: button-accept
+# Following stays after a restart too.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-social-hub"
+- extendedWaitUntil:
+    visible:
+      id: tab-following
+    timeout: 30000
+- tapOn:
+    id: tab-following
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "search"
+      TEXT: "Bilal"
+- extendedWaitUntil:
+    visible: "(Unf|F)ollow Bilal Hamid"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Unfollow Bilal Hamid"
+    commands:
+      - tapOn: "Unfollow Bilal Hamid"
+- extendedWaitUntil:
+    visible: "Follow Bilal Hamid"
+    timeout: 30000
+- tapOn: "Follow Bilal Hamid"
+- extendedWaitUntil:
+    visible: "Unfollow Bilal Hamid"
+    timeout: 30000
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-social-hub"
+- extendedWaitUntil:
+    visible:
+      id: tab-following
+    timeout: 30000
+- tapOn:
+    id: tab-following
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "search"
+      TEXT: "Bilal"
+- extendedWaitUntil:
+    visible: "Unfollow Bilal Hamid"
+    timeout: 30000
+- tapOn: "Unfollow Bilal Hamid"
+- extendedWaitUntil:
+    visible: "Follow Bilal Hamid"
+    timeout: 30000
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-connections"
+- scrollUntilVisible:
+    element: "Remove Bilal Hamid"
+    timeout: 30000
+- tapOn: "Remove Bilal Hamid"
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "You can send a new request later.*"
+      BUTTON: "Remove"
+- extendedWaitUntil:
+    notVisible: "Remove Bilal Hamid"
+    timeout: 30000

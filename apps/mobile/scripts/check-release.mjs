@@ -3,6 +3,7 @@
 //   npm run release:check -- path/to/app-release.aab
 //   npm run release:check -- path/to/UmrahConnect.xcarchive   (on a Mac)
 // It only reads the file. Exit code 1 means: do not upload it.
+import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';

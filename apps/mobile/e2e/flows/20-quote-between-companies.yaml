@@ -1,0 +1,152 @@
+appId: com.umrahconnects.mobile
+name: A company asks for a quote, gets one price and accepts it
+tags:
+  - market
+env:
+  TITLE: "E2E group rooms ${MAESTRO_RUN}"
+  NEED: "Forty rooms ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_HOTEL_A_EMAIL}"
+      PASSWORD: "${MAESTRO_HOTEL_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-my-listings-and-quotes"
+- extendedWaitUntil:
+    visible:
+      id: button-new-listing
+    timeout: 30000
+- tapOn:
+    id: button-new-listing
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-title"
+      TEXT: "${TITLE}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-city"
+      TEXT: "Makkah"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible:
+      id: button-publish
+    timeout: 30000
+- tapOn:
+    id: button-publish
+- extendedWaitUntil:
+    visible:
+      id: button-unpublish
+    timeout: 30000
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_ADMIN_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_ADMIN_A_PASSWORD}"
+- tapOn:
+    id: tab-marketplace
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${TITLE}"
+- scrollUntilVisible:
+    element: "The seller confirms this price.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Request a quote"
+    timeout: 30000
+- tapOn: "Request a quote"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-number-of-people"
+      TEXT: "40"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-what-you-need"
+      TEXT: "${NEED}"
+      MULTILINE: "yes"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Follow it under.*"
+      BUTTON: "OK"
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_HOTEL_A_EMAIL}"
+      PASSWORD: "${MAESTRO_HOTEL_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-my-listings-and-quotes"
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${TITLE}"
+- extendedWaitUntil:
+    visible:
+      id: tab-quotes
+    timeout: 30000
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "tab-quotes"
+- scrollUntilVisible:
+    element: "${NEED}"
+    timeout: 30000
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-send-a-price"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-price-in-sar"
+      TEXT: "32000"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-valid-until"
+      TEXT: "${MAESTRO_START}"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "Your price: SAR 32,000"
+    timeout: 30000
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_ADMIN_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_ADMIN_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-my-listings-and-quotes"
+- extendedWaitUntil:
+    visible:
+      id: tab-requested
+    timeout: 30000
+- tapOn:
+    id: tab-requested
+- extendedWaitUntil:
+    visible: "${TITLE}"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Offered: SAR 32,000"
+    timeout: 30000
+- assertNotVisible:
+    text: "${TITLE}"
+    index: 1
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-accept"
+- extendedWaitUntil:
+    visible: "Accepted"
+    timeout: 30000

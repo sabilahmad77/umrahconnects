@@ -49,7 +49,7 @@ Checked by type check, lint, 154 unit tests and release JavaScript bundles for b
 
 | Check | Result so far | Look for on a device |
 |---|---|---|
-| Repeatable device tests (`apps/mobile/e2e`, `npm run e2e -- android` or `ios`) | Browser stand-in only. NOT RUN on an emulator, simulator or phone | All 15 flows pass on both platforms; record the build and the date here |
+| Repeatable device tests (`apps/mobile/e2e`, `npm run e2e -- android` or `ios`) | Browser stand-in only. NOT RUN on an emulator, simulator or phone | All 27 flows pass on both platforms; record the build and the date here |
 | Social "Following" and "Groups" | Browser: following feed, follow and unfollow, accept and decline an invitation, join. Leave NOT RUN | All of them, plus a full group |
 | Report in a conversation | Browser: a message and a person, both stored by the API | Same |
 | Sign-in refusals | Browser: a locked account shows its reason after the right password; a wrong password never does | Same |
@@ -70,9 +70,41 @@ Checked by type check, lint, 154 unit tests and release JavaScript bundles for b
 | Session ends while in use | Browser: back to sign-in with the reason | Same |
 | Tablet | Browser at 1024 px wide: centred column | iPad and an Android tablet, portrait and landscape |
 
-**Not exercised on either platform:** visa approve, reject, cancel and status moves; ticket notes, resolve, escalate, close, reopen and assign; sending an offer; received bookings and My trips with real data; load-more; tapping a notification; opening an old version; expired-link retry.
+**Not exercised on either platform:** My trips with real data; load-more; an expired visa; scheduling from an accepted hotel or visa offer; expired-link retry.
 
 **Why Android stops here:** with other projects running on this Mac (load average 30 to 170, swap up to 24 GB), the emulator repeatedly stopped responding, and twice disk fell below 1 GB and it had to be shut down. The last attempt hung for over 11 minutes on `adb install`.
+
+## To do by hand, after the device flows
+
+Run the 27 flows first (`apps/mobile/e2e/README.md`): they cover the work of each role, the "are you sure" alerts, the refusals, staying signed in after a force stop and opening a record from Alerts. What follows needs a person, because it depends on the phone itself or on another app. Use the QA test accounts. Record PASS, FAIL or NOT RUN with the build, the device and the date. **None of these rows has been run yet.**
+
+### Once per platform, any role
+
+| Check | It passes when | iOS | Android |
+|---|---|---|---|
+| Keyboard | In the longest form, the comment box and the message box, the field you type in and the Save button stay visible | NOT RUN | NOT RUN |
+| Form over a form | A picker opens over the form and closes back to it, also on an iPad or Android tablet (flow 16 checks that the typed text stays) | NOT RUN | NOT RUN |
+| Edges of the screen | Nothing sits under the notch, the home bar or Android's three buttons; status bar icons are readable on green and on white | NOT RUN | NOT RUN |
+| 10 minutes in the background | Still signed in, on the same screen | NOT RUN | NOT RUN |
+| Reinstall while signed in | Opens on the sign-in screen | NOT RUN | NOT RUN |
+| Airplane mode on an open screen | "Could not refresh" shows; "Try again" clears it once online | NOT RUN | NOT RUN |
+| Weak connection on Save | One tap or five make one record | NOT RUN | NOT RUN |
+| Links to the website | The browser opens; coming back finds the app where you left it | NOT RUN | NOT RUN |
+| Largest system text size | Buttons and amounts are readable, nothing is cut off | NOT RUN | NOT RUN |
+| Tablet, both ways up | Content stays centred, no sideways scrolling | NOT RUN | NOT RUN |
+| Google button | Hidden on iPhone. On Android it shows only in a build with `EXPO_PUBLIC_GOOGLE_MOBILE_HANDOFF=enabled` | NOT RUN | NOT RUN |
+| Load more | A list longer than one page loads the rest at its end, once each | NOT RUN | NOT RUN |
+
+### By role
+
+| Role | Check | It passes when | iOS | Android |
+|---|---|---|---|---|
+| Visa agency | Attach a PDF and a photo to an application from the phone's own picker (Files or iCloud; Files or Drive), then open them | The upload finishes and the file opens; cancelling the picker changes nothing | NOT RUN | NOT RUN |
+| Agency staff | Passport scan of a traveler: add, open, replace, remove | The picker opens over the form and returns; the scan opens | NOT RUN | NOT RUN |
+| Agency staff | Edit the same traveler on two devices | The second save is stopped with a message, not silently overwritten | NOT RUN | NOT RUN |
+| Traveler | Open a trip invitation from a real email, then My trips | Dates, group and visa status show; no passport or payment details | NOT RUN | NOT RUN |
+| Traveler | Pay a booking | The website opens signed in or asks to sign in, then returns. BLOCKED for a real card until the payment keys exist | NOT RUN | NOT RUN |
+| Everyone | Change the password, confirm an email address, sign out everywhere | All three work with a real mailbox | NOT RUN | NOT RUN |
 
 ## Left on the website on purpose
 
