@@ -43,6 +43,7 @@ function loadPlaywright() {
   throw new Error('playwright-core not found');
 }
 
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const results = [];
 let browser;
 function record(section, name, status, detail = '') {
@@ -180,6 +181,39 @@ class Person {
   }
 }
 
+const API_LOG = process.env.API_LOG ?? '';
+const logSize = () => {
+  if (!API_LOG) throw new Error('set API_LOG to the API log so emailed links can be read');
+  return fs.statSync(API_LOG).size;
+};
+/** The link of the kind asked for in mail logged since `start`. */
+async function mailedLink(page, start, kind) {
+  for (let i = 0; i < 40; i += 1) {
+    const link = fs.readFileSync(API_LOG).subarray(start).toString('utf8').match(new RegExp(`https?://[^\\s"'<]*${kind}[^\\s"'<]*`))?.[0];
+    if (link) return link;
+    await page.waitForTimeout(250);
+  }
+  throw new Error(`no ${kind} link in the API log`);
+}
+/** Create a traveler account through the sign-up form and confirm its email address. */
+async function signUp(visitor, email, password, firstName, lastName) {
+  const start = logSize();
+  const { page } = visitor;
+  await visitor.open('/signup');
+  await visitor.button('Traveler / Pilgrim').click();
+  await page.fill('#signup-firstName', firstName);
+  await page.fill('#signup-lastName', lastName);
+  await page.fill('#signup-email', email);
+  for (const field of await page.locator('form input[type=password]').all()) await field.fill(password);
+  for (const box of await page.locator('form input[type=checkbox]').all()) await box.check();
+  await visitor.answer('POST', /\/auth\/register$/, () => page.locator('form button[type=submit]').first().click());
+  await page.goto(await mailedLink(page, start, 'verify-email'));
+  await settle(page);
+  const confirm = page.getByRole('button', { name: /confirm|verify/i });
+  if (await confirm.count()) await confirm.first().click();
+  await settle(page);
+}
+
 const SECTIONS = {};
 
 // ─── Community ────────────────────────────────────────────────────────────────
@@ -205,6 +239,14 @@ SECTIONS.community = async (section) => {
   await traveler.open('/social');
   await traveler.step('like a post', async () => {
     await traveler.answer('POST', /\/react$/, () => card(traveler).getByRole('button', { name: /^Like/ }).click());
+  });
+  await traveler.step('unlike and like again in quick succession: the like is kept', async () => {
+    const press = () => traveler.answer('POST', /\/react$/, () => card(traveler).getByRole('button', { name: /^(Like|Unlike)/ }).click());
+    await press();
+    await press();
+    await traveler.open('/social');
+    const button = card(traveler).getByRole('button', { name: /^(Like|Unlike)/ });
+    if ((await button.getAttribute('aria-pressed')) !== 'true') throw new Error(`the like was lost (aria-pressed ${await button.getAttribute('aria-pressed')})`);
   });
   await traveler.step('save a post and find it under Saved', async () => {
     await traveler.answer('POST', /\/save$/, () => card(traveler).getByRole('button', { name: /^Save post/ }).click());
@@ -425,6 +467,7 @@ SECTIONS.groups = async (section) => {
     await admin.fill({ 'Note title': `Note ${stamp}`, 'Note details': 'Bring ihram' });
     await admin.answer('POST', /\/notes$/, () => admin.button('Save note').click());
     await admin.sees(`Note ${stamp}`);
+    await admin.answer('PUT', /\/groups\/notes\//, () => admin.button('Pin note').click());
     await admin.page.getByRole('button', { name: /delete/i }).first().click();
     await admin.answer('DELETE', /\/groups\/notes\//, () => admin.dialog.getByRole('button', { name: /delete/i }).last().click());
   });
@@ -441,18 +484,9 @@ SECTIONS.groups = async (section) => {
     await admin.fill({ 'What happened': `Lost bag ${stamp}`, Severity: 'HIGH' });
     await admin.answer('POST', /\/incidents$/, () => admin.button('Report incident').click());
     await admin.sees(`Lost bag ${stamp}`);
-    const status = admin.page.getByRole('combobox', { name: /status/i }).first();
-    if (await status.count()) await admin.answer('PUT', /\/incidents\/[^/]+$/, () => status.selectOption('RESOLVED'));
-    else {
-      await admin.page.getByRole('button', { name: /resolve/i }).first().click();
-      await admin.page.waitForTimeout(400);
-      const confirm = admin.dialog.getByRole('button', { name: /resolve/i });
-      if (await confirm.count()) {
-        const note = admin.dialog.locator('textarea');
-        if (await note.count()) await note.fill('Bag found at the hotel');
-        await admin.answer('PUT', /\/incidents\/[^/]+$/, () => confirm.last().click());
-      }
-    }
+    await admin.button('Mark resolved').click();
+    await admin.fill({ 'How was it resolved?': 'Bag found at the hotel' });
+    await admin.answer('PUT', /\/incidents\/[^/]+$/, () => admin.button('Save resolution').click());
   });
   await traveler.step('leave the group', async () => {
     await traveler.open(`/social/groups/${id}`);
@@ -761,7 +795,7 @@ SECTIONS.visa = async (section) => {
       const chooser = v.page.waitForEvent('filechooser');
       await v.button(new RegExp(`^Upload file for Passport ${stamp}`)).click();
       const uploaded = v.page.waitForResponse((r) => r.request().method() === 'POST' && /\/compliance\/visas\/.*\/(upload|versions?|file)/.test(r.url()), { timeout: 15_000 });
-      await (await chooser).setFiles({ name: 'passport.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+      await (await chooser).setFiles({ name: 'passport.png', mimeType: 'image/png', buffer: PNG });
       const answer = await uploaded;
       if (answer.status() >= 300) throw new Error(`upload answered ${answer.status()}`);
       await settle(v.page);
@@ -823,7 +857,7 @@ SECTIONS.marketplace = async (section) => {
     await seller.button('New listing').click();
     await seller.fill({ 'Title *': title, 'Price (SAR)': 400, Pricing: 'PER_PERSON', City: 'Makkah', 'Capacity (largest party)': 4, Description: 'Two beds near the Haram' }, seller.dialog);
     const uploaded = seller.page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/uploads'), { timeout: 15_000 });
-    await seller.dialog.locator('input[type=file]').setInputFiles({ name: 'room.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+    await seller.dialog.locator('input[type=file]').setInputFiles({ name: 'room.png', mimeType: 'image/png', buffer: PNG });
     if ((await uploaded).status() >= 300) throw new Error(`photo upload answered ${(await uploaded).status()}`);
     await settle(seller.page);
     id = (await seller.answer('POST', /\/marketplace\/listings$/, () => seller.button('Publish now', seller.dialog).click())).id;
@@ -1137,7 +1171,6 @@ SECTIONS.onboarding = async (section) => {
   const password = `Founder-${stamp}-Aa1!`;
   const org = `Workflow Travel ${stamp}`;
   const pdf = (name) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF') });
-  const log = process.env.API_LOG ?? '';
   const visitor = new Person(section, 'founder');
   visitor.context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   visitor.page = await visitor.context.newPage();
@@ -1150,35 +1183,13 @@ SECTIONS.onboarding = async (section) => {
   });
   await visitor.step('apply as a partner', async () => {
     await visitor.open('/partners');
-    for (const field of await visitor.page.locator('#public-main form input:not([type=checkbox]), #public-main form textarea, main form input:not([type=checkbox]), main form textarea').all()) {
+    for (const field of await visitor.page.locator('main form').filter({ hasText: 'Submit partner inquiry' }).locator('input:not([type=checkbox]),textarea').all()) {
       const type = await field.getAttribute('type');
-      await field.fill(type === 'email' ? email : type === 'tel' ? '+966501234567' : type === 'url' ? 'https://example.com' : `Partner ${stamp}`);
+      await field.fill(type === 'email' || /email/i.test(await field.evaluate((e) => e.labels?.[0]?.innerText ?? e.placeholder)) ? email : type === 'tel' || /phone/i.test(await field.evaluate((e) => e.labels?.[0]?.innerText ?? e.placeholder)) ? '+966501234567' : type === 'url' ? 'https://example.com' : `Partner ${stamp}`);
     }
-    await visitor.answer('POST', /\/inquiries$/, () => visitor.page.locator('main form button[type=submit]').first().click());
+    await visitor.answer('POST', /\/inquiries$/, () => visitor.button('Submit partner inquiry').click());
   });
-  await visitor.step('sign up and confirm the email address', async () => {
-    const start = log ? fs.statSync(log).size : 0;
-    await visitor.open('/signup');
-    await visitor.button('Traveler / Pilgrim').click();
-    await visitor.page.fill('#signup-firstName', 'Fatima');
-    await visitor.page.fill('#signup-lastName', `Founder${stamp}`);
-    await visitor.page.fill('#signup-email', email);
-    for (const field of await visitor.page.locator('form input[type=password]').all()) await field.fill(password);
-    for (const box of await visitor.page.locator('form input[type=checkbox]').all()) await box.check();
-    await visitor.answer('POST', /\/auth\/register$/, () => visitor.page.locator('form button[type=submit]').first().click());
-    if (!log) throw new Error('set API_LOG to the API log so the emailed link can be read');
-    let link;
-    for (let i = 0; i < 20 && !link; i += 1) {
-      await visitor.page.waitForTimeout(250);
-      link = fs.readFileSync(log).subarray(start).toString('utf8').match(/https?:\/\/[^\s"']*verify-email[^\s"']*/)?.[0];
-    }
-    if (!link) throw new Error('no verification link in the API log');
-    await visitor.page.goto(link);
-    await settle(visitor.page);
-    const confirm = visitor.page.getByRole('button', { name: /confirm|verify/i });
-    if (await confirm.count()) await confirm.first().click();
-    await settle(visitor.page);
-  });
+  await visitor.step('sign up and confirm the email address', () => signUp(visitor, email, password, 'Fatima', `Founder${stamp}`));
   await visitor.context.close();
   const founder = await Person.signIn(section, email, password);
   await founder.step('register the organization', async () => {
@@ -1224,7 +1235,326 @@ SECTIONS.onboarding = async (section) => {
     await again.button('New package').waitFor();
     await again.close();
   });
+  const colleague = `colleague+${stamp}@example.com`;
+  const joiner = new Person(section, 'colleague');
+  joiner.context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  joiner.page = await joiner.context.newPage();
+  joiner.page.setDefaultTimeout(8_000);
+  await joiner.step('a colleague signs up', () => signUp(joiner, colleague, password, 'Hassan', `Colleague${stamp}`));
+  await joiner.context.close();
+  const owner = await Person.signIn(section, email, password);
+  const confirmed = async (method, url, name) => {
+    await owner.page.waitForTimeout(400);
+    await owner.answer(method, url, () => owner.button(name, owner.dialog).click());
+  };
+  let link;
+  const invite = async (address) => {
+    await owner.open('/team');
+    await owner.page.fill('#invite-email', address);
+    await owner.page.selectOption('#invite-role', { index: 1 });
+    const start = logSize();
+    await owner.answer('POST', /\/members\/invitations$/, () => owner.button('Send invitation').click());
+    return mailedLink(owner.page, start, 'join-organization');
+  };
+  await owner.step('invite someone and withdraw the invitation', async () => {
+    const address = `withdrawn+${stamp}@example.com`;
+    await invite(address);
+    await owner.page.locator('li').filter({ hasText: address }).getByRole('button').last().click();
+    await confirmed('DELETE', /\/members\/invitations\//, 'Withdraw invitation');
+  });
+  await owner.step('invite a colleague', async () => { link = await invite(colleague); });
+  if (link) {
+    const joining = await Person.signIn(section, colleague, password);
+    await joining.step('the colleague opens the invitation and joins', async () => {
+      await joining.page.goto(link);
+      await settle(joining.page);
+      await joining.answer('POST', /\/organization-invitations\/accept$/, () => joining.button(new RegExp(`^Join ${org}`)).click());
+    });
+    await joining.close();
+    await owner.step('make the colleague an administrator', async () => {
+      await owner.open('/team');
+      await owner.page.locator('li').filter({ hasText: colleague }).getByRole('button', { name: /administrator/i }).first().click();
+      await confirmed('POST', /\/members\/[^/]+\/roles$/, 'Make administrator');
+    });
+    await owner.step('remove one of the colleague’s roles', async () => {
+      await owner.button(/^Remove the role .* from Hassan/).click();
+      await confirmed('DELETE', /\/members\/[^/]+\/roles\//, 'Remove role');
+    });
+    await owner.step('remove the colleague from the organization', async () => {
+      await owner.open('/team');
+      await owner.page.locator('li').filter({ hasText: colleague }).getByRole('button', { name: /^Remove(?! the role)/ }).last().click();
+      await confirmed('DELETE', /\/members\/[^/]+$/, 'Remove from organization');
+      if (await owner.page.locator('li').filter({ hasText: colleague }).count()) throw new Error('the colleague is still listed');
+    });
+  }
+  await owner.close();
   await Promise.all([root.close(), founder.close()]);
+};
+
+// ─── The less common actions of each screen ───────────────────────────────────
+/** Presses `name`; when a dialog asks to confirm, fills its empty fields and presses its main button. */
+async function decideWith(who, method, url, name, scope) {
+  await who.answer(method, url, async () => {
+    await who.button(name, scope).click();
+    await who.page.waitForTimeout(400);
+    if (!(await who.dialog.count())) return;
+    for (const field of await who.dialog.locator('input:not([type=checkbox]):not([type=radio]),textarea').all()) {
+      if ((await field.isVisible()) && !(await field.inputValue())) await field.fill((await field.getAttribute('type')) === 'date' ? day(30) : `Workflow ${stamp}`);
+    }
+    await who.dialog.getByRole('button').filter({ hasNotText: /^(Cancel|Back|Close|Keep.*)?$/ }).last().click();
+  });
+}
+
+SECTIONS.visaExtras = async (section) => {
+  const v = await Person.signIn(section, ADMIN);
+  let visa;
+  await v.step('edit an application', async () => {
+    await v.open('/compliance');
+    await v.button('New application').click();
+    await v.fill({ 'Applicant name *': `Extra ${stamp}`, 'Passport number': `E${stamp}`, 'Visa type': 'UMRAH', Nationality: 'PK' }, v.dialog);
+    visa = await v.answer('POST', /\/compliance\/visas$/, () => v.button('Create application', v.dialog).click());
+    await v.open(`/compliance/${visa.id}`);
+    await v.tab('Edit');
+    await v.page.getByRole('tabpanel').or(v.page.locator('#workspace-main form')).first().locator('input:not([type=date]):not([type=number])').first().fill(`Extra Edited ${stamp}`);
+    await v.answer('PUT', /\/compliance\/visas\/[^/]+$/, () => v.page.getByRole('button', { name: /^Save/ }).first().click());
+    await v.open(`/compliance/${visa.id}`);
+    await v.sees(new RegExp(`Extra Edited ${stamp}`));
+  });
+  await v.step('reject a document, then remove it', async () => {
+    await v.tab('Documents');
+    await v.fill({ 'Document name *': `Photo ${stamp}` });
+    await v.answer('POST', /\/documents$/, () => v.button('Add document').click());
+    const chooser = v.page.waitForEvent('filechooser');
+    await v.button(new RegExp(`^Upload file for Photo ${stamp}`)).click();
+    await v.answer('POST', /\/documents\//, async () => (await chooser).setFiles({ name: 'photo.png', mimeType: 'image/png', buffer: PNG }));
+    await decideWith(v, 'PUT', /\/reject$/, `Reject Photo ${stamp}`);
+    await decideWith(v, 'DELETE', /\/documents\//, `Remove Photo ${stamp}`);
+  });
+  await v.step('cancel an application', () => decideWith(v, 'DELETE', /\/compliance\/visas\/[^/]+$/, 'Cancel application'));
+  await v.step('assign a ticket, change priority and status, edit it and delete it', async () => {
+    await v.open('/visa-requests');
+    await v.button('New request').click();
+    await v.fill({ 'Subject *': `Extra ticket ${stamp}`, Priority: 'HIGH' }, v.dialog);
+    const t = await v.answer('POST', /\/visa-requests$/, () => v.button('Create request', v.dialog).click());
+    await v.open(`/visa-requests/${t.id}`);
+    await v.answer('PUT', /\/assign$/, () => v.page.getByLabel(/^Assign/).first().selectOption({ index: 1 }));
+    await v.answer('PATCH', /\/visa-requests\/[^/]+$/, () => v.page.getByLabel('Priority').first().selectOption('LOW'));
+    await v.answer('PUT', /\/status$/, () => v.page.getByRole('group', { name: 'Ticket workflow' }).getByRole('button').first().click());
+    await v.button('Edit details').click();
+    await v.fill({ Subject: `Extra ticket edited ${stamp}` }, v.dialog);
+    await v.answer('PATCH', /\/visa-requests\/[^/]+$/, () => v.button('Save ticket', v.dialog).click());
+    await v.sees(`Extra ticket edited ${stamp}`);
+    await v.page.getByRole('button', { name: /^Delete/ }).first().click();
+    await v.dialog.locator('input').first().fill(t.ticketNumber);
+    await v.answer('DELETE', /\/visa-requests\/[^/]+$/, () => v.button('Delete ticket', v.dialog).click());
+  });
+  await v.close();
+};
+
+SECTIONS.peopleExtras = async (section) => {
+  const [admin, traveler, visa, staff] = await Promise.all([ADMIN, TRAVELER, VISA_AGENCY, STAFF].map((e) => Person.signIn(section, e)));
+  const group = `Invited group ${stamp}`;
+  let id;
+  await admin.step('create a private group and invite a traveler', async () => {
+    await admin.open('/groups');
+    await admin.button('New group').click();
+    await admin.dialog.locator('input').first().fill(group);
+    id = (await admin.answer('POST', /\/groups$/, () => admin.button('Create group', admin.dialog).click())).id;
+  });
+  const invite = async (message) => {
+    await admin.open(`/groups/${id}`);
+    await admin.tab('Members');
+    await admin.fill({ 'Invitee email': TRAVELER, 'Invitation message (optional)': message });
+    await admin.answer('POST', /\/invites$/, () => admin.button('Invite').click());
+  };
+  const answer = async (name) => {
+    await traveler.open('/social/groups');
+    const card = traveler.page.locator('li').filter({ hasText: group }).first();
+    await card.waitFor();
+    await traveler.answer('POST', /\/respond$/, () => card.getByRole('button', { name }).click());
+  };
+  await traveler.step('decline a group invitation', async () => { await invite('Join us'); await answer(/decline/i); });
+  await traveler.step('accept a group invitation', async () => { await invite('Please reconsider'); await answer(/accept/i); });
+  await traveler.step('post and comment in the group, then delete both', async () => {
+    await traveler.open(`/social/groups/${id}`);
+    const tab = traveler.page.getByRole('tab', { name: 'Discussion' });
+    if (await tab.count()) await tab.click();
+    await traveler.fill({ 'Write to the group': `Mine ${stamp}` });
+    await traveler.answer('POST', /\/posts$/, () => traveler.button('Post').click());
+    if (!(await traveler.page.getByPlaceholder('Write a comment').count())) await traveler.page.getByRole('button', { name: /comment/i }).first().click();
+    await traveler.page.getByPlaceholder('Write a comment').first().fill(`My comment ${stamp}`);
+    await traveler.answer('POST', /\/comments$/, () => traveler.button('Send').click());
+    await decideWith(traveler, 'DELETE', /\/comments\//, 'Delete comment');
+    await decideWith(traveler, 'DELETE', /\/groups\/posts\/[^/]+$/, 'Delete post');
+    await traveler.gone(`Mine ${stamp}`);
+  });
+  await admin.step('remove a member from the group', async () => {
+    await admin.open(`/groups/${id}`);
+    await admin.tab('Members');
+    const row = admin.page.locator('li').filter({ hasText: TRAVELER });
+    await decideWith(admin, 'DELETE', /\/members\/[^/]+$/, /^Remove/, row);
+  });
+  await admin.step('delete the group', async () => {
+    await admin.tab('Settings');
+    await decideWith(admin, 'DELETE', /\/groups\/[^/]+$/, 'Delete group');
+  });
+  await staff.step('decline a connection request', async () => {
+    const me = (await staff.api('GET', '/auth/me')).data;
+    const sent = await visa.api('POST', '/connections/request', { recipientId: me.id ?? me.user?.id });
+    if (sent.status >= 400) throw new Error(`request answered ${sent.status}`);
+    await staff.open('/connections');
+    await staff.answer('POST', /\/reject$/, () => staff.button(/^Decline the request/).click());
+  });
+  await staff.step('mark one notification read', async () => {
+    await staff.open('/notifications');
+    await staff.answer('PATCH', /\/notifications\/read$/, () => staff.page.getByRole('button', { name: /mark.*read/i }).filter({ hasNotText: /all/i }).first().click());
+  });
+  await Promise.all([admin, traveler, visa, staff].map((x) => x.close()));
+};
+
+SECTIONS.marketExtras = async (section) => {
+  const [seller, buyer, org] = await Promise.all([HOTEL, TRAVELER, ADMIN].map((e) => Person.signIn(section, e)));
+  const title = `Extra package ${stamp}`;
+  let id;
+  await seller.step('add a second seller profile', async () => {
+    await seller.open('/marketplace?tab=mine');
+    await seller.page.getByRole('button', { name: /(add|new|another).*profile/i }).first().click();
+    await seller.page.waitForTimeout(300);
+    const scope = (await seller.dialog.count()) ? seller.dialog : seller.page.locator('#workspace-main form').first();
+    for (const field of await scope.locator('input:not([type=checkbox]),textarea').all()) {
+      const kind = `${await field.getAttribute('type')} ${await field.evaluate((e) => e.labels?.[0]?.innerText ?? e.placeholder)}`;
+      if (!(await field.inputValue())) await field.fill(/email/i.test(kind) ? 'seller@example.com' : /phone|tel/i.test(kind) ? '+966501234567' : /url|website/i.test(kind) ? 'https://example.com' : `Second profile ${stamp}`);
+    }
+    await seller.answer('POST', /\/marketplace\/vendors$/, () => scope.getByRole('button', { name: /create|save|add/i }).last().click());
+  });
+  await seller.step('publish a listing', async () => {
+    await seller.open('/marketplace?tab=mine');
+    await seller.button('New listing').click();
+    await seller.fill({ 'Title *': title, 'Price (SAR)': 300, Pricing: 'PER_PERSON', City: 'Makkah', 'Capacity (largest party)': 4 }, seller.dialog);
+    id = (await seller.answer('POST', /\/marketplace\/listings$/, () => seller.button('Publish now', seller.dialog).click())).id;
+  });
+  if (!id) return;
+  await buyer.step('cancel a pending booking', async () => {
+    await buyer.open(`/marketplace/${id}`);
+    await buyer.button('Request booking').click();
+    const dates = await buyer.dialog.locator('input[type=date]').all();
+    for (let i = 0; i < dates.length; i += 1) await dates[i].fill(day(20 + i * 2));
+    for (const field of await buyer.dialog.locator('input:not([type=date])').all()) if (!(await field.inputValue())) await field.fill((await field.getAttribute('type')) === 'email' ? TRAVELER : '2');
+    await buyer.answer('POST', /\/bookings$/, () => buyer.dialog.getByRole('button', { name: /book|request|send/i }).last().click());
+    await buyer.open('/my-bookings');
+    const card = buyer.page.locator('li,article').filter({ hasText: title }).last();
+    await decideWith(buyer, 'POST', /\/marketplace\/bookings\/[^/]+\/cancel$/, 'Cancel booking', card);
+  });
+  for (const decision of ['Accept', 'Decline']) {
+    await org.step(`request a quote, get a price and ${decision.toLowerCase()} it`, async () => {
+      await org.open(`/marketplace/${id}`);
+      await org.button('Request a quote').click();
+      await org.fill({ 'Number of people': 20, From: day(40), To: day(47), 'What you need': `Quote ${decision} ${stamp}` }, org.dialog);
+      await org.answer('POST', /\/marketplace\/quotes$/, () => org.button('Request quote', org.dialog).click());
+      await seller.open('/marketplace?tab=quotes');
+      const asked = seller.page.getByLabel('Quotes you received').locator('li').filter({ hasText: `Quote ${decision} ${stamp}` }).last();
+      await asked.getByRole('button').first().click();
+      await asked.getByLabel(/^Price in/).fill('5000');
+      await asked.getByLabel('Valid until').fill(day(10));
+      await seller.answer('PUT', /\/marketplace\/quotes\/[^/]+$/, () => asked.getByRole('button', { name: 'Send price' }).click());
+      await org.open('/marketplace?tab=quotes');
+      const mine = org.page.getByLabel('Quotes you requested').locator('li').filter({ hasText: `Quote ${decision} ${stamp}` }).last();
+      await mine.getByText('5,000').first().waitFor();
+      await org.answer('PUT', decision === 'Accept' ? /\/accept$/ : /\/reject$/, () => mine.getByRole('button', { name: decision }).click());
+    });
+  }
+  await buyer.step('reject one offer, accept another and convert it to a booking', async () => {
+    await buyer.open('/requests');
+    await buyer.button('New request').click();
+    await buyer.button('Hotel room', buyer.dialog).click();
+    await buyer.fill({ 'Title *': `Extra request ${stamp}`, City: 'Makkah', Travelers: 2, 'Budget max (SAR)': 900 }, buyer.dialog);
+    const request = await buyer.answer('POST', /\/marketplace\/requests$/, () => buyer.button('Post request', buyer.dialog).click());
+    for (const [round, choice, url] of [[1, 'Reject', /\/reject$/], [2, 'Accept', /\/accept$/]]) {
+      const sent = await seller.api('POST', `/marketplace/requests/${request.id}/offers`, { title: `Offer ${round} ${stamp}`, priceCents: 70000 });
+      if (sent.status >= 400) throw new Error(`offer ${round} answered ${sent.status}`);
+      await buyer.open(`/requests/${request.id}`);
+      await buyer.answer('POST', url, () => buyer.page.getByRole('button', { name: choice === 'Reject' ? /^(Reject|Decline)/ : /^Accept/ }).first().click());
+    }
+    await buyer.open(`/requests/${request.id}`);
+    await buyer.button('Convert to booking').click();
+    await buyer.answer('POST', /\/convert-to-booking$/, () => buyer.button('Create booking', buyer.dialog).click());
+  });
+  await Promise.all([seller, buyer, org].map((x) => x.close()));
+};
+
+SECTIONS.deskExtras = async (section) => {
+  const [admin, finance, hotel, root] = await Promise.all([ADMIN, FINANCE, HOTEL, SUPER].map((e) => Person.signIn(section, e)));
+  let booking;
+  await admin.step('change the package of a booking', async () => {
+    const list = await admin.api('GET', '/bookings?limit=50');
+    booking = (list.data?.items ?? list.data ?? []).find((b) => ['DRAFT', 'PENDING', 'CONFIRMED'].includes(b.status));
+    if (!booking) throw new Error('no open booking');
+    await admin.open(`/bookings/${booking.id}`);
+    await admin.tab(/assign/i);
+    const select = admin.page.locator('select[aria-label="Package"]');
+    const values = await select.locator('option').evaluateAll((o) => o.map((x) => x.value));
+    const now = await select.inputValue();
+    await select.selectOption(values.find((x) => x && x !== now));
+    await admin.answer('PUT', /\/assign-package$/, () => select.locator('xpath=ancestor::div[2]').getByRole('button', { name: 'Save' }).click());
+  });
+  await admin.step('attach a traveler to a booking from the traveler page', async () => {
+    const list = await admin.api('GET', '/pilgrims?limit=20');
+    for (const p of list.data?.items ?? list.data ?? []) {
+      await admin.open(`/pilgrims/${p.id}`);
+      await admin.tab('Bookings');
+      const select = admin.page.locator('#workspace-main select').first();
+      if ((await select.locator('option').count()) < 2) continue;
+      await select.selectOption({ index: 1 });
+      await admin.answer('POST', /\/pilgrims\/[^/]+\/bookings$/, () => admin.page.locator('#workspace-main').getByRole('button', { name: /attach/i }).first().click());
+      return;
+    }
+    throw new Error('no traveler can be attached');
+  });
+  const draft = async (finance) => {
+    await finance.open('/finance');
+    await finance.button('New invoice').click();
+    await finance.fill({ 'Customer name': `Desk ${stamp}`, Subtotal: 500, Tax: 0 }, finance.dialog);
+    const inv = await finance.answer('POST', /\/finance\/invoices$/, () => finance.dialog.getByRole('button', { name: /create|save/i }).last().click());
+    await finance.open(`/finance/invoices/${inv.id}`);
+    return inv;
+  };
+  await finance.step('cancel a draft invoice', async () => {
+    await draft(finance);
+    await decideWith(finance, 'DELETE', /\/finance\/invoices\/[^/]+$/, 'Cancel draft');
+  });
+  await admin.step('issue an invoice, mark it sent and overdue', async () => {
+    await draft(admin);
+    for (const name of ['Issue invoice', 'Mark as sent', 'Mark overdue']) await decideWith(admin, 'PUT', /\/finance\/invoices\/[^/]+\/(status|issue)$/, name);
+  });
+  await hotel.step('adjust an allotment and archive a room', async () => {
+    const hotels = await hotel.api('GET', '/hotels');
+    for (const h of hotels.data?.items ?? hotels.data ?? []) {
+      const [rooms, allotments] = await Promise.all(['rooms', 'allotments'].map((k) => hotel.api('GET', `/hotels/${h.id}/${k}`)));
+      const free = (rooms.data?.items ?? rooms.data ?? []).find((r) => r.status === 'AVAILABLE');
+      if (!free || !(allotments.data?.items ?? allotments.data ?? []).length) continue;
+      await hotel.open(`/hotels/${h.id}`);
+      await hotel.tab('Allotments');
+      await hotel.button('Adjust allotment').click();
+      await hotel.fill({ 'Contract notes': `Adjusted ${stamp}` }, hotel.dialog);
+      await hotel.answer('PUT', /\/hotels\/allotments\//, () => hotel.dialog.getByRole('button', { name: /save|adjust|update/i }).last().click());
+      await hotel.tab('Rooms');
+      await decideWith(hotel, 'DELETE', /\/hotels\/rooms\//, `Archive room ${free.roomNumber}`);
+      return;
+    }
+    throw new Error('no hotel has both a free room and an allotment');
+  });
+  await root.step('block a word: posts with it are refused until it is allowed again', async () => {
+    const word = `zzblock${stamp}`;
+    await root.open('/admin-reports');
+    await root.page.getByLabel('Word or phrase to block').fill(word);
+    await root.answer('POST', /\/blocked-terms$/, () => root.button('Block').click());
+    const attempt = () => admin.api('POST', '/social/posts', { body: `This says ${word}`, content: `This says ${word}` });
+    const refused = await attempt();
+    if (refused.status < 400) throw new Error('a post with the blocked word was accepted');
+    await root.page.locator('summary').filter({ hasText: 'Show the list' }).click();
+    await decideWith(root, 'DELETE', /\/blocked-terms\//, `Allow ${word}`);
+  });
+  await Promise.all([admin, finance, hotel, root].map((x) => x.close()));
 };
 
 // ─── Runner ───────────────────────────────────────────────────────────────────
