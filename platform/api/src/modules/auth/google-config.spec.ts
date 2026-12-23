@@ -51,6 +51,7 @@ describe('Google Sign-In configuration', () => {
         clientId: 'stub-client',
         clientSecret: 'stub-secret',
         redirectUri: 'http://localhost:3402/proxy-api/auth/google/callback',
+        transporterOptions: { timeout: 8_000 },
         endpoints: {
           oauth2AuthBaseUrl: 'http://127.0.0.1:4482/o/oauth2/v2/auth',
           oauth2TokenUrl: 'http://127.0.0.1:4482/token',
