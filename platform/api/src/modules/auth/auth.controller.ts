@@ -18,6 +18,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
+import { emailLocale } from './auth-emails';
 import { AuthService, AuthTokens, SessionContext } from './auth.service';
 import { GoogleAuthService, GOOGLE_STATE_COOKIE } from './google.service';
 import { LoginDto } from './dto/login.dto';
@@ -25,7 +26,7 @@ import { RegisterDto } from './dto/register.dto';
 import { OtpLoginDto } from './dto/otp-login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { SendOtpDto } from './dto/send-otp.dto';
-import { ChangePasswordDto, ForgotPasswordDto, OAuthTicketDto, ResetPasswordDto, VerifyEmailDto } from './dto/password.dto';
+import { AcceptTermsDto, ChangePasswordDto, ForgotPasswordDto, OAuthTicketDto, ResetPasswordDto, VerifyEmailDto } from './dto/password.dto';
 import { Public } from '../../common/decorators/public.decorator';
 import { AllowPendingTenant, AnyAuthenticated } from '../../common/decorators/access.decorator';
 import { CurrentUser } from '../../common/decorators/tenant.decorator';
@@ -75,7 +76,7 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 10 * MIN } })
   @ApiOperation({ summary: 'Create a traveler account (community organization, Traveler role)' })
   async register(@Body() dto: RegisterDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.issue(req, res, await this.authService.register(dto, this.ctx(req)));
+    return this.issue(req, res, await this.authService.register(dto, this.ctx(req), emailLocale(req.acceptsLanguages('en', 'ar') || 'en')));
   }
 
   @Public()
@@ -146,6 +147,16 @@ export class AuthController {
     return { success: true, data: await this.authService.profile(user) };
   }
 
+  @Post('accept-terms')
+  @HttpCode(HttpStatus.OK)
+  @AnyAuthenticated()
+  @AllowPendingTenant()
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Accept the terms, when GET /auth/me says termsRequired' })
+  async acceptTerms(@CurrentUser() user: Principal, @Body() _dto: AcceptTermsDto) {
+    return { success: true, data: await this.authService.acceptTerms(user) };
+  }
+
   @Post('change-password')
   @HttpCode(HttpStatus.OK)
   @AnyAuthenticated()
@@ -212,11 +223,11 @@ export class AuthController {
   async googleStart(
     @Query('returnTo') returnTo: string,
     @Query('intent') intent: string,
-    @Query('acceptTerms') acceptTerms: string,
+    @Query('acceptTerms') acceptTerms: string | undefined,
     @Res() res: Response,
   ) {
     try {
-      const { url, stateCookie } = await this.google.start(returnTo, intent || undefined, acceptTerms === 'true');
+      const { url, stateCookie } = await this.google.start(returnTo, intent || undefined, acceptTerms === undefined ? undefined : acceptTerms === 'true');
       setCookie(res, GOOGLE_STATE_COOKIE, stateCookie, { maxAgeMs: 10 * MIN, secure: this.google.secureCookies });
       return res.redirect(302, url);
     } catch (err) {

@@ -1,15 +1,18 @@
+import { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Card, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
+import { SmallButton } from '@/components/Actions';
+import { EditTravelerForm } from '@/components/ops/TravelerForms';
 import { usePilgrim } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { API_URL } from '@/lib/config';
-import { canOpen } from '@/lib/pure/access';
+import { canOpen, hasCapability } from '@/lib/pure/access';
 import { resolveServerLink } from '@/lib/pure/config';
 import { humanize } from '@/lib/pure/documents';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { VISA_STATUS_TONE } from '../visa/[id]';
 import { Text } from '@/components/Type';
 
@@ -20,7 +23,7 @@ export default function PilgrimRoute() {
 }
 
 /**
- * A traveler record (GET /pilgrims/:id): read-only here. Files for a visa are managed on its
+ * A traveler record (GET /pilgrims/:id): edited here. Files for a visa are managed on its
  * application. The "documents" below are links someone recorded on the web workspace (the
  * API takes a URL, not a file), so there is nothing to upload to them from a phone.
  */
@@ -35,13 +38,15 @@ function PilgrimDetail() {
   const visas: any[] = Array.isArray(p?.visaApplications) ? p.visaApplications : [];
   const bookings: any[] = Array.isArray(p?.bookings) ? p.bookings : [];
   const documents: any[] = Array.isArray(p?.documents) ? p.documents : [];
+  const canEdit = hasCapability(profile, 'crm:pilgrim:update');
+  const [editing, setEditing] = useState(false);
   const canVisas = canOpen(profile, 'compliance');
   const canBookings = canOpen(profile, 'bookings');
 
   return (
     <ScrollView
       style={{ backgroundColor: colors.gray50 }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
+      contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       {pilgrim.isLoading ? <Skeleton h={180} style={{ borderRadius: radius.xl }} />
@@ -60,6 +65,9 @@ function PilgrimDetail() {
               <Row label="Phone" value={p.phone ?? '—'} />
               <Row label="Email" value={p.email ?? '—'} />
               {p.familyGroup?.name ? <Row label="Family group" value={p.familyGroup.name} /> : null}
+              {p.notes ? <Row label="Notes" value={p.notes} /> : null}
+              {canEdit ? <View style={{ alignItems: 'flex-start', marginTop: spacing.md }}><SmallButton title="Edit" tone="quiet" onPress={() => setEditing(true)} /></View> : null}
+              {editing ? <EditTravelerForm traveler={p} onClose={() => setEditing(false)} onRemoved={() => { setEditing(false); if (router.canGoBack()) router.back(); }} /> : null}
             </Card>
 
             <Card>

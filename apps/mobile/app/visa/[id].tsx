@@ -12,7 +12,7 @@ import { canOpen, hasCapability } from '@/lib/pure/access';
 import { humanize, isIsoDate } from '@/lib/pure/documents';
 import { formatMoney } from '@/lib/pure/payments';
 import { visaDecisionWaiting, visaNextSteps, type VisaStep } from '@/lib/pure/workflow';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 export const VISA_STATUS_TONE: Record<string, any> = {
@@ -44,7 +44,7 @@ function VisaDetail() {
   return (
     <ScrollView
       style={{ backgroundColor: colors.gray50 }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
+      contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       keyboardShouldPersistTaps="handled"
     >

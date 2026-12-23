@@ -1,7 +1,7 @@
 import { ReactNode, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TextInputProps, View } from 'react-native';
 import { X } from 'lucide-react-native';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { FormScroll, SheetBody } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
@@ -40,11 +40,11 @@ export function FormSheet({ title, cta, busy, error, onClose, onSubmit, children
         <View style={s.header}>
           <Pressable onPress={onClose} disabled={busy} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.title} numberOfLines={1}>{title}</Text>
-          <Pressable onPress={onSubmit} disabled={busy} accessibilityRole="button" hitSlop={8}>
+          <Pressable onPress={onSubmit} disabled={busy} accessibilityRole="button" accessibilityLabel={cta} accessibilityState={{ disabled: !!busy, busy: !!busy }} hitSlop={8}>
             {busy ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.cta}>{cta}</Text>}
           </Pressable>
         </View>
-        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
           {error ? <Text style={s.error} accessibilityRole="alert">{error}</Text> : null}
           {children}
         </FormScroll>

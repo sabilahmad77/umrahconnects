@@ -1,0 +1,59 @@
+/**
+ * Calendar days typed and shown as YYYY-MM-DD.
+ *
+ * Pure (no React Native imports) so it can be unit tested with node.
+ */
+import { isIsoDate } from './documents.ts';
+
+/** A typed day: `undefined` when blank, `null` when it is not a real calendar day. */
+export function typedDay(text: string | null | undefined): string | undefined | null {
+  const t = (text ?? '').trim();
+  if (!t) return undefined;
+  return isIsoDate(t) ? t : null;
+}
+
+/** The day part of an API date, for a form field. */
+export function dayField(iso?: string | null): string {
+  return typeof iso === 'string' ? iso.slice(0, 10) : '';
+}
+
+/** A calendar day for reading. Read as UTC, so it never shifts with the phone's time zone. */
+export function showDay(iso?: string | null): string | null {
+  const date = new Date(iso ?? '');
+  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString(undefined, { timeZone: 'UTC' });
+}
+
+/** Departure to return, or whichever is known. */
+export function dayRange(from?: string | null, to?: string | null): string {
+  return [showDay(from), showDay(to)].filter(Boolean).join(' – ');
+}
+
+/** A moment, in the phone's own time zone. */
+export function showMoment(iso?: string | null): string {
+  const date = new Date(iso ?? '');
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/**
+ * A typed local date and time as an ISO moment: `undefined` when both are blank, `null` when
+ * they are incomplete or not real.
+ */
+export function typedMoment(day: string, time: string): string | undefined | null {
+  if (!day.trim() && !time.trim()) return undefined;
+  const d = typedDay(day);
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(time.trim());
+  if (!d || !m) return null;
+  const [year, month, date] = d.split('-').map(Number);
+  return new Date(year, month - 1, date, Number(m[1]), Number(m[2])).toISOString();
+}
+
+/** The local day and time of an API moment, for form fields. */
+export function momentFields(iso?: string | null): { day: string; time: string } {
+  const date = new Date(iso ?? '');
+  if (Number.isNaN(date.getTime())) return { day: '', time: '' };
+  const two = (n: number) => String(n).padStart(2, '0');
+  return {
+    day: `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`,
+    time: `${two(date.getHours())}:${two(date.getMinutes())}`,
+  };
+}

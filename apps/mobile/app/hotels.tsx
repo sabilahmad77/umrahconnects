@@ -1,24 +1,25 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
-import { Building2, MapPin, Plus, Star, X } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { Building2, CalendarCheck2, MapPin, Plus, Star } from 'lucide-react-native';
+import { SmallButton } from '@/components/Actions';
+import { HotelForm } from '@/components/ops/HotelForms';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
-import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
-
 import { countLabel, searchParam } from '@/lib/pure/lists';
-import { useCreateHotel, useHotelStats, usePagedList } from '@/hooks/use-api';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
-import { FormScroll, SheetBody } from '@/components/Keyboard';
-import { Text, TextInput } from '@/components/Type';
+import { useHotelStats, usePagedList } from '@/hooks/use-api';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 export default function HotelsRoute() {
   return <RequireModule module="hotels"><HotelsScreen /></RequireModule>;
 }
 
 function HotelsScreen() {
+  const router = useRouter();
   const canManage = hasCapability(useAuthStore((st) => st.profile), 'hotel:allotment:manage');
   const [open, setOpen] = useState(false);
 
@@ -33,7 +34,7 @@ function HotelsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: 120 }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: 120 }}
         data={items}
         keyExtractor={(it) => it.id}
         keyboardShouldPersistTaps="handled"
@@ -49,11 +50,17 @@ function HotelsScreen() {
                 <Text style={[s.statValue, { color: colors.green600 }]}>{num(stats.data?.rooms?.available)}</Text>
               </Card>
             </View>
+            <Card style={s.link}>
+              <CalendarCheck2 color={colors.brand600} size={20} />
+              <Text style={[s.name, { flex: 1 }]}>Hotel bookings</Text>
+              <SmallButton title="Open" label="Open hotel bookings" onPress={() => router.push('/hotel-bookings' as any)} />
+            </Card>
             <SearchField value={search} onChangeText={setSearch} placeholder="Search hotels by name…" />
           </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
         renderItem={({ item }) => (
+          <Pressable onPress={() => router.push({ pathname: '/hotel/[id]', params: { id: item.id } } as any)} accessibilityRole="button">
           <Card>
             <View style={{ flexDirection: 'row', gap: spacing.md }}>
               <View style={s.iconBox}>
@@ -81,6 +88,7 @@ function HotelsScreen() {
               <StatusBadge label={item.status ? String(item.status).replace(/_/g, ' ') : '—'} tone={item.status === 'ACTIVE' ? 'green' : 'gray'} />
             </View>
           </Card>
+          </Pressable>
         )}
         ListEmptyComponent={
           <ListState query={list} empty={{ icon: <Building2 color={colors.gray300} size={40} />, title: query ? 'No hotels match your search' : 'No hotels yet', subtitle: !query && canManage ? 'Tap + to add your first hotel.' : undefined }} />
@@ -97,101 +105,15 @@ function HotelsScreen() {
         </Pressable>
       ) : null}
 
-      <AddHotelModal open={open} onClose={() => setOpen(false)} />
+      {open ? <HotelForm onClose={() => setOpen(false)} /> : null}
     </View>
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-function AddHotelModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [name, setName] = useState('');
-  const [city, setCity] = useState('Makkah');
-  const [country, setCountry] = useState('SA');
-  const [starRating, setStarRating] = useState('5');
-  const [totalRooms, setTotalRooms] = useState('');
-  const [area, setArea] = useState('');
-  const [postalCode, setPostalCode] = useState('');
-  const [contactPerson, setContactPerson] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [distance, setDistance] = useState('');
-
-  const createM = useCreateHotel();
-
-  const submit = async () => {
-    if (!name.trim()) return Alert.alert('Hotel name required');
-    try {
-      await createM.mutateAsync({
-        name: name.trim(),
-        city: city.trim() || undefined,
-        country: country.trim() || 'SA',
-        starRating: Number(starRating) || undefined,
-        totalRooms: Number(totalRooms) || undefined,
-        area: area.trim() || undefined,
-        postalCode: postalCode.trim() || undefined,
-        contactPerson: contactPerson.trim() || undefined,
-        phone: phone.trim() || undefined,
-        email: email.trim() || undefined,
-        distanceToHaramMeters: Number(distance.replace(/,/g, '')) || undefined,
-      });
-      // reset
-      setName(''); setTotalRooms(''); setArea(''); setPostalCode('');
-      setContactPerson(''); setPhone(''); setEmail(''); setDistance('');
-      onClose();
-      Alert.alert('Hotel added', 'Your hotel is now visible across the platform.');
-    } catch (e) {
-      Alert.alert('Could not create hotel', describeApiError(e).message);
-    }
-  };
-
-  return (
-    <Modal visible={open} animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
-      <SheetBody>
-        <View style={s.modalHeader}>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
-          <Text style={s.modalTitle}>Add hotel</Text>
-          <Pressable onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save hotel" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
-            {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
-          </Pressable>
-        </View>
-        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
-          <Field label="Hotel name *" value={name} onChangeText={setName} placeholder="Hilton Makkah" />
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <View style={{ flex: 1 }}><Field label="City" value={city} onChangeText={setCity} placeholder="Makkah" /></View>
-            <View style={{ width: 80 }}><Field label="Country" value={country} onChangeText={setCountry} placeholder="SA" autoCapitalize="characters" /></View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <View style={{ flex: 1 }}><Field label="Star rating" value={starRating} onChangeText={setStarRating} keyboardType="numeric" /></View>
-            <View style={{ flex: 1 }}><Field label="Total rooms" value={totalRooms} onChangeText={setTotalRooms} keyboardType="numeric" /></View>
-          </View>
-          <Field label="Area / neighborhood" value={area} onChangeText={setArea} placeholder="Ajyad" />
-          <Field label="Postal code" value={postalCode} onChangeText={setPostalCode} keyboardType="numeric" />
-          <Field label="Contact person" value={contactPerson} onChangeText={setContactPerson} />
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <View style={{ flex: 1 }}><Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" /></View>
-            <View style={{ flex: 1 }}><Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" /></View>
-          </View>
-          <Field label="Distance to Haram (meters)" value={distance} onChangeText={setDistance} keyboardType="numeric" />
-        </FormScroll>
-      </SheetBody>
-    </Modal>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-function Field({ label, ...rest }: any) {
-  return (
-    <View>
-      <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} />
-    </View>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
   statLabel: { fontSize: fontSize.xs, color: colors.gray500 },
   statValue: { fontSize: fontSize['2xl'], fontWeight: '700', color: colors.gray900, marginTop: 4 },
+  link: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   iconBox: { width: 48, height: 48, borderRadius: radius.lg, backgroundColor: colors.brand50, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: fontSize.base, fontWeight: '700', color: colors.gray900, flexShrink: 1 },
   meta: { fontSize: fontSize.xs, color: colors.gray500 },
@@ -204,17 +126,4 @@ const s = StyleSheet.create({
     shadowColor: colors.brand500, shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8,
   },
 
-  modalHeader: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    padding: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.gray100,
-    backgroundColor: colors.white,
-  },
-  modalTitle: { fontSize: fontSize.base, fontWeight: '700', color: colors.gray900 },
-  postBtn: { color: colors.brand600, fontWeight: '700', fontSize: fontSize.base },
-
-  fieldLabel: { fontSize: 11, fontWeight: '700', color: colors.gray600, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
-  input: {
-    backgroundColor: colors.white, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.gray200,
-    paddingHorizontal: spacing.md, paddingVertical: 12, fontSize: fontSize.sm, color: colors.gray900,
-  },
 });

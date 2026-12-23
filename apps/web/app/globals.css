@@ -173,3 +173,11 @@
 @media (max-width: 767px) {
   .uc-control { font-size: 16px; }
 }
+
+/* A printable document sits beside the app and replaces it on paper. */
+.print-document { display: none; }
+@media print {
+  body:has(> .print-document) > :not(.print-document) { display: none !important; }
+  .print-document { display: block; }
+  @page { margin: 16mm; }
+}

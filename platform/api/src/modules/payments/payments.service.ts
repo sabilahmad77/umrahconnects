@@ -12,15 +12,19 @@ import { Payment, PaymentStatus, PaymentWebhookEvent, Prisma } from '@prisma/cli
 import { randomBytes, randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { currentDbContext, SystemScoped } from '../../prisma/db-context';
+import { formatMoney } from '../../common/display';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuditService } from '../audit/audit.service';
 import {
   adjustBookingPaid,
   bookingCreditedByInvoice,
+  currencyIs,
   inPaymentLocks,
   liveCustomerInvoiceWhere,
   lockBookingMoney,
   NET_SUM,
   netCents,
+  sameCurrency,
 } from '../bookings/booking-money';
 import { IDEMPOTENCY_RETENTION_MS } from '../../common/idempotency/idempotency.interceptor';
 import { requireId } from '../../common/tenant-scope';
@@ -89,23 +93,27 @@ export const PROVIDER_GATEWAYS = new Set(['sandbox', 'stripe']);
  * the payment then becomes REFUNDED and keeps this marker as its history.
  */
 export const CAPTURED_AFTER_CANCEL = 'CAPTURED_AFTER_CANCEL';
+/** `gatewayStatus` of a capture whose amount or currency differs from the record; held the same way. */
+const AMOUNT_MISMATCH = 'AMOUNT_MISMATCH';
 /** Holds whose money was never counted towards what the payment was for. */
-const UNCOUNTED_HOLDS = [CAPTURED_AFTER_CANCEL, 'AMOUNT_MISMATCH'];
+const UNCOUNTED_HOLDS = [CAPTURED_AFTER_CANCEL, AMOUNT_MISMATCH];
 /** Booking states (marketplace and operator) that take no more money. */
 const CLOSED_BOOKING = ['CANCELLED', 'REFUNDED'];
 /** Invoice states that take no more money. */
 const CLOSED_INVOICE = ['VOID', 'CANCELLED'];
 
-/** A captured payment held because what it paid for was closed first; refundable in full. */
-export function isCapturedAfterCancel(p: {
-  status: PaymentStatus | string;
-  gatewayStatus?: string | null;
-  paidAt?: Date | null;
-}): boolean {
-  return (
-    p.status === PaymentStatus.DISPUTED && p.gatewayStatus === CAPTURED_AFTER_CANCEL && !!p.paidAt
-  );
+/**
+ * Captured money that is held, uncounted, until it is refunded in full: what it paid for was
+ * closed first, or the provider captured something else than the payment's record says.
+ */
+function isHeldForRefund(p: Pick<Payment, 'status' | 'gatewayStatus' | 'paidAt'>): boolean {
+  if (p.status !== PaymentStatus.DISPUTED) return false;
+  return p.gatewayStatus === AMOUNT_MISMATCH || (p.gatewayStatus === CAPTURED_AFTER_CANCEL && !!p.paidAt);
 }
+
+/** What the provider took: the record's amount, unless the payment is held for a different one. */
+const capturedCents = (p: Pick<Payment, 'amountCents' | 'capturedCents'>) =>
+  BigInt(p.capturedCents ?? p.amountCents);
 
 /**
  * Whether this captured payment is part of the paid total of what it pays for. An open dispute
@@ -179,6 +187,7 @@ export class PaymentsService {
     private prisma: PrismaService,
     private config: ConfigService,
     private audit: AuditService,
+    private notifications: NotificationsService,
   ) {
     // The sandbox gateway never exists in production: it settles without moving money.
     if (
@@ -1032,7 +1041,11 @@ export class PaymentsService {
         where: { id, status: { notIn: CAPTURE_FINAL } },
         data: {
           status: PaymentStatus.DISPUTED,
-          gatewayStatus: 'AMOUNT_MISMATCH',
+          gatewayStatus: AMOUNT_MISMATCH,
+          gatewayRef: providerRef || payment.gatewayRef,
+          capturedCents: reported.amountCents || null,
+          capturedCurrency: (reported.currency ?? payment.currency).toUpperCase(),
+          failureReason: 'the provider captured a different amount or currency; refund required',
           gatewayResponse: raw as Prisma.InputJsonValue,
         },
       });
@@ -1155,6 +1168,7 @@ export class PaymentsService {
           amountCents: Number(expected),
         },
       });
+      await this.announceRefundRequired(updated, expected, `It was paid after its record was closed.`);
       return { payment: updated, outcome: `held: captured after ${result.heldBecause}` };
     }
     if (!result.claimed) return { payment: updated, outcome: 'already settled' };
@@ -1162,6 +1176,7 @@ export class PaymentsService {
       this.logger.warn(
         `Payment ${id} over-collected ${result.overpaid} ${payment.currency}; refund required`,
       );
+      await this.announceRefundRequired(updated, result.overpaid, 'More was paid than was outstanding.');
     }
     await this.audit.log({
       tenantId: payment.tenantId,
@@ -1174,7 +1189,45 @@ export class PaymentsService {
       afterState: { status: updated.status },
       metadata: { providerRef, overpaidCents: Number(result.overpaid) },
     });
+    await this.announceCapture(updated, expected);
     return { payment: updated, outcome: 'captured' };
+  }
+
+  /** Money that arrived through a provider: the organization hears of it, and a marketplace customer gets a receipt. */
+  private async announceCapture(payment: Payment, amountCents: bigint) {
+    try {
+      const amount = formatMoney(payment.currency, amountCents);
+      if (payment.listingBookingId) {
+        const booking = await this.prisma.listingBooking.findUnique({
+          where: { id: payment.listingBookingId },
+          select: { id: true, listingId: true, customerUserId: true, listing: { select: { name: true } } },
+        });
+        if (!booking) return;
+        const about = { type: 'PAYMENT_RECEIVED', data: { listingBookingId: booking.id, paymentId: payment.id } };
+        await this.notifications.notifyTeam(payment.tenantId, 'marketplace:listing:manage', {
+          ...about, title: 'Payment received', body: `${amount} received for a booking of "${booking.listing.name}".`, link: `/marketplace/${booking.listingId}`,
+        });
+        await this.notifications.notifyUser(booking.customerUserId, {
+          ...about, title: 'Your payment was received', body: `${amount} for "${booking.listing.name}".`, link: '/my-bookings',
+        });
+      } else if (payment.invoiceId) {
+        const invoice = await this.prisma.invoice.findUnique({ where: { id: payment.invoiceId }, select: { invoiceRef: true, createdBy: true } });
+        if (!invoice) return;
+        await this.notifications.notifyMember(payment.tenantId, invoice.createdBy, 'finance:payment:read', {
+          type: 'PAYMENT_RECEIVED', title: 'Payment received', body: `${amount} received for invoice ${invoice.invoiceRef}.`,
+          link: `/finance/invoices/${payment.invoiceId}`, data: { paymentId: payment.id },
+        });
+      }
+    } catch (error) {
+      this.logger.warn(`payment notice for ${payment.id} failed: ${(error as Error).message}`);
+    }
+  }
+
+  private announceRefundRequired(payment: Payment, amountCents: bigint, why: string) {
+    return this.notifications.notifyTeam(payment.tenantId, 'finance:payment:read', {
+      type: 'SYSTEM', title: 'A payment must be refunded',
+      body: `${formatMoney(payment.currency, amountCents)}. ${why}`, link: '/finance-payments', data: { paymentId: payment.id },
+    });
   }
 
   /**
@@ -1192,7 +1245,7 @@ export class PaymentsService {
   ): Promise<Payment> {
     if (payment.invoiceId || !payment.bookingId || payment.listingBookingId) return payment;
     const inv = await tx.invoice.findFirst({
-      where: { ...liveCustomerInvoiceWhere(payment.tenantId, payment.bookingId), currency: payment.currency },
+      where: { ...liveCustomerInvoiceWhere(payment.tenantId, payment.bookingId), currency: currencyIs(payment.currency) },
       select: { id: true },
     });
     if (!inv) return payment;
@@ -1335,9 +1388,8 @@ export class PaymentsService {
     const attempt = await this.inMoneyLocks(id, async (tx, payment) => {
       const earlier = key ? await this.refundAttemptWithKey(tx, id, key, amount, actor) : null;
       if (earlier) return null;
-      // Money captured after its booking was cancelled is held until exactly this happens.
-      const heldAfterCancel = isCapturedAfterCancel(payment);
-      if (!SETTLED.includes(payment.status) && !heldAfterCancel)
+      // Held money is held until exactly this happens.
+      if (!SETTLED.includes(payment.status) && !isHeldForRefund(payment))
         throw new BadRequestException('Only a captured payment can be refunded');
       const already = BigInt(payment.refundedCents);
       // Refunds still being sent reserve their amount: they count against the balance and
@@ -1349,7 +1401,8 @@ export class PaymentsService {
       });
       const reserved = BigInt(open._sum.amountCents ?? 0);
       assertRefundBalanceUnchanged(already + reserved, expectedRefundedCents);
-      const remaining = netCents(payment) - reserved;
+      const currency = payment.capturedCurrency ?? payment.currency;
+      const remaining = netCents({ ...payment, amountCents: capturedCents(payment) }) - reserved;
       if (remaining <= BigInt(0))
         throw new BadRequestException('Payment is already fully refunded');
       const requested = amount != null ? BigInt(Math.round(Number(amount) * 100)) : remaining;
@@ -1357,7 +1410,7 @@ export class PaymentsService {
         throw new BadRequestException('Refund amount must be greater than zero');
       if (requested > remaining) {
         throw new BadRequestException(
-          `Refund exceeds the refundable balance (${Number(remaining) / 100} ${payment.currency})`,
+          `Refund exceeds the refundable balance (${Number(remaining) / 100} ${currency})`,
         );
       }
       const made = await tx.paymentTransaction.count({ where: { paymentId: id, type: 'REFUND_ATTEMPT' } });
@@ -1369,7 +1422,7 @@ export class PaymentsService {
           provider: provider.name,
           type: 'REFUND_ATTEMPT',
           amountCents: requested,
-          currency: payment.currency,
+          currency,
           status: 'PENDING',
           message: reason?.slice(0, 400),
           actorId: actor?.sub,
@@ -1548,10 +1601,9 @@ export class PaymentsService {
       });
       if (!taken.count) return { updated: payment, recorded: BigInt(0) };
       const attempt = await tx.paymentTransaction.findUniqueOrThrow({ where: { id: attemptId } });
-      const heldAfterCancel = isCapturedAfterCancel(payment);
       const refunded = res.refundedCents;
       const total = BigInt(payment.refundedCents) + refunded;
-      const full = total + BigInt(payment.chargebackCents) >= BigInt(payment.amountCents);
+      const full = total + BigInt(payment.chargebackCents) >= capturedCents(payment);
       const row = await tx.payment.update({
         where: { id },
         data: {
@@ -1559,7 +1611,7 @@ export class PaymentsService {
           refundedAt: new Date(),
           status: full
             ? PaymentStatus.REFUNDED
-            : heldAfterCancel || payment.status === PaymentStatus.DISPUTED
+            : payment.status === PaymentStatus.DISPUTED
               ? PaymentStatus.DISPUTED
               : PaymentStatus.PARTIALLY_REFUNDED,
         },
@@ -1568,7 +1620,7 @@ export class PaymentsService {
       if (countsTowardsTarget(payment)) await this.reconcileTargets(tx, payment, -refunded);
       await this.record(tx, payment.tenantId, id, providerName, 'REFUNDED', {
         amountCents: refunded,
-        currency: payment.currency,
+        currency: payment.capturedCurrency ?? payment.currency,
         providerRef: res.providerRef,
         status: row.status,
         message: attempt.message ?? undefined,
@@ -2183,7 +2235,7 @@ export class PaymentsService {
     const provider = this.providers.get(providerName);
     if (provider) await this.settleRefundAttempts(provider, payment);
     return this.inMoneyLocks(payment.id, async (tx, p) => {
-      if (cumulative > BigInt(p.amountCents)) {
+      if (cumulative > capturedCents(p)) {
         this.logger.warn(`Refund event ${ev.eventId} exceeds payment ${p.id}`);
         return 'ignored: refund exceeds amount';
       }
@@ -2214,8 +2266,8 @@ export class PaymentsService {
       const newTotal = BigInt(p.refundedCents) + delta;
       if (p.status === PaymentStatus.DISPUTED) {
         // Money returned on a held payment: keep the hold, record what the provider reports.
-        // A capture held because its booking was cancelled is resolved by its full refund.
-        const resolved = isCapturedAfterCancel(p) && newTotal >= BigInt(p.amountCents);
+        // Money held until it is refunded is resolved by its full refund.
+        const resolved = isHeldForRefund(p) && newTotal >= capturedCents(p);
         await tx.payment.update({
           where: { id: p.id },
           data: {
@@ -2229,10 +2281,10 @@ export class PaymentsService {
         if (countsTowardsTarget(p)) await this.reconcileTargets(tx, p, -delta);
         await this.record(tx, p.tenantId, p.id, providerName, 'REFUND_SYNCED', {
           amountCents: delta,
-          currency: p.currency,
+          currency: p.capturedCurrency ?? p.currency,
           status: resolved ? PaymentStatus.REFUNDED : p.status,
           message: resolved
-            ? 'the payment captured after cancellation was refunded in full'
+            ? 'the held payment was refunded in full'
             : 'refund recorded on a held payment',
         });
         return resolved ? 'held payment refunded' : 'refund recorded on held payment';
@@ -2339,7 +2391,7 @@ export class PaymentsService {
       const remaining = amount - refunded - BigInt(p.chargebackCents);
       // An amount in another currency cannot be compared, so the whole rest is taken off.
       const disputed =
-        ev.amountCents != null && (!ev.currency || ev.currency === p.currency) ? ev.amountCents : remaining;
+        ev.amountCents != null && (!ev.currency || sameCurrency(ev.currency, p.currency)) ? ev.amountCents : remaining;
       const taken = lost && p.paidAt ? (disputed < remaining ? disputed : remaining) : BigInt(0);
       const chargeback = BigInt(p.chargebackCents) + taken;
       const stillOpen = [...seen.opened].some((ref) => ref !== ev.disputeRef && !seen.closed.has(ref));

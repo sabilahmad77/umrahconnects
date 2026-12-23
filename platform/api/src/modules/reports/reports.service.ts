@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { BookingStatus, PilgrimStatus, VisaStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { csvCell } from '../../common/csv';
+import { toCsv } from '../../common/csv';
 
 /** Bookings past the draft stage and not called off. */
 const LIVE_BOOKING_STATUSES: BookingStatus[] = ['CONFIRMED', 'PARTIALLY_PAID', 'FULLY_PAID', 'VISA_PROCESSING', 'TRAVELING'];
@@ -203,6 +203,6 @@ export class ReportsService {
       rows.push([section, prefix.slice(0, -1), String(value)]);
     };
     for (const [section, data] of sections) walk(section, data, '');
-    return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+    return toCsv(rows);
   }
 }

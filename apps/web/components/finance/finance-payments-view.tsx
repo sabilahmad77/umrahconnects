@@ -11,6 +11,7 @@ import { useFinancePayments, useUpdatePayment } from '@/hooks/use-finance';
 import { Button, LoadingState, QueryFailure, Select } from '@/components/ui/system';
 import { RefundDialog, isGatewayPayment, isHeldForRefund, refundableCents } from './refund-dialog';
 import { formatAmount } from './money';
+import { downloadCsv } from '@/components/dashboard/csv';
 
 /**
  * Manual bookkeeping moves only. REFUNDED is reached by refunding and
@@ -74,15 +75,7 @@ export function FinancePaymentsView() {
         p.paidAt ? new Date(p.paidAt).toISOString() : '',
       ]),
     ];
-    const csv = rows
-      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `payments-page-${page}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`payments-page-${page}.csv`, rows);
   };
 
   const changeStatus = async (p: any, status: string) => {
@@ -216,7 +209,9 @@ export function FinancePaymentsView() {
                             {isHeldForRefund(p) ? 'Refund required' : String(p.status).replace(/_/g, ' ')}
                             {isHeldForRefund(p) ? (
                               <span className="block font-normal text-orange-800">
-                                Paid after the booking or invoice was cancelled; not counted until refunded
+                                {p.gatewayStatus === 'AMOUNT_MISMATCH'
+                                  ? `The provider took ${formatAmount(p.capturedCents ?? p.amountCents, p.capturedCurrency ?? p.currency)}, not the amount asked for; not counted, refund it`
+                                  : 'Paid after the booking or invoice was cancelled; not counted until refunded'}
                               </span>
                             ) : (
                               gateway && (

@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Invoice, Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { formatMoney } from '../../common/display';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ReferenceNumberService } from '../references/reference-number.service';
 import { AuditService } from '../audit/audit.service';
@@ -10,6 +11,7 @@ import { PayActor, PaymentsService } from '../payments/payments.service';
 import { assertOwnedIfPresent, requireId } from '../../common/tenant-scope';
 import {
   adjustBookingPaid,
+  assertBookingInvoiceable,
   assertNoOpenDispute,
   bookingCreditedByInvoice,
   liveCustomerInvoiceWhere,
@@ -18,6 +20,7 @@ import {
   inPaymentLocks,
   lockBookingMoney,
   moveBookingMoneyOntoInvoice,
+  sameCurrency,
 } from '../bookings/booking-money';
 import { LineItemDto } from './dto/finance.dto';
 
@@ -164,6 +167,7 @@ export class FinanceService {
       amountCents: Number(p.amountCents ?? 0),
       ...(p.refundedCents !== undefined ? { refundedCents: Number(p.refundedCents ?? 0) } : {}),
       ...(p.chargebackCents !== undefined ? { chargebackCents: Number(p.chargebackCents ?? 0) } : {}),
+      ...(p.capturedCents != null ? { capturedCents: Number(p.capturedCents) } : {}),
       ...(p.invoice?.totalCents !== undefined
         ? { invoice: { ...p.invoice, totalCents: Number(p.invoice.totalCents) } }
         : {}),
@@ -221,7 +225,13 @@ export class FinanceService {
       include: { payments: { orderBy: { createdAt: 'asc' } } },
     });
     if (!inv) throw new NotFoundException('Invoice not found');
-    return this.normalizeInvoice(inv);
+    // Who the invoice is from. Finance staff need it on the printed invoice and may not hold
+    // the permission to read the organization's profile.
+    const issuer = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { name: true, nameAr: true, licenseNumber: true, email: true, phone: true, website: true, country: true },
+    });
+    return { ...this.normalizeInvoice(inv), issuer };
   }
 
   /**
@@ -273,6 +283,7 @@ export class FinanceService {
   async createInvoice(tenantId: string, dto: any, createdBy?: string) {
     await this.assertInvoiceParties(tenantId, dto);
     if (dto.bookingId && (dto.type ?? 'CUSTOMER') === 'CUSTOMER') {
+      await assertBookingInvoiceable(this.prisma, tenantId, dto.bookingId);
       const live = await this.prisma.invoice.findFirst({
         where: liveCustomerInvoiceWhere(tenantId, dto.bookingId),
         select: { id: true },
@@ -332,6 +343,7 @@ export class FinanceService {
     return this.normalizeInvoice(
       await this.prisma.$transaction(async (tx) => {
         await lockBookingMoney(tx, bookingId);
+        await assertBookingInvoiceable(tx, tenantId, bookingId);
         const live = await tx.invoice.findFirst({
           where: liveCustomerInvoiceWhere(tenantId, bookingId),
           select: { id: true },
@@ -353,7 +365,7 @@ export class FinanceService {
       where: { id: bookingId, tenantId },
       select: { bookingRef: true, paidAmountCents: true, currency: true },
     });
-    if (!booking || booking.currency !== currency) return inv;
+    if (!booking || !sameCurrency(booking.currency, currency)) return inv;
     await assertNoOpenDispute(tx, tenantId, bookingId);
     const paid = await moveBookingMoneyOntoInvoice(tx, {
       tenantId,
@@ -402,6 +414,7 @@ export class FinanceService {
         );
       }
       if (bills) {
+        if (bills !== current.bookingId) await assertBookingInvoiceable(tx, tenantId, bills);
         const live = await tx.invoice.findFirst({
           where: { AND: [liveCustomerInvoiceWhere(tenantId, bills), { id: { not: current.id } }] },
           select: { id: true },
@@ -456,7 +469,7 @@ export class FinanceService {
    * under a row lock so two recordings cannot both fit the same balance. A
    * replayed idempotency key returns the first recording.
    */
-  async recordPayment(tenantId: string, invoiceId: string, dto: any) {
+  async recordPayment(tenantId: string, invoiceId: string, dto: any, actorUserId?: string) {
     await this.findOne(tenantId, invoiceId);
     // Gateway payments are created only by the payments module (they are refundable through the provider).
     const gateway = String(dto.gateway ?? dto.method ?? 'cash');
@@ -546,18 +559,14 @@ export class FinanceService {
       return { payment, replay: false, inv };
     }, LOCKED_TX);
 
-    if (!outcome.replay && outcome.inv?.createdBy) {
-      // Notification engine: payment-received event for the invoice creator
-      this.notifications
-        .fire({
-          tenantId,
-          recipientUserId: outcome.inv.createdBy,
-          type: 'PAYMENT_RECEIVED',
-          title: 'Payment received',
-          body: `${outcome.payment.currency} ${(Number(amountCents) / 100).toLocaleString()} received for invoice ${outcome.inv.invoiceRef ?? invoiceId.slice(0, 8)}.`,
-          link: '/finance',
-        })
-        .catch(() => undefined);
+    if (!outcome.replay && outcome.inv) {
+      await this.notifications.notifyMember(tenantId, outcome.inv.createdBy, 'finance:payment:read', {
+        actorUserId,
+        type: 'PAYMENT_RECEIVED',
+        title: 'Payment received',
+        body: `${formatMoney(outcome.payment.currency, amountCents)} received for invoice ${outcome.inv.invoiceRef}.`,
+        link: `/finance/invoices/${invoiceId}`,
+      });
     }
     return { ...this.normalizePayment(outcome.payment), idempotentReplay: outcome.replay };
   }
@@ -693,7 +702,7 @@ export class FinanceService {
         dto.discountCents,
         dto.lineItems,
       ].some((v) => v !== undefined) ||
-      (dto.currency !== undefined && String(dto.currency).toUpperCase() !== current.currency);
+      (dto.currency !== undefined && String(dto.currency).toUpperCase() !== current.currency.toUpperCase());
     if (touchesBilling && current.status !== 'DRAFT') {
       throw new BadRequestException(
         `Amounts, line items and currency of a ${current.status} invoice cannot change. Void it and issue a new one.`,
@@ -1012,18 +1021,14 @@ export class FinanceService {
       const invoiceId = updated.invoiceId;
       if (invoiceId) {
         const inv2 = await this.prisma.invoice.findFirst({ where: { id: invoiceId, tenantId } });
-        if (inv2?.createdBy) {
-          // Notification engine: refund event for the invoice creator
-          this.notifications
-            .fire({
-              tenantId,
-              recipientUserId: inv2.createdBy,
-              type: 'PAYMENT_RECEIVED',
-              title: 'Payment refunded',
-              body: `${updated.currency} ${(Number(refundCents) / 100).toLocaleString()} refunded on invoice ${inv2.invoiceRef ?? invoiceId.slice(0, 8)}.`,
-              link: '/finance-payments',
-            })
-            .catch(() => undefined);
+        if (inv2) {
+          await this.notifications.notifyMember(tenantId, inv2.createdBy, 'finance:payment:read', {
+            actorUserId: opts.actor?.sub,
+            type: 'PAYMENT_RECEIVED',
+            title: 'Payment refunded',
+            body: `${formatMoney(updated.currency, refundCents)} refunded on invoice ${inv2.invoiceRef}.`,
+            link: `/finance/invoices/${invoiceId}`,
+          });
         }
       }
     } catch {

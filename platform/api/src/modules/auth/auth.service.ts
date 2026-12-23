@@ -24,8 +24,9 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { OtpLoginDto } from './dto/otp-login.dto';
 import { ACCESS_TOKEN_TYPE } from './strategies/jwt.strategy';
-import { passwordResetEmail, verificationEmail } from './auth-emails';
+import { passwordResetEmail, verificationEmail, type EmailLocale } from './auth-emails';
 import type { Principal } from './principal';
+import { switchoverEndsAt, TERMS_PENDING } from './terms-switchover';
 
 export interface JwtPayload {
   sub: string;
@@ -118,14 +119,17 @@ export class AuthService {
     return (this.config.get<string>('TERMS_VERSION') ?? DEFAULT_TERMS_VERSION).trim().slice(0, 40) || DEFAULT_TERMS_VERSION;
   }
 
-  /** Item 9: every new account must accept the terms. Stable code for the web and mobile forms. */
-  static assertTermsAccepted(accepted: unknown) {
-    if (accepted !== true) {
-      throw new BadRequestException({
-        code: 'TERMS_REQUIRED',
-        message: 'Accept the Terms of Service and Privacy Policy to create an account.',
-      });
-    }
+  /**
+   * Item 9: every new account must accept the terms. Returns what to store about it, or null when
+   * the account may not be created. During the release switch-over (terms-switchover.ts) a sign-up
+   * that does not mention the terms is let through and marked, so that the person is asked later.
+   */
+  termsForNewAccount(accepted: boolean | null | undefined): { termsAcceptedAt: Date | null; termsVersion: string } | null {
+    if (accepted === true) return { termsAcceptedAt: new Date(), termsVersion: this.termsVersion };
+    const unasked = accepted === undefined || accepted === null;
+    if (unasked && switchoverEndsAt(this.config.get<string>('TERMS_SWITCHOVER_UNTIL')))
+      return { termsAcceptedAt: null, termsVersion: TERMS_PENDING };
+    return null;
   }
 
   get refreshTtlSeconds(): number {
@@ -182,8 +186,15 @@ export class AuthService {
    * Public signup always creates a Traveler in the community organization.
    * The client cannot choose an organization, a role or a status.
    */
-  async register(dto: RegisterDto, ctx: SessionContext = {}): Promise<AuthTokens> {
-    AuthService.assertTermsAccepted(dto.acceptTerms);
+  /** `locale` comes from the browser: it decides the language of emails until the person chooses one in Settings. */
+  async register(dto: RegisterDto, ctx: SessionContext = {}, locale: EmailLocale = 'en'): Promise<AuthTokens> {
+    const terms = this.termsForNewAccount(dto.acceptTerms);
+    if (!terms) {
+      throw new BadRequestException({
+        code: 'TERMS_REQUIRED',
+        message: 'Accept the Terms of Service and Privacy Policy to create an account.',
+      });
+    }
     const tenantId = await this.communityTenantId();
     const email = dto.email.trim().toLowerCase();
 
@@ -204,9 +215,9 @@ export class AuthService {
         passwordHash,
         firstName: dto.firstName.trim(),
         lastName: dto.lastName.trim(),
+        locale,
         status: 'PENDING_VERIFICATION',
-        termsAcceptedAt: new Date(),
-        termsVersion: this.termsVersion,
+        ...terms,
       },
     });
     await this.rbac.grantSystemRole(user.id, 'PILGRIM');
@@ -502,21 +513,38 @@ export class AuthService {
       where: { id: principal.sub },
       select: {
         id: true, email: true, phone: true, firstName: true, lastName: true, avatarUrl: true, status: true,
-        emailVerifiedAt: true, locale: true, timezone: true, createdAt: true, passwordHash: true,
+        emailVerifiedAt: true, locale: true, timezone: true, createdAt: true, passwordHash: true, termsVersion: true,
         tenant: { select: { id: true, name: true, slug: true, type: true, status: true } },
         identities: { select: { provider: true, email: true, createdAt: true } },
       },
     });
     if (!user) throw new NotFoundException('User not found');
     const permissions = await this.rbac.getUserPermissions(principal.sub, principal.tenantId);
-    const { passwordHash, ...rest } = user;
+    const { passwordHash, termsVersion, ...rest } = user;
     return {
       ...principal,
       ...rest,
       hasPassword: !!passwordHash,
       emailVerified: !!user.emailVerifiedAt,
+      /** The website and app ask for the terms before anything else. */
+      termsRequired: termsVersion === TERMS_PENDING,
       permissions,
     };
+  }
+
+  /** The answer of somebody who joined during the switch-over. Changes nothing for anybody else. */
+  async acceptTerms(principal: Principal) {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: principal.sub, termsVersion: TERMS_PENDING },
+      data: { termsAcceptedAt: new Date(), termsVersion: this.termsVersion },
+    });
+    if (count) {
+      await this.audit.log({
+        tenantId: principal.tenantId, actorId: principal.sub, action: 'UPDATE', namespace: 'core',
+        resource: 'user_terms', resourceId: principal.sub, metadata: { termsVersion: this.termsVersion },
+      });
+    }
+    return { termsRequired: false };
   }
 
   /**
@@ -658,7 +686,7 @@ export class AuthService {
     const normalized = email.trim().toLowerCase();
     const users = await this.prisma.user.findMany({
       where: { email: { equals: normalized, mode: 'insensitive' }, deletedAt: null, status: { not: 'INACTIVE' } },
-      include: { tenant: { select: { name: true } } },
+      include: { tenant: { select: { name: true, slug: true } } },
     });
     if (!this.mail.canDeliver) {
       // Do not pretend: without a mail transport nobody can receive the link.
@@ -668,7 +696,9 @@ export class AuthService {
       const token = await this.issueOneTimeToken(PURPOSE.RESET, user.id, user.email, 30);
       const link = `${this.webUrl}/reset-password?token=${encodeURIComponent(token)}`;
       const expiresAt = new Date(Date.now() + 30 * 60_000);
-      const mail = passwordResetEmail({ ...user, hasPassword: !!user.passwordHash }, user.tenant?.name ?? 'Umrah Connect', link, expiresAt);
+      // Travelers share an internal organization that means nothing to them.
+      const organization = user.tenant && user.tenant.slug !== COMMUNITY_TENANT_SLUG ? user.tenant.name : 'Umrah Connect';
+      const mail = passwordResetEmail({ ...user, hasPassword: !!user.passwordHash }, organization, link, expiresAt);
       await this.mail.send({ to: user.email!, ...mail });
     }
     return { message: generic, delivery: 'email' };

@@ -46,7 +46,39 @@ export async function handOverWork(
   });
   // An invitation is worth what its sender could give, so these can no longer be accepted.
   const invitations = await tx.organizationInvitation.deleteMany({ where: { tenantId, invitedBy: userId } });
-  return { offersHandedOver, offersWithdrawn, ticketsUnassigned: tickets.count, invitationsWithdrawn: invitations.count };
+  const groupsHandedOver = successorId ? await handOverGroups(tx, userId, tenantId, successorId) : 0;
+  return { offersHandedOver, offersWithdrawn, ticketsUnassigned: tickets.count, invitationsWithdrawn: invitations.count, groupsHandedOver };
+}
+
+/** The groups the person owned. Their other memberships stay with what they wrote. */
+async function handOverGroups(tx: Tx, userId: string, tenantId: string, successorId: string): Promise<number> {
+  const owned = { userId, role: 'OWNER', group: { tenantId } };
+  const groups = await tx.groupMember.findMany({ where: owned, select: { groupId: true }, orderBy: { groupId: 'asc' } });
+  await tx.groupMember.deleteMany({ where: owned });
+  return giveOwnerlessGroupsTo(tx, successorId, groups.map((g) => g.groupId));
+}
+
+/**
+ * Only an owner can name another owner, so a trip group left without one goes to `successorId`.
+ * Owners are not counted among the enrolled; a member who becomes the owner leaves that count.
+ */
+export async function giveOwnerlessGroupsTo(tx: Tx, successorId: string, groupIds: string[]): Promise<number> {
+  let handedOver = 0;
+  for (const groupId of groupIds) {
+    if (await tx.groupMember.count({ where: { groupId, role: 'OWNER', status: 'ACTIVE' } })) continue;
+    const key = { groupId_userId: { groupId, userId: successorId } };
+    const before = await tx.groupMember.findUnique({ where: key, select: { role: true } });
+    await tx.groupMember.upsert({
+      where: key,
+      create: { groupId, userId: successorId, role: 'OWNER', status: 'ACTIVE' },
+      update: { role: 'OWNER', status: 'ACTIVE' },
+    });
+    if (before && before.role !== 'OWNER') {
+      await tx.tripGroup.updateMany({ where: { id: groupId, enrolledCount: { gt: 0 } }, data: { enrolledCount: { decrement: 1 } } });
+    }
+    handedOver++;
+  }
+  return handedOver;
 }
 
 /**
@@ -83,6 +115,15 @@ export async function closeOwnRequests(tx: Tx, userId: string, now: Date): Promi
       },
     });
   }
+  // What the providers were told names the request in quotes. By now it has its neutral title, and
+  // matching the quotes also finds a title from before an edit.
+  await tx.$executeRaw`
+    UPDATE social.notifications n
+       SET body = regexp_replace(n.body, '"[\\s\\S]*"', '"' || r.title || '"')
+      FROM marketplace.marketplace_requests r
+     WHERE r.traveler_id = ${userId}::uuid
+       AND n.data ->> 'requestId' = r.id::text
+       AND n.type IN ('REQUEST_OFFER_ACCEPTED', 'REQUEST_OFFER_REJECTED')`;
   return closed;
 }
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bookingHasBalance, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, formatMoney, outstandingCents, providerBookingMoves, toCents, webPages,
+  bookingHasBalance, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, draftInvoiceBody, formatMoney, lineTotalCents, mayRateSeller, outstandingCents, providerBookingMoves, sellerLabel, sellerScore, toCents, webPages,
 } from '../lib/pure/payments.ts';
 
 test('a marketplace booking is payable until it is paid or closed (createCheckout refusals)', () => {
@@ -75,4 +75,34 @@ test('a provider moves its own bookings; payment states are never offered', () =
   assert.deepEqual(providerBookingMoves('CONFIRMED'), ['COMPLETED', 'CANCELLED']);
   assert.deepEqual(providerBookingMoves('PAID'), ['COMPLETED']);
   for (const closed of ['COMPLETED', 'CANCELLED', 'REFUNDED', undefined]) assert.deepEqual(providerBookingMoves(closed), [], String(closed));
+});
+
+test('a draft invoice carries its amount as the subtotal, not only on the line', () => {
+  const body = draftInvoiceBody(' Client ', '', 12345);
+  assert.equal(body.subtotalCents, 12345);
+  assert.deepEqual(body.lineItems, [{ description: 'Service', quantity: 1, unitPriceCents: 12345 }]);
+  assert.equal(body.clientName, 'Client');
+});
+
+test('an invoice line shows its amount in every shape the API stores', () => {
+  assert.equal(lineTotalCents({ quantity: 2, unitPriceCents: 150 }), 300);
+  assert.equal(lineTotalCents({ qty: 3, unitPrice: 1.5 }), 450);
+  assert.equal(lineTotalCents({ qty: 2, unitPriceCents: 150, totalCents: 345 }), 345);
+  assert.equal(lineTotalCents({ total: 12.34 }), 1234);
+  assert.equal(lineTotalCents({ description: 'No price' }), null);
+});
+
+test('a seller can be rated only for a completed booking', () => {
+  const listing = { vendorId: 'v1' };
+  assert.equal(mayRateSeller({ status: 'COMPLETED', listing }), true);
+  for (const status of ['PENDING', 'CONFIRMED', 'PAID', 'CANCELLED', 'REFUNDED']) assert.equal(mayRateSeller({ status, listing }), false, status);
+});
+
+test('a seller is shown with its approved organization, and with a score only once rated', () => {
+  assert.equal(sellerLabel({ name: 'Zamzam Suites', organizationName: 'Al Noor Hotels' }), 'Zamzam Suites (Al Noor Hotels)');
+  assert.equal(sellerLabel({ name: 'Al Noor Hotels', organizationName: 'al noor hotels ' }), 'Al Noor Hotels');
+  assert.equal(sellerLabel({ name: 'Zamzam Suites', organizationName: null }), 'Zamzam Suites');
+  assert.equal(sellerScore({ rating: '4.33', ratingCount: 3 }), 4.33);
+  assert.equal(sellerScore({ rating: '0', ratingCount: 0 }), null);
+  assert.equal(sellerScore({ rating: null, ratingCount: 0 }), null);
 });

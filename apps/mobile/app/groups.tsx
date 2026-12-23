@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useRouter } from 'expo-router';
 import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { CalendarDays, Plus, UsersRound, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
@@ -8,14 +9,16 @@ import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 
+import { dayRange, typedDay } from '@/lib/pure/dates';
+import { groupStatusLabel } from '@/components/groups/Manage';
 import { searchParam } from '@/lib/pure/lists';
 import { useCreateGroup, useGroupStats, usePagedList } from '@/hooks/use-api';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { FormScroll, SheetBody } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
 const STATUS_TONE: Record<string, any> = {
-  PLANNING: 'gray', CONFIRMED: 'green', IN_PROGRESS: 'brand', COMPLETED: 'purple', CANCELLED: 'red',
+  PLANNING: 'gray', CONFIRMED: 'green', ACTIVE: 'brand', IN_KSA: 'brand', RETURNING: 'blue', COMPLETED: 'purple', CANCELLED: 'red',
 };
 
 export default function GroupsRoute() {
@@ -24,6 +27,7 @@ export default function GroupsRoute() {
 
 function GroupsScreen() {
   const canManage = hasCapability(useAuthStore((st) => st.profile), 'crm:pilgrim:update');
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const query = searchParam(useDebounced(search));
@@ -36,7 +40,7 @@ function GroupsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: 120 }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: 120 }}
         data={items}
         keyExtractor={(it) => it.id}
         keyboardShouldPersistTaps="handled"
@@ -64,6 +68,7 @@ function GroupsScreen() {
           const enrolled = typeof item.enrolledCount === 'number' ? item.enrolledCount : null;
           const pct = item.capacity && enrolled != null ? Math.min(100, Math.round((enrolled / item.capacity) * 100)) : 0;
           return (
+            <Pressable onPress={() => router.push({ pathname: '/group/[id]', params: { id: item.id } })} accessibilityRole="button" accessibilityLabel={`Open ${item.name}`}>
             <Card>
               <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' }}>
                 <View style={s.iconBox}><UsersRound color={colors.brand600} size={22} /></View>
@@ -72,11 +77,11 @@ function GroupsScreen() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
                     <CalendarDays color={colors.gray400} size={12} />
                     <Text style={s.meta}>
-                      {item.departureDate ? new Date(item.departureDate).toLocaleDateString() : '—'} → {item.returnDate ? new Date(item.returnDate).toLocaleDateString() : '—'}
+                      {dayRange(item.departureDate, item.returnDate) || 'Dates to be confirmed'}
                     </Text>
                   </View>
                 </View>
-                <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={STATUS_TONE[item.status] ?? 'gray'} />
+                <StatusBadge label={groupStatusLabel(item.status)} tone={STATUS_TONE[item.status] ?? 'gray'} />
               </View>
               <View style={{ marginTop: spacing.md }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -88,6 +93,7 @@ function GroupsScreen() {
                 </View>
               </View>
             </Card>
+            </Pressable>
           );
         }}
         ListEmptyComponent={
@@ -121,13 +127,19 @@ function AddGroupModal({ onClose }: { onClose: () => void }) {
 
   const submit = async () => {
     if (!name.trim()) return Alert.alert('Group name required');
+    const from = typedDay(departureDate);
+    const to = typedDay(returnDate);
+    if (from === null || to === null) return Alert.alert('Check the dates', 'Enter dates as YYYY-MM-DD.');
+    if (from && to && to < from) return Alert.alert('Check the dates', 'The return date is before the departure date.');
+    const places = Number(capacity);
+    if (!Number.isInteger(places) || places < 1) return Alert.alert('Check the capacity', 'Enter how many travelers fit, as a whole number.');
     try {
       await createM.mutateAsync({
         name: name.trim(),
         tripType: type,
-        capacity: Number(capacity) || 30,
-        departureDate: departureDate || undefined,
-        returnDate: returnDate || undefined,
+        capacity: places,
+        departureDate: from,
+        returnDate: to,
         visibility: isPublic ? 'PUBLIC' : 'PRIVATE',
       });
       onClose();
@@ -147,7 +159,7 @@ function AddGroupModal({ onClose }: { onClose: () => void }) {
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
           <Field label="Group name *" value={name} onChangeText={setName} placeholder="Eid Umrah 2026" />
           <View>
             <Text style={s.fieldLabel}>Type</Text>

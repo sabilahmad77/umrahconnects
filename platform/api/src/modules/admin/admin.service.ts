@@ -4,12 +4,12 @@ import { TenantStatus, UserStatus } from '@prisma/client';
 import { ASSIGNABLE_ROLES_BY_TENANT_TYPE, COMMUNITY_TENANT_SLUG } from '../rbac/catalog';
 import { REGISTRY_SOURCES } from './dto/admin.dto';
 import { PrismaService } from '../../prisma/prisma.service';
-import { csvCell } from '../../common/csv';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MODERATION_CLEAR, MODERATION_TAKEN_DOWN } from '../marketplace/listing-rules';
 import { DocumentAccessService } from '../storage/document-access.service';
 import { detailsToStore, type DetailChanges } from '../tenant/organization-details';
+import { toCsv } from '../../common/csv';
 
 /** Who performed a privileged action — threaded into every audit row. */
 export interface AdminActor {
@@ -372,7 +372,7 @@ export class AdminService {
       t.id, t.name, t.slug, t.type, t.status, t.country ?? '', t.email ?? '',
       t._count?.users ?? 0, t.createdAt?.toISOString?.() ?? t.createdAt,
     ]);
-    return AdminService.toCsv(head, rows);
+    return toCsv([head, ...rows]);
   }
 
   // ── Users ────────────────────────────────────────────────────────────
@@ -552,12 +552,7 @@ export class AdminService {
       u.lastLoginAt?.toISOString?.() ?? u.lastLoginAt ?? '',
       u.createdAt?.toISOString?.() ?? u.createdAt,
     ]);
-    return AdminService.toCsv(head, rows);
-  }
-
-  /** RFC-4180-ish CSV; names and addresses are typed by outsiders, so no cell may run as a formula. */
-  private static toCsv(head: string[], rows: unknown[][]) {
-    return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
+    return toCsv([head, ...rows]);
   }
 
   // ── KYC verification ────────────────────────────────────────────────
@@ -673,6 +668,14 @@ export class AdminService {
     );
     if (changes) {
       await this.tellRequester(kyc, actor, 'Your organization’s new details were approved', 'They are now shown everywhere on Umrah Connect.');
+    } else {
+      await this.notifications.notifyTeam(kyc.tenantId, 'core:tenant:update', {
+        actorUserId: actor?.sub,
+        type: 'SYSTEM',
+        title: 'Your organization is verified',
+        body: activates ? `${kyc.tenant.name} is active. You can publish listings now.` : `The documents of ${kyc.tenant.name} were approved.`,
+        link: '/onboarding',
+      });
     }
     return { ...updated, tenantStatus };
   }
@@ -708,6 +711,14 @@ export class AdminService {
     );
     if (kyc.requestedChanges) {
       await this.tellRequester(kyc, actor, 'The change to your organization’s details was not approved', text);
+    } else {
+      await this.notifications.notifyTeam(kyc.tenantId, 'core:tenant:update', {
+        actorUserId: actor?.sub,
+        type: 'SYSTEM',
+        title: 'Your verification documents need changes',
+        body: text,
+        link: '/onboarding',
+      });
     }
     return { ...updated, tenantStatus };
   }
@@ -795,8 +806,17 @@ export class AdminService {
       }),
       this.prisma.listing.count({ where }),
     ]);
+    const owners = await this.prisma.tenant.findMany({
+      where: { id: { in: [...new Set(items.flatMap((l) => l.vendor.tenantId ?? []))] } },
+      select: { id: true, name: true },
+    });
+    const names = new Map(owners.map((t) => [t.id, t.name]));
     return {
-      items: items.map((l: any) => ({ ...l, priceCents: Number(l.priceCents) })),
+      items: items.map((l) => ({
+        ...l,
+        priceCents: Number(l.priceCents),
+        vendor: { ...l.vendor, organizationName: names.get(l.vendor.tenantId ?? '') ?? null },
+      })),
       total, page: +page, limit: +limit, totalPages: Math.ceil(total / +limit),
     };
   }
@@ -871,29 +891,16 @@ export class AdminService {
     return { ...listing, priceCents: Number(listing.priceCents) };
   }
 
-  /** Best effort: tell the seller organization (its first user) about a moderation decision. */
-  private async notifyListingOwner(
-    tenantId: string | null | undefined,
-    actor: AdminActor | undefined,
-    note: { title: string; body: string; listingId: string },
-  ) {
-    if (!tenantId) return;
-    try {
-      const recipient = await this.prisma.user.findFirst({ where: { tenantId, deletedAt: null }, orderBy: { createdAt: 'asc' } });
-      if (!recipient) return;
-      await this.notifications.fire({
-        tenantId,
-        recipientUserId: recipient.id,
-        actorUserId: actor?.sub,
-        type: 'SYSTEM',
-        title: note.title.slice(0, 200),
-        body: note.body,
-        link: `/marketplace/${note.listingId}`,
-        data: { listingId: note.listingId },
-      });
-    } catch {
-      // The decision stands without the notification; the owner also sees it on the listing.
-    }
+  /** Tell the seller organization about a moderation decision. */
+  private notifyListingOwner(tenantId: string | null | undefined, actor: AdminActor | undefined, note: { title: string; body: string; listingId: string }) {
+    return this.notifications.notifyTeam(tenantId, 'marketplace:listing:manage', {
+      actorUserId: actor?.sub,
+      type: 'SYSTEM',
+      title: note.title.slice(0, 200),
+      body: note.body,
+      link: `/marketplace/${note.listingId}`,
+      data: { listingId: note.listingId },
+    });
   }
 
   // ── Cross-tenant bookings ───────────────────────────────────────────

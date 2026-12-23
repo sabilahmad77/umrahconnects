@@ -255,7 +255,7 @@ export default function LoginPage() {
 
           <p className="mt-6 text-sm text-gray-600">
             New to Umrah Connect?{' '}
-            <Link href="/signup" className="font-semibold text-brand-700 underline">
+            <Link href={returnTo ? `/signup?returnTo=${encodeURIComponent(returnTo)}` : '/signup'} className="font-semibold text-brand-700 underline">
               Create an account
             </Link>
           </p>
