@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Umrah Connect clean-up of personal data past its keeping period (after the nightly backup)
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

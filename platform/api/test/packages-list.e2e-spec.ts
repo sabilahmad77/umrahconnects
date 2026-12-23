@@ -27,11 +27,15 @@ describe('GET /packages', () => {
     const page = (query: string) => ctx.http().get(api(`/packages${query}`)).set(bearer(w.opA));
     const all = (await page('')).body.data;
     const first = (await page('?page=1&limit=20')).body.data;
-    const second = (await page('?page=2&limit=20')).body.data;
-    expect(first).toMatchObject({ total: all.total, page: 1, limit: 20, totalPages: 2 });
+    // Other files add packages too, so the number of pages is whatever the total makes it.
+    const totalPages = Math.ceil(all.total / 20);
+    expect(totalPages).toBeGreaterThan(1);
+    expect(first).toMatchObject({ total: all.total, page: 1, limit: 20, totalPages });
     expect(first.items).toHaveLength(20);
-    expect([...first.items, ...second.items].map((p: any) => p.id)).toEqual(all.items.map((p: any) => p.id));
-    expect((await page('?page=3&limit=20')).body.data.items).toEqual([]);
+    const paged = [...first.items];
+    for (let n = 2; n <= totalPages; n++) paged.push(...(await page(`?page=${n}&limit=20`)).body.data.items);
+    expect(paged.map((p: any) => p.id)).toEqual(all.items.map((p: any) => p.id));
+    expect((await page(`?page=${totalPages + 1}&limit=20`)).body.data.items).toEqual([]);
     expect((await page('?limit=0')).status).toBe(400);
     expect((await page('?limit=101')).status).toBe(400);
   });
