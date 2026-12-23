@@ -485,8 +485,14 @@ export class BookingsService {
     return { items: items.map(i => this.normalizeBigInt(i)), total, page: +page, limit: +limit, totalPages: Math.ceil(total / +limit) };
   }
 
-  findAllPackages(tenantId: string) {
-    return this.findPackages(tenantId);
+  /** Every package: the packages page and the booking form have no paging, so a page limit would hide the older ones. */
+  async findAllPackages(tenantId: string) {
+    const items = await this.prisma.package.findMany({
+      where: { tenantId, deletedAt: null },
+      orderBy: { createdAt: 'desc' },
+      include: { _count: { select: { bookings: true } } },
+    });
+    return { items: items.map((i) => this.normalizeBigInt(i)), total: items.length, page: 1, limit: items.length, totalPages: 1 };
   }
 
   async findPackage(tenantId: string, id: string) {
