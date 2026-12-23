@@ -113,12 +113,13 @@ export class WaitingMailService implements OnApplicationBootstrap, OnModuleDestr
     }
   }
 
+  /** Account emails go first: somebody sits waiting for those, and a reset is worthless after half an hour. */
   private async claim(): Promise<Claimed | undefined> {
     const [row] = await this.prisma.$queryRaw<Claimed[]>`
       UPDATE core.waiting_emails SET attempts = attempts + 1, locked_until = now() + interval '2 minutes'
        WHERE id = (SELECT id FROM core.waiting_emails
                     WHERE failed_at IS NULL AND next_attempt_at <= now() AND (locked_until IS NULL OR locked_until <= now())
-                    ORDER BY next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+                    ORDER BY kind IN ('NOTICE', 'RECEIPT'), next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED)
       RETURNING id, user_id, kind, reference, attempts, (extract(epoch FROM now() - requested_at) * 1000)::float8 AS age_ms`;
     return row;
   }
