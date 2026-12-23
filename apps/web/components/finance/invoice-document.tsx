@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom';
 import { COMPANY } from '@/lib/company';
 import { formatAmount } from './money';
 
+const ADDRESS_ORDER = ['line1', 'line2', 'street', 'district', 'city', 'region', 'state', 'postalCode', 'country'];
+
 /**
  * issuedToAddress is a JSONB column: older rows hold a plain string, seeded
  * ones hold { line1, city, country, ... }. Rendering the object directly
@@ -15,8 +17,11 @@ export function formatAddress(address: unknown): string {
   if (!address) return '';
   if (typeof address === 'string') return address;
   if (typeof address === 'object') {
+    // The database does not keep the order the address was typed in.
+    const rank = (key: string) => (ADDRESS_ORDER.includes(key) ? ADDRESS_ORDER.indexOf(key) : ADDRESS_ORDER.length);
     return Object.entries(address as Record<string, unknown>)
-      .filter(([k, v]) => k !== 'email' && (typeof v === 'string' || typeof v === 'number'))
+      .filter(([k, v]) => k !== 'email' && (typeof v === 'number' || (typeof v === 'string' && v.trim())))
+      .sort(([a], [b]) => rank(a) - rank(b))
       .map(([, v]) => v)
       .join(', ');
   }
@@ -67,7 +72,7 @@ const TITLES: Record<string, string> = { CREDIT_NOTE: 'Credit note', VENDOR: 'Su
 
 /** What the reader must know before paying or filing it. */
 const STATUS_NOTES: Record<string, string> = {
-  DRAFT: 'Draft. Not issued yet, so nothing is due.',
+  DRAFT: 'Draft. This invoice has not been issued yet.',
   CANCELLED: 'Cancelled. Do not pay this invoice.',
   VOID: 'Void. Do not pay this invoice.',
   PAID: 'Paid in full.',
@@ -90,7 +95,7 @@ export function InvoiceDocument({ inv }: { inv: any }) {
         <div className="min-w-0">
           <p dir="auto" className="text-xl font-bold">{issuer.name ?? 'Your operator'}</p>
           {issuer.nameAr && issuer.nameAr !== issuer.name && (
-            <p dir="rtl" lang="ar" className="text-lg font-semibold">{issuer.nameAr}</p>
+            <p dir="rtl" lang="ar" className="text-left text-lg font-semibold">{issuer.nameAr}</p>
           )}
           <p className="mt-1 text-gray-700">
             {[issuer.email, issuer.phone, issuer.website].filter(Boolean).join(' · ')}
@@ -167,7 +172,7 @@ export function InvoiceDocument({ inv }: { inv: any }) {
       {inv.notes && (
         <section className="mt-6 break-inside-avoid">
           <h2 className="font-semibold text-gray-700">Notes</h2>
-          <p dir="auto" className="whitespace-pre-wrap">{inv.notes}</p>
+          <p className="whitespace-pre-wrap [unicode-bidi:plaintext]">{inv.notes}</p>
         </section>
       )}
 

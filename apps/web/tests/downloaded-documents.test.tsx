@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { csvText } from '@/components/dashboard/csv';
-import { InvoiceDocument, invoiceDay, invoiceLines } from '@/components/finance/invoice-document';
+import { InvoiceDocument, formatAddress, invoiceDay, invoiceLines } from '@/components/finance/invoice-document';
 
 const invoice = {
   invoiceRef: 'INV-2026-00012',
@@ -35,7 +35,7 @@ describe('printable invoice', () => {
     const voided = text({ ...invoice, status: 'VOID', paidCents: 0 });
     expect(voided).toContain('Do not pay this invoice');
     expect(voided).toMatch(/Amount due\s+SAR 0\.00/);
-    expect(text({ ...invoice, status: 'DRAFT' })).toContain('Not issued yet');
+    expect(text({ ...invoice, status: 'DRAFT' })).toContain('has not been issued yet');
   });
 
   it('reads line items saved in cents and in whole units', () => {
@@ -43,6 +43,10 @@ describe('printable invoice', () => {
       { description: 'Hotel', quantity: 3, unitCents: 1050, totalCents: 3150 },
     ]);
     expect(invoiceLines(null)).toEqual([]);
+  });
+
+  it('writes an address in the usual order, whatever order it was saved in', () => {
+    expect(formatAddress({ city: 'Riyadh', line1: 'King Fahd Road', email: 'a@example.com', country: '' })).toBe('King Fahd Road, Riyadh');
   });
 
   it('shows a calendar day as saved', () => {

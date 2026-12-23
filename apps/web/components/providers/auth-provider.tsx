@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState, useCallback, useRef } f
 import { useRouter, usePathname } from 'next/navigation';
 import { getStoredUser, getToken, setToken, clearAuth, clearToken, decodeJwt, isTokenExpired, type StoredUser, type DashboardType } from '@/lib/auth';
 import { loadSessionUser } from '@/lib/session';
-import { landingPathFor } from '@/lib/workspace-access';
+import { landingPathFor, ruleFor } from '@/lib/workspace-access';
 import { toast } from 'sonner';
 import { apiClient, expiredSessionUrl, isTransientFailure, refreshAccessToken, refreshFailureWasTransient, withSessionLock } from '@/lib/api';
 import { onSessionMessage } from '@/lib/session-channel';
@@ -115,7 +115,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     const token = getToken();
     const storedUser = getStoredUser();
-    const isPublic = isPublicPath(pathname);
+    // An address with no page is not a workspace page: it shows "not found" instead of asking for a sign-in.
+    const isPublic = isPublicPath(pathname) || !ruleFor(pathname ?? '/');
 
     const settleLoggedIn = async () => {
       try {
