@@ -9,8 +9,8 @@ export const CATEGORIES = [
   { key: 'messages', label: 'Messages', text: 'New direct messages.' },
   { key: 'groups', label: 'Groups', text: 'Invitations, new dates and cancellations of trip groups.' },
   { key: 'requests', label: 'Requests and offers', text: 'Marketplace inquiries, offers, quotes and their decisions.' },
-  { key: 'bookings', label: 'Bookings and payments', text: 'New bookings, changes to your bookings, payments and refunds.' },
-  { key: 'visa', label: 'Visa updates', text: 'Visa requests and status changes.' },
+  { key: 'bookings', label: 'Bookings and payments', text: 'New bookings, changes to your bookings, payments and refunds, and drivers’ licences that expire soon.' },
+  { key: 'visa', label: 'Visa updates', text: 'Visa requests and status changes, and passports and visas that expire soon.' },
 ] as const;
 export type NotificationCategory = (typeof CATEGORIES)[number]['key'];
 

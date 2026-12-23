@@ -111,11 +111,11 @@ export class NotificationsService {
 
   // ── Who receives it. These never throw: a lost notice must not fail the action behind it. ──
 
-  /** Every active member of an organization whose roles include `permission` ("namespace:resource:action"). */
-  async notifyTeam(tenantId: string | null | undefined, permission: string, notice: Notice): Promise<void> {
-    if (!tenantId) return;
+  /** Every active member of an organization whose roles include `permission` ("namespace:resource:action"). Returns how many were reached. */
+  async notifyTeam(tenantId: string | null | undefined, permission: string, notice: Notice): Promise<number> {
+    if (!tenantId) return 0;
     const [namespace, resource, action] = permission.split(':');
-    await this.deliver(notice, tenantId, () =>
+    return this.deliver(notice, tenantId, () =>
       this.prisma.user.findMany({
         where: {
           tenantId, deletedAt: null, status: 'ACTIVE',
@@ -133,7 +133,10 @@ export class NotificationsService {
   async notifyMember(tenantId: string, userId: string | null | undefined, permission: string, notice: Notice): Promise<void> {
     try {
       const member = userId && (await this.prisma.user.count({ where: { id: userId, tenantId, deletedAt: null, status: 'ACTIVE' } }));
-      if (!member) return await this.notifyTeam(tenantId, permission, notice);
+      if (!member) {
+        await this.notifyTeam(tenantId, permission, notice);
+        return;
+      }
       await this.deliver(notice, tenantId, async () => [{ id: userId }]);
     } catch (error) {
       this.failed(notice, error);
@@ -209,14 +212,16 @@ export class NotificationsService {
     });
   }
 
-  private async deliver(notice: Notice, tenantId: string | undefined, recipients: () => Promise<{ id: string }[]>) {
+  private async deliver(notice: Notice, tenantId: string | undefined, recipients: () => Promise<{ id: string }[]>): Promise<number> {
+    let reached = 0;
     try {
       for (const { id } of await recipients()) {
-        await this.fire({ ...notice, tenantId, recipientUserId: id }).catch((error) => this.failed(notice, error));
+        await this.fire({ ...notice, tenantId, recipientUserId: id }).then(() => (reached += 1), (error) => this.failed(notice, error));
       }
     } catch (error) {
       this.failed(notice, error);
     }
+    return reached;
   }
 
   private failed(notice: Notice, error: unknown) {

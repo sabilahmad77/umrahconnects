@@ -1,16 +1,17 @@
 import { useRef, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { FileCheck2, FolderOpen, Plus, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ErrorState, ListState, num, RequireModule, useRefresh } from '@/components/States';
 import { ChipPicker, Field, FormSheet } from '@/components/Forms';
-import { FilterChips, PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
+import { ExpiringNotice, FilterChips, PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { useCreateVisa, useCreateVisaRequest, usePagedList, useVisaStats } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { humanize } from '@/lib/pure/documents';
+import { showDay } from '@/lib/pure/dates';
 import { TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES } from '@/lib/pure/workflow';
 import { searchParam } from '@/lib/pure/lists';
 import { testId } from '@/lib/pure/test-id';
@@ -33,12 +34,13 @@ function ComplianceScreen() {
   const profile = useAuthStore((st) => st.profile);
   const canSubmit = hasCapability(profile, 'visa:application:submit');
   const [tab, setTab] = useState<'applications' | 'requests'>('applications');
+  const expiring = useLocalSearchParams<{ expiring?: string }>().expiring === '1' && tab === 'applications';
   const [open, setOpen] = useState(false);
   const [creatingTicket, setCreatingTicket] = useState(false);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<string | null>(null);
   const query = useDebounced(search.trim());
-  const list = usePagedList(['compliance', 'visas'], '/compliance/visas', { search: query || undefined, status: status ?? undefined }, { enabled: tab === 'applications' });
+  const list = usePagedList(['compliance', 'visas'], '/compliance/visas', { search: query || undefined, status: status ?? undefined, expiring: expiring || undefined }, { enabled: tab === 'applications' });
   const stats = useVisaStats();
   const requests = usePagedList(['visa-requests'], '/visa-requests', { q: query || undefined, status: status ?? undefined }, { enabled: tab === 'requests' });
   const active = tab === 'applications' ? list : requests;
@@ -80,7 +82,7 @@ function ComplianceScreen() {
               ))}
             </View>
             <SearchField value={search} onChangeText={setSearch} placeholder={tab === 'applications' ? 'Search name, passport or reference…' : 'Search tickets…'} />
-            <FilterChips options={tab === 'applications' ? VISA_STATUSES : TICKET_STATUSES} value={status} onChange={setStatus} />
+            {expiring ? <ExpiringNotice text="Approved visas that expire within 30 days, the earliest first." onShowAll={() => router.setParams({ expiring: '' })} /> : <FilterChips options={tab === 'applications' ? VISA_STATUSES : TICKET_STATUSES} value={status} onChange={setStatus} />}
             <Pressable onPress={() => router.push('/visa-documents' as any)} style={s.register} accessibilityRole="button">
               <FolderOpen color={colors.brand600} size={18} />
               <Text style={s.registerText}>All documents</Text>
@@ -96,6 +98,7 @@ function ComplianceScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={s.name}>{[item.pilgrim?.firstNameEn, item.pilgrim?.lastNameEn].filter(Boolean).join(' ') || item.applicantName || item.externalRef || item.id.slice(0, 8)}</Text>
                 <Text style={s.meta}>{item.visaType ?? 'Visa'} · {String(item.regulatorySystem ?? '').replace(/_/g, ' ')}</Text>
+                {expiring ? <Text style={[s.meta, { color: colors.red600 }]}>Expires {showDay(item.expiresAt)}</Text> : null}
                 {item.submittedAt ? <Text style={s.meta}>Submitted {new Date(item.submittedAt).toLocaleDateString()}</Text> : null}
               </View>
               <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={STATUS_TONE[item.status] ?? 'gray'} />
@@ -122,6 +125,8 @@ function ComplianceScreen() {
           <ListState query={active} skeletonHeight={72}
             empty={filtered
               ? { icon: <FileCheck2 color={colors.gray300} size={40} />, title: 'Nothing matches your search' }
+              : expiring
+              ? { icon: <FileCheck2 color={colors.gray300} size={40} />, title: 'No visa expires soon' }
               : tab === 'applications'
               ? { icon: <FileCheck2 color={colors.gray300} size={40} />, title: 'No visa applications', subtitle: canSubmit ? 'Tap + to start one.' : undefined }
               : { icon: <FileCheck2 color={colors.gray300} size={40} />, title: 'No service requests', subtitle: canSubmit ? 'Tap + to open one.' : undefined }} />

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma, VisaStatus } from '@prisma/client';
 import { assertVersion, atVersion, changedMeanwhile, NEXT_VERSION } from '../../common/edit-version';
 import { leadingTotal } from '../../common/currency';
+import { expiringRecords } from '../reminders/expiring-records';
 import { PrismaService } from '../../prisma/prisma.service';
 import { calendarDay, saudiToday } from '../../common/dates';
 import { type Notice, NotificationsService } from '../notifications/notifications.service';
@@ -77,6 +78,7 @@ export class ComplianceService {
     if (system) where.regulatorySystem = system;
     if (pilgrimId) where.pilgrimId = pilgrimId;
     if (bookingId) where.bookingId = bookingId;
+    if (query.expiring) where.id = { in: (await expiringRecords(this.prisma, 'VISA', tenantId, saudiToday())).map((r) => r.id) };
     if (search) where.OR = [
       { applicantName: { contains: search, mode: 'insensitive' } },
       { applicantPassport: { contains: search, mode: 'insensitive' } },
@@ -84,7 +86,10 @@ export class ComplianceService {
       { externalRef: { contains: search, mode: 'insensitive' } },
     ];
     const [items, total] = await Promise.all([
-      this.prisma.visaApplication.findMany({ where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
+      this.prisma.visaApplication.findMany({
+        where, skip, take: +limit,
+        orderBy: query.expiring ? [{ expiresAt: 'asc' }, { id: 'asc' }] : [{ createdAt: 'desc' }, { id: 'desc' }],
+      }),
       this.prisma.visaApplication.count({ where }),
     ]);
     // Applications filed for a traveler record show that traveler; tenant-scoped so a

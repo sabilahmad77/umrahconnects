@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { toCsv } from '../../common/csv';
+import { expiringRecords } from '../reminders/expiring-records';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import type { Principal } from '../auth/principal';
@@ -60,14 +61,16 @@ export class PilgrimsService {
   async findAll(tenantId: string, query: QueryPilgrimDto) {
     const { page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
-    const where = this.listWhere(tenantId, query);
+    const listed = this.listWhere(tenantId, query);
+    const soon = query.expiring && (await expiringRecords(this.prisma, 'PASSPORT', tenantId, saudiToday())).map((r) => r.id);
+    const where = soon ? { AND: [listed, { id: { in: soon } }] } : listed;
 
     const [items, total] = await Promise.all([
       this.prisma.pilgrim.findMany({
         where,
         skip,
         take: limit,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: soon ? [{ passportExpiry: 'asc' }, { id: 'asc' }] : [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           familyGroup: true,
         },

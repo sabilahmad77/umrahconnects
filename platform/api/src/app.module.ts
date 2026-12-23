@@ -24,6 +24,7 @@ import { PaymentsModule } from './modules/payments/payments.module';
 import { VisaRequestsModule } from './modules/visa-requests/visa-requests.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { RemindersModule } from './modules/reminders/reminders.module';
 import { ConnectionsModule } from './modules/connections/connections.module';
 import { MarketplaceRequestsModule } from './modules/marketplace-requests/marketplace-requests.module';
 import { AdminModule } from './modules/admin/admin.module';
@@ -102,6 +103,7 @@ import { PermissionsGuard } from './common/guards/permissions.guard';
     VisaRequestsModule,
     ReportsModule,
     NotificationsModule,
+    RemindersModule,
     ConnectionsModule,
     MarketplaceRequestsModule,
     AdminModule,

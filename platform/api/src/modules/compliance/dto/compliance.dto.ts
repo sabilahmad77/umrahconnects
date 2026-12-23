@@ -169,6 +169,8 @@ export class QueryVisaDto {
   @IsOptional() @Transform(upper) @IsEnum(RegulatorySystem) system?: RegulatorySystem;
   @IsOptional() @IsUUID() pilgrimId?: string;
   @IsOptional() @IsUUID() bookingId?: string;
+  /** Only approved visas that expire soon, the earliest first. */
+  @IsOptional() @IsIn(['true']) expiring?: 'true';
   @IsOptional() @IsString() @MaxLength(120) search?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number = 1;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number = 20;

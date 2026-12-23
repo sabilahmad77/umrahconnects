@@ -35,6 +35,11 @@ export class QueryPilgrimDto {
   @IsIn(['true', 'false'])
   archived?: 'true' | 'false';
 
+  @ApiPropertyOptional({ description: 'true lists only travelers whose passport expires soon, the earliest first' })
+  @IsOptional()
+  @IsIn(['true'])
+  expiring?: 'true';
+
   @ApiPropertyOptional({ description: 'Only these records: up to 100 ids separated by commas' })
   @IsOptional()
   @Transform(({ value }) => (typeof value === 'string' ? value.split(',').filter(Boolean) : value))

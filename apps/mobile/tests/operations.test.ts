@@ -188,6 +188,9 @@ test('a license is mentioned only when it has expired or soon will', () => {
   const now = Date.parse('2026-12-23T00:00:00Z');
   assert.match(licenseWarning('2026-01-01', now)!, /^License expired/);
   assert.match(licenseWarning('2027-01-10', now)!, /^License expires/);
+  // Still valid on its last day.
+  assert.match(licenseWarning('2026-12-20T00:00:00.000Z', Date.parse('2026-12-20T15:00:00Z'))!, /^License expires/);
+  assert.match(licenseWarning('2026-12-20T00:00:00.000Z', Date.parse('2026-12-20T21:30:00Z'))!, /^License expired/);
   assert.equal(licenseWarning('2028-01-01', now), null);
   assert.equal(licenseWarning(null, now), null);
 });

@@ -35,7 +35,7 @@ export const VISA_STATUS_META: Record<string, { label: string; color: string; do
 };
 
 // ── Visa Applications ──
-export function useVisaList(params?: { page?: number; limit?: number; status?: string; search?: string }) {
+export function useVisaList(params?: { page?: number; limit?: number; status?: string; search?: string; expiring?: boolean }) {
   return useQuery({
     queryKey: ['compliance', 'visas', 'list', params],
     queryFn: async () =>

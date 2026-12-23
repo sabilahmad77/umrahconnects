@@ -101,7 +101,11 @@ test('notification links map to the matching screen, or to nothing', () => {
   assert.equal(appRouteForLink('/settings'), '/settings');
   assert.equal(appRouteForLink('/marketplace?tab=quotes'), '/my-listings?tab=received');
   assert.equal(appRouteForLink('/marketplace?tab=quotes&side=requested'), '/my-listings?tab=requested');
-  for (const none_ of ['/admin-kyc', '/marketplace', '/groups/a/b', 'https://evil.example.com/compliance/abc', '//evil.example.com', '', null, undefined, 42]) {
+  assert.equal(appRouteForLink('/pilgrims?expiring=1'), '/(tabs)/pilgrims?expiring=1');
+  assert.equal(appRouteForLink('/compliance?expiring=1'), '/compliance?expiring=1');
+  assert.equal(appRouteForLink('/transport/drivers?expiring=1'), '/transport?tab=drivers&expiring=1');
+  assert.equal(appRouteForLink('/transport/drivers/abc-1'), '/transport?tab=drivers&expiring=1');
+  for (const none_ of ['/admin-kyc', '/pilgrims', '/pilgrims?expiring=10', '/transport/drivers/a/b', '/marketplace', '/groups/a/b', 'https://evil.example.com/compliance/abc', '//evil.example.com', '', null, undefined, 42]) {
     assert.equal(appRouteForLink(none_), null, String(none_));
   }
 });

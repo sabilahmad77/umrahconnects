@@ -21,6 +21,7 @@ import { PILGRIM_STATUSES } from '@/lib/statuses';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { plural } from '@/components/social/social-utils';
 import { calendarDate, momentDate } from '@/lib/dates';
+import { ExpiringNotice } from '@/components/ui/expiring-notice';
 import Link from 'next/link';
 import { humanize } from '@/components/dashboard/workflow-ui';
 import { useOpenFromLink } from '@/hooks/use-open-from-link';
@@ -46,7 +47,7 @@ const FLAG: Record<string, string> = {
 
 const FILTERS = ['ALL', 'DOCUMENTS_PENDING', 'VISA_PENDING', 'VISA_APPROVED', 'TRAVELING', 'IN_KINGDOM', 'RETURNED'];
 
-export function PilgrimList() {
+export function PilgrimList({ expiring = false }: { expiring?: boolean }) {
   const { ask, dialog: confirmDialog } = useConfirm();
   // Archiving is a soft delete: the API requires crm:pilgrim:delete, which operator
   // staff do not hold, so the action is not offered to them (A10 DEF-005).
@@ -68,6 +69,7 @@ export function PilgrimList() {
     search: search || undefined,
     status: statusFilter !== 'ALL' ? statusFilter : undefined,
     archived: archived || undefined,
+    expiring: expiring || undefined,
   });
   const { data: stats , error: pilgrimStatsError, refetch: retryPilgrimStats} = usePilgrimStats();
   const createPilgrim = useCreatePilgrim();
@@ -126,13 +128,13 @@ export function PilgrimList() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-gray-900">Pilgrims &amp; CRM</h1>
-          <p className="text-sm text-gray-600 mt-0.5">{plural(total, 'pilgrim')} in total</p>
+          <p className="text-sm text-gray-600 mt-0.5">{plural(total, 'pilgrim')} {expiring ? 'with a passport that expires soon' : 'in total'}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="quiet" type="button" aria-label="Refresh information" onClick={() => refetch()} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors">
             <RefreshCw className="h-4 w-4" />
           </Button>
-          {canExport && !archived && <Button variant="secondary" type="button"
+          {canExport && !archived && !expiring && <Button variant="secondary" type="button"
             onClick={exportAll}
             disabled={exporting || total === 0}
           >
@@ -168,6 +170,8 @@ export function PilgrimList() {
         </div>
       </div>
 
+      {expiring && <ExpiringNotice list="/pilgrims" />}
+
       {/* Search + Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex items-center gap-2 bg-white border border-gray-500 rounded-xl px-3 py-2.5 w-full sm:w-80 sm:self-start focus-within:border-brand-300 transition-colors">
@@ -179,7 +183,7 @@ export function PilgrimList() {
             className="text-sm bg-transparent flex-1 outline-none border-0 p-0 min-h-0 placeholder:text-gray-600"
           />
         </div>
-        <div className="flex gap-1.5 flex-wrap">
+        {!expiring && <div className="flex gap-1.5 flex-wrap">
           {FILTERS.map((s) => (
             <Button variant="quiet" type="button"
               key={s}
@@ -207,7 +211,7 @@ export function PilgrimList() {
           >
             <Archive className="h-3 w-3" /> Archived
           </Button>}
-        </div>
+        </div>}
       </div>
 
       {/* Table */}
@@ -241,7 +245,9 @@ export function PilgrimList() {
                 {items.length === 0 ? (
                   <tr>
                     <td colSpan={5}>
-                      {search || statusFilter !== 'ALL' ? (
+                      {expiring && !search ? (
+                        <EmptyState icon={Users} title="No passport expires soon" description="The dates may have been updated since the reminder." />
+                      ) : search || statusFilter !== 'ALL' ? (
                         <EmptyState icon={Users} title="No pilgrims match your search or filter" description="Clear the search or choose “All pilgrims”." />
                       ) : archived ? (
                         <EmptyState icon={Users} title="No archived pilgrims" description="Pilgrims you archive are kept here and can be restored." />
@@ -276,6 +282,7 @@ export function PilgrimList() {
                               <span className="text-sm">{FLAG[pilgrim.nationality] ?? ''}</span>
                             </div>
                             <p className="text-xs text-gray-600">{pilgrim.phone ?? pilgrim.email ?? '—'}</p>
+                            {expiring && <p className="text-xs font-medium text-orange-800">Passport expires {calendarDate(pilgrim.passportExpiry)}</p>}
                           </div>
                         </div>
                       </td>

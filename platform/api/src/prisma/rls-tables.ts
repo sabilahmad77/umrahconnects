@@ -92,6 +92,8 @@ export const RLS_PROTECTED_TABLES: readonly ProtectedTable[] = [
   { table: 'core.tenant_kyc', model: 'TenantKyc', policy: 'tenant', platformRead: true, platformWrite: true },
   // Who an organization has asked to join its team (email addresses).
   { table: 'core.organization_invitations', model: 'OrganizationInvitation', policy: 'tenant' },
+  // Which expiry dates its staff were reminded of (record ids and dates).
+  { table: 'core.expiry_reminders', model: 'ExpiryReminder', policy: 'tenant' },
   // Per-user settings.
   { table: 'core.user_preferences', model: 'UserPreference', policy: 'owner-user' },
   // eng100-fx3 — the organization's reference-number sequences (A12-3). Counting

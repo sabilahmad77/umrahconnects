@@ -306,11 +306,12 @@ model Tenant {
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz
 
   // Relations
-  users          User[]
-  roles          Role[]
-  invitations    OrganizationInvitation[]
-  kycRecords     TenantKyc[]
-  pluginInstalls TenantPlugin[]
+  users           User[]
+  roles           Role[]
+  invitations     OrganizationInvitation[]
+  expiryReminders ExpiryReminder[]
+  kycRecords      TenantKyc[]
+  pluginInstalls  TenantPlugin[]
 
   @@map("tenants")
   @@schema("core")
@@ -536,6 +537,23 @@ model OrganizationInvitation {
 
   @@unique([tenantId, invitedEmail])
   @@map("organization_invitations")
+  @@schema("core")
+}
+
+/// A passport, visa or driver licence date the organization's staff were reminded of. Gone once the date passed.
+model ExpiryReminder {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// PASSPORT (a pilgrim), VISA (a visa application) or LICENCE (a driver); `recordId` is that record.
+  kind       String   @db.VarChar(20)
+  recordId   String   @map("record_id") @db.Uuid
+  expiresOn  DateTime @map("expires_on") @db.Date
+  /// The Saudi calendar day of the notice.
+  remindedOn DateTime @map("reminded_on") @db.Date
+
+  @@unique([tenantId, kind, recordId, expiresOn])
+  @@map("expiry_reminders")
   @@schema("core")
 }
 
@@ -1151,10 +1169,10 @@ model VisaApplication {
   timeline  Json    @default("[]") @db.JsonB // immutable event log
   notes     String?
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
   rowVersion Int      @default(1) @map("row_version")
-  createdBy String?  @map("created_by") @db.Uuid
+  createdBy  String?  @map("created_by") @db.Uuid
 
   @@index([tenantId])
   @@index([tenantId, status])
@@ -1610,10 +1628,10 @@ model Invoice {
   lineItems Json    @default("[]") @map("line_items") @db.JsonB
   notes     String?
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
   rowVersion Int      @default(1) @map("row_version")
-  createdBy String?  @map("created_by") @db.Uuid
+  createdBy  String?  @map("created_by") @db.Uuid
 
   payments Payment[]
 

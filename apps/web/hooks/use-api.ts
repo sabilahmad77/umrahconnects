@@ -5,7 +5,7 @@ import { apiClient } from '@/lib/api';
 
 // ─── Pilgrims ────────────────────────────────────────────────────────────────
 
-export function usePilgrims(params?: { page?: number; limit?: number; search?: string; status?: string; archived?: boolean }, { enabled = true }: { enabled?: boolean } = {}) {
+export function usePilgrims(params?: { page?: number; limit?: number; search?: string; status?: string; archived?: boolean; expiring?: boolean }, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     enabled,
     queryKey: ['pilgrims', params],

@@ -13,8 +13,10 @@ import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { ModalFooter, ModalHeader, shortDate } from '@/components/dashboard/workflow-ui';
 import { FormField } from '@/components/hotels/hotel-form';
 import { RecordSelect, travelerChoice } from '@/components/ui/record-select';
+import { ExpiringNotice } from '@/components/ui/expiring-notice';
 import { cn } from '@/lib/utils';
 import { VisaFormFields, emptyVisaForm, visaFormErrors, visaPayload, type VisaForm } from './visa-form';
+import { calendarDate } from '@/lib/dates';
 import { plural } from '@/components/social/social-utils';
 import { useOpenFromLink } from '@/hooks/use-open-from-link';
 
@@ -32,7 +34,7 @@ export function VisaStatusBadge({ status }: { status: string }) {
 export const applicantOf = (v: any) =>
   v.applicantName || (v.pilgrim ? [v.pilgrim.firstNameEn, v.pilgrim.lastNameEn].filter(Boolean).join(' ') || v.pilgrim.firstNameAr : '') || 'Unnamed applicant';
 
-export function ComplianceList() {
+export function ComplianceList({ expiring = false }: { expiring?: boolean }) {
   const { ready, can } = useCapabilities();
   const canSubmit = can('visa:application:submit');
   const [search, setSearch] = useState('');
@@ -42,7 +44,7 @@ export function ComplianceList() {
   useOpenFromLink(canSubmit, () => setCreating(true));
 
   const { data, isLoading, error, refetch } = useVisaList({
-    page, limit: PAGE_SIZE, status: statusFilter !== 'ALL' ? statusFilter : undefined, search: search.trim() || undefined,
+    page, limit: PAGE_SIZE, status: statusFilter !== 'ALL' ? statusFilter : undefined, search: search.trim() || undefined, expiring: expiring || undefined,
   });
   const stats = useVisaStats();
   const items = data?.items ?? [];
@@ -87,25 +89,29 @@ export function ComplianceList() {
 
       <p className="text-xs text-gray-600">Regulator integrations (Nusuk / Masar, SISKOPATUH …) are planned: applications are tracked here and filed on the official portals, then the outcome is recorded with its visa number.</p>
 
+      {expiring && <ExpiringNotice list="/compliance" />}
+
       <div className="flex flex-col lg:flex-row gap-3">
         <div className="flex items-center gap-2 bg-white border border-gray-500 rounded-xl px-3 py-2.5 w-full lg:w-80 lg:shrink-0 lg:self-start">
           <Search className="h-4 w-4 text-gray-600 shrink-0" />
           <Input aria-label="Search applications" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Applicant, passport or application #" className="text-sm bg-transparent flex-1 outline-none border-0 p-0 min-h-0" />
         </div>
-        <div className="flex gap-1.5 flex-wrap">
+        {!expiring && <div className="flex gap-1.5 flex-wrap">
           {['ALL', ...VISA_STATUSES].map((f) => (
             <Button variant="quiet" type="button" key={f} aria-pressed={statusFilter === f} onClick={() => { setStatusFilter(f); setPage(1); }}
               className={cn('text-xs px-3 py-1.5 rounded-full border font-medium', statusFilter === f ? 'bg-brand-500 text-white border-brand-500' : 'border-gray-200 text-gray-600 hover:border-gray-300')}>
               {f === 'ALL' ? 'All' : VISA_STATUS_META[f]?.label ?? f}
             </Button>
           ))}
-        </div>
+        </div>}
       </div>
 
       <div className="bg-white rounded-xl border border-gray-200">
         {isLoading ? <LoadingState label="Loading applications…" /> : items.length === 0 ? (
           <div>
-          {statusFilter !== 'ALL' || search ? (
+          {expiring && !search ? (
+            <EmptyState icon={FileCheck2} title="No visa expires soon" description="The dates may have been updated since the reminder." />
+          ) : statusFilter !== 'ALL' || search ? (
             <EmptyState icon={FileCheck2} title="No visa applications match this view" description="Clear the search or choose “All”." />
           ) : (
             <EmptyState
@@ -129,7 +135,7 @@ export function ComplianceList() {
                       <Link href={`/compliance/${v.id}`} className="font-semibold text-brand-700 hover:underline">{applicantOf(v)}</Link>
                       <p className="text-xs text-gray-600 font-mono">{v.applicationNumber ?? '—'}</p>
                     </td>
-                    <td className="px-4 py-3"><VisaStatusBadge status={v.status} /></td>
+                    <td className="px-4 py-3"><VisaStatusBadge status={v.status} />{expiring && <p className="mt-1 text-xs font-medium text-orange-800">Expires {calendarDate(v.expiresAt)}</p>}</td>
                     <td className="px-4 py-3 font-mono text-xs text-gray-800">{v.applicantPassport || v.pilgrim?.passportNumber || '—'}</td>
                     <td className="px-4 py-3 text-xs text-gray-700">{v.visaType ?? '—'}{v.externalRef ? <span className="block text-gray-600">No. {v.externalRef}</span> : null}</td>
                     <td className="px-4 py-3 text-xs text-gray-700">{shortDate(v.submittedAt)}</td>

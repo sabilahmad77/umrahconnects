@@ -5,7 +5,7 @@
  *
  * Pure (no React Native imports) so it can be unit tested with node.
  */
-import { dayField, momentFields, showDay, todayLocal, typedDay, typedMoment } from './dates.ts';
+import { dayField, momentFields, saudiToday, showDay, todayLocal, typedDay, typedMoment } from './dates.ts';
 import { countLabel } from './lists.ts';
 import { plainAmount, toWesternDigits } from './numbers.ts';
 import { toCents } from './payments.ts';
@@ -259,10 +259,11 @@ export function scheduleBody(d: { vehicle: any | null; route: any | null; day: s
 
 /** What to say about a driver's license, or null when nothing is wrong. The server refuses a trip after it expires. */
 export function licenseWarning(expiry?: string | null, now = Date.now()): string | null {
-  const at = new Date(expiry ?? '').getTime();
-  if (!expiry || Number.isNaN(at)) return null;
-  if (at < now) return `License expired ${showDay(expiry)}`;
-  return at - now <= 30 * 86_400_000 ? `License expires ${showDay(expiry)}` : null;
+  // Valid through its last day, counted in Saudi days as the server does.
+  const days = Math.round((Date.parse((expiry ?? '').slice(0, 10)) - Date.parse(saudiToday(new Date(now)))) / 86_400_000);
+  if (!expiry || Number.isNaN(days)) return null;
+  if (days < 0) return `License expired ${showDay(expiry)}`;
+  return days <= 30 ? `License expires ${showDay(expiry)}` : null;
 }
 
 /** Local pickup times of the open trips in `trips` on one day, earliest first. */

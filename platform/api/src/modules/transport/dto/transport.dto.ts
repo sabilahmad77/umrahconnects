@@ -218,6 +218,8 @@ export class QueryAssignmentsDto {
 }
 
 export class QueryTransportDto {
+  /** Drivers only: whose licence expires soon, the earliest first. */
+  @IsOptional() @IsIn(['true']) expiring?: 'true';
   @IsOptional() @IsString() @MaxLength(30) status?: string;
   @IsOptional() @Transform(upper) @IsEnum(TransportType) type?: TransportType;
   @IsOptional() @IsString() @MaxLength(200) search?: string;

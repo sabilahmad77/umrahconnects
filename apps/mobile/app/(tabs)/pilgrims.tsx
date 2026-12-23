@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Search, UserCircle2, Users } from 'lucide-react-native';
@@ -7,9 +7,10 @@ import { Card, ScreenTitle, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
+import { showDay } from '@/lib/pure/dates';
 import { countLabel } from '@/lib/pure/lists';
 import { NewTravelerForm } from '@/components/ops/TravelerForms';
-import { PagedFooter, useDebounced } from '@/components/ListControls';
+import { ExpiringNotice, PagedFooter, useDebounced } from '@/components/ListControls';
 import { usePagedList, usePilgrimStats } from '@/hooks/use-api';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { Text, TextInput } from '@/components/Type';
@@ -28,11 +29,12 @@ export default function PilgrimsRoute() {
 
 function PilgrimsScreen() {
   const router = useRouter();
+  const expiring = useLocalSearchParams<{ expiring?: string }>().expiring === '1';
   const canCreate = hasCapability(useAuthStore((st) => st.profile), 'crm:pilgrim:create');
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const query = useDebounced(search.trim());
-  const list = usePagedList(['pilgrims', 'list'], '/pilgrims', { search: query || undefined });
+  const list = usePagedList(['pilgrims', 'list'], '/pilgrims', { search: query || undefined, expiring: expiring || undefined });
   const stats = usePilgrimStats();
 
   const items: any[] = list.items;
@@ -59,6 +61,7 @@ function PilgrimsScreen() {
                 <Text style={[s.statValue, { color: colors.green600 }]}>{num(stats.data?.byStatus?.IN_KINGDOM)}</Text>
               </Card>
             </View>
+            {expiring ? <ExpiringNotice text="Travelers whose passport expires within 180 days, the earliest first. This is only a reminder: check how long the passport must be valid for the journey." onShowAll={() => router.setParams({ expiring: '' })} /> : null}
             {/* search */}
             <View style={s.searchWrap}>
               <Search color={colors.gray400} size={16} />
@@ -88,6 +91,7 @@ function PilgrimsScreen() {
                   <Text style={s.pilgrimMeta} numberOfLines={1}>
                     {item.passportNumber ?? item.phone ?? '—'} · {item.nationality ?? '—'}
                   </Text>
+                  {expiring ? <Text style={[s.pilgrimMeta, { color: colors.red600 }]}>Passport expires {showDay(item.passportExpiry)}</Text> : null}
                 </View>
                 <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={STATUS_TONE[item.status] ?? 'gray'} />
               </Card>
@@ -95,7 +99,7 @@ function PilgrimsScreen() {
           );
         }}
         ListEmptyComponent={
-          <ListState query={list} empty={{ icon: <Users color={colors.gray300} size={40} />, title: query ? 'No pilgrims match your search' : 'No pilgrims yet' }} />
+          <ListState query={list} empty={{ icon: <Users color={colors.gray300} size={40} />, title: query ? 'No pilgrims match your search' : expiring ? 'No passport expires soon' : 'No pilgrims yet' }} />
         }
         ListFooterComponent={
           <PagedFooter loaded={items.length} total={list.total} hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} failed={list.isFetchNextPageError} onMore={() => void list.fetchNextPage()} />

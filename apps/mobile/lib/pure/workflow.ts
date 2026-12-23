@@ -155,6 +155,12 @@ export function appRouteForLink(link: unknown): string | null {
   if (path === '/marketplace' && /(?:^|&)tab=quotes(?:&|$)/.test(query)) {
     return `/my-listings?tab=${/(?:^|&)side=requested(?:&|$)/.test(query) ? 'requested' : 'received'}`;
   }
+  // A reminder opens the records that expire soon. A driver has no screen of their own here.
+  if (/(?:^|&)expiring=1(?:&|$)/.test(query)) {
+    if (path === '/pilgrims') return '/(tabs)/pilgrims?expiring=1';
+    if (path === '/compliance') return '/compliance?expiring=1';
+  }
+  if (/^\/transport\/drivers(\/[A-Za-z0-9-]+)?$/.test(path)) return '/transport?tab=drivers&expiring=1';
   for (const [re, to] of table) {
     const m = re.exec(path);
     if (m) return to(m);

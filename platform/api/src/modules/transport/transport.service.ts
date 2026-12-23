@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { leadingTotal } from '../../common/currency';
 import { Driver, Prisma, Vehicle } from '@prisma/client';
+import { expiringRecords } from '../reminders/expiring-records';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertAllOwned, assertOwnedIfPresent, findOwned, requireId } from '../../common/tenant-scope';
 import { calendarDay, saudiToday } from '../../common/dates';
@@ -269,10 +270,11 @@ export class TransportService {
       { phone: { contains: search, mode: 'insensitive' } },
       { licenseNumber: { contains: search, mode: 'insensitive' } },
     ];
+    if (query.expiring) where.id = { in: (await expiringRecords(this.prisma, 'LICENCE', tenantId, saudiToday())).map((r) => r.id) };
     const skip = (+page - 1) * +limit;
     const [items, total] = await Promise.all([
       this.prisma.driver.findMany({
-        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        where, skip, take: +limit, orderBy: query.expiring ? [{ licenseExpiry: 'asc' }, { id: 'asc' }] : [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           vehicles: { include: { vehicle: { select: { id: true, plateNumber: true, type: true } } } },
           _count: { select: { assignments: { where: { status: OPEN } }, routes: true } },

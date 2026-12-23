@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Search } from 'lucide-react-native';
+import { SmallButton } from '@/components/Actions';
+import { Card } from '@/components/UI';
 import { humanize } from '@/lib/pure/documents';
 import { testId } from '@/lib/pure/test-id';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
@@ -79,3 +81,13 @@ const s = StyleSheet.create({
   more: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: radius.full, borderWidth: 1, borderColor: colors.gray200, backgroundColor: colors.white, minWidth: 110, alignItems: 'center' },
   moreText: { fontSize: fontSize.sm, color: colors.brand600, fontWeight: '600' },
 });
+
+/** Says that a list opened from a reminder is not the whole list, and leads back to it. */
+export function ExpiringNotice({ text, onShowAll }: { text: string; onShowAll: () => void }) {
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <Text style={{ fontSize: fontSize.sm, color: colors.gray800 }}>{text}</Text>
+      <View style={{ alignItems: 'flex-start' }}><SmallButton title="Show all" onPress={onShowAll} /></View>
+    </Card>
+  );
+}

@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Bus, ClipboardList, MapPin, Plus, UserCircle } from 'lucide-react-native';
 import { SmallButton } from '@/components/Actions';
 import { FLEET_NOUN, FleetForm, type FleetKind } from '@/components/ops/FleetForm';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
-import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
+import { ExpiringNotice, PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { countLabel, searchParam } from '@/lib/pure/lists';
 import { humanize } from '@/lib/pure/documents';
 import { licenseWarning, routeSeatsText } from '@/lib/pure/operations';
@@ -33,14 +33,16 @@ function TransportScreen() {
   const router = useRouter();
   const profile = useAuthStore((st) => st.profile);
   const canManage = hasCapability(profile, 'transport:vehicle:manage');
-  const [tab, setTab] = useState<Tab>('vehicles');
+  const asked = useLocalSearchParams<{ tab?: string; expiring?: string }>();
+  const [tab, setTab] = useState<Tab>(asked.tab === 'drivers' ? 'drivers' : 'vehicles');
+  const expiring = asked.expiring === '1' && tab === 'drivers';
   const [form, setForm] = useState<{ item?: any } | null>(null);
 
   const [search, setSearch] = useState('');
   const query = searchParam(useDebounced(search));
   // Each tab is searched and paged by the server; only the open tab loads.
   const vehicles = usePagedList(['transport', 'vehicles'], '/transport/vehicles', { search: query }, { enabled: tab === 'vehicles' });
-  const drivers = usePagedList(['transport', 'drivers'], '/transport/drivers', { search: query }, { enabled: tab === 'drivers' });
+  const drivers = usePagedList(['transport', 'drivers'], '/transport/drivers', { search: query, expiring: expiring || undefined }, { enabled: tab === 'drivers' });
   const routes = usePagedList(['transport', 'routes'], '/transport/routes', { search: query }, { enabled: tab === 'routes' });
   const stats = useTransportStats();
 
@@ -90,7 +92,8 @@ function TransportScreen() {
                 </Pressable>
               ))}
             </View>
-            <View style={{ marginBottom: spacing.md }}>
+            <View style={{ gap: spacing.md, marginBottom: spacing.md }}>
+              {expiring ? <ExpiringNotice text="Drivers whose licence expires within 30 days, the earliest first." onShowAll={() => router.setParams({ expiring: '' })} /> : null}
               <SearchField value={search} onChangeText={setSearch} placeholder={SEARCH_HINT[tab]} />
             </View>
           </View>
@@ -102,7 +105,7 @@ function TransportScreen() {
           </Pressable>
         )}
         ListEmptyComponent={
-          <ListState query={data} empty={{ icon: <Bus color={colors.gray300} size={40} />, title: query ? `No ${tab} match your search` : `No ${tab} yet`, subtitle: !query && canManage ? `Tap + to add a ${FLEET_NOUN[tab]}.` : undefined }} />
+          <ListState query={data} empty={{ icon: <Bus color={colors.gray300} size={40} />, title: query ? `No ${tab} match your search` : expiring ? 'No driver’s licence expires soon' : `No ${tab} yet`, subtitle: !query && !expiring && canManage ? `Tap + to add a ${FLEET_NOUN[tab]}.` : undefined }} />
         }
         ListFooterComponent={
           <PagedFooter loaded={items.length} total={data.total} hasMore={!!data.hasNextPage} loading={data.isFetchingNextPage} failed={data.isFetchNextPageError} onMore={() => void data.fetchNextPage()} />

@@ -1,3 +1,7 @@
 import { ComplianceList } from '@/components/compliance/compliance-list';
+import { expiringOnly, type ExpiringSearch } from '@/components/ui/expiring-notice';
 export const metadata = { title: 'Visa & Compliance' };
-export default function CompliancePage() { return <ComplianceList />; }
+export default async function CompliancePage(props: ExpiringSearch) {
+  const expiring = await expiringOnly(props);
+  return <ComplianceList key={String(expiring)} expiring={expiring} />;
+}

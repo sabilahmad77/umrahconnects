@@ -79,6 +79,18 @@ const WORDS = {
     en: ['Your visa application was updated', 'There is news about your visa application.'],
     ar: ['تحديث على طلب تأشيرتك', 'هناك مستجدات بشأن طلب تأشيرتك.'],
   },
+  'passport-expiring': {
+    en: ['A passport expires soon', 'At least one traveler of your organization has a passport that expires soon.'],
+    ar: ['جواز سفر قارب على الانتهاء', 'لدى مسافر واحد على الأقل في مؤسستك جواز سفر تقترب صلاحيته من الانتهاء.'],
+  },
+  'visa-expiring': {
+    en: ['A visa expires soon', 'At least one visa your organization keeps a record of expires soon.'],
+    ar: ['تأشيرة قاربت على الانتهاء', 'تقترب صلاحية تأشيرة واحدة على الأقل من التأشيرات المسجلة لدى مؤسستك من الانتهاء.'],
+  },
+  'licence-expiring': {
+    en: ['A driver’s licence expires soon', 'At least one driver of your organization has a licence that expires soon.'],
+    ar: ['رخصة سائق قاربت على الانتهاء', 'لدى سائق واحد على الأقل في مؤسستك رخصة قيادة تقترب صلاحيتها من الانتهاء.'],
+  },
   'group-invitation': {
     en: ['You are invited to a trip group', 'You were invited to join a trip group.'],
     ar: ['دعوة إلى مجموعة رحلة', 'تمت دعوتك للانضمام إلى مجموعة رحلة.'],

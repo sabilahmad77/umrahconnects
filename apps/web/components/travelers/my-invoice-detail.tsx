@@ -11,6 +11,8 @@ import { travelerInvoiceStatus } from './link-presentation';
 /** One invoice issued to the signed-in traveler. Nothing here can be changed or paid. */
 export function MyInvoiceDetail({ id }: { id: string }) {
   const { data: inv, isLoading, error, refetch } = useMyInvoice(id);
+  // An issued invoice disappears once the sender voids it, and the notice about it still leads here.
+  if ((error as any)?.response?.status === 404) return <UnavailablePage title="Invoice unavailable"><p className="text-sm text-gray-700">This invoice is not available. It may have been cancelled or changed since you were told about it. Ask the organization that sent it.</p></UnavailablePage>;
   if (error) return <UnavailablePage title="Invoice unavailable"><QueryFailure error={error} onRetry={() => { void refetch(); }} /></UnavailablePage>;
   if (isLoading || !inv) return <LoadingState label="Loading invoice…" />;
   return (

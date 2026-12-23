@@ -6,6 +6,7 @@ import { Bus, User, Map, Plus, RefreshCw, Search } from 'lucide-react';
 import { Button, EmptyState, Input, LoadingState, QueryFailure } from '@/components/ui/system';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useDriverList, useRouteList, useVehicleList } from '@/hooks/use-transport';
+import { ExpiringNotice } from '@/components/ui/expiring-notice';
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { dateTime, humanize, sar, shortDate } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
@@ -47,7 +48,7 @@ export function licenceNote(expiry?: string | null): { text: string; tone: strin
   return { text: `Licence valid to ${shortDate(expiry)}`, tone: 'text-gray-600' };
 }
 
-export function TransportTabs({ fixedSection = 'vehicles' }: { fixedSection?: SectionKey }) {
+export function TransportTabs({ fixedSection = 'vehicles', expiring = false }: { fixedSection?: SectionKey; expiring?: boolean }) {
   const { ready, can } = useCapabilities();
   const canManage = can('transport:vehicle:manage');
   const [search, setSearch] = useState('');
@@ -72,7 +73,8 @@ export function TransportTabs({ fixedSection = 'vehicles' }: { fixedSection?: Se
       </div>
 
       {fixedSection === 'vehicles' && <VehiclesSection search={search.trim()} onAdd={canManage ? () => setAdding(true) : undefined} />}
-      {fixedSection === 'drivers' && <DriversSection search={search.trim()} onAdd={canManage ? () => setAdding(true) : undefined} />}
+      {expiring && <ExpiringNotice list="/transport/drivers" />}
+      {fixedSection === 'drivers' && <DriversSection expiring={expiring} search={search.trim()} onAdd={canManage ? () => setAdding(true) : undefined} />}
       {fixedSection === 'routes' && <RoutesSection search={search.trim()} onAdd={canManage ? () => setAdding(true) : undefined} />}
 
       {adding && fixedSection === 'vehicles' && <VehicleFormModal onClose={() => setAdding(false)} />}
@@ -140,8 +142,8 @@ function VehiclesSection({ search, onAdd }: { search: string; onAdd?: () => void
   );
 }
 
-function DriversSection({ search, onAdd }: { search: string; onAdd?: () => void }) {
-  const { data, isLoading, error, refetch, isFetching } = useDriverList({ limit: 100, search: search || undefined });
+function DriversSection({ search, expiring, onAdd }: { search: string; expiring: boolean; onAdd?: () => void }) {
+  const { data, isLoading, error, refetch, isFetching } = useDriverList({ limit: 100, search: search || undefined, expiring: expiring || undefined });
   const items = data?.items ?? [];
   if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
   if (isLoading) return <LoadingState label="Loading drivers…" />;
@@ -149,7 +151,9 @@ function DriversSection({ search, onAdd }: { search: string; onAdd?: () => void 
     <section className="space-y-3" aria-label="Drivers">
       <RefreshBar total={data?.total ?? 0} noun="driver" onRefresh={() => refetch()} loading={isFetching} />
       {items.length === 0 ? (
-        <NothingYet icon={User} noun="drivers" search={search} description="Add each driver with their licence, so you are warned before it expires." onAdd={onAdd} addLabel={SECTION_META.drivers.add} />
+        expiring && !search
+          ? <div className="rounded-xl border border-gray-200 bg-white"><EmptyState icon={User} title="No driver’s licence expires soon" description="The dates may have been updated since the reminder." /></div>
+          : <NothingYet icon={User} noun="drivers" search={search} description="Add each driver with their licence, so you are warned before it expires." onAdd={onAdd} addLabel={SECTION_META.drivers.add} />
       ) : (
         <div className="bg-white rounded-xl border border-gray-200">
           <div role="region" aria-label="Drivers table" tabIndex={0} className="max-w-full overflow-x-auto">
