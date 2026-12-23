@@ -14,11 +14,11 @@ import {
   usePilgrims, usePilgrimStats, useCreatePilgrim, useUpdatePilgrim, useDeletePilgrim,
 } from '@/hooks/use-api';
 import { cn } from '@/lib/utils';
+import { downloadPilgrimsCsv } from '@/hooks/use-pilgrims';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { PILGRIM_STATUSES } from '@/lib/statuses';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { plural } from '@/components/social/social-utils';
-import { downloadCsv } from '@/components/dashboard/csv';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; dot: string; icon: any }> = {
   LEAD:                { label: 'Lead',          color: 'bg-gray-100 text-gray-600',    dot: 'bg-gray-400',   icon: Clock },
@@ -65,6 +65,20 @@ export function PilgrimList() {
   const updatePilgrim = useUpdatePilgrim();
   const deletePilgrim = useDeletePilgrim();
 
+  const [exporting, setExporting] = useState(false);
+  // The server writes the file, so it holds every match and not only the page on screen.
+  const exportAll = async () => {
+    setExporting(true);
+    try {
+      await downloadPilgrimsCsv({ search: search || undefined, status: statusFilter !== 'ALL' ? statusFilter : undefined });
+      toast.success(`Exported ${plural(data?.total ?? 0, 'pilgrim')}`);
+    } catch (e) {
+      toast.error(apiErrorMessage(e, 'The export could not be downloaded.'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.ceil(total / 20);
@@ -85,22 +99,12 @@ export function PilgrimList() {
             <RefreshCw className="h-4 w-4" />
           </Button>
           <Button variant="quiet" type="button"
-            onClick={() => {
-              const rows = items;
-              if (!rows.length) { toast('Nothing to export'); return; }
-              downloadCsv(`pilgrims-${new Date().toISOString().slice(0, 10)}.csv`, [
-                ['First name', 'Last name', 'Email', 'Phone', 'Passport number', 'Passport expiry', 'Nationality', 'Status', 'Created'],
-                ...rows.map((r: any) => [
-                  r.firstNameEn, r.lastNameEn, r.email, r.phone, r.passportNumber, r.passportExpiry,
-                  r.nationality, r.status, r.createdAt,
-                ]),
-              ]);
-              toast.success(`Exported ${plural(rows.length, 'pilgrim')}`);
-            }}
+            onClick={exportAll}
+            disabled={exporting || total === 0}
             className="flex items-center gap-2 text-sm px-3 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors"
           >
             <Download className="h-4 w-4" />
-            Export
+            {exporting ? 'Exporting…' : 'Export'}
           </Button>
           <Button variant="quiet" type="button"
             onClick={() => setShowCreate(true)}

@@ -192,12 +192,24 @@ export function useMyInquiries(enabled = true) {
   });
 }
 
+/** Inquiries I sent, each with the seller's reply. */
+export function useSentInquiries(enabled = true) {
+  return useQuery({
+    queryKey: ['marketplace', 'sent-inquiries'],
+    queryFn: async () => (await apiClient.get('/marketplace/inquiries/mine')).data.data as any[],
+    enabled,
+  });
+}
+
 export function useCreateInquiry() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ listingId, ...body }: { listingId: string } & Record<string, unknown>) =>
       (await apiClient.post(`/marketplace/listings/${listingId}/inquiries`, body)).data.data,
-    onSuccess: (_d, vars) => qc.invalidateQueries({ queryKey: ['marketplace', 'inquiries', vars.listingId] }),
+    onSuccess: (_d, vars) => {
+      void qc.invalidateQueries({ queryKey: ['marketplace', 'inquiries', vars.listingId] });
+      void qc.invalidateQueries({ queryKey: ['marketplace', 'sent-inquiries'] });
+    },
   });
 }
 

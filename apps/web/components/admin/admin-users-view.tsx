@@ -24,10 +24,10 @@ const PAGE_SIZE = 20;
 /** Uses the shared helper so validation arrays render as a sentence. */
 const apiError = (e: any) => apiErrorMessage(e, 'Action failed');
 
-export function AdminUsersView() {
+export function AdminUsersView({ initialTenantId = '' }: { initialTenantId?: string }) {
   const { user } = useAuthContext();
   const [status, setStatus] = useState<string>('ALL');
-  const [tenantId, setTenantId] = useState('');
+  const [tenantId, setTenantId] = useState(initialTenantId);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);

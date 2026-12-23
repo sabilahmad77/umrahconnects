@@ -21,7 +21,10 @@
  *    two tabs submitting the same form are the same attempt;
  *  - it is forgotten after WINDOW_MS, so deliberately doing the same thing again
  *    a minute later — posting the same message, adding a second identical room —
- *    is a new attempt and really does create a second record.
+ *    is a new attempt and really does create a second record;
+ *  - it is also forgotten once a DIFFERENT write succeeds (`settleAttempt`).
+ *    Like, unlike, like again is three decisions: replaying the first answer for
+ *    the third would say "liked" and leave the post unliked.
  *
  * The storage entry is named after a HASH of the path and body, never the body
  * itself: request bodies carry passport numbers and other personal data, and
@@ -39,7 +42,7 @@ const MAX_SLOT_LENGTH = 4_000;
 const EXEMPT = [/^\/auth(\/|$)/, /^\/payments(?!\/[^/]+\/refund$)(\/|$)/, /^\/finance\/invoices\/[^/]+\/payments$/];
 
 /** Same-tab fallback when localStorage is unavailable (private mode, blocked site data). */
-const memory = new Map<string, { id: string; at: number }>();
+const memory = new Map<string, { id: string; at: number; done?: boolean }>();
 
 function uuid(): string {
   const c = globalThis.crypto as Crypto | undefined;
@@ -121,6 +124,42 @@ export function clearIdempotencyKeys() {
     for (let i = ls.length - 1; i >= 0; i -= 1) {
       const name = ls.key(i);
       if (name?.startsWith(PREFIX) || name?.startsWith(HELD_PREFIX)) ls.removeItem(name);
+    }
+  } catch {
+    /* site data blocked: nothing was stored either */
+  }
+}
+
+/** Writes the app sends on its own while someone reads; they decide nothing. */
+const BACKGROUND = /\/read$/;
+
+/**
+ * The write carrying `key` (or none) was answered with success, so the attempts answered
+ * before it are over: sending one of them again now is a new decision about changed data.
+ *
+ * Kept joinable: this write itself, so a second tab submitting the same form still creates
+ * one record, and any attempt that never got an answer, so its retry cannot create a second.
+ */
+export function settleAttempt(url: string, key?: string) {
+  if (BACKGROUND.test(pathOf(url))) return;
+  for (const [slot, held] of memory) {
+    if (key && held.id === key) memory.set(slot, { ...held, done: true });
+    else if (held.done) memory.delete(slot);
+  }
+  const ls = store();
+  if (!ls) return;
+  try {
+    for (let i = ls.length - 1; i >= 0; i -= 1) {
+      const name = ls.key(i);
+      if (!name?.startsWith(PREFIX)) continue;
+      let held: { id?: string; at?: number; done?: boolean };
+      try {
+        held = JSON.parse(ls.getItem(name) ?? '{}');
+      } catch {
+        continue; // unreadable: `prune` drops it with the next create
+      }
+      if (key && held.id === key) ls.setItem(name, JSON.stringify({ ...held, done: true }));
+      else if (held.done) ls.removeItem(name);
     }
   } catch {
     /* site data blocked: nothing was stored either */
