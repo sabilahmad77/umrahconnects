@@ -201,6 +201,7 @@ describe('records of another organization or person', () => {
       'DELETE /bookings/:id/pilgrims/:pilgrimId': [[booking.id, pilgrim.id]],
       'POST /bookings/:id/cancel': [[loose.id], { reason: 'Not needed' }],
       'GET /finance/invoices/:id': [[invoice.id]],
+      'GET /finance/invoices/:id/traveler': [[invoice.id]],
       'PUT /finance/invoices/:id': [[draft.id], { notes: 'Changed' }],
       'PUT /finance/invoices/:id/status': [[draft.id], { status: 'ISSUED' }],
       'PUT /finance/invoices/:id/issue': [[draft.id]],
@@ -376,7 +377,10 @@ describe('records of another organization or person', () => {
     expect(image.status).toBe(201);
     const invited = await A('post', `/pilgrims/${spare.id}/account-links`, { email: w.travelerA.email }).then((x) => (Array.isArray(x) ? x[0] : x));
     await T('post', '/travelers/me/links/accept', { token: tokenFromMail(ctx.mails.filter((m) => m.to === w.travelerA.email).at(-1)!.text) });
+    const billed = await A('post', '/finance/invoices', { issuedToName: 'Second Record', subtotal: 50, pilgrimId: spare.id });
+    await A('put', `/finance/invoices/${billed.id}/issue`);
     person({
+      'GET /travelers/me/invoices/:invoiceId': [[billed.id]],
       'GET /social/posts/:id': [[privatePost.id]],
       'PUT /social/posts/:id': [[privatePost.id], { content: 'Changed' }],
       'DELETE /social/posts/:id': [[privatePost.id]],

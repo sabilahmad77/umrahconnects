@@ -44,6 +44,13 @@ export class FinanceController {
     return { success: true, data: await this.service.findOne(tenantId, id) };
   }
 
+  /** Which traveler sees this invoice in their own account, and who can be chosen. Choosing is PUT invoices/:id with pilgrimId. */
+  @Get('invoices/:id/traveler')
+  @RequirePermissions('finance:invoice:read', 'booking:booking:read')
+  async invoiceTraveler(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return { success: true, data: await this.service.invoiceTraveler(tenantId, id) };
+  }
+
   @Put('invoices/:id')
   @RequirePermissions('finance:invoice:create')
   async updateInvoice(
@@ -64,8 +71,8 @@ export class FinanceController {
 
   @Put('invoices/:id/issue')
   @RequirePermissions('finance:invoice:approve')
-  async issue(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return { success: true, data: await this.service.issueInvoice(tenantId, id) };
+  async issue(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return { success: true, data: await this.service.issueInvoice(tenantId, id, user) };
   }
 
   @Put('invoices/:id/void')

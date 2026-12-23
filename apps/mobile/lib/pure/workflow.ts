@@ -148,6 +148,7 @@ export function appRouteForLink(link: unknown): string | null {
     [/^\/transport\/(assignments|bookings)$/, () => '/trips'],
     [/^\/my-bookings$/, () => '/my-bookings'],
     [/^\/travel-plan$/, () => '/my-trips'],
+    [new RegExp(`^/travel-plan/invoices/${id}$`), (m) => `/my-invoice/${m[1]}`],
     [/^\/settings$/, () => '/settings'],
   ];
   // The website keeps quotes in a tab of the marketplace; the app beside the seller's listings.

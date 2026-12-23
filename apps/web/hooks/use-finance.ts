@@ -17,6 +17,21 @@ export function useInvoice(id?: string) {
 }
 
 // ── Update invoice fields (customer, dates, notes; amounts while DRAFT) ──
+export interface InvoiceTraveler {
+  traveler: { id: string; name: string } | null;
+  linked: boolean;
+  visible: boolean;
+  choices: { id: string; name: string }[];
+}
+
+/** Which traveler sees the invoice in their own account (finance:invoice:read with booking:booking:read). */
+export function useInvoiceTraveler(id: string) {
+  return useQuery({
+    queryKey: ['finance', 'invoices', id, 'traveler'],
+    queryFn: async () => (await apiClient.get(`/finance/invoices/${id}/traveler`)).data.data as InvoiceTraveler,
+  });
+}
+
 export function useUpdateInvoice() {
   const qc = useQueryClient();
   return useMutation({

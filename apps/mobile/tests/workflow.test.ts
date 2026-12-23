@@ -88,6 +88,7 @@ test('notification links map to the matching screen, or to nothing', () => {
   assert.equal(appRouteForLink('/requests/abc'), '/request/abc');
   assert.equal(appRouteForLink('/marketplace/abc'), '/listing/abc');
   assert.equal(appRouteForLink('/finance/invoices/abc'), '/invoice/abc');
+  assert.equal(appRouteForLink('/travel-plan/invoices/abc'), '/my-invoice/abc');
   assert.equal(appRouteForLink('/finance-payments'), '/(tabs)/finance');
   assert.equal(appRouteForLink('/messages?c=abc'), '/messages?c=abc');
   assert.equal(appRouteForLink('/messages'), '/messages');

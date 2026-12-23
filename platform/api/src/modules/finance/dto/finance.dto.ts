@@ -52,7 +52,8 @@ export class CreateInvoiceDto {
   type?: string;
 
   @IsOptional() @Transform(emptyToNull) @IsUUID() bookingId?: string | null;
-  @IsOptional() @IsUUID() pilgrimId?: string;
+  /** The traveler the invoice is for, who then sees it in their own account once it is issued. */
+  @IsOptional() @Transform(emptyToNull) @IsUUID() pilgrimId?: string | null;
   @IsOptional() @IsUUID() vendorId?: string;
 
   @IsOptional() @IsString() @MaxLength(200) issuedToName?: string;

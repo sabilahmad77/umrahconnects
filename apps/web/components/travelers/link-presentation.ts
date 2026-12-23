@@ -62,6 +62,14 @@ export function tripStatusTone(status: string | null | undefined): BadgeTone {
   return TRIP_TONES[String(status ?? '')] ?? 'neutral';
 }
 
+/** An invoice's state in the traveler's words. */
+export function travelerInvoiceStatus(inv: { status: string; isOverdue: boolean }): { label: string; tone: BadgeTone } {
+  if (inv.isOverdue) return { label: 'Overdue', tone: 'danger' };
+  if (inv.status === 'PAID') return { label: 'Paid', tone: 'success' };
+  if (inv.status === 'PARTIALLY_PAID') return { label: 'Partly paid', tone: 'warning' };
+  return { label: 'To pay', tone: 'warning' };
+}
+
 export function formatDate(value: string | Date | null | undefined): string {
   if (!value) return '—';
   const date = new Date(value);

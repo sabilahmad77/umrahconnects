@@ -513,3 +513,23 @@ export function applicantBody(d: ReturnType<typeof applicantDraft>, opened: Retu
   for (const key of Object.keys(names) as (keyof typeof names)[]) if (next[key] !== opened[key]) body[names[key]] = next[key];
   return { body };
 }
+
+export interface InvoiceTravelerView {
+  traveler: { id: string; name: string } | null;
+  linked: boolean;
+  visible: boolean;
+  choices: { id: string; name: string }[];
+}
+
+/** What staff read about who sees an invoice; the same words as on the website. */
+export function travelerNote(t: InvoiceTravelerView, status: string): string {
+  if (!t.traveler) {
+    return t.choices.length
+      ? 'No traveler sees it. Choose who it is for.'
+      : 'No traveler sees it, because no traveler is tied to it.';
+  }
+  if (!t.linked) return `It is for ${t.traveler.name}, who has not linked an account yet. Invite them from their traveler record.`;
+  if (t.visible) return `${t.traveler.name} sees it in their own account.`;
+  if (status === 'DRAFT') return `${t.traveler.name} will see it once it is issued.`;
+  return `${t.traveler.name} does not see it, because it is ${status.toLowerCase()}.`;
+}

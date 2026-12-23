@@ -8,6 +8,7 @@ import { uniqueById } from '@/lib/pure/lists';
 import { nextPageOf } from '@/lib/pure/workflow';
 import type { ReportBody } from '@/lib/pure/moderation';
 import { tokensFromResponse } from '@/lib/session';
+import type { InvoiceTravelerView } from '@/lib/pure/operations';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Auth — the server decides who the user is (GET /auth/me after every sign-in).
@@ -572,6 +573,15 @@ export function useInvoice(id?: string) {
   });
 }
 
+/** Which traveler sees the invoice in their own account. */
+export function useInvoiceTraveler(id: string, enabled: boolean) {
+  return useQuery<InvoiceTravelerView>({
+    queryKey: ['finance', 'invoice', id, 'traveler'],
+    enabled,
+    queryFn: async () => (await apiClient.get(`/finance/invoices/${id}/traveler`)).data?.data,
+  });
+}
+
 export function useFinancePayments(params: any = {}, enabled = true) {
   return useQuery({
     queryKey: ['finance', 'payments', params],
@@ -910,6 +920,19 @@ export function useMyTrips() {
   return useQuery<any[]>({
     queryKey: ['travelers', 'trips'],
     queryFn: async () => (await apiClient.get('/travelers/me/trips')).data?.data,
+  });
+}
+
+/** Invoices organizations issued to the signed-in traveler. Read only. */
+export function useMyInvoices() {
+  return usePagedList(['travelers', 'invoices'], '/travelers/me/invoices', {}, { limit: 10 });
+}
+
+export function useMyInvoice(id?: string) {
+  return useQuery<any>({
+    queryKey: ['travelers', 'invoice', id],
+    enabled: !!id,
+    queryFn: async () => (await apiClient.get(`/travelers/me/invoices/${id}`)).data?.data,
   });
 }
 

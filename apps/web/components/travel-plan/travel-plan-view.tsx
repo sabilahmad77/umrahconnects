@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { CalendarCheck2, Bus } from 'lucide-react';
 import { Alert, LoadingState, QueryFailure } from '@/components/ui/system';
 import { LinkedTrips } from '@/components/travelers/linked-trips';
+import { MyInvoices } from '@/components/travelers/my-invoices';
 import { useMyMarketplaceBookings } from '@/hooks/use-marketplace';
 import { useMyGroups } from '@/hooks/use-groups';
 import { useMyRequests } from '@/hooks/use-platform';
@@ -35,6 +36,7 @@ export function TravelPlanView() {
 
       {/* Booking, group and visa status from organizations the traveler linked to (P06). */}
       <LinkedTrips />
+      <MyInvoices />
 
       {/* The linked trips above load on their own: they do not wait for these three lists. */}
       {isLoading ? <LoadingState label="Loading your bookings, requests and groups…" /> : (

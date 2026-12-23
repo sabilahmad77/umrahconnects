@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import {
   applicantBody, applicantDraft,
   bookingEditBody, bookingMoves, centsField, centsOrZero, departureChanged, driverBody, hotelBody, hotelDraft, licenseWarning, scheduleBody, invoiceEditBody, invoiceMoves, newBookingBody,
-  newBookingTotal, newTravelerBody, packageBody, packageDraft, paymentBody, roomBody, routeSeatsText, seatsLeft, stayBody, travelerBody, tripBody, vehicleBody, wholeNumber, groupPlacesLeft,
-  groupTakesPeople, leftText, packageSeatsLeft, seatsTakenText, tripTimesOn,
+  newBookingTotal, newTravelerBody, packageBody, packageDraft, paymentBody, roomBody, routeSeatsText, seatsLeft, stayBody, travelerBody, tripBody, vehicleBody, wholeNumber, groupPlacesLeft, groupTakesPeople, leftText, travelerNote, packageSeatsLeft, seatsTakenText, tripTimesOn,
 } from '../lib/pure/operations.ts';
 
 const body = (r: any) => { assert.ok('body' in r, r.problem); return r.body; };
@@ -232,4 +231,16 @@ test('editing a visa applicant sends only what changed', () => {
   assert.deepEqual(applicantBody(opened, opened), { body: {} });
   assert.ok('problem' in applicantBody({ ...opened, name: ' ' }, opened));
   assert.ok('problem' in applicantBody({ ...opened, nationality: 'Pakistan' }, opened));
+});
+
+test('staff read who sees an invoice', () => {
+  const [a, b] = [{ id: 'a', name: 'Amina' }, { id: 'b', name: 'Bilal' }];
+  const only = { traveler: a, linked: true, visible: true, choices: [a] };
+  assert.equal(travelerNote(only, 'ISSUED'), 'Amina sees it in their own account.');
+  assert.match(travelerNote({ ...only, visible: false }, 'DRAFT'), /once it is issued/);
+  assert.match(travelerNote({ ...only, visible: false }, 'VOID'), /because it is void/);
+  assert.match(travelerNote({ ...only, linked: false, visible: false }, 'ISSUED'), /has not linked an account/);
+  const family = { traveler: null, linked: false, visible: false, choices: [a, b] };
+  assert.match(travelerNote(family, 'ISSUED'), /Choose who it is for/);
+  assert.match(travelerNote({ ...family, choices: [] }, 'ISSUED'), /no traveler is tied to it/);
 });

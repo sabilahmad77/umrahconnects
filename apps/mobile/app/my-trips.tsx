@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Plane } from 'lucide-react-native';
+import { MyInvoices } from '@/components/MyInvoices';
 import { Card, EmptyState, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
-import { useMyTrips, useUnlinkTrip } from '@/hooks/use-api';
+import { useMyInvoices, useMyTrips, useUnlinkTrip } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { humanize } from '@/lib/pure/documents';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
@@ -17,19 +18,20 @@ export default function MyTripsRoute() {
 
 /**
  * What organizations share with a linked traveler (GET /travelers/me/trips). Status only, by
- * the API's design: no passport numbers, prices or documents. Links are made from the invitation
+ * the API's design: no passport numbers, prices or documents. Invoices issued to the traveler follow below. Links are made from the invitation
  * emailed to the traveler, which opens on the website.
  */
 function MyTrips() {
   const trips = useMyTrips();
+  const invoices = useMyInvoices();
   const unlink = useUnlinkTrip();
-  const { refreshing, onRefresh } = useRefresh(trips);
+  const { refreshing, onRefresh } = useRefresh(trips, invoices);
   const [busy, setBusy] = useState<string | null>(null);
   const items = trips.data ?? [];
 
   const confirmUnlink = (trip: any) => Alert.alert(
     `Stop sharing with ${trip.organization?.name ?? 'this organization'}?`,
-    'This trip leaves your app. The organization keeps its own record, and would need to invite you again.',
+    'This trip and its invoices leave your app. The organization keeps its own record, and would need to invite you again.',
     [
       { text: 'Keep', style: 'cancel' },
       {
@@ -88,6 +90,7 @@ function MyTrips() {
             </Pressable>
           </Card>
         ))}
+      <MyInvoices list={invoices} />
     </ScrollView>
   );
 }
