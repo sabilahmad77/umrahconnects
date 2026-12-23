@@ -276,7 +276,8 @@ function BookingsTab({ p, refetch }: { p: any; refetch: () => void }) {
   const bookings = bookingsData?.items ?? [];
   // GET /pilgrims/:id returns the linked Booking rows themselves (id, bookingRef, status, package).
   const inBookings = new Set((p.bookings ?? []).map((b: any) => b.id));
-  const available = bookings.filter((b: any) => !inBookings.has(b.id));
+  // A cancelled, completed or refunded booking is settled: the API refuses new travelers on it.
+  const available = bookings.filter((b: any) => !inBookings.has(b.id) && !['CANCELLED', 'COMPLETED', 'REFUNDED'].includes(b.status));
   const [selected, setSelected] = useState('');
 
   if (bookingsError) return <QueryFailure error={bookingsError} onRetry={() => { retryBookings(); }} />;
