@@ -70,8 +70,9 @@ export class StripeProvider implements PaymentProvider {
     if (!this.client) {
       if (!this.cfg.secretKey) throw new Error('STRIPE_SECRET_KEY is not configured');
       this.client = new Stripe(this.cfg.secretKey, {
-        maxNetworkRetries: 2,
-        timeout: 20_000,
+        // Two tries end within 25 s: before the website gives up (30 s) and the payment's transaction ends (45 s).
+        maxNetworkRetries: 1,
+        timeout: 12_000,
         appInfo: { name: 'Umrah Connect API' },
       });
     }

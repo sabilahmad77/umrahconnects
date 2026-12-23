@@ -269,7 +269,6 @@ export class PilgrimAccountLinksService {
     }
 
     await this.record(actor, link, 'CREATE', 'INVITED', ctx, {
-      invitedEmail,
       emailSource: link.emailSource,
       expiresAt: link.expiresAt.toISOString(),
     });

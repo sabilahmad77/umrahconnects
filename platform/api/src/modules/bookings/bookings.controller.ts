@@ -28,6 +28,7 @@ import {
 } from './dto/update-booking.dto';
 import type { Principal } from '../auth/principal';
 import { QueryBookingDto } from './dto/query-booking.dto';
+import { QueryPackageDto } from './dto/query-package.dto';
 import { CreatePackageDto } from './dto/create-package.dto';
 import { UpdatePackageDto } from './dto/update-package.dto';
 
@@ -165,9 +166,9 @@ export class BookingsController {
 
   @Get('packages')
   @RequirePermissions('booking:package:read')
-  @ApiOperation({ summary: 'List all packages' })
-  async findAllPackages(@TenantId() tenantId: string) {
-    const data = await this.bookingsService.findAllPackages(tenantId);
+  @ApiOperation({ summary: 'List packages: one page with page or limit, otherwise all of them' })
+  async findPackages(@TenantId() tenantId: string, @Query() query: QueryPackageDto) {
+    const data = await this.bookingsService.findPackages(tenantId, query);
     return { success: true, data };
   }
 

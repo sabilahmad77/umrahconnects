@@ -7,18 +7,19 @@ import { useState } from 'react';
 import {
   Search, Plus, Download, Users, CheckCircle2, Clock,
   XCircle, Plane, MoreHorizontal, FileText, Eye, Edit, RefreshCw,
-  X, Loader2, Trash2,
+  X, Loader2, Trash2, Archive, Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   usePilgrims, usePilgrimStats, useCreatePilgrim, useUpdatePilgrim, useDeletePilgrim,
+  useRestorePilgrim, useErasePilgrim,
 } from '@/hooks/use-api';
 import { cn } from '@/lib/utils';
+import { downloadPilgrimsCsv } from '@/hooks/use-pilgrims';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { PILGRIM_STATUSES } from '@/lib/statuses';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { plural } from '@/components/social/social-utils';
-import { downloadCsv } from '@/components/dashboard/csv';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; dot: string; icon: any }> = {
   LEAD:                { label: 'Lead',          color: 'bg-gray-100 text-gray-600',    dot: 'bg-gray-400',   icon: Clock },
@@ -47,6 +48,8 @@ export function PilgrimList() {
   // staff do not hold, so the action is not offered to them (A10 DEF-005).
   const { can } = useCapabilities();
   const canArchive = can('crm:pilgrim:delete');
+  const canExport = can('crm:pilgrim:export');
+  const [archived, setArchived] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [page, setPage] = useState(1);
@@ -59,11 +62,51 @@ export function PilgrimList() {
     limit: 20,
     search: search || undefined,
     status: statusFilter !== 'ALL' ? statusFilter : undefined,
+    archived: archived || undefined,
   });
   const { data: stats , error: pilgrimStatsError, refetch: retryPilgrimStats} = usePilgrimStats();
   const createPilgrim = useCreatePilgrim();
   const updatePilgrim = useUpdatePilgrim();
   const deletePilgrim = useDeletePilgrim();
+  const restorePilgrim = useRestorePilgrim();
+  const erasePilgrim = useErasePilgrim();
+
+  const restore = async (pilgrim: any) => {
+    try {
+      await restorePilgrim.mutateAsync(pilgrim.id);
+      toast.success('Pilgrim restored');
+    } catch (e) {
+      toast.error(apiErrorMessage(e, 'The pilgrim could not be restored. Try again.'));
+    }
+  };
+
+  const erase = async (pilgrim: any, name: string) => {
+    if (!(await ask({
+      title: 'Delete permanently',
+      body: `Delete everything held about ${name}: contact details, passport, notes, linked documents, visa case details and uploaded visa files. Invoices keep the name they were issued to. This cannot be undone.`,
+      cta: 'Delete permanently',
+    }))) return;
+    try {
+      await erasePilgrim.mutateAsync(pilgrim.id);
+      toast.success('Traveler record deleted');
+    } catch (e) {
+      toast.error(apiErrorMessage(e, 'The record could not be deleted. Try again.'));
+    }
+  };
+
+  const [exporting, setExporting] = useState(false);
+  // The server writes the file, so it holds every match and not only the page on screen.
+  const exportAll = async () => {
+    setExporting(true);
+    try {
+      await downloadPilgrimsCsv({ search: search || undefined, status: statusFilter !== 'ALL' ? statusFilter : undefined });
+      toast.success(`Exported ${plural(data?.total ?? 0, 'pilgrim')}`);
+    } catch (e) {
+      toast.error(apiErrorMessage(e, 'The export could not be downloaded.'));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
@@ -84,24 +127,14 @@ export function PilgrimList() {
           <Button variant="quiet" type="button" aria-label="Refresh information" onClick={() => refetch()} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors">
             <RefreshCw className="h-4 w-4" />
           </Button>
-          <Button variant="quiet" type="button"
-            onClick={() => {
-              const rows = items;
-              if (!rows.length) { toast('Nothing to export'); return; }
-              downloadCsv(`pilgrims-${new Date().toISOString().slice(0, 10)}.csv`, [
-                ['First name', 'Last name', 'Email', 'Phone', 'Passport number', 'Passport expiry', 'Nationality', 'Status', 'Created'],
-                ...rows.map((r: any) => [
-                  r.firstNameEn, r.lastNameEn, r.email, r.phone, r.passportNumber, r.passportExpiry,
-                  r.nationality, r.status, r.createdAt,
-                ]),
-              ]);
-              toast.success(`Exported ${plural(rows.length, 'pilgrim')}`);
-            }}
+          {canExport && !archived && <Button variant="quiet" type="button"
+            onClick={exportAll}
+            disabled={exporting || total === 0}
             className="flex items-center gap-2 text-sm px-3 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors"
           >
             <Download className="h-4 w-4" />
-            Export
-          </Button>
+            {exporting ? 'Exporting…' : 'Export'}
+          </Button>}
           <Button variant="quiet" type="button"
             onClick={() => setShowCreate(true)}
             className="flex items-center gap-2 text-sm px-4 py-2 bg-brand-500 text-white rounded-xl hover:bg-brand-600 transition-colors shadow-sm"
@@ -159,6 +192,18 @@ export function PilgrimList() {
               {s === 'ALL' ? 'All Pilgrims' : STATUS_CONFIG[s]?.label ?? s}
             </Button>
           ))}
+          {canArchive && <Button variant="quiet" type="button"
+            aria-pressed={archived}
+            onClick={() => { setArchived(!archived); setPage(1); }}
+            className={cn(
+              'text-xs px-3 py-1.5 rounded-full border transition-all font-medium inline-flex items-center gap-1.5',
+              archived
+                ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
+                : 'border-gray-200 text-gray-600 hover:border-gray-300 hover:text-gray-700',
+            )}
+          >
+            <Archive className="h-3 w-3" /> Archived
+          </Button>}
         </div>
       </div>
 
@@ -194,7 +239,7 @@ export function PilgrimList() {
                   <tr>
                     <td colSpan={5} className="py-20 text-center">
                       <Users className="h-10 w-10 mx-auto mb-3 text-gray-300" />
-                      <p className="text-sm text-gray-600">{search || statusFilter !== 'ALL' ? 'No pilgrims match your search or filter' : 'No pilgrims yet'}</p>
+                      <p className="text-sm text-gray-600">{search || statusFilter !== 'ALL' ? 'No pilgrims match your search or filter' : archived ? 'No archived pilgrims' : 'No pilgrims yet'}</p>
                     </td>
                   </tr>
                 ) : items.map((pilgrim: any) => {
@@ -202,7 +247,7 @@ export function PilgrimList() {
                   const cfg = STATUS_CONFIG[pilgrim.status] ?? { label: pilgrim.status, color: 'bg-gray-100 text-gray-600', dot: 'bg-gray-400', icon: Clock };
                   const StatusIcon = cfg.icon;
                   return (
-                    <tr key={pilgrim.id} onClick={() => { window.location.href = `/pilgrims/${pilgrim.id}`; }} className="hover:bg-gray-50/60 transition-colors cursor-pointer">
+                    <tr key={pilgrim.id} onClick={archived ? undefined : () => { window.location.href = `/pilgrims/${pilgrim.id}`; }} className={cn('hover:bg-gray-50/60 transition-colors', !archived && 'cursor-pointer')}>
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
                           <div className="w-9 h-9 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center text-xs font-bold shrink-0">
@@ -233,7 +278,18 @@ export function PilgrimList() {
                         <p className="text-sm text-gray-700">{pilgrim.nationality ?? '—'}</p>
                       </td>
                       <td className="px-5 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                        {archived ? (
+                          <div className="flex items-center justify-end gap-1">
+                            <Button busy={restorePilgrim.isPending} variant="quiet" type="button" onClick={() => restore(pilgrim)}
+                              title="Restore" aria-label={`Restore ${name}`} className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors">
+                              <Undo2 className="h-3.5 w-3.5 text-gray-600" />
+                            </Button>
+                            <Button busy={erasePilgrim.isPending} variant="quiet" type="button" onClick={() => erase(pilgrim, name)}
+                              title="Delete permanently" aria-label={`Delete ${name} permanently`} className="p-1.5 hover:bg-red-50 hover:text-red-700 rounded-lg transition-colors">
+                              <Trash2 className="h-3.5 w-3.5 text-red-700" />
+                            </Button>
+                          </div>
+                        ) : <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                           <Button variant="quiet" type="button"
                             onClick={(e) => { e.stopPropagation(); setViewPilgrim(pilgrim); }}
                             title="View"
@@ -253,7 +309,7 @@ export function PilgrimList() {
                           {canArchive && <Button busy={deletePilgrim.isPending} variant="quiet" type="button"
                             onClick={async (e) => {
                               e.stopPropagation();
-                              if (!(await ask({ title: 'Archive pilgrim', body: `Archive ${pilgrim.firstNameEn ?? 'this pilgrim'}? The record is kept and can be restored later.`, cta: 'Archive' }))) return;
+                              if (!(await ask({ title: 'Archive pilgrim', body: `Archive ${pilgrim.firstNameEn ?? 'this pilgrim'}? It moves to the archived list, where you can restore it or delete it permanently.`, cta: 'Archive' }))) return;
                               try {
                                 await deletePilgrim.mutateAsync(pilgrim.id);
                                 toast.success('Pilgrim archived');
@@ -265,9 +321,9 @@ export function PilgrimList() {
                             aria-label={`Archive ${name}`}
                             className="p-1.5 hover:bg-red-50 hover:text-red-700 rounded-lg transition-colors"
                           >
-                            <Trash2 className="h-3.5 w-3.5 text-gray-600" />
+                            <Archive className="h-3.5 w-3.5 text-gray-600" />
                           </Button>}
-                        </div>
+                        </div>}
                       </td>
                     </tr>
                   );

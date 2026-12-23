@@ -499,7 +499,20 @@ export class MarketplaceService {
     });
   }
 
-  async respondInquiry(tenantId: string, id: string, response: string, status: string = 'RESPONDED') {
+  /** What the sender may read back: their own message and the seller's reply. */
+  async listSentInquiries(userId: string) {
+    return this.prisma.listingInquiry.findMany({
+      where: { fromUserId: requireId(userId, 'User') },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true, listingId: true, message: true, partySize: true, startDate: true, endDate: true,
+        status: true, response: true, respondedAt: true, createdAt: true,
+        listing: { select: { id: true, name: true, type: true } },
+      },
+    });
+  }
+
+  async respondInquiry(tenantId: string, actorUserId: string, id: string, response: string, status: string = 'RESPONDED') {
     const safeId = requireId(id, 'Inquiry');
     if (!tenantId) throw new NotFoundException('Inquiry not found');
     const inquiry = await this.prisma.listingInquiry.findFirst({
@@ -613,7 +626,8 @@ export class MarketplaceService {
       orderBy: { createdAt: 'desc' },
       include: { listing: { select: { id: true, name: true, type: true, vendorId: true } } },
     });
-    return items.map((b: any) => ({ ...b, totalAmountCents: Number(b.totalAmountCents) }));
+    const money = await this.payments.listingBookingMoney(items.map((b) => b.id));
+    return items.map((b: any) => ({ ...b, totalAmountCents: Number(b.totalAmountCents), ...money.get(b.id) }));
   }
 
   /** The bookings a customer placed, each with its seller and the customer's own rating of it. */
@@ -629,11 +643,13 @@ export class MarketplaceService {
       },
     });
     const listings = await this.withSellers(items.map((b) => b.listing));
+    const money = await this.payments.listingBookingMoney(items.map((b) => b.id));
     return items.map((b, i) => {
       const { vendor, ...listing } = listings[i];
       return {
         ...b,
         totalAmountCents: Number(b.totalAmountCents),
+        ...money.get(b.id),
         listing: { ...listing, vendor: { name: vendor.name, organizationName: vendor.organizationName } },
       };
     });

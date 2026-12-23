@@ -128,3 +128,23 @@ export async function closeOwnRequests(tx: Tx, userId: string, now: Date): Promi
 }
 
 const neutralTitle = (type: RequestServiceType) => `${type.charAt(0)}${type.slice(1).toLowerCase()} request`;
+
+/**
+ * Notices this person caused in other people's inboxes start with their name, as it was that day.
+ * The pattern replaces whatever name is there, so a name changed since is found too.
+ */
+export async function forgetNameInNotices(tx: Tx, userId: string, deletedName: string): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE social.notifications
+       SET title = regexp_replace(
+             regexp_replace(title,
+               '^.* (replied to your comment|commented on your post|liked your post|shared your post|started following you|wants to connect|accepted your connection request)$',
+               ${`${deletedName} \\1`}),
+             '^New message from .*$', ${`New message from ${deletedName}`}),
+           body = CASE
+             WHEN type = 'BOOKING_CREATED' THEN regexp_replace(body, '^.*, ([0-9]+ (person|people), )', ${`${deletedName}, \\1`})
+             WHEN type = 'SYSTEM' AND title = 'Your invitation was accepted' THEN regexp_replace(body, '^\\S+ joined ', ${`${deletedName} joined `})
+             ELSE body
+           END
+     WHERE actor_id = ${userId}::uuid`;
+}

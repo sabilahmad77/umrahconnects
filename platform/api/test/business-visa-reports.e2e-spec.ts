@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { api, createTestApp, TestContext } from './app';
 import { Actor, bearer, buildWorld, World } from './fixtures';
 import { RbacService } from '../src/modules/rbac/rbac.service';
+import { MailService } from '../src/modules/mail/mail.service';
 
 /**
  * Visa cases, visa service tickets and organization reports: explicit
@@ -186,6 +187,36 @@ describe('business workflows: visa cases, service tickets and reports', () => {
 
   // ────────────────────────────────────────────────────────────────────────
   describe('visa service tickets', () => {
+    it('emails a public response to the requester and keeps internal notes private', async () => {
+      const email = `requester-${Date.now()}@example.com`;
+      const t = await expectStatus(w.visaA, 'post', '/visa-requests', { subject: 'Passport copy', requesterEmail: email }, 201);
+      const note = (body: object, status = 201) => expectStatus(w.visaA, 'post', `/visa-requests/${t.id}/notes`, body, status);
+      const received = () => ctx.mails.filter((m) => m.to === email);
+
+      expect((await note({ body: 'Team only' })).emailed).toBe(false);
+      expect(received()).toHaveLength(0);
+      expect((await note({ body: 'Please send a clearer copy', visibility: 'PUBLIC' })).emailed).toBe(true);
+      expect(received()).toHaveLength(1);
+      expect(received()[0].subject).toContain(t.ticketNumber);
+      expect(received()[0].text).toContain('Please send a clearer copy');
+      expect(received()[0].text).not.toContain('Team only');
+
+      // An email that fails must not leave a response that looks sent.
+      const mail = ctx.app.get(MailService);
+      const send = mail.send;
+      mail.send = async () => ({ delivered: false, driver: 'none' });
+      try {
+        await note({ body: 'Never arrives', visibility: 'PUBLIC' }, 503);
+      } finally {
+        mail.send = send;
+      }
+      expect(await ctx.prisma.visaServiceRequestNote.count({ where: { requestId: t.id } })).toBe(2);
+
+      const silent = await expectStatus(w.visaA, 'post', '/visa-requests', { subject: 'Walk-in request' }, 201);
+      const saved = await expectStatus(w.visaA, 'post', `/visa-requests/${silent.id}/notes`, { body: 'Told in person', visibility: 'PUBLIC' }, 201);
+      expect(saved.emailed).toBe(false);
+    });
+
     it('resolved tickets come back through reopen; closed tickets are read-only', async () => {
       await expectStatus(w.visaA, 'post', '/visa-requests', { subject: 'Passport re-scan', requesterEmail: 'not-an-email' }, 400);
       const t = await expectStatus(w.visaA, 'post', '/visa-requests', { subject: 'Passport re-scan needed', requesterEmail: 'fatima@example.com' }, 201);
