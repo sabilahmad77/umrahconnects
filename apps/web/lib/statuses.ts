@@ -12,6 +12,10 @@ export type PilgrimStatus = typeof PILGRIM_STATUSES[number];
 // so counts agree (FIX-07). Matches reports.service.getOverview().
 export const PILGRIM_ACTIVE_STATUSES = ['BOOKED', 'VISA_PENDING', 'VISA_APPROVED', 'TRAVELING', 'IN_KINGDOM'] as const;
 
+export const BOOKING_STATUSES = [
+  'DRAFT', 'CONFIRMED', 'PARTIALLY_PAID', 'FULLY_PAID', 'VISA_PROCESSING', 'TRAVELING', 'COMPLETED', 'CANCELLED', 'REFUNDED',
+] as const;
+
 export const INVOICE_STATUSES = [
   'DRAFT', 'ISSUED', 'SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED', 'VOID',
 ] as const;

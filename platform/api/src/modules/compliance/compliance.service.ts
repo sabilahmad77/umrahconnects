@@ -377,23 +377,21 @@ export class ComplianceService {
   /** Rich dashboard stats for the Visa Agency role. */
   async getDashboardStats(tenantId: string) {
     const base = await this.getStats(tenantId);
-    const visas = await this.prisma.visaApplication.findMany({
-      where: { tenantId },
-      select: { priceCents: true, currency: true, status: true, applicantName: true, applicationNumber: true, createdAt: true, id: true },
-      orderBy: { createdAt: 'desc' },
-    });
     // What was booked, not what was paid: no payment is linked to visa applications (F13) —
     // service fees are billed as Finance invoices.
-    const booked = visas.filter((v) => !['CANCELLED', 'REJECTED'].includes(v.status) && v.currency === 'SAR');
-    const bookedValue = booked.reduce((s, v) => s + Number(v.priceCents), 0);
-    const newRequests = visas.filter((v) => v.status === 'NOT_STARTED').length;
-    const recentActivity = visas.slice(0, 6).map((v) => ({
-      id: v.id,
-      applicationNumber: v.applicationNumber,
-      applicantName: v.applicantName,
-      status: v.status,
-      createdAt: v.createdAt,
-    }));
+    const [booked, recentActivity] = await Promise.all([
+      this.prisma.visaApplication.aggregate({
+        where: { tenantId, currency: 'SAR', status: { notIn: ['CANCELLED', 'REJECTED'] } },
+        _sum: { priceCents: true },
+        _count: { _all: true },
+      }),
+      this.prisma.visaApplication.findMany({
+        where: { tenantId },
+        select: { id: true, applicationNumber: true, applicantName: true, status: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 6,
+      }),
+    ]);
 
     const [openServiceRequests, openTickets, documentsToReview] = await Promise.all([
       // Marketplace demand an agency can answer: open VISA requests from travelers
@@ -413,8 +411,8 @@ export class ComplianceService {
 
     return {
       ...base,
-      newRequests,
-      bookedValue: { amountCents: bookedValue, count: booked.length, currency: 'SAR' },
+      newRequests: base.byStatus.NOT_STARTED ?? 0,
+      bookedValue: { amountCents: Number(booked._sum.priceCents ?? 0), count: booked._count._all, currency: 'SAR' },
       currency: 'SAR',
       openServiceRequests,
       openTickets,

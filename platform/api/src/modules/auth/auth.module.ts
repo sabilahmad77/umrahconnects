@@ -9,12 +9,14 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 import { AccountController } from './account.controller';
 import { AccountDeletionService } from './account-deletion.service';
 import { AuditModule } from '../audit/audit.module';
+import { ContentFilterModule } from '../content-filter/content-filter.module';
 import { PaymentsModule } from '../payments/payments.module';
 
 @Module({
   imports: [
     PassportModule,
     AuditModule,
+    ContentFilterModule,
     // B29: account deletion redacts the person's payment-provider customers.
     PaymentsModule,
     JwtModule.registerAsync({

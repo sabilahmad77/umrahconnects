@@ -184,7 +184,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
 
   it('super admin: the platform console only, never organization or community pages', () => {
     expect(hrefs(superAdmin)).toEqual([
-      '/admin-dashboard', '/admin-tenants', '/admin-users', '/admin-listings',
+      '/admin-dashboard', '/admin-tenants', '/admin-users', '/admin-bookings', '/admin-listings',
       '/admin-kyc', '/admin-reports', '/admin-inquiries', '/admin-roles', '/admin-logs', '/admin-support', '/admin-settings',
       '/notifications',
     ]);

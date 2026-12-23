@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingWrites, singleFlight, writeKey } from '../lib/single-flight';
-import { idempotencyKeyFor, isIdempotentReplay } from '../lib/idempotency-key';
+import { idempotencyKeyFor, isIdempotentReplay, settleAttempt } from '../lib/idempotency-key';
 
 /**
  * N-FORM-1 — duplicate-submission protection. A double click used to create two
@@ -111,6 +111,34 @@ describe('the Idempotency-Key the server settles (N-FORM-1)', () => {
     expect(idempotencyKeyFor('post', '/social/posts', { content: 'Alhamdulillah' })).toBe(first);
     vi.advanceTimersByTime(31_000);
     expect(idempotencyKeyFor('post', '/social/posts', { content: 'Alhamdulillah' })).not.toBe(first);
+  });
+
+  it('on, off and on again are three attempts, so the last one is not answered with the first', () => {
+    const react = '/social/posts/p1/react';
+    const on = idempotencyKeyFor('post', react, { active: true });
+    settleAttempt(react, on);
+    expect(idempotencyKeyFor('post', react, { active: true })).toBe(on); // a second tab, same submit
+    const off = idempotencyKeyFor('post', react, { active: false });
+    settleAttempt(react, off);
+    expect(idempotencyKeyFor('post', react, { active: true })).not.toBe(on);
+  });
+
+  it('a write without a key, such as a removal, also ends the attempts answered before it', () => {
+    const invite = '/groups/g1/invites';
+    const first = idempotencyKeyFor('post', invite, { inviteeEmail: 'a@example.com' });
+    settleAttempt(invite, first);
+    settleAttempt('/groups/g1/members/u1');
+    expect(idempotencyKeyFor('post', invite, { inviteeEmail: 'a@example.com' })).not.toBe(first);
+  });
+
+  it('an attempt that was never answered keeps its key, and background writes end nothing', () => {
+    const lost = idempotencyKeyFor('post', '/pilgrims', { firstName: 'Sara' });
+    settleAttempt('/hotels', idempotencyKeyFor('post', '/hotels', { name: 'Qasr' }));
+    expect(idempotencyKeyFor('post', '/pilgrims', { firstName: 'Sara' })).toBe(lost);
+
+    settleAttempt('/pilgrims', lost);
+    settleAttempt('/messages/threads/t1/read');
+    expect(idempotencyKeyFor('post', '/pilgrims', { firstName: 'Sara' })).toBe(lost);
   });
 
   it('money and sessions keep their own rules; uploads carry no key', () => {

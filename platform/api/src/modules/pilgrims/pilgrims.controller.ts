@@ -5,6 +5,7 @@ import {
   Put,
   Delete,
   Body,
+  Header,
   Param,
   Query,
   ParseUUIDPipe,
@@ -30,10 +31,12 @@ export class PilgrimsController {
 
   @Get('export')
   @RequirePermissions('crm:pilgrim:read')
-  @ApiOperation({ summary: 'Export pilgrims as JSON for CSV generation' })
-  async export(@TenantId() tenantId: string) {
-    const data = await this.pilgrimsService.exportAll(tenantId);
-    return { success: true, data };
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Cache-Control', 'no-store')
+  @Header('Content-Disposition', 'attachment; filename="umrah-connect-travelers.csv"')
+  @ApiOperation({ summary: 'CSV of every pilgrim the list filters match (not only one page)' })
+  async export(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Query() query: QueryPilgrimDto) {
+    return this.pilgrimsService.exportCsv(tenantId, query, user);
   }
 
   @Get('stats')

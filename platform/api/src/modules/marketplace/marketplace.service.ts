@@ -499,7 +499,20 @@ export class MarketplaceService {
     });
   }
 
-  async respondInquiry(tenantId: string, id: string, response: string, status: string = 'RESPONDED') {
+  /** What the sender may read back: their own message and the seller's reply. */
+  async listSentInquiries(userId: string) {
+    return this.prisma.listingInquiry.findMany({
+      where: { fromUserId: requireId(userId, 'User') },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true, listingId: true, message: true, partySize: true, startDate: true, endDate: true,
+        status: true, response: true, respondedAt: true, createdAt: true,
+        listing: { select: { id: true, name: true, type: true } },
+      },
+    });
+  }
+
+  async respondInquiry(tenantId: string, actorUserId: string, id: string, response: string, status: string = 'RESPONDED') {
     const safeId = requireId(id, 'Inquiry');
     if (!tenantId) throw new NotFoundException('Inquiry not found');
     const inquiry = await this.prisma.listingInquiry.findFirst({

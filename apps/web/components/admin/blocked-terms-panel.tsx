@@ -42,7 +42,7 @@ export function BlockedTermsPanel() {
       {dialog}
       <h2 className="text-sm font-semibold text-gray-900">Blocked words</h2>
       <p className="mt-1 text-sm text-gray-600">
-        Posts, comments and group discussions containing these words or phrases are refused, and the author is told which word to change.
+        Posts, comments, group discussions, polls and profiles containing these words or phrases are refused, and the author is told which word to change.
         Only whole words match, so add each form you want to block. Avoid words that also have an ordinary meaning.
       </p>
       <form onSubmit={submit} className="mt-3 flex flex-wrap gap-2">
