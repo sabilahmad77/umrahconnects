@@ -225,6 +225,7 @@ describe('notices of what happened, in the app and by email', () => {
     await from();
     await ok(w.hotelA, 'put', `/marketplace/quotes/${quote.id}`, { quotedPrice: 900 });
     expect(subjects(w.opA)).toEqual(['You received a quote']);
+    expect((await notices(w.opA))[0].link).toBe('/marketplace?tab=quotes&side=requested');
     await from();
     await ok(w.opA, 'put', `/marketplace/quotes/${quote.id}/accept`);
     expect(await inbox(w.hotelA)).toEqual(['Your quote was accepted → /marketplace?tab=quotes']);

@@ -995,7 +995,8 @@ export class MarketplaceService {
   /** Tells the organization that has to act on the quote, or was waiting for its outcome. */
   private announceQuote(tenantId: string | null, actorUserId: string | undefined, quoteId: string, title: string, email?: NoticeEmail) {
     return this.notifications.notifyTeam(tenantId, 'marketplace:listing:manage', {
-      actorUserId, type: 'REQUEST_OFFER', title, link: '/marketplace?tab=quotes', data: { quoteId }, email,
+      actorUserId, type: 'REQUEST_OFFER', title, data: { quoteId }, email,
+      link: `/marketplace?tab=quotes${email === 'quote-answered' ? '&side=requested' : ''}`,
     });
   }
 

@@ -32,7 +32,8 @@ test('platform and traveler are decided by organization', () => {
   const traveler = profile({ tenant: { id: 't', name: 'T', slug: 'umrah-connect-travelers', type: 'OPERATOR', status: 'ACTIVE' }, permissions: ['marketplace:listing:read', 'social:post:read'] });
   assert.equal(dashboardFor(traveler), 'pilgrim');
   assert.equal(canOpen(traveler, 'myBookings'), true);
-  assert.equal(canOpen(profile({ permissions: ['marketplace:listing:read'] }), 'myBookings'), false);
+  // Organizations book listings too, and their notices open this screen.
+  assert.equal(canOpen(profile({ permissions: ['marketplace:listing:read'] }), 'myBookings'), true);
 });
 
 test('pending organizations open only always-on modules', () => {

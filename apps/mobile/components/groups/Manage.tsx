@@ -89,7 +89,7 @@ function InviteSheet({ groupId, onClose }: { groupId: string; onClose: () => voi
   return (
     <FormSheet title="Invite to the group" cta="Invite" busy={invite.isPending} error={error} onClose={onClose} onSubmit={submit}>
       {done ? <Text style={s.done} accessibilityLiveRegion="polite">{done}</Text> : null}
-      <Text style={s.meta}>The invitation appears inside Umrah Connect for the account with this email. No email is sent.</Text>
+      <Text style={s.meta}>The invitation appears in Umrah Connect for the account with this email, and is emailed if that address is confirmed. Someone without an account gets no email.</Text>
       <Field label="Email" value={email} onChangeText={setEmail} placeholder="traveler@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
       <Field label="Message (optional)" value={message} onChangeText={setMessage} multiline maxLength={2000} />
     </FormSheet>

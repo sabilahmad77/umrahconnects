@@ -103,6 +103,7 @@ export function appRouteForLink(link: unknown): string | null {
     [new RegExp(`^/compliance/${id}$`), (m) => `/visa/${m[1]}`],
     [new RegExp(`^/visa-requests/${id}$`), (m) => `/visa-request/${m[1]}`],
     [new RegExp(`^/bookings/${id}$`), (m) => `/booking/${m[1]}`],
+    [new RegExp(`^/pilgrims/${id}$`), (m) => `/pilgrim/${m[1]}`],
     [new RegExp(`^/requests/${id}$`), (m) => `/request/${m[1]}`],
     [new RegExp(`^/marketplace/${id}$`), (m) => `/listing/${m[1]}`],
     [new RegExp(`^/finance/invoices/${id}$`), (m) => `/invoice/${m[1]}`],
@@ -115,7 +116,12 @@ export function appRouteForLink(link: unknown): string | null {
     [/^\/transport\/(assignments|bookings)$/, () => '/trips'],
     [/^\/my-bookings$/, () => '/my-bookings'],
     [/^\/travel-plan$/, () => '/my-trips'],
+    [/^\/settings$/, () => '/settings'],
   ];
+  // The website keeps quotes in a tab of the marketplace; the app beside the seller's listings.
+  if (path === '/marketplace' && /(?:^|&)tab=quotes(?:&|$)/.test(query)) {
+    return `/my-listings?tab=${/(?:^|&)side=requested(?:&|$)/.test(query) ? 'requested' : 'received'}`;
+  }
   for (const [re, to] of table) {
     const m = re.exec(path);
     if (m) return to(m);

@@ -40,9 +40,9 @@ export const CATEGORY_LABELS: Record<NotificationCategory, { label: string; desc
   community: { label: 'Community activity', description: 'Comments, replies and reactions on your posts.' },
   connections: { label: 'Connections', description: 'Connection requests and accepted requests.' },
   messages: { label: 'Messages', description: 'New direct messages.' },
-  groups: { label: 'Groups', description: 'Invitations to join a group.' },
-  requests: { label: 'Requests and offers', description: 'Marketplace inquiries, offers and their decisions.' },
-  bookings: { label: 'Bookings and payments', description: 'New bookings, booking status changes and received payments.' },
+  groups: { label: 'Groups', description: 'Invitations, new dates and cancellations of trip groups.' },
+  requests: { label: 'Requests and offers', description: 'Marketplace inquiries, offers, quotes and their decisions.' },
+  bookings: { label: 'Bookings and payments', description: 'New bookings, changes to your bookings, payments and refunds.' },
   visa: { label: 'Visa updates', description: 'Visa requests and status changes.' },
 };
 
