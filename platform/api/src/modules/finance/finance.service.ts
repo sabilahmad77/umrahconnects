@@ -474,7 +474,8 @@ export class FinanceService {
    * Record a manual payment (cash, bank transfer, card terminal…). Only issued
    * invoices take money; the amount is capped at the outstanding balance, read
    * under a row lock so two recordings cannot both fit the same balance. A
-   * replayed idempotency key returns the first recording.
+   * replayed idempotency key returns the first recording. `expectedPaidCents` refuses
+   * the same payment entered from two open pages, which each have a key of their own.
    */
   async recordPayment(tenantId: string, invoiceId: string, dto: any, actorUserId?: string) {
     await this.findOne(tenantId, invoiceId);
@@ -511,6 +512,12 @@ export class FinanceService {
       const inv = await tx.invoice.findFirstOrThrow({ where: { id: invoiceId, tenantId } });
       if (inv.bookingId !== (owner?.bookingId ?? null)) {
         throw new ConflictException('This invoice changed meanwhile. Refresh and try again.');
+      }
+      if (dto.expectedPaidCents !== undefined && BigInt(dto.expectedPaidCents) !== BigInt(inv.paidCents ?? 0)) {
+        throw new ConflictException({
+          code: 'INVOICE_PAID_AMOUNT_CHANGED',
+          message: 'The paid amount of this invoice changed after you opened it, so this payment was not recorded. Check the payments on the invoice before you record it.',
+        });
       }
       const creditedBookingId = await bookingCreditedByInvoice(tx, inv);
       if (inv.status === 'DRAFT') {

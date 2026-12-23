@@ -111,6 +111,26 @@ describe('N-FORM-1: identical creates happen once', () => {
     expect(await ctx.prisma.pilgrim.count({ where: { tenantId: w.tenants.opA, lastNameEn: 'Later' } })).toBe(2);
   });
 
+  it('an edit whose answer was lost gets that answer on the repeat, and is applied once', async () => {
+    const pilgrim = await ok(w.opA, '/pilgrims', { firstName: 'Edit', lastName: 'Repeat', passportNumber: `IDEM${uniq()}`, nationality: 'SA' });
+    const opened = await ctx.prisma.pilgrim.findUniqueOrThrow({ where: { id: pilgrim.id } });
+    const edit = (key?: string) => {
+      const req = ctx.http().put(api(`/pilgrims/${pilgrim.id}`)).set(bearer(w.opA));
+      if (key) req.set('Idempotency-Key', key);
+      return req.send({ firstName: 'Edited', rowVersion: opened.rowVersion });
+    };
+    const key = randomUUID();
+    const first = await edit(key);
+    const repeat = await edit(key);
+    expect([first.status, repeat.status]).toEqual([200, 200]);
+    expect(repeat.body).toEqual(first.body);
+    expect(repeat.headers['idempotent-replay']).toBe('true');
+    // Somebody else holding the old version is still told that the record changed.
+    const other = await edit(randomUUID());
+    expect(other.status).toBe(409);
+    expect(other.body.error.code).toBe('CHANGED_MEANWHILE');
+  });
+
   it('the same key with a different body is refused (409), and changes nothing', async () => {
     const key = randomUUID();
     const first = await ok(w.opA, '/pilgrims', { firstName: 'Key', lastName: 'Owner', passportNumber: `IDEM${uniq()}`, nationality: 'SA' }, key);
