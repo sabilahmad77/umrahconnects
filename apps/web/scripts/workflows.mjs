@@ -1263,6 +1263,7 @@ SECTIONS.onboarding = async (section) => {
     const minted = root.page.waitForResponse((r) => /\/documents\//.test(r.url()), { timeout: 10_000 });
     await root.page.locator('li').filter({ hasText: org }).getByRole('button', { name: /^Open licence\.pdf/ }).first().click();
     if ((await minted).status() >= 300) throw new Error(`document answered ${(await minted).status()}`);
+    await settle(root.page); // let the download start before leaving the page
     await decide('Reject', 'PUT', /\/reject$/);
   });
   await founder.step('read the reason and submit corrected documents', async () => {

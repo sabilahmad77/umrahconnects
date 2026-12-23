@@ -747,10 +747,12 @@ async function documentsJourney(browser) {
     if (!removed) note('missing object: storage file not located, using a forced 404 for the signed URL request');
     const force = (route) => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: 'This file is no longer available.' } }) });
     if (!removed) await page.route(`**/proxy-api/documents/visa/${docId}/url*`, force);
+    // Firefox shows a downloaded PDF in a tab of its own, so earlier downloads may have left tabs open.
+    const tabsBefore = s.context.pages().length;
     await row().getByRole('button', { name: `Open ${uniqueName}` }).click();
     await page.waitForTimeout(2_500);
     const toastShown = await page.locator('[data-sonner-toast]').filter({ hasText: /no longer|not found|could not open|unavailable|missing/i }).first().isVisible().catch(() => false);
-    const stayed = path_(page) === `/compliance/${visa.id}` && s.context.pages().length === 1;
+    const stayed = path_(page) === `/compliance/${visa.id}` && s.context.pages().length === tabsBefore;
     check(removed ? 'a missing file is reported on the page it was opened from' : 'a refused link says why and leaves the page in place', toastShown && stayed, `removed ${removed}; toast ${toastShown}; page kept ${stayed}`, removed ? 'real' : 'simulated');
     await shot(page, 'document-missing');
     if (!removed) await page.unroute(`**/proxy-api/documents/visa/${docId}/url*`, force);
