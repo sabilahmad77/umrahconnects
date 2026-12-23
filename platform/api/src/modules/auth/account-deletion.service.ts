@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -12,7 +13,9 @@ import { normalizeEmail } from '../pilgrims/account-links/link-rules';
 import { withSystemScope } from '../../prisma/db-context';
 import { closeOwnRequests, forgetNameInNotices, handOverWork, lockRequestsOf } from './departing-member';
 import { assertNothingOpen, takeOffSale } from './organization-closure';
+import { REMOVE_POSTS_SETTING } from '../retention/retention-settings';
 import { lockOrganizationMembers, lockUserSessions } from './session-lock';
+import { removeWrittenContent } from './written-content';
 import type { Principal } from './principal';
 
 /** A Google-only account (no password) proves it is the owner by having signed in this recently. */
@@ -34,8 +37,9 @@ export const deletedEmail = (userId: string) => `deleted+${userId}@invalid`;
  *
  * Left unchanged on purpose (the provider organization holds them as controller):
  * operator pilgrim records (passport, date of birth), hotel bookings
- * entered by a hotel, group memberships (a group's ownership is handed over) and posts, social posts, and content reports the
- * person filed (kept for moderation). See auth-fix.md.
+ * entered by a hotel, group memberships (a group's ownership is handed over), and content reports the
+ * person filed (kept for moderation). See auth-fix.md. Posts and comments stay too, under
+ * "Deleted user", unless ACCOUNT_DELETION_REMOVES_POSTS=true.
  */
 @Injectable()
 export class AccountDeletionService {
@@ -47,6 +51,7 @@ export class AccountDeletionService {
     private readonly media: MediaRegistryService,
     private readonly audit: AuditService,
     private readonly payments: PaymentsService,
+    private readonly config: ConfigService,
   ) {}
 
   async deleteOwnAccount(principal: Principal, password?: string): Promise<void> {
@@ -67,7 +72,7 @@ export class AccountDeletionService {
     const inOrganization = user.tenant.slug !== COMMUNITY_TENANT_SLUG;
 
     const now = new Date();
-    const { soleMember, offSale, work, requestsClosed } = await this.prisma.$transaction(async (tx) => {
+    const { soleMember, offSale, work, requestsClosed, written } = await this.prisma.$transaction(async (tx) => {
       // Decided under a lock per organization: two administrators leaving at the same moment
       // must not each count the other as the one who stays.
       if (inOrganization) {
@@ -138,7 +143,8 @@ export class AccountDeletionService {
         where: { fromUserId: userId },
         data: { fromName: DELETED_NAME, fromEmail: null, fromPhone: null },
       });
-      return { soleMember: alone, offSale: taken, work: handedOver, requestsClosed: closed };
+      const content = this.config.get<string>(REMOVE_POSTS_SETTING)?.trim() === 'true' ? await removeWrittenContent(tx, userId) : undefined;
+      return { soleMember: alone, offSale: taken, work: handedOver, requestsClosed: closed, written: content };
     });
 
     // Stored files go after the account is closed: a storage outage must not keep it open.
@@ -174,6 +180,7 @@ export class AccountDeletionService {
         ...work,
         offersWithdrawn: offSale.offers + (work?.offersWithdrawn ?? 0),
         requestsClosed,
+        ...(written && { writtenContentRemoved: written.removed, writtenContentHeldForReports: written.held }),
         invitationsReceivedRemoved: Math.max(invitationsReceived, 0),
         invitationsReceivedFailed: invitationsReceived < 0,
         travelerLinksEnded: Math.max(travelerLinks, 0),

@@ -11,6 +11,8 @@
 #   sync-rbac        sync the capability catalogue and system roles, then exit.
 #   cleanup-orphans  O04 orphaned stored-object cleanup (storage/cleanup/orphan-cleanup.cli.ts);
 #                    remaining arguments are passed through (--apply, --allow-production, --grace-hours=N …).
+#   cleanup-retention  personal data past its keeping period (retention/retention-cleanup.cli.ts); reports unless
+#                    --apply. With --audit-details run it in uc-migrate: only the owner may change audit rows.
 set -eu
 cd /app/platform/api
 case "${1:-serve}" in
@@ -47,6 +49,10 @@ case "${1:-serve}" in
   cleanup-orphans)
     shift
     exec node dist/src/modules/storage/cleanup/orphan-cleanup.cli.js "$@"
+    ;;
+  cleanup-retention)
+    shift
+    exec node dist/src/modules/retention/retention-cleanup.cli.js "$@"
     ;;
   *)
     exec "$@"
