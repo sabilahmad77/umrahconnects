@@ -20,6 +20,8 @@ Labels are matched on the accessibility label, so test ids are not needed.
 
 iOS also has `tree` (every element with its test id, as JSON), `size`, `erase:N` and `swipe:x1,y1,x2,y2`. The repeatable
 flows in `apps/mobile/e2e` use them: `npm run e2e -- ios` needs the setup below, `npm run e2e -- android` needs only `adb`.
+Once the iOS driver has started the app, a step fails if the app has closed by itself, until `launch` starts it again (also
+needed after installing a new build).
 Build the iOS driver again after `Driver.swift` changes.
 
 ## Setup

@@ -4,10 +4,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import type { Principal } from '../auth/principal';
 import { StorageService } from '../storage/storage.service';
+import { travelerFolder } from './traveler-documents.service';
 
 export const FINISHED_BOOKINGS: BookingStatus[] = ['COMPLETED', 'CANCELLED', 'REFUNDED'];
 const OPEN_VISA_CASES: VisaStatus[] = ['NOT_STARTED', 'DOCUMENTS_COLLECTING', 'SUBMITTED', 'UNDER_REVIEW'];
 export const FINISHED_REQUESTS: VisaRequestStatus[] = ['RESOLVED', 'CLOSED'];
+const visaFolder = (caseId: string) => `visa-documents/${caseId}`;
 const REMOVED = 'Removed with the traveler record';
 const ERASED_APPLICANT = 'Deleted traveler';
 
@@ -89,7 +91,7 @@ export class TravelerErasureService {
       await this.clearRequests(tx, requestIds);
 
       await this.clearNotices(tx, caseIds, requestIds, id);
-      const files = await this.removeFiles(caseIds);
+      const files = await this.removeFiles([travelerFolder(id), ...caseIds.map(visaFolder)]);
       return { visaCases: caseIds.length, visaRequests: requestIds.length, filesRemoved: files };
     }, { timeout: 60_000 });
 
@@ -119,7 +121,7 @@ export class TravelerErasureService {
       await this.clearCases(tx, tenantId, cases);
       await this.clearRequests(tx, requestIds);
       await this.clearNotices(tx, cases.map((c) => c.id), requestIds);
-      const filesRemoved = await this.removeFiles(cases.map((c) => c.id));
+      const filesRemoved = await this.removeFiles(cases.map((c) => visaFolder(c.id)));
       return { visaCases: cases.length, visaRequests: requestIds.length, filesRemoved };
     }, { timeout: 60_000 });
     await this.audit.log({
@@ -188,10 +190,10 @@ export class TravelerErasureService {
   }
 
   /** Last in a transaction: files cannot be rolled back. If one stays behind the record stays too, to try again. */
-  private async removeFiles(caseIds: string[]): Promise<number> {
+  private async removeFiles(folders: string[]): Promise<number> {
     let files = 0;
-    for (const c of caseIds) {
-      const { removed, failed } = await this.storage.removePrivateFolder(`visa-documents/${c}`);
+    for (const folder of folders) {
+      const { removed, failed } = await this.storage.removePrivateFolder(folder);
       if (failed) {
         throw new ServiceUnavailableException('Some stored documents could not be deleted, so the record was kept. Try again later.');
       }

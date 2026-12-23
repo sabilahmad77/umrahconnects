@@ -2,20 +2,16 @@
 
 Target: **Vercel** (web) → **Hostinger KVM 8** (API + PostgreSQL 16 behind Caddy or the host's shared reverse proxy)
 → **Cloudflare R2** (objects, and a separate bucket for database backups), **Stripe** (payments), SMTP (mail),
-Google (sign-in). **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render account (no dependency, no data) — `RENDER_RETIREMENT.md`.
+Google (sign-in).
 Runbook: `infrastructure/kvm/README.md`. Evidence: `evidence/kvm-rehearsal.md` (2026-09-17) and
-`evidence/eng100/a09/` (Render isolation, shared-host blueprint, backup/restore rehearsal, monitoring).
+`evidence/eng100/a09/` (shared-host blueprint, backup/restore rehearsal, monitoring).
 
 ## Hosting inventory
 
 | Reference | Where | Classification | Action |
 |---|---|---|---|
 | Vercel web deployment of `main` | Vercel dashboard; README | ACTIVE, REQUIRED | Keep. Set `API_PROXY_ORIGIN=https://api.umrahconnect.io` at cutover (XT-R05). |
-| Render web service `umrah-connect-api` (`srv-d94peplckfvc73adlr9g`) | Render dashboard only (`render.yaml` deleted) | NOT USED; unresponsive | Runtime dependency removed from the repository. The owner deletes the Render account (no dependency, no data) — `RENDER_RETIREMENT.md`. |
-| Render Postgres `dpg-d94o1dtckfvc73abpon0-a` | old HANDOFF only | DOES NOT EXIST (the Render account holds no database, checked 2026-10-01 through the Render API) | None. The KVM starts from an empty database (runbook §3). |
-| Neon (suggested by the old Render guide) | history only | NEVER USED (no evidence) | None. |
 | Koyeb (alternative in old docs) | history only | NEVER USED | Health-controller comment updated. |
-| `onrender.com` fallback in `apps/web/next.config.mjs` | web | REMOVED | A production build without `API_PROXY_ORIGIN` fails. |
 | trycloudflare quick tunnels | `start-all.sh`, mobile fallback URL | DEV ONLY | Not part of any production path. |
 | Kafka (kafkajs, root compose) | `events.service.ts`, `docker-compose.yml` | NOT REQUIRED | Disabled by default; the code path fails soft. |
 | Redis (ioredis dependency, root compose) | dev compose | NOT REQUIRED | Only needed if the API ever scales horizontally (throttler store). |
@@ -50,7 +46,7 @@ Runbook: `infrastructure/kvm/README.md`. Evidence: `evidence/kvm-rehearsal.md` (
 | Item | Value |
 |---|---|
 | Browser API base | `https://umrahconnect.io/proxy-api` (Next rewrite, same origin — no CORS needed for the web app) |
-| Rewrite target | `API_PROXY_ORIGIN=https://api.umrahconnect.io` (never an `onrender.com` host) |
+| Rewrite target | `API_PROXY_ORIGIN=https://api.umrahconnect.io` |
 | Proxy headers | `X-UC-Proxy-Secret` (= `PROXY_SHARED_SECRET`), `x-vercel-forwarded-for` |
 | Cookies | `__Host-uc_rt` (httpOnly, Secure, SameSite=Lax, Path=/), `uc_g_state` (OAuth state, 10 min) |
 | OAuth redirect | `https://umrahconnect.io/proxy-api/auth/google/callback` |

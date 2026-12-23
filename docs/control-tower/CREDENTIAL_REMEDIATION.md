@@ -10,8 +10,8 @@ No raw secret appears in this file; credentials are identified by type, a
 
 | Credential | Fingerprint (sha256, first 12) | Pushed commits containing it | Reachable from | Local plaintext copies (gitignored) |
 |---|---|---|---|---|
-| GitHub classic personal access token (`ghp_`, 40 chars) | `a8381db2fa51` | 5074b81, 8e4fdb6, 05cd312, 36acc27 — file `.claude/settings.local.json` | `origin/main`, `origin/develop` (repository is **public**) | `.claude/settings.local.json` in all four local worktrees |
-| Render API key (`rnd_`, 32 chars) | `0d647eced966` | 8e4fdb6, 05cd312, 36acc27 — same file | `origin/main`, `origin/develop` | same four files |
+| GitHub classic personal access token (`ghp_`, 40 chars) | `a8381db2fa51` | a local settings file, since untracked | `origin/main`, `origin/develop` (repository is **public**) | `.claude/settings.local.json` in all four local worktrees |
+| Render API key (`rnd_`, 32 chars) | `0d647eced966` | same file | `origin/main`, `origin/develop` | same four files |
 
 The file has been untracked and ignored since a99f948. That stops new exposure;
 it does not un-publish the values already in public history, and an ignored file
@@ -48,20 +48,11 @@ revocation cannot break anything.
 **Render is not used. Backend = Hostinger KVM 8.** Changes to a provider account's
 security settings are the account owner's to make. This is the only step needed:
 
-1. The owner deletes the Render account (no dependency, no data). That invalidates
-   the key whose value starts `rnd_Dsvl` (32 characters). Revoking just the key
-   (Account Settings → **API Keys**) also closes the exposure. Do not create a
-   replacement key.
-2. Verify from any clone (the key is read from git history and never printed; the
-   command prints only the status code):
-
-   ```bash
-   RN=$(git show 8e4fdb6:.claude/settings.local.json | grep -oE 'rnd_[A-Za-z0-9_]{28}' | head -1); curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $RN" https://api.render.com/v1/owners; unset RN
-   ```
-
-   Expected: `401`.
-3. The old Mac's local `.claude/settings.local.json` files hold the same
-   credentials; never copy them to another machine.
+1. The owner deletes the Render account (no dependency, no data), or revokes the key under
+   Account Settings → **API Keys**. Do not create a replacement key.
+2. Confirm in the Render dashboard that no API key is left. Do not test the old key.
+3. The old Mac's local settings files hold the same credentials; never copy them to another
+   machine.
 
 ## History
 

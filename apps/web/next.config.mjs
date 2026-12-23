@@ -1,9 +1,8 @@
 // Backend origin for the same-origin /proxy-api rewrite.
 //
-// In production this MUST be configured explicitly. It used to fall back to a
-// hard-coded Render host that has been dead since the platform moved; with the
-// variable unset on Vercel every API call went to that host, hung, and failed
-// without telling anyone. A missing origin is now a build failure instead.
+// In production this MUST be configured explicitly. With the variable
+// unset, API calls would go to a wrong host and fail without telling anyone, so a
+// missing origin is a build failure instead.
 const IS_PRODUCTION = Boolean(process.env.VERCEL) || process.env.NODE_ENV === 'production';
 const API_ORIGIN = process.env.API_PROXY_ORIGIN ?? (IS_PRODUCTION ? undefined : 'http://localhost:4000');
 

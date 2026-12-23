@@ -53,12 +53,11 @@ describe('input checks, stored fields and concurrent changes', () => {
     });
 
     it('accepts only web links and server paths as links', async () => {
-      const p = await ok(w.opA, 'post', '/pilgrims', { firstName: 'Link', lastName: 'Probe' });
-      const doc = (fileUrl: string) => status(w.opA, 'post', `/pilgrims/${p.id}/documents`, { type: 'PASSPORT', fileUrl, fileName: 'p.pdf' });
-      expect(await doc('javascript:alert(1)')).toBe(400);
-      expect(await doc('//elsewhere.test/p.pdf')).toBe(400);
-      expect(await doc('https://files.test/p.pdf')).toBe(201);
-      expect(await doc('/uploads/p.pdf')).toBe(201);
+      const avatar = (avatarUrl: string) => status(w.travelerA, 'put', '/social/accounts/me', { avatarUrl });
+      expect(await avatar('javascript:alert(1)')).toBe(400);
+      expect(await avatar('//elsewhere.test/p.png')).toBe(400);
+      expect(await avatar('https://files.test/p.png')).toBe(200);
+      expect(await avatar('/uploads/p.png')).toBe(200);
       expect(await status(w.opA, 'post', '/groups', { name: 'x', coverUrl: 'javascript:alert(1)' })).toBe(400);
       expect(await status(w.travelerA, 'put', '/social/accounts/me', { avatarUrl: 'data:text/html,x' })).toBe(400);
       expect(await status(w.travelerA, 'put', '/social/accounts/me', { avatarUrl: '' })).toBe(200);

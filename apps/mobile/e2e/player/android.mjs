@@ -51,12 +51,21 @@ export async function androidDriver(device) {
   const [width, height] = numbers((await shell('wm size')).trim().split('\n').pop().split(':')[1]);
   const [density] = numbers((await shell('wm density')).trim().split('\n').pop().split(':')[1]);
 
+  // Android gives an app a new process number each time it starts, also when the system restarts it after a crash.
+  const processId = async () => (await shell(`pidof ${APP} || true`)).trim();
+  let started = '';
+  const check = async () => {
+    if (started && await processId() !== started) throw new Error('The app closed by itself. For a crash, "adb logcat -b crash -d" has the reason.');
+  };
+
   return {
+    check,
     size: { width, height, scale: density / 160 },
     async tree() {
       // The dump waits for a quiet screen and gives up while something is animating.
       for (let i = 0; i < 6; i += 1) {
         const xml = await shell(`rm -f ${DUMP}; uiautomator dump ${DUMP} >/dev/null 2>&1; cat ${DUMP} 2>/dev/null || true`).catch(() => '');
+        await check();
         if (xml.includes('<node')) return parseDump(xml);
         await pause(700);
       }
@@ -68,11 +77,17 @@ export async function androidDriver(device) {
     erase: (count) => shell(`input keyevent KEYCODE_MOVE_END; input keyevent ${Array(count).fill('KEYCODE_DEL').join(' ')}`),
     swipe: (from, to, ms) => shell(`input swipe ${[...from, ...to].map(Math.round).join(' ')} ${ms}`),
     async launch({ clear }) {
+      started = '';
       await shell(clear ? `pm clear ${APP}` : `am force-stop ${APP}`);
       // Asked on the first start otherwise, over the sign-in screen. Older versions do not know it.
       if (clear) await shell(`pm grant ${APP} android.permission.POST_NOTIFICATIONS 2>/dev/null || true`);
       await shell(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
-      await pause(2_000);
+      for (let i = 0; i < 30 && !started; i += 1) {
+        await pause(1_000);
+        started = await processId();
+      }
+      if (!started) throw new Error('The app did not start. Is it installed?');
+      await pause(1_000);
     },
     async screenshot(file) {
       writeFileSync(file, (await call(['exec-out', 'screencap', '-p'], { encoding: 'buffer' })).stdout);

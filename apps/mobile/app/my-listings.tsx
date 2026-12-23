@@ -32,7 +32,7 @@ function MyListings() {
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
       <View style={s.tabs}><TabChips tabs={TABS} value={tab} onChange={setTab} /></View>
       {tab === 'listings' ? <Listings /> : (
-        <ScrollView contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: 60 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: 60 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
           <Quotes key={tab} incoming={tab === 'received'} />
         </ScrollView>
       )}

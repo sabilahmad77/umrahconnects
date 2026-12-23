@@ -7,7 +7,7 @@ import type { Principal } from '../auth/principal';
 import { CreatePilgrimDto } from './dto/create-pilgrim.dto';
 import { UpdatePilgrimDto } from './dto/update-pilgrim.dto';
 import { QueryPilgrimDto } from './dto/query-pilgrim.dto';
-import { AddDocumentDto } from './dto/add-document.dto';
+import { presentTravelerDocument } from './traveler-documents.service';
 import { assertOwnedIfPresent } from '../../common/tenant-scope';
 import { addBookingTraveler } from '../bookings/booking-changes';
 import { calendarDay, saudiToday } from '../../common/dates';
@@ -74,7 +74,7 @@ export class PilgrimsService {
     const pilgrim = await this.prisma.pilgrim.findFirst({
       where: { id, tenantId, deletedAt: null },
       include: {
-        documents: true,
+        documents: { orderBy: { createdAt: 'desc' } },
         familyGroup: true,
       },
     });
@@ -98,7 +98,13 @@ export class PilgrimsService {
       select: { id: true, status: true, regulatorySystem: true, externalRef: true, approvedAt: true },
     });
 
-    return { ...pilgrim, lifetimeSpend: Number((pilgrim as any).lifetimeSpend ?? 0), bookings, visaApplications };
+    return {
+      ...pilgrim,
+      documents: pilgrim.documents.map(presentTravelerDocument),
+      lifetimeSpend: Number((pilgrim as any).lifetimeSpend ?? 0),
+      bookings,
+      visaApplications,
+    };
   }
 
   async create(tenantId: string, dto: CreatePilgrimDto, createdBy: string | null) {
@@ -219,23 +225,6 @@ export class PilgrimsService {
     return this.prisma.pilgrim.update({
       where: { id },
       data: { deletedAt: new Date() },
-    });
-  }
-
-  async addDocument(tenantId: string, pilgrimId: string, dto: AddDocumentDto) {
-    await this.findOne(tenantId, pilgrimId);
-
-    return this.prisma.pilgrimDocument.create({
-      data: {
-        tenantId,
-        pilgrimId,
-        type: dto.type,
-        fileUrl: dto.fileUrl,
-        fileName: dto.fileName,
-        mimeType: dto.mimeType ?? 'application/octet-stream',
-        fileSizeBytes: dto.fileSize ?? 0,
-        expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : undefined,
-      },
     });
   }
 

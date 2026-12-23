@@ -91,8 +91,7 @@ host or tunnel with no rebuild. Replacing it with an absolute URL breaks that.
 
 Production values are held in the **Vercel** dashboard (web) and, for the API, in
 `infrastructure/kvm/.env.production` on the KVM server (mode 600, never committed; every name is listed in
-`infrastructure/kvm/.env.production.example`). They are not present in this repository. Render is not used: never copy a
-Render value into the KVM file.
+`infrastructure/kvm/.env.production.example`). They are not present in this repository.
 
 ## About the root `.env.example`
 
