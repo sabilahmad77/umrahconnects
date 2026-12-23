@@ -43,7 +43,7 @@ export function InvoiceTravelerCard({ inv, canEdit }: { inv: any; canEdit: boole
                     {data.choices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </Select>
                 </label>
-                <p className="text-xs text-gray-600">They see the amounts and lines, never your notes.</p>
+                <p className="text-xs text-gray-600">They see the amounts and lines, never your notes. A traveler with a linked account is told once, in the app and by email, when the invoice is issued.</p>
                 {value !== saved && <Button busy={update.isPending} onClick={() => { void save(); }}>Save traveler</Button>}
               </div>
             )}

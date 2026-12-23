@@ -1,5 +1,5 @@
 import { assertRefundBalanceUnchanged, assertRefundProtected } from '../payments/refund-balance';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Invoice, Prisma } from '@prisma/client';
 import { assertVersion, atVersion, changedMeanwhile, NEXT_VERSION } from '../../common/edit-version';
 import { randomUUID } from 'crypto';
@@ -73,6 +73,8 @@ const toCents = (major: unknown): bigint =>
 
 @Injectable()
 export class FinanceService {
+  private readonly logger = new Logger(FinanceService.name);
+
   constructor(
     private prisma: PrismaService,
     private notifications: NotificationsService,
@@ -248,6 +250,42 @@ export class FinanceService {
     return { ...this.normalizeInvoice(inv), issuer };
   }
 
+  /** The traveler an invoice belongs to, by the rule in invoice-access.ts, and the travelers on its booking. */
+  private async invoiceOwner(tenantId: string, inv: { bookingId: string | null; pilgrimId: string | null }) {
+    const booking = inv.bookingId
+      ? await this.prisma.booking.findFirst({
+          where: { id: inv.bookingId, tenantId },
+          select: { travelerCount: true, subAgentId: true, pilgrims: { select: { pilgrimId: true }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }] } },
+        })
+      : null;
+    return {
+      listed: booking?.pilgrims.map((p) => p.pilgrimId) ?? [],
+      travelerId: inv.pilgrimId ?? (booking ? soleTraveler(booking) : null),
+    };
+  }
+
+  /**
+   * Tell the traveler an invoice belongs to, once it is issued, or once an issued one is given
+   * to them. Each traveler hears of an invoice once, also when it goes back to a draft and is
+   * issued again. A lost notice must not fail the change, which is already saved.
+   */
+  private async tellInvoiceTraveler(tenantId: string, before: any, after: any, actorUserId?: string) {
+    const given = ['type', 'bookingId', 'pilgrimId'].some((field) => before[field] !== after[field]);
+    if (!isShownInvoice(after) || (isShownInvoice(before) && !given)) return;
+    try {
+      const { travelerId } = await this.invoiceOwner(tenantId, after);
+      if (!travelerId || !(await this.prisma.pilgrim.count({ where: { id: travelerId, tenantId, deletedAt: null } }))) return;
+      const issuer = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
+      await this.notifications.notifyLinkedTravelers(tenantId, [travelerId], {
+        actorUserId, type: 'BOOKING_STATUS', title: 'You have a new invoice',
+        body: `${issuer?.name ?? 'Your organization'} issued invoice ${after.invoiceRef} to you.`,
+        link: `/travel-plan/invoices/${after.id}`, email: 'invoice-issued', once: `invoice:${after.id}`,
+      });
+    } catch (error) {
+      this.logger.warn(`invoice notice failed: ${(error as Error).message}`);
+    }
+  }
+
   /** Which traveler sees this invoice in their own account (the rule is in invoice-access.ts), and the booking's travelers to choose from. */
   async invoiceTraveler(tenantId: string, id: string) {
     const inv = await this.prisma.invoice.findFirst({
@@ -255,14 +293,7 @@ export class FinanceService {
       select: { type: true, status: true, bookingId: true, pilgrimId: true },
     });
     if (!inv) throw new NotFoundException('Invoice not found');
-    const booking = inv.bookingId
-      ? await this.prisma.booking.findFirst({
-          where: { id: inv.bookingId, tenantId },
-          select: { travelerCount: true, subAgentId: true, pilgrims: { select: { pilgrimId: true }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }] } },
-        })
-      : null;
-    const listed = booking?.pilgrims.map((p) => p.pilgrimId) ?? [];
-    const travelerId = inv.pilgrimId ?? (booking ? soleTraveler(booking) : null);
+    const { listed, travelerId } = await this.invoiceOwner(tenantId, inv);
     const people = await this.prisma.pilgrim.findMany({
       where: { tenantId, deletedAt: null, id: { in: inv.pilgrimId ? [...listed, inv.pilgrimId] : listed } },
       select: { id: true, firstNameEn: true, lastNameEn: true },
@@ -484,7 +515,7 @@ export class FinanceService {
   }
 
   /** DRAFT → ISSUED. An invoice that already carries money is issued as (partially) paid. */
-  async issueInvoice(tenantId: string, id: string) {
+  async issueInvoice(tenantId: string, id: string, actor?: PayActor) {
     const current = await this.findOne(tenantId, id);
     if (current.status === 'ISSUED') return current;
     // A voided, cancelled or paid invoice cannot be re-issued.
@@ -494,13 +525,13 @@ export class FinanceService {
       BigInt(current.paidCents),
       BigInt(current.totalCents),
     );
-    return this.normalizeInvoice(
-      await this.updateUnchanged(this.prisma, current, {
-        status: status as any,
-        issuedAt: saudiToday(),
-        ...(status === 'PAID' ? { paidAt: new Date() } : {}),
-      }),
-    );
+    const issued = await this.updateUnchanged(this.prisma, current, {
+      status: status as any,
+      issuedAt: saudiToday(),
+      ...(status === 'PAID' ? { paidAt: new Date() } : {}),
+    });
+    await this.tellInvoiceTraveler(tenantId, current, issued, actor?.sub);
+    return this.normalizeInvoice(issued);
   }
 
   async voidInvoice(tenantId: string, id: string, actor?: PayActor) {
@@ -767,11 +798,11 @@ export class FinanceService {
       next.bookingId !== current.bookingId ||
       (!!next.bookingId &&
         (next.type !== current.type || (data.currency ?? current.currency) !== current.currency));
-    return this.normalizeInvoice(
-      relinked
-        ? await this.relinkInvoice(tenantId, current, data, next, actor, dto.rowVersion)
-        : await this.updateUnchanged(this.prisma, current, data, dto.rowVersion),
-    );
+    const updated = relinked
+      ? await this.relinkInvoice(tenantId, current, data, next, actor, dto.rowVersion)
+      : await this.updateUnchanged(this.prisma, current, data, dto.rowVersion);
+    await this.tellInvoiceTraveler(tenantId, current, updated, actor?.sub);
+    return this.normalizeInvoice(updated);
   }
 
   /**
@@ -820,7 +851,9 @@ export class FinanceService {
     if (FinanceService.closes(status)) {
       return this.normalizeInvoice(await this.closeInvoice(tenantId, current, patch, actor));
     }
-    return this.normalizeInvoice(await this.updateUnchanged(this.prisma, current, patch));
+    const updated = await this.updateUnchanged(this.prisma, current, patch);
+    await this.tellInvoiceTraveler(tenantId, current, updated, actor?.sub);
+    return this.normalizeInvoice(updated);
   }
 
   /**

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
+import { createHash } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { MailMessage } from '../mail/mail.service';
 import { MailService } from '../mail/mail.service';
@@ -19,7 +20,15 @@ export interface NotificationInput {
   data?: Record<string, unknown>;
   /** Also email it, with this wording. Left out for what can wait until the person looks. */
   email?: NoticeEmail;
+  /** News each recipient hears once, however often it is reported, such as `invoice:<id>`. */
+  once?: string;
 }
+
+/** The same news for the same person always has the same id, so the database refuses a second one. */
+const onceId = (news: string, recipientUserId: string) => {
+  const h = createHash('sha256').update(`${news}:${recipientUserId}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+};
 
 /** A notice without its recipient, for the methods that work out who receives it. */
 export type Notice = Omit<NotificationInput, 'recipientUserId' | 'tenantId'>;
@@ -51,18 +60,24 @@ export class NotificationsService {
     if (input.actorUserId === input.recipientUserId) return null;
     // A category the recipient switched off is not stored at all (SYSTEM never mutes).
     if (!(await this.preferences.allowsInApp(input.recipientUserId, input.type))) return null;
-    const notice = await this.prisma.notification.create({
-      data: {
-        tenantId: input.tenantId,
-        recipientId: input.recipientUserId,
-        actorId: input.actorUserId,
-        type: input.type as any,
-        title: input.title.slice(0, 200),
-        body: input.body,
-        link: input.link,
-        data: { ...input.data, ...(input.email ? { email: input.email } : {}) } as any,
-      },
-    });
+    const data: Prisma.NotificationUncheckedCreateInput = {
+      tenantId: input.tenantId,
+      recipientId: input.recipientUserId,
+      actorId: input.actorUserId,
+      type: input.type as any,
+      title: input.title.slice(0, 200),
+      body: input.body,
+      link: input.link,
+      data: { ...input.data, ...(input.email ? { email: input.email } : {}) } as any,
+    };
+    let notice: { id: string };
+    if (input.once) {
+      notice = { id: onceId(input.once, input.recipientUserId) };
+      const { count } = await this.prisma.notification.createMany({ data: { ...data, id: notice.id }, skipDuplicates: true });
+      if (!count) return null;
+    } else {
+      notice = await this.prisma.notification.create({ data });
+    }
     if (input.email && this.mail.status.configured) await this.waitingMail.add('NOTICE', input.recipientUserId, notice.id);
     return notice;
   }

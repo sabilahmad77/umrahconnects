@@ -41,7 +41,7 @@ export function InvoiceTraveler({ invoice: inv }: { invoice: any }) {
       )}
       {t && picked !== null ? (
         <FormSheet title="Choose traveler" cta="Save" busy={save.isPending} error={error} onClose={() => setPicked(null)} onSubmit={submit}>
-          <Text style={s.meta}>They see the amounts and lines in their own account, never your notes.</Text>
+          <Text style={s.meta}>They see the amounts and lines in their own account, never your notes. If their account is linked, they are told once, in the app and by email, when the invoice is issued.</Text>
           <ChipPicker label="Traveler" options={['', ...names.keys()]} value={picked} onChange={setPicked} format={(id) => names.get(id) ?? 'Nobody chosen'} />
         </FormSheet>
       ) : null}

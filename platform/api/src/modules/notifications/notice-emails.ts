@@ -55,6 +55,10 @@ const WORDS = {
     en: ['Your booking is cancelled', 'Your booking was cancelled.'],
     ar: ['تم إلغاء حجزك', 'تم إلغاء حجزك.'],
   },
+  'invoice-issued': {
+    en: ['You have a new invoice', 'An organization you travel with issued an invoice to you.'],
+    ar: ['لديك فاتورة جديدة', 'أصدرت لك مؤسسة تسافر معها فاتورة.'],
+  },
   'refund-required': {
     en: ['A payment must be refunded', 'Your organization received money that has to be returned to the payer.'],
     ar: ['دفعة يجب ردها', 'استلمت مؤسستك مبلغًا يجب رده إلى الدافع.'],
