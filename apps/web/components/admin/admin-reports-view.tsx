@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { Badge, Button, Card, EmptyState, LoadingState, PageHeader, Pagination, QueryFailure } from '@/components/ui/system';
+import { BlockedTermsPanel } from './blocked-terms-panel';
 import { useContentReports, useResolveReport, useRestoreReport, type ContentReport, type ReportStatus } from '@/hooks/use-moderation';
 
 const TABS: { value: ReportStatus; label: string; empty: string }[] = [
@@ -12,7 +13,9 @@ const TABS: { value: ReportStatus; label: string; empty: string }[] = [
   { value: 'dismissed', label: 'Dismissed', empty: 'No reports have been dismissed.' },
 ];
 
-const NOUN: Record<ContentReport['targetType'], string> = { post: 'post', comment: 'comment', message: 'message', user: 'account' };
+const NOUN: Record<ContentReport['targetType'], string> = {
+  post: 'post', comment: 'comment', message: 'message', user: 'account', group_post: 'group post', group_comment: 'group comment',
+};
 
 const REASON: Record<string, string> = {
   spam: 'Spam or a scam',
@@ -73,7 +76,7 @@ export function AdminReportsView() {
 
   return (
     <div className="space-y-5 pb-10">
-      <PageHeader title="Content reports" description="Posts, comments, messages and people reported by members of the community." />
+      <PageHeader title="Content reports" description="Posts, comments, messages, group discussions and people reported by members of the community." />
 
       <div role="group" aria-label="Report status" className="flex flex-wrap gap-2">
         {TABS.map((t) => (
@@ -121,6 +124,7 @@ export function AdminReportsView() {
       {!!reports.data && (reports.data.totalPages > 1 || page > 1) && (
         <Pagination page={page} pages={reports.data.totalPages} onChange={setPage} />
       )}
+      <BlockedTermsPanel />
       {confirm && <ConfirmDialog spec={confirm} onClose={() => setConfirm(null)} />}
     </div>
   );

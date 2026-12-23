@@ -3,9 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma, SocialAccountType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { ContentFilterService } from '../content-filter/content-filter.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { requireId } from '../../common/tenant-scope';
 import { PUBLIC_GROUP_SELECT } from '../groups/group-public.select';
+import { GroupAccess, GroupsService } from '../groups/groups.service';
 import { COMMUNITY_TENANT_SLUG } from '../rbac/catalog';
 
 /** Public profile projection — never phone, nationality, travel dates or moderation flags. */
@@ -43,7 +45,7 @@ interface Viewer {
 }
 
 /** Report targets, reasons and statuses (coordinator contract, safety lane). */
-export const REPORT_TARGET_TYPES = ['post', 'comment', 'message', 'user'] as const;
+export const REPORT_TARGET_TYPES = ['post', 'comment', 'message', 'user', 'group_post', 'group_comment'] as const;
 export const REPORT_REASONS = ['spam', 'abuse', 'inappropriate', 'impersonation', 'other'] as const;
 export const REPORT_STATUSES = ['open', 'actioned', 'dismissed'] as const;
 export type ReportTargetType = (typeof REPORT_TARGET_TYPES)[number];
@@ -114,6 +116,8 @@ export class SocialService {
     private readonly notifications: NotificationsService,
     private readonly config: ConfigService,
     private readonly audit: AuditService,
+    private readonly groups: GroupsService,
+    private readonly contentFilter: ContentFilterService,
   ) {}
 
   // ── Accounts ──────────────────────────────────────────────────────────────────
@@ -425,6 +429,7 @@ export class SocialService {
     }
     const account = await this.getOrCreateSocialAccount(userId, tenantId);
     assertNotSuspended(account);
+    await this.contentFilter.assertAllowed(text, ...normalizeTags(dto.tags));
 
     const post = await this.prisma.post.create({
       data: {
@@ -498,6 +503,8 @@ export class SocialService {
       data.targetRoles = [];
     }
 
+    // Only what this edit changes: a word blocked later does not lock an old post.
+    await this.contentFilter.assertAllowed(String(data.body ?? ''), ...((data.tags as string[] | undefined) ?? []).filter((t) => !post.tags.includes(t)));
     if (Object.keys(data).length) await this.prisma.post.update({ where: { id: post.id }, data });
     const viewer: Viewer = {
       userId, accountId: account.id, isVerified: account.isVerified, roles, blockedAccountIds: await this.blockedAccountIdsOf(userId),
@@ -578,6 +585,7 @@ export class SocialService {
       parent = target.parentId ? await this.findVisibleComment(viewer, post.id, target.parentId) : target;
     }
 
+    await this.contentFilter.assertAllowed(text);
     const comment = await this.prisma.comment.create({
       data: { postId: post.id, authorId: account.id, body: text, parentId: parent?.id ?? null },
       include: { author: { select: PUBLIC_AUTHOR_SELECT } },
@@ -618,6 +626,7 @@ export class SocialService {
       : null;
     if (!comment) throw new NotFoundException(`Comment ${commentId} not found`);
 
+    if (text !== comment.body) await this.contentFilter.assertAllowed(text);
     const updated = await this.prisma.comment.update({
       where: { id: comment.id },
       data: text === comment.body ? {} : { body: text, editedAt: new Date() },
@@ -1192,7 +1201,7 @@ export class SocialService {
    * the reporter is not in) gets the same 404 as an unknown id. Blocks are ignored
    * here so a user can still report someone they have blocked.
    */
-  private async reportTargetOwner(userId: string, type: ReportTargetType, targetId: string, roles: string[]) {
+  private async reportTargetOwner(userId: string, type: ReportTargetType, targetId: string, roles: string[], groupAccess: GroupAccess) {
     switch (type) {
       case 'post': {
         const viewer = { ...(await this.getViewer(userId, roles)), blockedAccountIds: [] };
@@ -1234,6 +1243,9 @@ export class SocialService {
         if (!account) throw new NotFoundException('User not found');
         return account.userId;
       }
+      case 'group_post':
+      case 'group_comment':
+        return this.groups.reportableAuthor(groupAccess, type, targetId);
       default:
         throw new BadRequestException('Unknown report target type');
     }
@@ -1243,10 +1255,11 @@ export class SocialService {
   async createReport(
     userId: string,
     dto: { targetType: ReportTargetType; targetId: string; reason: string; note?: string },
-    roles: string[] = [],
+    roles: string[],
+    groupAccess: GroupAccess,
   ) {
     const targetId = requireId(dto.targetId, 'Target');
-    const targetUserId = (await this.reportTargetOwner(userId, dto.targetType, targetId, roles)) ?? null;
+    const targetUserId = (await this.reportTargetOwner(userId, dto.targetType, targetId, roles, groupAccess)) ?? null;
     if (targetUserId === userId) throw new BadRequestException('You cannot report yourself or your own content');
 
     const key = { reporterUserId: userId, targetType: dto.targetType, targetId, openKey: OPEN_KEY };
@@ -1330,12 +1343,24 @@ export class SocialService {
     ]);
     const idsOf = (t: ReportTargetType) => rows.filter((r) => r.targetType === t).map((r) => r.targetId);
     const userIds = [...new Set(rows.map((r) => r.targetUserId).filter((x): x is string => !!x))];
-    const [posts, comments, messages, accounts] = await Promise.all([
+    const [posts, comments, messages, accounts, groupPosts, groupComments, users] = await Promise.all([
       this.prisma.post.findMany({ where: { id: { in: idsOf('post') } }, select: { id: true, body: true, moderationStatus: true, deletedAt: true } }),
       this.prisma.comment.findMany({ where: { id: { in: idsOf('comment') } }, select: { id: true, body: true, moderationStatus: true, deletedAt: true } }),
       this.prisma.message.findMany({ where: { id: { in: idsOf('message') } }, select: { id: true, body: true, deletedAt: true } }),
       this.prisma.socialAccount.findMany({ where: { userId: { in: userIds } }, select: { userId: true, displayName: true, isSuspended: true } }),
+      this.prisma.groupPost.findMany({ where: { id: { in: idsOf('group_post') } }, select: { id: true, body: true, hiddenAt: true } }),
+      this.prisma.groupPostComment.findMany({ where: { id: { in: idsOf('group_comment') } }, select: { id: true, body: true, hiddenAt: true } }),
+      this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, firstName: true, lastName: true } }),
     ]);
+    // Group members may have no community account, so their name comes from the user record.
+    const targetUser = (id: string | null) => {
+      const account = accounts.find((a) => a.userId === id);
+      if (account) return account;
+      const user = users.find((u) => u.id === id);
+      return user
+        ? { userId: user.id, displayName: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || 'Member', isSuspended: false }
+        : null;
+    };
     const preview = (r: (typeof rows)[number]) => {
       const excerpt = (body?: string | null) => (body ?? '').slice(0, 280);
       if (r.targetType === 'post') {
@@ -1350,13 +1375,17 @@ export class SocialService {
         const m = messages.find((x) => x.id === r.targetId);
         return m ? { excerpt: excerpt(m.body), hidden: !!m.deletedAt } : null;
       }
+      if (r.targetType === 'group_post' || r.targetType === 'group_comment') {
+        const g = (r.targetType === 'group_post' ? groupPosts : groupComments).find((x) => x.id === r.targetId);
+        return g ? { excerpt: excerpt(g.body), hidden: !!g.hiddenAt } : null;
+      }
       const a = accounts.find((x) => x.userId === r.targetId);
       return a ? { excerpt: a.displayName, hidden: a.isSuspended } : null;
     };
     const items = rows.map((r) => ({
       ...this.presentReport(r),
       reporter: r.reporter,
-      targetUser: accounts.find((a) => a.userId === r.targetUserId) ?? null,
+      targetUser: targetUser(r.targetUserId),
       target: preview(r),
       targetHidden: r.targetHidden,
       resolvedBy: r.resolvedBy ?? null,
@@ -1367,6 +1396,7 @@ export class SocialService {
   /**
    * Resolves an open report as actioned or dismissed. `hideTarget` (actioned only)
    * removes the target from everyone: post or comment REJECTED, message deleted,
+   * group post or comment hidden,
    * user's social account suspended (their posts and comments disappear for others and
    * they can no longer post, comment, react, follow, connect or message). Hiding also settles every other open report
    * of the same target.
@@ -1406,6 +1436,12 @@ export class SocialService {
           break;
         case 'user':
           await tx.socialAccount.updateMany({ where: { userId: report.targetId }, data: { isSuspended: true } });
+          break;
+        case 'group_post':
+          await tx.groupPost.updateMany({ where: { id: report.targetId }, data: { hiddenAt: now } });
+          break;
+        case 'group_comment':
+          await tx.groupPostComment.updateMany({ where: { id: report.targetId }, data: { hiddenAt: now } });
           break;
       }
       await tx.contentReport.updateMany({
@@ -1458,6 +1494,12 @@ export class SocialService {
           break;
         case 'user':
           await tx.socialAccount.updateMany({ where: { userId: report.targetId }, data: { isSuspended: false } });
+          break;
+        case 'group_post':
+          await tx.groupPost.updateMany({ where: { id: report.targetId }, data: { hiddenAt: null } });
+          break;
+        case 'group_comment':
+          await tx.groupPostComment.updateMany({ where: { id: report.targetId }, data: { hiddenAt: null } });
           break;
       }
     });
