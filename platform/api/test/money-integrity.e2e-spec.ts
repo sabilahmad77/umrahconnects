@@ -921,4 +921,21 @@ describe('money integrity (B6–B14, R2–R5)', () => {
       expect([(cleared.metadata as any)?.legacyDocumentsCleared, cleared.actorId]).toEqual([true, w.visaA.id]);
     });
   });
+
+  it('an invoice sent with only its lines totals them; a given subtotal still wins', async () => {
+    const make = (body: Record<string, unknown>) => ok(w.financeA, 'post', '/finance/invoices', { clientName: 'Lines', currency: 'SAR', ...body });
+    const cents = async (body: Record<string, unknown>) => Number((await invoiceRow((await make(body)).id)).totalCents);
+    // Exactly what the mobile form sends.
+    expect(await cents({ lineItems: [{ description: 'Service', quantity: 1, unitPriceCents: 150_050 }] })).toBe(150_050);
+    expect(
+      await cents({
+        taxCents: 500,
+        lineItems: [
+          { description: 'Rooms', qty: 3, unitPrice: 19.99 },
+          { description: 'Guide', totalCents: 2_000 },
+        ],
+      }),
+    ).toBe(5_997 + 2_000 + 500);
+    expect(await cents({ subtotalCents: 900, lineItems: [{ description: 'Service', qty: 1, unitPriceCents: 700 }] })).toBe(900);
+  });
 });

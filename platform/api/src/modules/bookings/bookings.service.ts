@@ -10,6 +10,7 @@ import {
   lockBookingMoney,
   moveBookingMoneyOntoInvoice,
 } from './booking-money';
+import { moveBookingToGroup, releaseGroupPlace } from './booking-group';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayActor, PaymentsService } from '../payments/payments.service';
 import { assertAllOwned, findOwned, requireId } from '../../common/tenant-scope';
@@ -279,7 +280,9 @@ export class BookingsService {
       const grp = await this.prisma.tripGroup.findFirst({ where: { id: groupId, tenantId } });
       if (!grp) throw new NotFoundException('Group not found in this tenant');
     }
-    return this.normalizeBigInt(await this.prisma.booking.update({ where: { id }, data: { groupId } }));
+    return this.normalizeBigInt(
+      await this.prisma.$transaction((tx) => moveBookingToGroup(tx, tenantId, id, groupId)),
+    );
   }
 
   async assignPackage(tenantId: string, id: string, packageId: string) {
@@ -336,11 +339,14 @@ export class BookingsService {
             throw new ConflictException('This booking changed meanwhile. Refresh and try again.');
           }
         },
-        apply: (tx) =>
-          tx.booking.update({
+        apply: async (tx) => {
+          const cancelled = await tx.booking.update({
             where: { id },
             data: { status: 'CANCELLED' as any, cancelledAt: new Date(), cancellationReason: reason },
-          }),
+          });
+          await releaseGroupPlace(tx, tenantId, cancelled.groupId);
+          return cancelled;
+        },
       },
     );
     return this.normalizeBigInt(booking);

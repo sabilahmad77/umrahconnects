@@ -6,6 +6,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { Principal } from '../auth/principal';
 import { RbacService } from '../rbac/rbac.service';
 import { findOwned, assertOwnedIfPresent, requireId } from '../../common/tenant-scope';
+import { moveBookingToGroup } from '../bookings/booking-group';
 import { PUBLIC_GROUP_SELECT } from './group-public.select';
 
 /**
@@ -937,14 +938,8 @@ export class GroupsService {
   // ─── Bookings linkage (legacy) ───────────────────────────────────────
   async addPilgrim(tenantId: string, groupId: string, bookingId: string) {
     await this.manageGroup(tenantId, groupId);
-    const booking = await findOwned<{ id: string; groupId: string | null }>(
-      this.prisma.booking, bookingId, tenantId, 'Booking', {}, { id: true, groupId: true },
-    );
-    const updated = await this.prisma.booking.update({ where: { id: booking.id }, data: { groupId } });
-    if (booking.groupId !== groupId) {
-      await this.prisma.tripGroup.update({ where: { id: groupId }, data: { enrolledCount: { increment: 1 } } });
-    }
-    return updated;
+    const booking = await findOwned<{ id: string }>(this.prisma.booking, bookingId, tenantId, 'Booking', {}, { id: true });
+    return this.prisma.$transaction((tx) => moveBookingToGroup(tx, tenantId, booking.id, groupId));
   }
 
   // ─── Incidents ──────────────────────────────────────────────────────
