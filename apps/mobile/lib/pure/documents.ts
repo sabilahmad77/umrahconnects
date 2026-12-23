@@ -148,3 +148,11 @@ export function documentMatches(doc: { name?: string | null; type?: string | nul
   return [doc.name, doc.type, doc.application?.applicantName, doc.application?.applicationNumber]
     .some((field) => String(field ?? '').toLowerCase().includes(q));
 }
+
+/**
+ * How a traveler's document opens: a private file through a signed link from the server, or a web address someone
+ * recorded before files could be uploaded (`linked`; an older server sends only its `fileUrl`).
+ */
+export function travelerDocumentKind(doc: { linked?: boolean; fileUrl?: string | null }): 'file' | 'link' {
+  return doc.linked === false ? 'file' : 'link';
+}
