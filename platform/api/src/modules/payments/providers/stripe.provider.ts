@@ -307,6 +307,12 @@ export class StripeProvider implements PaymentProvider {
     const out: Omit<WebhookVerification, 'valid' | 'eventId' | 'raw'> = {
       type: `stripe.${event.type}`,
     };
+    // A dispute can cover part of the charge. Without an amount the whole payment is assumed.
+    const disputed = () => ({
+      disputeRef: obj.id,
+      amountCents: typeof obj.amount === 'number' ? BigInt(obj.amount) : undefined,
+      currency: obj.currency,
+    });
     switch (event.type) {
       case 'payment_intent.succeeded':
         Object.assign(out, {
@@ -377,12 +383,17 @@ export class StripeProvider implements PaymentProvider {
         }
         break;
       case 'charge.dispute.created':
-        Object.assign(out, { type: 'payment.disputed', providerRef: intentId(obj.payment_intent) });
+        Object.assign(out, {
+          type: 'payment.disputed',
+          providerRef: intentId(obj.payment_intent),
+          ...disputed(),
+        });
         break;
       case 'charge.dispute.closed':
         Object.assign(out, {
           type: 'payment.dispute_closed',
           providerRef: intentId(obj.payment_intent),
+          ...disputed(),
           disputeStatus: obj.status,
         });
         break;
