@@ -15,7 +15,7 @@ import { statusWords } from '../../common/display';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayActor, PaymentsService } from '../payments/payments.service';
 import { assertAllOwned, findOwned, requireId } from '../../common/tenant-scope';
-import { assertDateOrder, calendarDay } from '../../common/dates';
+import { assertDateOrder, calendarDay, saudiToday } from '../../common/dates';
 import { assertVersion, NEXT_VERSION } from '../../common/edit-version';
 import { lockRows } from '../../common/row-lock';
 import { addBookingTraveler, changeBooking } from './booking-changes';
@@ -92,7 +92,7 @@ export class BookingsService {
     }
     const [items, total] = await Promise.all([
       this.prisma.booking.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           package: { select: { id: true, name: true, tripType: true } },
           pilgrims: { select: { id: true, pilgrimId: true } },
@@ -414,9 +414,9 @@ export class BookingsService {
     const invoiceRef = await this.references.next(tenantId, 'INV', async (ref) =>
       (await this.prisma.invoice.count({ where: { tenantId, invoiceRef: ref } })) > 0,
     );
-    const issuedAt = new Date();
-    const dueAt = new Date();
-    dueAt.setDate(dueAt.getDate() + 14);
+    const issuedAt = saudiToday();
+    const dueAt = saudiToday();
+    dueAt.setUTCDate(dueAt.getUTCDate() + 14);
     const pilgrimCount = (booking as any).pilgrims?.length ?? 1;
     const invoice = await this.prisma.$transaction(async (tx) => {
       // One creator at a time per booking, in the section its payments are settled and its

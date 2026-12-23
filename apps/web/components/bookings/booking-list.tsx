@@ -20,7 +20,9 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { centsToMajor, formatAmount, parseMajorToCents } from '@/components/finance/money';
 import { plural } from '@/components/social/social-utils';
 import { downloadCsv } from '@/components/dashboard/csv';
-import { calendarDate } from '@/lib/dates';
+import { calendarDate, saudiToday } from '@/lib/dates';
+import { fetchAll } from '@/lib/fetch-all';
+import { bookingRows } from '@/lib/export-rows';
 
 // The real BookingStatus enum (prisma/schema.prisma). There is no PENDING state —
 // filtering on it returned 400 and the "Pending" tile always read 0.
@@ -67,10 +69,24 @@ export function BookingList() {
   });
   const { data: stats , error: bookingStatsError, refetch: retryBookingStats} = useBookingStats();
   const createBooking = useCreateBooking();
+  const [exporting, setExporting] = useState(false);
 
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.ceil(total / 20);
+
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const all = await fetchAll('/bookings', { search: search || undefined, status: statusFilter !== 'ALL' ? statusFilter : undefined });
+      downloadCsv(`bookings-${saudiToday()}.csv`, bookingRows(all));
+      toast.success(`Exported ${plural(all.length, 'booking')}`);
+    } catch (e) {
+      toast.error(apiErrorMessage(e, 'The bookings could not be exported.'));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   if (error || bookingStatsError) return <QueryFailure error={error || bookingStatsError} onRetry={() => { refetch(); retryBookingStats(); }} />;
   return (
@@ -86,22 +102,8 @@ export function BookingList() {
             <RefreshCw className="h-4 w-4" />
           </Button>
           <Button variant="quiet" type="button"
-            onClick={() => {
-              const rows = items;
-              if (!rows.length) { toast('Nothing to export'); return; }
-              downloadCsv(`bookings-${new Date().toISOString().slice(0, 10)}.csv`, [
-                ['Booking', 'Status', 'Currency', 'Total', 'Paid', 'Created'],
-                ...rows.map((r: any) => [
-                  r.bookingRef,
-                  r.status,
-                  r.currency,
-                  (Number(r.totalAmountCents ?? 0) / 100).toFixed(2),
-                  (Number(r.paidAmountCents ?? 0) / 100).toFixed(2),
-                  r.createdAt,
-                ]),
-              ]);
-              toast.success(`Exported ${plural(rows.length, 'booking')}`);
-            }}
+            disabled={exporting || total === 0}
+            onClick={() => void exportCsv()}
             className="flex items-center gap-2 text-sm px-4 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors"
           >
             <Download className="h-4 w-4" />

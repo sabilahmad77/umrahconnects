@@ -2,38 +2,20 @@ import { Injectable } from '@nestjs/common';
 import { BookingStatus, PilgrimStatus, VisaStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { toCsv } from '../../common/csv';
+import { saudiMonths } from '../../common/saudi-time';
+import { invoiceTotals } from '../finance/invoice-totals';
 
 /** Bookings past the draft stage and not called off. */
 const LIVE_BOOKING_STATUSES: BookingStatus[] = ['CONFIRMED', 'PARTIALLY_PAID', 'FULLY_PAID', 'VISA_PROCESSING', 'TRAVELING'];
-/** Invoices still waiting for money. */
-const OPEN_INVOICE_STATUSES = ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'OVERDUE'] as const;
 const OPEN_TRIP_STATUSES = ['DRAFT', 'SCHEDULED', 'CONFIRMED', 'IN_PROGRESS'];
 
 const zeroes = (keys: string[]) => Object.fromEntries(keys.map((k) => [k, 0])) as Record<string, number>;
-const cents = (v: bigint | number | null | undefined) => Number(v ?? 0);
 
 @Injectable()
 export class ReportsService {
   constructor(private prisma: PrismaService) {}
 
-  /** Money figures from the organization's invoices: collected so far and still owed. */
-  private async invoiceTotals(tenantId: string) {
-    const [collected, open] = await Promise.all([
-      this.prisma.invoice.aggregate({
-        where: { tenantId, status: { notIn: ['DRAFT', 'VOID', 'CANCELLED'] } }, _sum: { paidCents: true },
-      }),
-      this.prisma.invoice.aggregate({
-        where: { tenantId, status: { in: [...OPEN_INVOICE_STATUSES] } }, _sum: { totalCents: true, paidCents: true }, _count: true,
-      }),
-    ]);
-    return {
-      collectedCents: cents(collected._sum.paidCents),
-      outstandingCents: Math.max(0, cents(open._sum.totalCents) - cents(open._sum.paidCents)),
-      outstandingCount: open._count,
-    };
-  }
-
-  async getOverview(tenantId: string, opts: { includeFinance: boolean }) {
+  private async getOperationalOverview(tenantId: string) {
     const [totalPilgrims, activePilgrims, inKingdomCount, confirmedBookings, hotelCount, vehicleCount, openVisaCases] = await Promise.all([
       this.prisma.pilgrim.count({ where: { tenantId, deletedAt: null } }),
       this.prisma.pilgrim.count({
@@ -47,17 +29,23 @@ export class ReportsService {
       this.prisma.vehicle.count({ where: { tenantId, isActive: true } }),
       this.prisma.visaApplication.count({ where: { tenantId, status: { in: ['NOT_STARTED', 'DOCUMENTS_COLLECTING', 'SUBMITTED', 'UNDER_REVIEW'] } } }),
     ]);
-    const base = { totalPilgrims, activePilgrims, inKingdomCount, confirmedBookings, hotelCount, vehicleCount, openVisaCases };
+    return { totalPilgrims, activePilgrims, inKingdomCount, confirmedBookings, hotelCount, vehicleCount, openVisaCases };
+  }
+
+  async getOverview(tenantId: string, opts: { includeFinance: boolean }) {
+    const base = await this.getOperationalOverview(tenantId);
     if (!opts.includeFinance) {
       // Operational report only: money figures need finance:report:read.
       return { ...base, financeIncluded: false, revenuePaidCents: null, revenueOutstandingCents: null };
     }
-    const money = await this.invoiceTotals(tenantId);
+    const [main, ...others] = await invoiceTotals(this.prisma, { tenantId });
     return {
       ...base,
       financeIncluded: true,
-      revenuePaidCents: money.collectedCents,
-      revenueOutstandingCents: money.outstandingCents,
+      currency: main.currency,
+      revenuePaidCents: main.collectedCents,
+      revenueOutstandingCents: main.outstandingCents,
+      otherCurrencies: others,
     };
   }
 
@@ -77,13 +65,12 @@ export class ReportsService {
     const rows = await this.prisma.booking.groupBy({ by: ['status'], where: { tenantId }, _count: true });
     const byStatus = zeroes(Object.values(BookingStatus));
     rows.forEach((r) => { byStatus[r.status] = r._count; });
-    const months = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - i); d.setUTCHours(0, 0, 0, 0);
-      const end = new Date(d); end.setUTCMonth(end.getUTCMonth() + 1);
-      const count = await this.prisma.booking.count({ where: { tenantId, createdAt: { gte: d, lt: end } } });
-      months.push({ month: d.toISOString().substring(0, 7), count });
-    }
+    const months = await Promise.all(
+      saudiMonths(6).map(async ({ month, start, end }) => ({
+        month,
+        count: await this.prisma.booking.count({ where: { tenantId, createdAt: { gte: start, lt: end } } }),
+      })),
+    );
     return { total: Object.values(byStatus).reduce((a, b) => a + b, 0), byStatus, monthlyTrend: months };
   }
 
@@ -162,36 +149,34 @@ export class ReportsService {
     };
   }
 
+  /** Customer invoices in the organization's leading currency, and every other currency beside it. */
   async getFinanceAnalytics(tenantId: string) {
-    const bucket = async (status: 'PAID' | 'DRAFT') => {
-      const a = await this.prisma.invoice.aggregate({ where: { tenantId, status }, _sum: { totalCents: true }, _count: true });
-      return { amountCents: cents(a._sum.totalCents), count: a._count };
-    };
-    const [paid, draft, money] = await Promise.all([bucket('PAID'), bucket('DRAFT'), this.invoiceTotals(tenantId)]);
+    const [main, ...others] = await invoiceTotals(this.prisma, { tenantId });
     return {
-      paid,
-      outstanding: { amountCents: money.outstandingCents, count: money.outstandingCount },
-      draft,
-      collectedCents: money.collectedCents,
+      currency: main.currency,
+      paid: { amountCents: main.paidCents, count: main.paidCount },
+      outstanding: { amountCents: main.outstandingCents, count: main.outstandingCount },
+      draft: { amountCents: main.draftCents, count: main.draftCount },
+      collectedCents: main.collectedCents,
+      otherCurrencies: others,
     };
   }
 
-  /** One CSV (Section, Metric, Value) of every section the caller may read. */
+  /** One CSV (Section, Metric, Value, Currency) of every section the caller may read. Amounts are in major units. */
   async exportCsv(tenantId: string, opts: { includeFinance: boolean }) {
     const sections: [string, unknown][] = [
-      ['Overview', await this.getOverview(tenantId, opts)],
+      ['Overview', await this.getOperationalOverview(tenantId)],
       ['Travelers', await this.getPilgrimAnalytics(tenantId)],
       ['Bookings', await this.getBookingAnalytics(tenantId)],
       ['Hotels', await this.getHotelAnalytics(tenantId)],
       ['Visa', await this.getVisaAnalytics(tenantId)],
       ['Transport', await this.getTransportAnalytics(tenantId)],
     ];
-    if (opts.includeFinance) sections.push(['Finance', await this.getFinanceAnalytics(tenantId)]);
-    const rows: string[][] = [['Section', 'Metric', 'Value']];
+    const rows: string[][] = [['Section', 'Metric', 'Value', 'Currency']];
     const walk = (section: string, value: unknown, prefix: string) => {
       if (Array.isArray(value)) {
         value.forEach((item: any) => {
-          if (item && typeof item === 'object' && 'month' in item) rows.push([section, `${prefix}${item.month}`, String(item.count ?? '')]);
+          if (item && typeof item === 'object' && 'month' in item) rows.push([section, `${prefix}${item.month}`, String(item.count ?? ''), '']);
         });
         return;
       }
@@ -200,9 +185,20 @@ export class ReportsService {
         return;
       }
       if (value === null || value === undefined) return;
-      rows.push([section, prefix.slice(0, -1), String(value)]);
+      rows.push([section, prefix.slice(0, -1), String(value), '']);
     };
     for (const [section, data] of sections) walk(section, data, '');
+    for (const t of opts.includeFinance ? await invoiceTotals(this.prisma, { tenantId }) : []) {
+      const money = (metric: string, cents: number) => rows.push(['Finance', metric, (cents / 100).toFixed(2), t.currency]);
+      const count = (metric: string, value: number) => rows.push(['Finance', metric, String(value), t.currency]);
+      money('Collected', t.collectedCents);
+      money('Invoices paid in full', t.paidCents);
+      count('Number of invoices paid in full', t.paidCount);
+      money('Still owed', t.outstandingCents);
+      count('Open invoices', t.outstandingCount);
+      money('Drafts', t.draftCents);
+      count('Number of drafts', t.draftCount);
+    }
     return toCsv(rows);
   }
 }
