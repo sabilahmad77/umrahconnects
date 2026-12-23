@@ -40,11 +40,16 @@ export interface SellerLike {
   ratingCount?: number | null;
 }
 
+/** The approved organization, when it says something the seller name does not. */
+export function sellerOrganization(v?: SellerLike | null): string | null {
+  const organization = v?.organizationName?.trim();
+  return organization && organization.toLowerCase() !== v?.name?.trim().toLowerCase() ? organization : null;
+}
+
 /** "Seller (Organization)", or just the seller where both are the same. */
 export function sellerLabel(v?: SellerLike | null): string {
-  const name = v?.name?.trim() ?? '';
-  const organization = v?.organizationName?.trim() ?? '';
-  return organization && organization.toLowerCase() !== name.toLowerCase() ? `${name} (${organization})` : name;
+  const organization = sellerOrganization(v);
+  return `${v?.name?.trim() ?? ''}${organization ? ` (${organization})` : ''}`;
 }
 
 /** The seller's average, or null while nobody has rated a completed booking. */
