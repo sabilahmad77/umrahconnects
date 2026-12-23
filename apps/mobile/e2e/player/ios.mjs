@@ -72,7 +72,9 @@ export async function iosDriver(device, folder) {
         spawnSync('xcrun', ['simctl', 'terminate', udid, 'com.umrahconnects.mobile'], { stdio: 'ignore' });
         if (spawnSync('xcrun', ['simctl', 'keychain', udid, 'reset'], { stdio: 'ignore' }).status !== 0) throw new Error('The simulator Keychain could not be cleared.');
       }
-      await ask('launch');
+      const opened = spawnSync('xcrun', ['simctl', 'launch', '--terminate-running-process', udid, 'com.umrahconnects.mobile'], { encoding: 'utf8' });
+      if (opened.status !== 0) throw new Error(`The app could not be opened: ${opened.stderr.trim()}`);
+      await ask('launched');
     },
     async screenshot(target) {
       await ask('shot:e2e');
