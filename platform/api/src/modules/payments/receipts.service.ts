@@ -1,10 +1,11 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Payment, PaymentStatus } from '@prisma/client';
+import { PaymentStatus } from '@prisma/client';
 import { requireId } from '../../common/tenant-scope';
 import { SystemScoped } from '../../prisma/db-context';
 import { PrismaService } from '../../prisma/prisma.service';
-import { MailService } from '../mail/mail.service';
+import { MailMessage, MailService } from '../mail/mail.service';
+import { WaitingMailService } from '../mail/waiting-mail.service';
 import { bookingMoney, capturedCents, isHeldForRefund, UNCOUNTED_HOLDS } from './payment-money';
 import { receiptEmail, ReceiptReason } from './receipt-email';
 
@@ -40,6 +41,14 @@ const LEDGER_KINDS: Record<string, ReceiptEntryKind> = {
   DISPUTE_LOST: 'DISPUTE_LOST',
 };
 
+/** The ledger rows a customer gets an email about. */
+const RECEIPT_REASONS: Record<string, ReceiptReason | undefined> = {
+  CAPTURED: 'payment',
+  REFUNDED: 'refund',
+  REFUND_SYNCED: 'refund',
+  REFUND_FAILED: 'refund-failed',
+};
+
 const CAPTURED: PaymentStatus[] = [PaymentStatus.COMPLETED, PaymentStatus.PARTIALLY_REFUNDED, PaymentStatus.REFUNDED, PaymentStatus.DISPUTED];
 
 @Injectable()
@@ -49,8 +58,11 @@ export class ReceiptsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
+    private readonly waitingMail: WaitingMailService,
     private readonly config: ConfigService,
-  ) {}
+  ) {
+    waitingMail.define('RECEIPT', (userId, ledgerRowId) => this.compose(userId, ledgerRowId));
+  }
 
   /** The receipt of the traveler's own booking; 404 for anyone else's, and while nothing was paid. */
   // The payments belong to the seller's organization, so the traveler reads them through this scope.
@@ -113,37 +125,32 @@ export class ReceiptsService {
   }
 
   /**
-   * Emails the traveler the receipt after money moved. The money is already recorded, so nothing here
-   * may fail or delay that: errors are logged, and delivery itself is not waited for. The same receipt
-   * stays available on the website. Only a confirmed address gets it, since it names the booking.
+   * Emails the customer a receipt for one ledger row of a marketplace booking, through the stored
+   * queue. The money is already recorded, so nothing here may fail that. The same receipt stays
+   * available on the website.
    */
-  @SystemScoped('payments.traveler-checkout')
-  async email(payment: Payment, reason: ReceiptReason, amountCents: bigint): Promise<void> {
-    if (!payment.listingBookingId || amountCents <= BigInt(0) || !this.mail.canDeliver) return;
-    try {
-      const booking = await this.prisma.listingBooking.findUnique({ where: { id: payment.listingBookingId }, select: { customerUserId: true } });
-      const user = booking?.customerUserId
-        ? await this.prisma.user.findFirst({
-            where: { id: booking.customerUserId, deletedAt: null, emailVerifiedAt: { not: null } },
-            select: { id: true, email: true, locale: true, timezone: true },
-          })
-        : null;
-      if (!user?.email) return;
-      const receipt = await this.forTraveler(user.id, payment.listingBookingId);
-      const web = (this.config.get<string>('WEB_URL') ?? 'http://localhost:3000').replace(/\/+$/, '');
-      const message = receiptEmail(
-        user,
-        receipt,
-        { reason, amountCents: Number(amountCents), currency: payment.capturedCurrency ?? payment.currency },
-        `${web}/my-bookings?receipt=${receipt.bookingId}`,
-      );
-      void this.mail.send({ to: user.email, ...message }).catch((error) => this.failed(payment.id, error));
-    } catch (error) {
-      this.failed(payment.id, error);
-    }
+  async email(customerUserId: string, ledgerRowId: string): Promise<void> {
+    if (!this.mail.status.configured) return;
+    await this.waitingMail.add('RECEIPT', customerUserId, ledgerRowId).catch((error: Error) =>
+      this.logger.warn(`receipt email for ledger row ${ledgerRowId} was not stored: ${error.message}`),
+    );
   }
 
-  private failed(paymentId: string, error: unknown) {
-    this.logger.warn(`receipt email for payment ${paymentId} was not sent: ${(error as Error).message}`);
+  /** Written when it is sent. Only a confirmed address gets it, since it names the booking. */
+  @SystemScoped('payments.traveler-checkout')
+  async compose(userId: string, ledgerRowId: string): Promise<MailMessage | null> {
+    const row = await this.prisma.paymentTransaction.findUnique({ where: { id: ledgerRowId } });
+    const reason = row && RECEIPT_REASONS[row.type];
+    if (!reason) return null;
+    const payment = await this.prisma.payment.findUnique({ where: { id: row.paymentId } });
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null, status: 'ACTIVE', emailVerifiedAt: { not: null } },
+      select: { email: true, locale: true, timezone: true },
+    });
+    if (!payment?.listingBookingId || !user?.email) return null;
+    const receipt = await this.forTraveler(userId, payment.listingBookingId);
+    const web = (this.config.get<string>('WEB_URL') ?? 'http://localhost:3000').replace(/\/+$/, '');
+    const moved = { reason, amountCents: Number(row.amountCents), currency: payment.capturedCurrency ?? payment.currency };
+    return { to: user.email, ...receiptEmail(user, receipt, moved, `${web}/my-bookings?receipt=${receipt.bookingId}`) };
   }
 }

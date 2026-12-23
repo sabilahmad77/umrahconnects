@@ -225,7 +225,7 @@ function MembersTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolea
       const invite = await createInvite.mutateAsync({ groupId, inviteeEmail: email.trim(), message: message.trim() || undefined });
       toast.success(
         invite?.notified
-          ? 'Invitation sent — they will see it in Umrah Connect'
+          ? 'Invitation sent. They will see it in Umrah Connect and get an email if their address is confirmed.'
           : 'Invitation saved. No account uses this email yet; it will be waiting when they sign up with it. No email is sent.',
       );
       setEmail('');
@@ -244,7 +244,7 @@ function MembersTab({ groupId, canUpdate }: { groupId: string; canUpdate: boolea
           <h2 className="mb-1 inline-flex items-center gap-2 text-sm font-bold text-gray-900">
             <UserPlus aria-hidden="true" className="h-4 w-4" /> Invite by email
           </h2>
-          <p className="mb-3 text-xs text-gray-600">Invitations are delivered inside Umrah Connect to the account with this email. No email message is sent.</p>
+          <p className="mb-3 text-xs text-gray-600">The invitation appears in Umrah Connect for the account with this email, and is emailed if that address is confirmed. Someone without an account gets no email.</p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input aria-label="Invitee email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="traveler@email.com" className="flex-1 text-sm" />
             <Input aria-label="Invitation message (optional)" value={message} maxLength={2000} onChange={(e) => setMessage(e.target.value)} placeholder="Optional message" className="flex-1 text-sm" />

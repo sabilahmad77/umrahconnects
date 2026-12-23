@@ -10,6 +10,7 @@ import { QueryPilgrimDto } from './dto/query-pilgrim.dto';
 import { presentTravelerDocument } from './traveler-documents.service';
 import { assertOwnedIfPresent } from '../../common/tenant-scope';
 import { addBookingTraveler } from '../bookings/booking-changes';
+import { NotificationsService } from '../notifications/notifications.service';
 import { calendarDay, saudiToday } from '../../common/dates';
 import { atVersion, changedMeanwhile, NEXT_VERSION } from '../../common/edit-version';
 
@@ -24,6 +25,7 @@ export class PilgrimsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** The organization's pilgrims a list query matches; the list and the export share it. */
@@ -215,8 +217,8 @@ export class PilgrimsService {
    * Attach the pilgrim to an existing booking (or create one with the given package).
    * Returns the booking + bookingPilgrim record.
    */
-  async assignToBooking(tenantId: string, pilgrimId: string, bookingId: string) {
-    return addBookingTraveler(this.prisma, tenantId, bookingId, pilgrimId);
+  async assignToBooking(tenantId: string, pilgrimId: string, bookingId: string, actorUserId?: string) {
+    return addBookingTraveler(this.prisma, this.notifications, tenantId, bookingId, pilgrimId, actorUserId);
   }
 
   async remove(tenantId: string, id: string) {

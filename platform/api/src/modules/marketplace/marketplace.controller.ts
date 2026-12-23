@@ -263,8 +263,8 @@ export class MarketplaceController {
   @Post('quotes')
   @RequirePermissions('marketplace:listing:manage')
   @ApiOperation({ summary: 'Ask the seller of a listing for a quote' })
-  async createQuote(@TenantId() tenantId: string, @Body() dto: CreateQuoteDto) {
-    return { success: true, data: await this.marketplaceService.createQuote(tenantId, dto) };
+  async createQuote(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Body() dto: CreateQuoteDto) {
+    return { success: true, data: await this.marketplaceService.createQuote(tenantId, dto, user.sub) };
   }
 
   @Get('quotes')
@@ -288,21 +288,22 @@ export class MarketplaceController {
     @TenantId() tenantId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RespondQuoteDto,
+    @CurrentUser() user: Principal,
   ) {
-    return { success: true, data: await this.marketplaceService.respondToQuote(tenantId, id, dto) };
+    return { success: true, data: await this.marketplaceService.respondToQuote(tenantId, id, dto, user.sub) };
   }
 
   @Put('quotes/:id/accept')
   @RequirePermissions('marketplace:listing:manage')
   @ApiOperation({ summary: 'Requester accepts an offered quote' })
-  async acceptQuote(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return { success: true, data: await this.marketplaceService.acceptQuote(tenantId, id) };
+  async acceptQuote(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return { success: true, data: await this.marketplaceService.acceptQuote(tenantId, id, user.sub) };
   }
 
   @Put('quotes/:id/reject')
   @RequirePermissions('marketplace:listing:manage')
   @ApiOperation({ summary: 'Requester declines an open quote' })
-  async rejectQuote(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return { success: true, data: await this.marketplaceService.rejectQuote(tenantId, id) };
+  async rejectQuote(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return { success: true, data: await this.marketplaceService.rejectQuote(tenantId, id, user.sub) };
   }
 }

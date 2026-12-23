@@ -106,7 +106,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
     expect(hrefs(operator)).toEqual([
       '/dashboard', '/pilgrims', '/bookings', '/packages', '/groups',
       '/hotels', '/transport', '/compliance', '/finance', '/reports',
-      '/marketplace', '/social', '/connections', '/requests', '/notifications', '/team',
+      '/marketplace', '/social', '/connections', '/requests', '/notifications', '/my-bookings', '/team',
     ]);
     expect(landingPathFor(operator)).toBe('/dashboard');
   });
@@ -126,7 +126,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
   it('hotel manager: hotel CRM, finance and the shared platform; reports as an extra tool', () => {
     expect(hrefs(hotel)).toEqual([
       '/hotel-dashboard', '/hotels', '/hotel-bookings', '/finance',
-      '/marketplace', '/social', '/connections', '/requests', '/reports', '/notifications', '/team',
+      '/marketplace', '/social', '/connections', '/requests', '/reports', '/notifications', '/my-bookings', '/team',
     ]);
     expect(sectionOf(hotel, 'More tools')).toEqual(['/reports']);
     expect(canOpenRoute(hotel, '/pilgrims')).toBe(false);
@@ -138,7 +138,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
     expect(hrefs(transport)).toEqual([
       '/transport-dashboard', '/transport/vehicles', '/transport/drivers', '/transport/routes',
       '/transport/assignments', '/transport/bookings', '/finance',
-      '/marketplace', '/social', '/connections', '/requests', '/reports', '/notifications', '/team',
+      '/marketplace', '/social', '/connections', '/requests', '/reports', '/notifications', '/my-bookings', '/team',
     ]);
     expect(canOpenRoute(transport, '/hotels')).toBe(false);
   });
@@ -153,7 +153,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
   it('visa officer: visa CRM, applicants and operational reports; no money reports', () => {
     expect(hrefs(visa)).toEqual([
       '/visa-dashboard', '/compliance', '/pilgrims', '/visa-documents', '/visa-requests', '/finance',
-      '/reports', '/marketplace', '/social', '/connections', '/groups', '/requests', '/notifications', '/team',
+      '/reports', '/marketplace', '/social', '/connections', '/groups', '/requests', '/notifications', '/my-bookings', '/team',
     ]);
     expect(canOpenRoute(visa, '/reports')).toBe(true);
     expect(canOpenRoute(visa, '/budget-plans')).toBe(false);
@@ -211,8 +211,12 @@ describe('navigation per identity (only what the capabilities open)', () => {
   });
 
   it('personal traveler pages are not offered to organization accounts', () => {
-    expect(canOpenRoute(operator, '/my-bookings')).toBe(false);
+    expect(deniedReason(operator, '/my-offers')).toBe('audience');
     expect(deniedReason(operator, '/travel-plan')).toBe('audience');
+  });
+
+  it('what an organization booked in the marketplace has a page and a menu entry', () => {
+    for (const user of [operator, hotel, transport]) expect(hrefs(user)).toContain('/my-bookings');
   });
 
   it('every item in every menu can open for someone', () => {

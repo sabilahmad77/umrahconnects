@@ -89,7 +89,7 @@ interface Preferences {
   enforcement: { inApp: boolean };
 }
 
-/** Which notifications appear in the app, and the language and time zone of emails. Each change saves at once. */
+/** Which notifications the person gets, and the language and time zone of emails. Each change saves at once. */
 export function PreferencesCard() {
   const prefs = useApiGet<Preferences>('/users/me/preferences');
   const act = useApiAction('get');
@@ -104,12 +104,13 @@ export function PreferencesCard() {
       <Text style={s.title}>Notifications and emails</Text>
       {prefs.isLoading ? <ActivityIndicator color={colors.brand500} /> : !saved ? <ErrorState error={prefs.error} onRetry={() => void prefs.refetch()} compact /> : (
         <>
+          {saved.enforcement.inApp ? <Text style={s.text}>Important ones, such as a confirmed booking, are also sent to your confirmed email address. Switching a type off stops both.</Text> : null}
           {saved.enforcement.inApp ? CATEGORIES.map((c) => (
             <Line key={c.key} title={c.label} text={c.text}>
               <Switch value={isOn(c.key)} disabled={act.isPending} onValueChange={(on) => save({ notifications: { inApp: { [c.key]: on } } })}
                 trackColor={{ true: colors.brand500, false: colors.gray300 }} accessibilityLabel={c.label} />
             </Line>
-          )) : <Text style={s.text}>Every in-app notification is delivered. Choosing types is not available yet.</Text>}
+          )) : <Text style={s.text}>Every notification is delivered. Choosing types is not available yet.</Text>}
           <ChipPicker label="Email language" options={Object.keys(EMAIL_LANGUAGES)} value={saved.locale} onChange={(locale) => { if (locale !== saved.locale && !act.isPending) save({ locale }); }} format={(l) => EMAIL_LANGUAGES[l] ?? l} />
           <Line title="Time zone for emails" text={saved.timezone.replace(/_/g, ' ')}>
             {device && device !== saved.timezone ? <SmallButton title="Use this phone's" label="Use this phone's time zone" tone="quiet" disabled={act.isPending} onPress={() => save({ timezone: device })} /> : null}

@@ -7,15 +7,15 @@ import type { NotificationType } from '@prisma/client';
  * actually fires today, so every switch maps to real notifications. SYSTEM is
  * deliberately absent: account and platform notices are always delivered.
  *
- * There is no email channel: notifications are only delivered in-app, and the
- * only emails the platform sends (verification, password reset) are account
- * security messages that cannot be opted out of.
+ * The most important notices are also emailed (see notifications/notice-emails.ts). Only a
+ * stored notice is, so switching a category off stops its emails too. Account emails, receipts
+ * and invitations cannot be switched off.
  */
 export const NOTIFICATION_CATEGORIES = {
   community: ['POST_COMMENT', 'COMMENT_REPLY', 'POST_REACTION', 'FOLLOW'],
   connections: ['CONNECTION_REQUEST', 'CONNECTION_ACCEPTED'],
   messages: ['MESSAGE'],
-  groups: ['GROUP_INVITE'],
+  groups: ['GROUP_INVITE', 'GROUP_UPDATE'],
   requests: ['REQUEST_OFFER', 'REQUEST_OFFER_ACCEPTED', 'REQUEST_OFFER_REJECTED'],
   bookings: ['BOOKING_CREATED', 'BOOKING_STATUS', 'PAYMENT_RECEIVED'],
   visa: ['VISA_STATUS', 'VISA_REQUEST'],

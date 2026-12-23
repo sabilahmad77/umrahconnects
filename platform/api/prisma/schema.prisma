@@ -466,7 +466,9 @@ model WaitingEmail {
   id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId        String    @map("user_id") @db.Uuid
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind          String    @db.VarChar(40) // VERIFY_EMAIL, PASSWORD_RESET
+  kind          String    @db.VarChar(40) // VERIFY_EMAIL, PASSWORD_RESET, NOTICE, RECEIPT
+  /// What it is about: a notification (NOTICE) or a payment ledger row (RECEIPT); all zeros for account emails.
+  reference     String    @default(dbgenerated("'00000000-0000-0000-0000-000000000000'::uuid")) @db.Uuid
   requestedAt   DateTime  @default(now()) @map("requested_at") @db.Timestamptz
   attempts      Int       @default(0)
   nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz
@@ -476,7 +478,7 @@ model WaitingEmail {
   /// Given up. Kept for 30 days so that somebody can see it.
   failedAt      DateTime? @map("failed_at") @db.Timestamptz
 
-  @@unique([userId, kind])
+  @@unique([userId, kind, reference])
   @@index([nextAttemptAt])
   @@map("waiting_emails")
   @@schema("core")
@@ -2475,6 +2477,7 @@ enum NotificationType {
   REQUEST_OFFER_ACCEPTED
   REQUEST_OFFER_REJECTED
   GROUP_INVITE
+  GROUP_UPDATE
   BOOKING_CREATED
   BOOKING_STATUS
   PAYMENT_RECEIVED

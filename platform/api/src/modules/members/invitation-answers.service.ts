@@ -69,6 +69,11 @@ export class InvitationAnswersService {
     return { invitation, communityId: account.tenantId };
   }
 
+  private async nameOf(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { firstName: true, lastName: true } }).catch(() => null);
+    return `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() || 'The invited person';
+  }
+
   private async record(principal: Principal, invitation: { id: string; tenantId: string; role: { name: string } }, action: 'UPDATE' | 'PERMISSION_CHANGE', event: string, ctx: RequestContext) {
     // Logged against the inviting organization, so its audit trail shows the answer.
     await this.audit.log({
@@ -124,7 +129,7 @@ export class InvitationAnswersService {
     await this.record(principal, invitation, 'PERMISSION_CHANGE', 'INVITATION_ACCEPTED', ctx);
     await this.notifications.notifyMember(invitation.tenantId, invitation.invitedBy, 'core:role:manage', {
       actorUserId: userId, type: 'SYSTEM', title: 'Your invitation was accepted',
-      body: `${principal.email} joined ${invitation.tenant.name} as ${roleLabel(invitation.role.name)}.`, link: '/team',
+      body: `${await this.nameOf(userId)} joined ${invitation.tenant.name} as ${roleLabel(invitation.role.name)}.`, link: '/team',
     });
     return { organization: { name: invitation.tenant.name }, role: { label: roleLabel(invitation.role.name) }, sessionsRevoked: true };
   }
@@ -135,6 +140,10 @@ export class InvitationAnswersService {
     const { count } = await this.prisma.organizationInvitation.deleteMany({ where: { id: invitation.id, tokenHash: invitation.tokenHash } });
     if (count !== 1) throw invalidInvitation();
     await this.record(principal, invitation, 'UPDATE', 'INVITATION_DECLINED', ctx);
+    await this.notifications.notifyMember(invitation.tenantId, invitation.invitedBy, 'core:role:manage', {
+      actorUserId: principal.sub, type: 'SYSTEM', title: 'Your invitation was declined',
+      body: `${await this.nameOf(principal.sub)} did not join ${invitation.tenant.name}.`, link: '/team',
+    });
     return { declined: true };
   }
 }
