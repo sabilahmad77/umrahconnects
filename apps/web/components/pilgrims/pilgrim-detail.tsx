@@ -84,7 +84,7 @@ export function PilgrimDetail({ id }: { id: string }) {
         )}>{p.status?.replace(/_/g, ' ')}</span>
         {can('crm:pilgrim:delete') && <Button busy={remove.isPending} variant="quiet" type="button"
           onClick={async () => {
-            if (!(await ask({ title: 'Archive pilgrim', body: `Archive ${fullName}? The record is kept and can be restored.`, cta: 'Archive' }))) return;
+            if (!(await ask({ title: 'Archive pilgrim', body: `Archive ${fullName}? It moves to the archived list, where you can restore it or delete it permanently.`, cta: 'Archive' }))) return;
             try {
               await remove.mutateAsync(p.id);
               toast.success('Pilgrim archived');

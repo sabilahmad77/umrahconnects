@@ -10,6 +10,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { statusWords } from '../../common/display';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuditService } from '../audit/audit.service';
+import { auditStates } from '../audit/audit-details';
 import { assertOwnedIfPresent } from '../../common/tenant-scope';
 import { RbacService } from '../rbac/rbac.service';
 import {
@@ -110,8 +111,7 @@ export class VisaRequestsService {
       namespace: 'visa',
       resource: 'visa_service_request',
       resourceId: ticket.id,
-      beforeState: before,
-      afterState: after,
+      ...auditStates('visa_service_request', before, after),
       metadata: { ticketNumber: ticket.ticketNumber },
     });
   }
