@@ -11,6 +11,7 @@ import { fetchGoogleAvailability, GOOGLE_HIDDEN, signInWithGoogle } from '@/lib/
 import { GOOGLE_TERMS_MESSAGE, googleButtonDisabled, type GoogleAvailability } from '@/lib/pure/google-callback';
 import { signInErrorMessage } from '@/lib/pure/sign-in';
 import { PrimaryButton } from '@/components/brand';
+import { PRODUCT_OF } from '@/lib/pure/company';
 import { TermsCheckbox } from '@/components/TermsCheckbox';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 import { FormScreen, FormScroll } from '@/components/Keyboard';
@@ -197,7 +198,7 @@ export default function LoginScreen() {
             </View>
           )}
 
-          <Text style={s.copyright}>© 2026 Umrah Connect · Connected journeys</Text>
+          <Text style={s.copyright}>© 2026 Umrah Connect · {PRODUCT_OF}</Text>
           {__DEV__ ? <Text style={s.devServer}>Development server: {API_URL}</Text> : null}
         </FormScroll>
       </FormScreen>

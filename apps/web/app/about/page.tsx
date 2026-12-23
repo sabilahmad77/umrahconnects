@@ -1,5 +1,6 @@
 import { Compass, HeartHandshake, ShieldCheck, Globe2 } from 'lucide-react';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
+import { COMPANY } from '@/lib/company';
 
 export const metadata = { title: 'About Us — Umrah Connect' };
 
@@ -42,6 +43,18 @@ export default function AboutPage() {
               <p className="text-[12px] text-gray-600 mt-1">{l}</p>
             </div>
           ))}
+        </div>
+      </section>
+      <section aria-labelledby="about-company" className="max-w-5xl mx-auto px-6 lg:px-8 pb-12">
+        <div className="bg-white rounded-2xl border border-sandstone/60 p-8">
+          <h2 id="about-company" className="font-heading font-bold text-xl text-brand-600 mb-3">The company behind Umrah Connect</h2>
+          <p className="text-[15px] text-gray-600 leading-relaxed">
+            Umrah Connect is a product of {COMPANY.legalName}, part of{' '}
+            <a href={COMPANY.website} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-600 underline">{COMPANY.group}</a>,
+            the venture studio that also builds{' '}
+            <a href="https://fann.art" target="_blank" rel="noopener noreferrer" className="font-medium text-brand-600 underline">FANN</a>, a platform for physical art.
+          </p>
+          <p className="text-[13px] text-gray-600 mt-3 leading-relaxed">{COMPANY.address}</p>
         </div>
       </section>
       <section className="max-w-6xl mx-auto px-6 lg:px-8 pb-16">

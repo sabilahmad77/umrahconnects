@@ -9,6 +9,7 @@ import { TermsCheckbox } from '@/components/TermsCheckbox';
 import { useAuthStore } from '@/lib/auth-store';
 import { tokensFromResponse } from '@/lib/session';
 import { PrimaryButton } from '@/components/brand';
+import { PRODUCT_OF } from '@/lib/pure/company';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 import { FormScreen, FormScroll } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
@@ -80,7 +81,7 @@ export default function SignupScreen() {
             </View>
           </View>
 
-          <Text style={s.copyright}>© 2026 Umrah Connect · Connected journeys</Text>
+          <Text style={s.copyright}>© 2026 Umrah Connect · {PRODUCT_OF}</Text>
         </FormScroll>
       </FormScreen>
     </SafeAreaView>
