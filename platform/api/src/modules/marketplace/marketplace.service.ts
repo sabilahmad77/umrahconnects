@@ -536,22 +536,30 @@ export class MarketplaceService {
       throw new BadRequestException('The booking total has changed. Refresh the listing and try again.');
     }
 
-    const booking = await this.prisma.listingBooking.create({
-      data: {
-        listingId: listing.id,
-        customerUserId,
-        customerName: dto.customerName ?? dto.name ?? 'Customer',
-        customerEmail: dto.customerEmail ?? dto.email,
-        customerPhone: dto.customerPhone ?? dto.phone,
-        startDate: dto.startDate ? new Date(dto.startDate) : undefined,
-        endDate: dto.endDate ? new Date(dto.endDate) : undefined,
-        partySize,
-        totalAmountCents,
-        currency: listing.currency,
-        status: 'PENDING',
-        paymentStatus: 'UNPAID',
-        notes: dto.notes,
-      },
+    const booking = await this.prisma.$transaction(async (tx) => {
+      // Still on sale, and held so until the booking is stored: a listing being taken down at
+      // this moment (its last member leaving) either sees this booking or stops it.
+      const live = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM marketplace.listings
+         WHERE id = ${listing.id}::uuid AND status = 'PUBLISHED' AND is_active FOR SHARE`;
+      if (!live.length) throw new NotFoundException('Listing not found');
+      return tx.listingBooking.create({
+        data: {
+          listingId: listing.id,
+          customerUserId,
+          customerName: dto.customerName ?? dto.name ?? 'Customer',
+          customerEmail: dto.customerEmail ?? dto.email,
+          customerPhone: dto.customerPhone ?? dto.phone,
+          startDate: dto.startDate ? new Date(dto.startDate) : undefined,
+          endDate: dto.endDate ? new Date(dto.endDate) : undefined,
+          partySize,
+          totalAmountCents,
+          currency: listing.currency,
+          status: 'PENDING',
+          paymentStatus: 'UNPAID',
+          notes: dto.notes,
+        },
+      });
     });
     return { ...booking, totalAmountCents: Number((booking as any).totalAmountCents) };
   }
