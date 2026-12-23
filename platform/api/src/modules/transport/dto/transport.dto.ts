@@ -177,6 +177,8 @@ export class CreateAssignmentDto extends AssignmentFieldsDto {
 
 export class UpdateAssignmentDto extends AssignmentFieldsDto {
   @EditVersion() rowVersion?: number;
+  /** Moves the vehicle, driver, route and time of every booking on the same departure, not only this one. */
+  @IsOptional() @IsBoolean() wholeDeparture?: boolean;
   @IsOptional() @IsUUID() vehicleId?: string;
   @IsOptional() @IsDateString() scheduledAt?: string;
   @IsOptional() @Transform(emptyToNull) @IsDateString() departedAt?: string | null;

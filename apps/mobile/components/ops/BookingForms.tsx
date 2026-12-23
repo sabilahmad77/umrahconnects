@@ -14,7 +14,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { dayField } from '@/lib/pure/dates';
 import { humanize } from '@/lib/pure/documents';
-import { bookingCancellable, bookingEditBody, bookingMoves, leftText, newBookingBody, type NewBookingDraft, newBookingTotal, packageSeatsLeft } from '@/lib/pure/operations';
+import { bookingCancellable, bookingEditBody, bookingMoves, bookingTravelers, leftText, newBookingBody, type NewBookingDraft, newBookingTotal, packageSeatsLeft } from '@/lib/pure/operations';
 import { formatMoney } from '@/lib/pure/payments';
 import { colors, fontSize, spacing } from '@/lib/theme';
 
@@ -86,7 +86,7 @@ export function BookingActions({ booking: b, onInvoice, hasInvoice }: { booking:
 }
 
 const bookingDraft = (b: any) => ({
-  departure: dayField(b.departureDate), ret: dayField(b.returnDate), notes: b.notes ?? '',
+  departure: dayField(b.departureDate), ret: dayField(b.returnDate), notes: b.notes ?? '', travelers: String(bookingTravelers(b)),
   group: (b.groupId ? { id: b.groupId } : null) as any | null, pkg: (b.package ?? null) as any | null,
 });
 
@@ -119,9 +119,10 @@ function EditBookingForm({ booking: opened, onClose }: { booking: any; onClose: 
   };
   return (
     <FormSheet title="Edit booking" cta="Save" busy={save.isPending} error={error}
-      notice={<EditNotice notice={notice} noun="booking" labels={{ ret: 'Return', pkg: 'Package' }} describe={{ group: (g) => (g ? (groupNow.data?.id === g.id ? groupNow.data.name : 'another group') : 'no group') }} />} onClose={onClose} onSubmit={() => void submit()}>
+      notice={<EditNotice notice={notice} noun="booking" labels={{ ret: 'Return', travelers: 'Number of travelers', pkg: 'Package' }} describe={{ group: (g) => (g ? (groupNow.data?.id === g.id ? groupNow.data.name : 'another group') : 'no group') }} />} onClose={onClose} onSubmit={() => void submit()}>
       <Field label="Departure (YYYY-MM-DD)" value={d.departure} onChangeText={(departure) => setD((x) => ({ ...x, departure }))} keyboardType="numbers-and-punctuation" />
       <Field label="Return (YYYY-MM-DD)" value={d.ret} onChangeText={(ret) => setD((x) => ({ ...x, ret }))} keyboardType="numbers-and-punctuation" />
+      <Field label="Number of travelers (seats held in the package)" value={d.travelers} onChangeText={(travelers) => setD((x) => ({ ...x, travelers }))} keyboardType="number-pad" />
       {canGroups ? <GroupPicker value={groupShown} onChange={(group) => setD((x) => ({ ...x, group }))} /> : null}
       {canPackages ? <RecordPicker label="Package" value={d.pkg} onChange={(pkg) => setD((x) => ({ ...x, pkg }))} items={packagesOf(packages.data)} disabled={!packages.data} empty="No packages yet" describe={describePackage} /> : null}
       <Text style={s.hint}>Changing the package does not change the total, which was fixed when the booking was made.</Text>

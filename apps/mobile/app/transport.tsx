@@ -10,7 +10,7 @@ import { ListState, num, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { countLabel, searchParam } from '@/lib/pure/lists';
 import { humanize } from '@/lib/pure/documents';
-import { seatsLeft } from '@/lib/pure/operations';
+import { routeSeatsText } from '@/lib/pure/operations';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { usePagedList, useTransportStats } from '@/hooks/use-api';
@@ -163,7 +163,7 @@ function RouteCard({ item }: { item: any }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.name}>{item.name}</Text>
-          <Text style={s.meta}>{[item.originCity, item.destCity].filter(Boolean).join(' to ') || '—'}{seatsLeft(item) === null ? '' : ` · ${countLabel(seatsLeft(item), 'seat')} left`}</Text>
+          <Text style={s.meta}>{[item.originCity, item.destCity].filter(Boolean).join(' to ') || '—'}{routeSeatsText(item) ? ` · ${routeSeatsText(item)}` : ''}</Text>
         </View>
         <StatusBadge label={item.status ? humanize(item.status) : '—'} tone={item.status === 'ACTIVE' ? 'green' : 'gray'} />
       </View>

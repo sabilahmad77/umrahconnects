@@ -50,15 +50,23 @@ export const bookingMoves = (status: unknown): readonly string[] => BOOKING_MOVE
 export const bookingCancellable = (status: unknown): boolean => !['CANCELLED', 'COMPLETED', 'REFUNDED'].includes(String(status));
 
 /** `current` is the booking being edited. Dates go only when changed: a closed booking takes notes but no new dates. */
-export function bookingEditBody(d: { departure: string; ret: string; notes: string }, current: any = {}): FormResult {
+/** People the booking is for: it holds that many package seats, also for people who are not listed yet. */
+export const bookingTravelers = (b: any): number => Math.max(b?.travelerCount ?? 1, b?.pilgrims?.length ?? 0);
+
+export function bookingEditBody(d: { departure: string; ret: string; notes: string; travelers?: string }, current: any = {}): FormResult {
   const departureDate = typedDay(d.departure);
   const returnDate = typedDay(d.ret);
   if (departureDate === null || returnDate === null) return { problem: 'Enter dates as YYYY-MM-DD.' };
   if (departureDate && returnDate && returnDate < departureDate) return { problem: 'The return date cannot be before the departure date.' };
   const was = { departure: dayField(current?.departureDate), ret: dayField(current?.returnDate) };
   if ((was.departure && !departureDate) || (was.ret && !returnDate)) return { problem: 'A date can be changed but not removed.' };
+  const travelers = d.travelers === undefined ? undefined : wholeNumber(d.travelers, 1, 1000);
+  if (d.travelers !== undefined && !travelers) return { problem: 'Enter between 1 and 1000 travelers.' };
+  const listed = current?.pilgrims?.length ?? 0;
+  if (travelers && travelers < listed) return { problem: `${countLabel(listed, 'traveler')} are listed on this booking. Remove a traveler first.` };
   return {
     body: {
+      ...(!travelers || travelers === bookingTravelers(current) ? {} : { travelerCount: travelers }),
       departureDate: departureDate === was.departure ? undefined : departureDate,
       returnDate: returnDate === was.ret ? undefined : returnDate, notes: d.notes,
     },
@@ -185,8 +193,20 @@ export const tripOpen = (status: unknown): boolean => !['COMPLETED', 'CANCELLED'
 export const vehicleUsable = (v: any): boolean => v?.isActive !== false && !['INACTIVE', 'UNDER_MAINTENANCE'].includes(v?.status);
 export const driverUsable = (d: any): boolean => d?.isActive !== false && d?.status !== 'INACTIVE';
 export const routeBookable = (r: any): boolean => ['ACTIVE', 'FULLY_BOOKED'].includes(r?.status);
-/** Seats still free on a shared route; null when it does not count seats. */
-export const seatsLeft = (r: any): number | null => (r?.totalSeats == null ? null : Math.max(0, r.totalSeats - (r.bookedSeats ?? 0)));
+/** Seats still free on a shared route. Null without a seat limit, and for a route without a departure time: that one runs again and again, with all its seats each time. */
+export const seatsLeft = (r: any): number | null => (r?.totalSeats == null || !r.departureAt ? null : Math.max(0, r.totalSeats - (r.bookedSeats ?? 0)));
+
+/** What to show about a route's seats; null when it does not count them. */
+export const routeSeatsText = (r: any): string | null =>
+  (r?.totalSeats != null && !r.departureAt ? `${countLabel(r.totalSeats, 'seat')} each departure` : leftText(seatsLeft(r), 'seat'));
+
+/** Whether an edit changes what the booking shares with the others on its departure. That can be done for all of them together. */
+export function departureChanged(d: TripDraft, trip?: any): boolean {
+  if (!trip?.routeId || !d.route || trip.status === 'IN_PROGRESS') return false;
+  const was = momentFields(trip.scheduledAt);
+  return d.vehicle?.id !== trip.vehicleId || (d.driver?.id ?? null) !== (trip.driverId ?? null) || d.route.id !== trip.routeId
+    || text(d.day) !== was.day || text(d.time) !== was.time;
+}
 
 export interface TripDraft {
   vehicle: any | null; driver: any | null; route: any | null; day: string; time: string; passengers: string;
@@ -194,7 +214,7 @@ export interface TripDraft {
 }
 
 /** `trip` is the trip being edited. One under way keeps its vehicle, driver, route, time and passengers. */
-export function tripBody(d: TripDraft, trip?: any): FormResult {
+export function tripBody(d: TripDraft, trip?: any, wholeDeparture = false): FormResult {
   const underWay = trip?.status === 'IN_PROGRESS';
   if (text(d.customerEmail) && !EMAIL.test(text(d.customerEmail))) return { problem: 'Enter a valid email address.' };
   const priceCents = centsOrZero(d.price);
@@ -210,6 +230,7 @@ export function tripBody(d: TripDraft, trip?: any): FormResult {
   const passengerCount = wholeNumber(d.passengers, 1, 500);
   if (!passengerCount) return { problem: 'Enter between 1 and 500 passengers.' };
   if (d.vehicle.capacity && passengerCount > d.vehicle.capacity) return { problem: `Vehicle ${d.vehicle.plateNumber} seats ${d.vehicle.capacity}.` };
+  if (d.route?.totalSeats != null && !d.route.departureAt && passengerCount > d.route.totalSeats) return { problem: `This route has ${countLabel(d.route.totalSeats, 'seat')} on each departure.` };
   const left = d.route ? seatsLeft(d.route) : null;
   // A trip being edited already holds its own seats on its route.
   const room = left === null ? null : left + (trip && trip.routeId === d.route.id ? trip.passengerCount ?? 0 : 0);
@@ -217,7 +238,7 @@ export function tripBody(d: TripDraft, trip?: any): FormResult {
   return {
     body: {
       ...body, vehicleId: d.vehicle.id, driverId: d.driver?.id ?? null, routeId: d.route?.id ?? null, scheduledAt, passengerCount,
-      ...(trip ? {} : { status: d.status }),
+      ...(trip ? {} : { status: d.status }), ...(wholeDeparture && departureChanged(d, trip) ? { wholeDeparture: true } : {}),
     },
   };
 }

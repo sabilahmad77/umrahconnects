@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Alert, Button, Input, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
+import { Alert, Button, Checkbox, Input, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import {
   ASSIGNMENT_INITIAL_STATUSES, BOOKABLE_ROUTE_STATUSES, CUSTOMER_TYPES, TRIP_ACTION_LABEL, fromLocalInput, toLocalInput,
@@ -31,7 +31,16 @@ export function TripStatusBadge({ status }: { status: string }) {
 
 export const vehicleUsable = (v: any) => v.isActive !== false && !['INACTIVE', 'UNDER_MAINTENANCE'].includes(v.status);
 export const driverUsable = (d: any) => d.isActive !== false && d.status !== 'INACTIVE';
-export const seatsLeft = (r: any) => (r.totalSeats == null ? null : Math.max(0, r.totalSeats - (r.bookedSeats ?? 0)));
+/** Seats still for sale. Null without a seat limit, and for a route without a departure time: that one runs again and again, with all its seats each time. */
+export const seatsLeft = (r: any) => (r.totalSeats == null || !r.departureAt ? null : Math.max(0, r.totalSeats - (r.bookedSeats ?? 0)));
+export const seatsText = (r: any) => {
+  if (r.totalSeats == null) return 'no seat limit';
+  return r.departureAt ? `${seatsLeft(r)} left` : `${r.totalSeats} on each departure`;
+};
+/** What a booking shares with the others on its departure. Changing one of these can be done for all of them together. */
+export const departureChanged = (trip: any, form: { vehicleId: string; driverId: string; routeId: string; scheduledAt: string }) =>
+  !!trip?.routeId && !!form.routeId && (form.vehicleId !== trip.vehicleId || form.driverId !== (trip.driverId ?? '')
+    || form.routeId !== trip.routeId || form.scheduledAt !== toLocalInput(trip.scheduledAt));
 
 /** The moves the server allows for this trip; cancelling asks first. */
 export function TripActions({ trip, onEdit }: { trip: any; onEdit?: () => void }) {
@@ -95,6 +104,7 @@ export function TripModal({ trip, onClose }: { trip?: any; onClose: () => void }
   });
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState('');
+  const [wholeDeparture, setWholeDeparture] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const vehicleOptions = (vehicles.data?.items ?? []).filter((v: any) => vehicleUsable(v) || v.id === trip?.vehicleId);
@@ -106,11 +116,14 @@ export function TripModal({ trip, onClose }: { trip?: any; onClose: () => void }
   // A trip being edited already holds its own seats on its route.
   const routeRoom = route ? (seatsLeft(route) == null ? null : seatsLeft(route)! + (trip?.routeId === route.id ? trip.passengerCount : 0)) : null;
 
+  const canMoveAll = !underWay && departureChanged(trip, form);
+
   const errors: Record<string, string> = {};
   if (!form.vehicleId) errors.vehicleId = 'Choose the vehicle.';
   if (!form.scheduledAt || !fromLocalInput(form.scheduledAt)) errors.scheduledAt = 'Choose the pickup date and time.';
   if (!/^\d+$/.test(form.passengerCount) || pax < 1 || pax > 500) errors.passengerCount = 'Between 1 and 500 passengers.';
   else if (vehicle && pax > vehicle.capacity) errors.passengerCount = `Vehicle ${vehicle.plateNumber} seats ${vehicle.capacity}.`;
+  else if (route && !route.departureAt && route.totalSeats != null && pax > route.totalSeats) errors.passengerCount = `This route has ${route.totalSeats} seat(s) on each departure.`;
   else if (routeRoom != null && pax > routeRoom) errors.passengerCount = `Only ${routeRoom} seat(s) left on this route.`;
   if (form.customerEmail && !EMAIL.test(form.customerEmail.trim())) errors.customerEmail = 'Enter a valid email address.';
   if (form.price && !/^\d+(\.\d{1,2})?$/.test(form.price)) errors.price = 'Enter an amount such as 150 or 150.50.';
@@ -129,6 +142,7 @@ export function TripModal({ trip, onClose }: { trip?: any; onClose: () => void }
         vehicleId: form.vehicleId, driverId: form.driverId || null, routeId: form.routeId || null,
         scheduledAt: fromLocalInput(form.scheduledAt), passengerCount: pax,
       });
+      if (canMoveAll && wholeDeparture) body.wholeDeparture = true;
     }
     try {
       if (trip) {
@@ -171,13 +185,19 @@ export function TripModal({ trip, onClose }: { trip?: any; onClose: () => void }
                 {driverOptions.map((d: any) => <option key={d.id} value={d.id}>{d.firstName} {d.lastName}{d.status === 'OFF_DUTY' ? ' (off duty)' : ''}</option>)}
               </Select>
             )}</FormField>
-            <FormField label="Route" hint={route ? (routeRoom == null ? 'Unlimited seats' : `${routeRoom} seat(s) left`) : 'Optional — shared departures sell seats on a route'}>{(p) => (
+            <FormField label="Route" hint={route ? (routeRoom == null ? `Seats: ${seatsText(route)}` : `${routeRoom} seat(s) left`) : 'Optional — shared departures sell seats on a route'}>{(p) => (
               <Select {...p} value={form.routeId} onChange={set('routeId')} disabled={underWay}>
                 <option value="">Private transfer (no route)</option>
-                {routeOptions.map((r: any) => <option key={r.id} value={r.id}>{r.name} ({r.originCity} → {r.destCity}){seatsLeft(r) != null ? ` · ${seatsLeft(r)} left` : ''}</option>)}
+                {routeOptions.map((r: any) => <option key={r.id} value={r.id}>{r.name} ({r.originCity} → {r.destCity}){r.totalSeats != null ? ` · ${seatsText(r)}` : ''}</option>)}
               </Select>
             )}</FormField>
             <FormField label="Pickup date & time *" error={err.scheduledAt}>{(p) => <Input {...p} type="datetime-local" value={form.scheduledAt} onChange={set('scheduledAt')} disabled={underWay} />}</FormField>
+            {canMoveAll && (
+              <label className="sm:col-span-2 flex items-start gap-2 rounded-lg border border-gray-200 p-3 text-sm text-gray-800">
+                <Checkbox checked={wholeDeparture} onChange={(e) => setWholeDeparture(e.target.checked)} className="mt-0.5 shrink-0" />
+                <span>Change the whole departure: every booking on this route, time and vehicle moves together. Without this, only this booking changes.</span>
+              </label>
+            )}
             <FormField label="Passengers *" error={err.passengerCount}>{(p) => <Input {...p} type="number" min={1} max={500} value={form.passengerCount} onChange={set('passengerCount')} disabled={underWay} />}</FormField>
             <FormField label="Customer type">{(p) => <Select {...p} value={form.customerType} onChange={set('customerType')}>{CUSTOMER_TYPES.map((t) => <option key={t} value={t}>{humanize(t)}</option>)}</Select>}</FormField>
             <FormField label="Customer name">{(p) => <Input {...p} value={form.customerName} onChange={set('customerName')} />}</FormField>
