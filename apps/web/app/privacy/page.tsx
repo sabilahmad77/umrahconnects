@@ -1,18 +1,20 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { PublicShell } from '@/components/public/public-chrome';
+import { COMPANY } from '@/lib/company';
 
 export const metadata = { title: 'Privacy Policy — Umrah Connect' };
 
-// Every statement here must stay true of the code (C13, Play User Data policy). The
-// [FOUNDER: …] markers are facts only the owner can supply; they are not legal advice.
+// Every statement here must stay true of the code (C13, Play User Data policy). What deletion
+// removes and keeps mirrors platform/api/src/modules/auth/account-deletion.service.ts. Nothing
+// purges kept records on a schedule, so no fixed period is promised. Not legal advice.
 type Section = { h: string; p?: string[]; list?: string[]; after?: ReactNode };
 
 const SECTIONS: Section[] = [
   {
     h: '1. Who runs Umrah Connect',
     p: [
-      'Umrah Connect is operated by [FOUNDER: legal entity name], [FOUNDER: registered address]. On Google Play the developer is listed as VentraM Tech.',
+      `Umrah Connect is a product of ${COMPANY.legalName}, ${COMPANY.address}, which operates the service. On Google Play the developer is listed as ${COMPANY.playDeveloper}.`,
       'Travel operators who use Umrah Connect decide what they record about their own travelers. For those records the operator is responsible for the data, and we process it on their behalf.',
     ],
   },
@@ -47,11 +49,11 @@ const SECTIONS: Section[] = [
     h: '5. Service providers we use',
     list: [
       'Website hosting: Vercel.',
-      'Application server and database: [FOUNDER: hosting provider and region of the API server].',
+      'Application server and database: Hostinger.',
       'File storage for uploaded documents and images: Cloudflare R2. Documents are private; each one opens through a link that expires after a few minutes.',
       'Card payments on the website: Stripe.',
       'Sign in with Google: Google.',
-      'Email delivery: [FOUNDER: email provider].',
+      'Email delivery: Hostinger.',
     ],
   },
   {
@@ -68,7 +70,7 @@ const SECTIONS: Section[] = [
     after: (
       <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
         The steps are also on the <Link href="/account/delete" className="font-medium text-brand-600 underline">account deletion page</Link>, which you can open without signing in.
-        What is kept after deletion, and for how long: [FOUNDER: records kept for legal or accounting reasons, such as invoices and payments, and the retention period].
+        That page also lists what is removed and what is kept.
         Traveler records that an operator holds about you belong to that operator; ask them to delete or correct them.
       </p>
     ),
@@ -76,7 +78,8 @@ const SECTIONS: Section[] = [
   {
     h: '8. Retention',
     p: [
-      'We keep account information while your account exists. Booking, invoice and payment records are kept as needed for accounting and legal obligations: [FOUNDER: retention periods]. Security logs are kept to protect accounts: [FOUNDER: retention period].',
+      'We keep account information while your account exists. After you delete it, booking, invoice and payment records are kept for as long as accounting and legal obligations or an open dispute require, and security logs for as long as they are needed to protect accounts and investigate misuse.',
+      `There is no fixed date on which these kept records are deleted automatically. You can ask us to review or delete what we still hold about you by emailing ${COMPANY.email}.`,
     ],
   },
   {
@@ -87,7 +90,7 @@ const SECTIONS: Section[] = [
   },
   {
     h: '10. Contact',
-    p: ['For privacy questions or requests, email [FOUNDER: privacy contact address].'],
+    p: [`For privacy questions or requests, email ${COMPANY.email}.`],
   },
 ];
 
