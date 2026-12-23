@@ -158,6 +158,15 @@ function redact(message: unknown): string {
   );
 }
 
+const MONEY_NEWS = {
+  received: { team: 'Payment received', customer: 'Your payment was received', verb: 'received', hint: '' },
+  refunded: { team: 'Refund made', customer: 'A refund was made to you', verb: 'refunded', hint: ' Your bank can take several days to show it.' },
+  'refund-failed': {
+    team: 'A refund did not go through', customer: 'A refund did not go through', verb: 'could not be paid back',
+    hint: ' Contact the seller, who can make it again.',
+  },
+} as const;
+
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
@@ -1114,7 +1123,7 @@ export class PaymentsService {
       if (claimed.count === 0) return { claimed: false, overpaid: BigInt(0) };
       const target = await this.ontoLiveBookingInvoice(tx, payment, providerName, actor);
       const { overpaidCents } = await this.reconcileTargets(tx, target, expected);
-      await this.record(tx, payment.tenantId, id, providerName, 'CAPTURED', {
+      const { id: ledgerRowId } = await this.record(tx, payment.tenantId, id, providerName, 'CAPTURED', {
         amountCents: expected,
         currency: payment.currency,
         providerRef,
@@ -1132,7 +1141,7 @@ export class PaymentsService {
           message: 'captured more than the outstanding balance; refund the difference',
         });
       }
-      return { claimed: true, overpaid: overpaidCents };
+      return { claimed: true, overpaid: overpaidCents, ledgerRowId };
     }, LOCKED_TX);
     const updated = await this.prisma.payment.findUniqueOrThrow({ where: { id } });
     if ('heldBecause' in result && result.heldBecause) {
@@ -1155,10 +1164,11 @@ export class PaymentsService {
           amountCents: Number(expected),
         },
       });
-      await this.announceRefundRequired(updated, expected, `It was paid after its record was closed.`);
+      await this.announceRefundRequired(updated, expected, 'It was paid after its record was closed.');
+      await this.announceHeldPayment(updated, expected);
       return { payment: updated, outcome: `held: captured after ${result.heldBecause}` };
     }
-    if (!result.claimed) return { payment: updated, outcome: 'already settled' };
+    if (!('ledgerRowId' in result) || !result.ledgerRowId) return { payment: updated, outcome: 'already settled' };
     if (result.overpaid > BigInt(0)) {
       this.logger.warn(
         `Payment ${id} over-collected ${result.overpaid} ${payment.currency}; refund required`,
@@ -1176,34 +1186,58 @@ export class PaymentsService {
       afterState: { status: updated.status },
       metadata: { providerRef, overpaidCents: Number(result.overpaid) },
     });
-    await this.announceCapture(updated, expected);
-    await this.receipts.email(updated, 'payment', expected);
+    // The payer is often the one asking, and still wants to hear that the money arrived.
+    await this.announceMoney('received', updated, expected, result.ledgerRowId);
     return { payment: updated, outcome: 'captured' };
   }
 
-  /** Money that arrived through a provider: the organization hears of it, and a marketplace customer gets a receipt. */
-  private async announceCapture(payment: Payment, amountCents: bigint) {
+  /**
+   * Money moved through a provider: the organization hears of it, and so does a marketplace
+   * customer, who also gets a receipt by email for the ledger row. Never throws.
+   */
+  private async announceMoney(kind: keyof typeof MONEY_NEWS, payment: Payment, amountCents: bigint, ledgerRowId: string, actorUserId?: string) {
+    if (amountCents <= BigInt(0)) return;
     try {
-      const amount = formatMoney(payment.currency, amountCents);
+      const amount = formatMoney(payment.capturedCurrency ?? payment.currency, amountCents);
+      const news = MONEY_NEWS[kind];
+      const about = { actorUserId, type: 'PAYMENT_RECEIVED' };
+      // What went wrong with a refund is for the people who can make it again.
+      if (kind === 'refund-failed') {
+        await this.notifications.notifyTeam(payment.tenantId, 'finance:payment:read', {
+          type: 'SYSTEM', title: news.team, body: `${amount} ${news.verb}. Make the refund again.`,
+          link: '/finance-payments', data: { paymentId: payment.id }, email: 'refund-failed',
+        });
+      }
       if (payment.listingBookingId) {
         const booking = await this.prisma.listingBooking.findUnique({
           where: { id: payment.listingBookingId },
           select: { id: true, listingId: true, customerUserId: true, listing: { select: { name: true } } },
         });
         if (!booking) return;
-        const about = { type: 'PAYMENT_RECEIVED', data: { listingBookingId: booking.id, paymentId: payment.id } };
-        await this.notifications.notifyTeam(payment.tenantId, 'marketplace:listing:manage', {
-          ...about, title: 'Payment received', body: `${amount} received for a booking of "${booking.listing.name}".`, link: `/marketplace/${booking.listingId}`,
-        });
+        const data = { listingBookingId: booking.id, paymentId: payment.id };
+        if (kind !== 'refund-failed') {
+          await this.notifications.notifyTeam(payment.tenantId, 'marketplace:listing:manage', {
+            ...about, title: news.team, body: `${amount} ${news.verb} for a booking of "${booking.listing.name}".`, link: `/marketplace/${booking.listingId}`, data,
+          });
+        }
+        if (!booking.customerUserId) return;
         await this.notifications.notifyUser(booking.customerUserId, {
-          ...about, title: 'Your payment was received', body: `${amount} for "${booking.listing.name}".`, link: '/my-bookings',
+          ...about, title: news.customer, body: `${amount} for "${booking.listing.name}".${news.hint}`, link: '/my-bookings', data,
         });
-      } else if (payment.invoiceId) {
+        await this.receipts.email(booking.customerUserId, ledgerRowId);
+      } else if (payment.invoiceId && kind !== 'refund-failed') {
         const invoice = await this.prisma.invoice.findUnique({ where: { id: payment.invoiceId }, select: { invoiceRef: true, createdBy: true } });
         if (!invoice) return;
         await this.notifications.notifyMember(payment.tenantId, invoice.createdBy, 'finance:payment:read', {
-          type: 'PAYMENT_RECEIVED', title: 'Payment received', body: `${amount} received for invoice ${invoice.invoiceRef}.`,
+          ...about, title: news.team, body: `${amount} ${news.verb} for invoice ${invoice.invoiceRef}.`,
           link: `/finance/invoices/${payment.invoiceId}`, data: { paymentId: payment.id },
+        });
+      } else if (payment.bookingId && kind !== 'refund-failed') {
+        const booking = await this.prisma.booking.findUnique({ where: { id: payment.bookingId }, select: { bookingRef: true, createdBy: true } });
+        if (!booking) return;
+        await this.notifications.notifyMember(payment.tenantId, booking.createdBy, 'booking:booking:update', {
+          ...about, title: news.team, body: `${amount} ${news.verb} for booking ${booking.bookingRef}.`,
+          link: `/bookings/${payment.bookingId}`, data: { paymentId: payment.id },
         });
       }
     } catch (error) {
@@ -1213,8 +1247,21 @@ export class PaymentsService {
 
   private announceRefundRequired(payment: Payment, amountCents: bigint, why: string) {
     return this.notifications.notifyTeam(payment.tenantId, 'finance:payment:read', {
-      type: 'SYSTEM', title: 'A payment must be refunded',
+      type: 'SYSTEM', title: 'A payment must be refunded', email: 'refund-required',
       body: `${formatMoney(payment.currency, amountCents)}. ${why}`, link: '/finance-payments', data: { paymentId: payment.id },
+    });
+  }
+
+  /** The customer paid a booking that was already cancelled: they should not have to discover it. */
+  private async announceHeldPayment(payment: Payment, amountCents: bigint) {
+    if (!payment.listingBookingId) return;
+    const booking = await this.prisma.listingBooking
+      .findUnique({ where: { id: payment.listingBookingId }, select: { customerUserId: true } })
+      .catch(() => null);
+    await this.notifications.notifyUser(booking?.customerUserId, {
+      type: 'PAYMENT_RECEIVED', title: 'Your payment arrived after the booking was cancelled',
+      body: `${formatMoney(payment.currency, amountCents)} is on hold and is not used for the booking. The seller was asked to refund it.`,
+      link: '/my-bookings', data: { paymentId: payment.id },
     });
   }
 
@@ -1587,7 +1634,7 @@ export class PaymentsService {
         where: { id: attemptId, status: 'PENDING' },
         data: { status: 'SENT', providerRef: res.providerRef },
       });
-      if (!taken.count) return { updated: payment, recorded: BigInt(0) };
+      if (!taken.count) return { updated: payment, recorded: BigInt(0), ledgerRowId: '' };
       const attempt = await tx.paymentTransaction.findUniqueOrThrow({ where: { id: attemptId } });
       const refunded = res.refundedCents;
       const total = BigInt(payment.refundedCents) + refunded;
@@ -1606,7 +1653,7 @@ export class PaymentsService {
       });
       // Held money never counted towards the booking or invoice, so returning it changes neither.
       if (countsTowardsTarget(payment)) await this.reconcileTargets(tx, payment, -refunded);
-      await this.record(tx, payment.tenantId, id, providerName, 'REFUNDED', {
+      const ledger = await this.record(tx, payment.tenantId, id, providerName, 'REFUNDED', {
         amountCents: refunded,
         currency: payment.capturedCurrency ?? payment.currency,
         providerRef: res.providerRef,
@@ -1615,9 +1662,9 @@ export class PaymentsService {
         actorId: attempt.actorId ?? undefined,
         payload: res.raw,
       });
-      return { updated: row, recorded: refunded };
+      return { updated: row, recorded: refunded, ledgerRowId: ledger.id, actorId: attempt.actorId ?? undefined };
     });
-    await this.receipts.email(outcome.updated, 'refund', outcome.recorded);
+    await this.announceMoney('refunded', outcome.updated, outcome.recorded, outcome.ledgerRowId, outcome.actorId);
     return outcome;
   }
 
@@ -2310,7 +2357,7 @@ export class PaymentsService {
         // Under an open dispute the money still counts, so what was returned comes off now;
         // losing the dispute later takes off only the rest.
         if (countsTowardsTarget(p)) await this.reconcileTargets(tx, p, -delta);
-        await this.record(tx, p.tenantId, p.id, providerName, 'REFUND_SYNCED', {
+        const ledger = await this.record(tx, p.tenantId, p.id, providerName, 'REFUND_SYNCED', {
           amountCents: delta,
           currency: p.capturedCurrency ?? p.currency,
           status: resolved ? PaymentStatus.REFUNDED : p.status,
@@ -2318,7 +2365,7 @@ export class PaymentsService {
             ? 'the held payment was refunded in full'
             : 'refund recorded on a held payment',
         });
-        return { row, delta, result: resolved ? 'held payment refunded' : 'refund recorded on held payment' };
+        return { row, delta, ledgerRowId: ledger.id, result: resolved ? 'held payment refunded' : 'refund recorded on held payment' };
       }
       if (!SETTLED.includes(p.status)) return 'deferred: capture not recorded';
       const row = await tx.payment.update({
@@ -2333,17 +2380,17 @@ export class PaymentsService {
         },
       });
       await this.reconcileTargets(tx, p, -delta);
-      await this.record(tx, p.tenantId, p.id, providerName, 'REFUND_SYNCED', {
+      const ledger = await this.record(tx, p.tenantId, p.id, providerName, 'REFUND_SYNCED', {
         amountCents: delta,
         currency: p.currency,
         providerRef: ev.providerRef,
         status: row.status,
         message: 'refund reported by the provider',
       });
-      return { row, delta, result: 'refund synced' };
+      return { row, delta, ledgerRowId: ledger.id, result: 'refund synced' };
     });
     if (typeof outcome === 'string') return outcome;
-    await this.receipts.email(outcome.row, 'refund', outcome.delta);
+    await this.announceMoney('refunded', outcome.row, outcome.delta, outcome.ledgerRowId);
     return outcome.result;
   }
 
@@ -2384,6 +2431,11 @@ export class PaymentsService {
       afterState: { status: PaymentStatus.DISPUTED },
       metadata: { eventId: ev.eventId },
     });
+    await this.notifications.notifyTeam(payment.tenantId, 'finance:payment:read', {
+      type: 'SYSTEM', title: 'A payer disputed a payment', email: 'dispute-opened',
+      body: `${formatMoney(payment.currency, ev.amountCents ?? payment.amountCents)} is on hold. Answer the dispute at the payment provider before its deadline.`,
+      link: '/finance-payments', data: { paymentId: payment.id },
+    });
     return before.paidAt ? 'disputed' : 'disputed (capture not recorded)';
   }
 
@@ -2414,7 +2466,7 @@ export class PaymentsService {
       return 'ignored: unknown dispute outcome';
     }
     const outcome = lost ? 'DISPUTE_LOST' : ev.disputeStatus === 'won' ? 'DISPUTE_WON' : 'DISPUTE_CLOSED';
-    return this.inMoneyLocks(payment.id, async (tx, p) => {
+    const result = await this.inMoneyLocks(payment.id, async (tx, p) => {
       const onHold = p.status === PaymentStatus.DISPUTED && p.gatewayStatus === 'DISPUTE_OPEN';
       // The closing event can overtake the opening one: a captured payment is settled from it.
       if (!onHold && !(ev.disputeRef && SETTLED.includes(p.status))) return 'ignored';
@@ -2460,6 +2512,14 @@ export class PaymentsService {
       });
       return lost ? 'dispute lost' : ev.disputeStatus === 'won' ? 'dispute won' : 'dispute closed without a chargeback';
     });
+    if (!result.startsWith('ignored')) {
+      await this.notifications.notifyTeam(payment.tenantId, 'finance:payment:read', {
+        type: 'SYSTEM', title: lost ? 'A payment dispute was lost' : 'A payment dispute was closed in your favor',
+        body: lost ? 'The disputed money went back to the payer.' : 'The money stays with your organization.',
+        link: '/finance-payments', data: { paymentId: payment.id },
+      });
+    }
+    return result;
   }
 
   /**
@@ -2528,7 +2588,7 @@ export class PaymentsService {
         },
       });
       if (countsTowardsTarget(p)) await this.reconcileTargets(tx, p, back);
-      await this.record(tx, p.tenantId, p.id, providerName, 'REFUND_FAILED', {
+      const ledger = await this.record(tx, p.tenantId, p.id, providerName, 'REFUND_FAILED', {
         amountCents: back,
         currency: p.currency,
         providerRef: refundRef,
@@ -2536,7 +2596,7 @@ export class PaymentsService {
         message: `the refund failed at the provider${ev.failureReason ? `: ${ev.failureReason}` : ''}`.slice(0, 400),
         payload: { eventId: ev.eventId, eventCreated: (ev.raw as Record<string, unknown>)?.created ?? null },
       });
-      return { before, after, status: row.status, row };
+      return { before, after, status: row.status, row, ledgerRowId: ledger.id };
     });
     if (typeof outcome === 'string') return outcome;
     await this.audit.log({
@@ -2549,7 +2609,7 @@ export class PaymentsService {
       afterState: { refundedCents: Number(outcome.after), status: outcome.status },
       metadata: { eventId: ev.eventId, refundRef, reason: 'refund failed at the provider' },
     });
-    await this.receipts.email(outcome.row, 'refund-failed', outcome.before - outcome.after);
+    await this.announceMoney('refund-failed', outcome.row, outcome.before - outcome.after, outcome.ledgerRowId);
     return 'refund reversed';
   }
 

@@ -11,6 +11,7 @@ import { Prisma, PilgrimAccountLink, PilgrimLinkStatus } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { MailService } from '../../mail/mail.service';
 import { AuditService } from '../../audit/audit.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 import { findOwned } from '../../../common/tenant-scope';
 import type { Principal } from '../../auth/principal';
 import {
@@ -72,6 +73,7 @@ export class PilgrimAccountLinksService {
     private readonly mail: MailService,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private get webUrl(): string {
@@ -377,6 +379,12 @@ export class PilgrimAccountLinksService {
       reason: dto.reason,
       accountId: link.userId ?? null,
     });
+    if (status === 'ACTIVE') {
+      await this.notifications.notifyUser(link.userId, {
+        actorUserId: actor.sub, type: 'SYSTEM', title: 'A travel organizer ended the link to your account',
+        body: `Trips arranged by ${await this.organizationName(tenantId)} no longer appear in your travel plan.`, link: '/travel-plan',
+      });
+    }
     return this.presentOne(tenantId, await this.ownedLink(tenantId, pilgrimId, link.id));
   }
 }

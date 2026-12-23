@@ -34,7 +34,7 @@ export class VisaDocumentsService {
     if (!applicationId) throw new BadRequestException('Application id is required');
     const app = await this.prisma.visaApplication.findFirst({
       where: { id: applicationId, tenantId },
-      select: { id: true, applicantName: true, applicationNumber: true, createdBy: true, status: true },
+      select: { id: true, applicationNumber: true, createdBy: true, pilgrimId: true, status: true },
     });
     if (!app) throw new NotFoundException('Visa application not found');
     return app;
@@ -407,7 +407,7 @@ export class VisaDocumentsService {
     await this.notifyOwner(
       tenantId, app.createdBy, actor,
       `Document ${before.version > 0 ? 'replaced' : 'uploaded'}: ${before.name}`,
-      `Version ${nextVersion} for ${app.applicantName ?? app.applicationNumber ?? 'the application'}`,
+      `Version ${nextVersion} for application ${app.applicationNumber ?? app.id.slice(0, 8)}`,
       `/compliance/${applicationId}`,
       { applicationId, documentId: docId, version: nextVersion },
     );
@@ -494,7 +494,7 @@ export class VisaDocumentsService {
     await this.trail(tenantId, actor, 'VISA_STATUS_CHANGE', docId, before, doc, { applicationId, decision: 'VERIFIED' });
     await this.notifyOwner(
       tenantId, app.createdBy, actor, `Document verified: ${doc.name}`,
-      app.applicantName ?? app.applicationNumber ?? '', `/compliance/${applicationId}`,
+      `Application ${app.applicationNumber ?? app.id.slice(0, 8)}`, `/compliance/${applicationId}`,
       { applicationId, documentId: docId },
     );
     return this.decorate(doc);
@@ -518,9 +518,13 @@ export class VisaDocumentsService {
     });
     await this.trail(tenantId, actor, 'VISA_STATUS_CHANGE', docId, before, doc, { applicationId, decision: 'REJECTED' });
     await this.notifyOwner(
-      tenantId, app.createdBy, actor, `Document rejected: ${doc.name}`, clean,
+      tenantId, app.createdBy, actor, `Document rejected: ${doc.name}`, `Application ${app.applicationNumber ?? app.id.slice(0, 8)}. Open it to see why.`,
       `/compliance/${applicationId}`, { applicationId, documentId: docId },
     );
+    await this.notifications.notifyLinkedTravelers(tenantId, [app.pilgrimId], {
+      actorUserId: actor?.sub, type: 'VISA_STATUS', title: 'A document for your visa needs to be replaced',
+      body: 'Contact your travel organizer to send a new one.', link: '/travel-plan', email: 'visa-update',
+    });
     return this.decorate(doc);
   }
 

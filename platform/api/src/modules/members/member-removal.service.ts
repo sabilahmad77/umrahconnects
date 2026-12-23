@@ -72,7 +72,7 @@ export class MemberRemovalService {
     const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
     await this.notifications.notifyUser(userId, {
       actorUserId: actor.sub, type: 'SYSTEM', title: `You are no longer a member of ${tenant?.name ?? 'your organization'}`,
-      body: 'Its administrator removed you. Your own account stays open as a traveler account.', link: '/dashboard',
+      body: 'Its administrator removed you. Your own account stays open as a traveler account.', link: '/travel-plan', email: 'membership-ended',
     });
     return { userId, removed: true };
   }

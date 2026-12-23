@@ -9,6 +9,7 @@ import { Prisma, TenantType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { withSystemScope } from '../../prisma/db-context';
 import { formatMoney, statusWords } from '../../common/display';
+import type { NoticeEmail } from '../notifications/notice-emails';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MediaRegistryService } from '../storage/media-registry.service';
 import { AuditService } from '../audit/audit.service';
@@ -139,6 +140,11 @@ const VENDOR_TYPE_TO_TENANT_TYPE: Record<string, string> = {
 };
 
 const insensitive = (value: string) => ({ contains: value, mode: 'insensitive' as const });
+
+/** The reference a customer can quote about a marketplace booking, which has no number of its own. */
+export const listingBookingReference = (id: string) => id.slice(0, 8).toUpperCase();
+
+const QUOTE_PARTIES = { vendor: { select: { name: true, tenantId: true } } } as const;
 
 @Injectable()
 export class MarketplaceService {
@@ -483,6 +489,7 @@ export class MarketplaceService {
       body: dto.message?.slice(0, 200),
       link: `/marketplace/${listing.id}`,
       data: { listingId: listing.id, inquiryId: inq.id },
+      email: 'inquiry-received',
     });
     return inq;
   }
@@ -526,11 +533,13 @@ export class MarketplaceService {
     });
     if (response?.trim()) {
       await this.notifications.notifyUser(inquiry.fromUserId, {
+        actorUserId,
         type: 'REQUEST_OFFER',
         title: `Reply to your inquiry about "${inquiry.listing.name}"`,
         body: response.trim().slice(0, 500),
         link: `/marketplace/${inquiry.listing.id}`,
         data: { listingId: inquiry.listing.id, inquiryId: safeId },
+        email: 'inquiry-answered',
       });
     }
     return answered;
@@ -609,9 +618,10 @@ export class MarketplaceService {
       actorUserId: customerUserId,
       type: 'BOOKING_CREATED',
       title: `New booking for "${listing.name}"`,
-      body: `${booking.customerName}, ${partySize} ${partySize === 1 ? 'person' : 'people'}, ${formatMoney(booking.currency, totalAmountCents)}. Confirm or decline it.`,
+      body: `${partySize} ${partySize === 1 ? 'person' : 'people'}, ${formatMoney(booking.currency, totalAmountCents)}. Confirm or decline it.`,
       link: `/marketplace/${listing.id}`,
       data: { listingId: listing.id, listingBookingId: booking.id },
+      email: 'booking-new',
     });
     return { ...booking, totalAmountCents: Number((booking as any).totalAmountCents) };
   }
@@ -737,7 +747,8 @@ export class MarketplaceService {
         title: data.status ? `Your booking is ${statusWords(booking.status)}` : 'Your booking dates changed',
         body: `"${existing.listing.name}"${dates ? `, ${dates}` : ''}.`,
         link: '/my-bookings',
-        data: { listingBookingId: booking.id },
+        data: { listingBookingId: booking.id, reference: listingBookingReference(booking.id) },
+        email: booking.status === 'CANCELLED' ? 'booking-cancelled' : data.status === 'CONFIRMED' ? 'booking-confirmed' : moved ? 'booking-changed' : undefined,
       });
     }
     return { ...booking, totalAmountCents: Number((booking as any).totalAmountCents) };
@@ -831,6 +842,7 @@ export class MarketplaceService {
       body: `The booking for "${booking.listing.name}" was cancelled before confirmation.`,
       link: `/marketplace/${booking.listingId}`,
       data: { listingBookingId: booking.id },
+      email: 'booking-withdrawn',
     });
     const updated = await this.prisma.listingBooking.findUniqueOrThrow({ where: { id: booking.id } });
     return { ...updated, totalAmountCents: Number(updated.totalAmountCents) };
@@ -980,10 +992,17 @@ export class MarketplaceService {
     return { ...q, offeredPriceCents: q.offeredPriceCents != null ? Number(q.offeredPriceCents) : null };
   }
 
-  async requestQuote(tenantId: string, dto: CreateQuoteDto) {
+  /** Tells the organization that has to act on the quote, or was waiting for its outcome. */
+  private announceQuote(tenantId: string | null, actorUserId: string | undefined, quoteId: string, title: string, email?: NoticeEmail) {
+    return this.notifications.notifyTeam(tenantId, 'marketplace:listing:manage', {
+      actorUserId, type: 'REQUEST_OFFER', title, link: '/marketplace?tab=quotes', data: { quoteId }, email,
+    });
+  }
+
+  async requestQuote(tenantId: string, dto: CreateQuoteDto, actorUserId?: string) {
     const listing = await this.prisma.listing.findFirst({
       where: { ...PUBLIC_LISTING, id: requireId(dto.listingId, 'Listing') },
-      select: { id: true, vendorId: true, currency: true, vendor: { select: { tenantId: true } } },
+      select: { id: true, name: true, vendorId: true, currency: true, vendor: { select: { tenantId: true } } },
     });
     if (!listing || (dto.vendorId && dto.vendorId !== listing.vendorId)) {
       throw new NotFoundException('Listing not found for this vendor');
@@ -1012,6 +1031,7 @@ export class MarketplaceService {
         currency: listing.currency,
       },
     });
+    await this.announceQuote(listing.vendor.tenantId, actorUserId, quote.id, `New quote request for "${listing.name}"`, 'quote-requested');
     return this.normalizeQuote(quote);
   }
 
@@ -1052,10 +1072,10 @@ export class MarketplaceService {
   }
 
   /** Only the quoted vendor's organization may respond, and only while the quote is open. */
-  async respondToQuote(tenantId: string, id: string, dto: RespondQuoteDto) {
+  async respondToQuote(tenantId: string, id: string, dto: RespondQuoteDto, actorUserId?: string) {
     const safeId = requireId(id, 'Quote');
     if (!tenantId) throw new NotFoundException('Quote not found');
-    const quote = await this.prisma.quote.findFirst({ where: { id: safeId, vendor: { tenantId } } });
+    const quote = await this.prisma.quote.findFirst({ where: { id: safeId, vendor: { tenantId } }, include: QUOTE_PARTIES });
     if (!quote) throw new NotFoundException('Quote not found');
     if (!['PENDING', 'OFFERED'].includes(quote.status)) {
       throw new ConflictException(`Quote is already ${quote.status.toLowerCase()}`);
@@ -1081,14 +1101,15 @@ export class MarketplaceService {
         respondedAt: new Date(),
       },
     });
+    await this.announceQuote(quote.tenantId, actorUserId, safeId, `You received a quote from ${quote.vendor.name}`, 'quote-answered');
     return this.normalizeQuote(updated);
   }
 
   /** Only the requesting organization may accept, and only an offered, unexpired quote. */
-  async acceptQuote(tenantId: string, id: string) {
+  async acceptQuote(tenantId: string, id: string, actorUserId?: string) {
     const safeId = requireId(id, 'Quote');
     if (!tenantId) throw new NotFoundException('Quote not found');
-    const quote = await this.prisma.quote.findFirst({ where: { id: safeId, tenantId } });
+    const quote = await this.prisma.quote.findFirst({ where: { id: safeId, tenantId }, include: QUOTE_PARTIES });
     if (!quote) throw new NotFoundException('Quote not found');
     if (quote.status !== 'OFFERED') throw new ConflictException('Only an offered quote can be accepted');
     if (quote.validUntil && quote.validUntil.getTime() < Date.now()) {
@@ -1099,20 +1120,23 @@ export class MarketplaceService {
       data: { status: 'ACCEPTED', acceptedAt: new Date() },
     });
     if (res.count !== 1) throw new ConflictException('Quote is no longer open');
+    await this.announceQuote(quote.vendor.tenantId, actorUserId, safeId, 'Your quote was accepted', 'quote-accepted');
     return this.normalizeQuote(await this.prisma.quote.findUniqueOrThrow({ where: { id: safeId } }));
   }
 
   /** The requesting organization declines (or withdraws) a quote that is still open. */
-  async rejectQuote(tenantId: string, id: string) {
+  async rejectQuote(tenantId: string, id: string, actorUserId?: string) {
     const safeId = requireId(id, 'Quote');
     if (!tenantId) throw new NotFoundException('Quote not found');
-    const quote = await this.prisma.quote.findFirst({ where: { id: safeId, tenantId } });
+    const quote = await this.prisma.quote.findFirst({ where: { id: safeId, tenantId }, include: QUOTE_PARTIES });
     if (!quote) throw new NotFoundException('Quote not found');
     const res = await this.prisma.quote.updateMany({
       where: { id: safeId, tenantId, status: { in: ['PENDING', 'OFFERED'] } },
       data: { status: 'REJECTED', rejectedAt: new Date() },
     });
     if (res.count !== 1) throw new ConflictException(`Quote is already ${quote.status.toLowerCase()}`);
+    const title = quote.status === 'PENDING' ? 'A quote request was withdrawn' : 'Your quote was not accepted';
+    await this.announceQuote(quote.vendor.tenantId, actorUserId, safeId, title);
     return this.normalizeQuote(await this.prisma.quote.findUniqueOrThrow({ where: { id: safeId } }));
   }
 }
