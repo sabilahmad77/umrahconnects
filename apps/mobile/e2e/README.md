@@ -1,6 +1,6 @@
 # Device tests
 
-Twenty-seven flows that use the real app on an Android emulator or an iPhone simulator, against an API on the same computer. The flows are written once, in `flows/` and `steps/`. The player in `player/` runs them with tools a Mac that builds the app already has: `adb` for Android, and the XCUITest driver in `tools/mobile-device-runner` for iPhone. Nothing has to be downloaded.
+Twenty-eight flows that use the real app on an Android emulator or an iPhone simulator, against an API on the same computer. The flows are written once, in `flows/` and `steps/`. The player in `player/` runs them with tools a Mac that builds the app already has: `adb` for Android, and the XCUITest driver in `tools/mobile-device-runner` for iPhone. Nothing has to be downloaded.
 
 The files follow the format of [Maestro](https://github.com/mobile-dev-inc/maestro) (open source, Apache 2.0, a separate program), so `--maestro` runs the same flows with it where it is installed.
 
@@ -25,7 +25,7 @@ A flow fails with "The app closed by itself" when the app stops, or stops and co
 
 1. **Prepare the device tools.** Android: start one emulator; `adb` is found through `ANDROID_HOME` or in the usual SDK folder. iPhone: start one simulator and build the driver as in `tools/mobile-device-runner/README.md`, again after every change to `Driver.swift`. The command starts the driver by itself.
 2. **Start the API** with Postgres and Redis, as in `docs/control-tower/LOCAL_TEST_GUIDE.md`. Set `THROTTLE_DISABLED=true` if sign-ins start to be refused with "too many attempts": a full run signs in about 60 times.
-3. **Check the database.** The command first runs `platform/api/prisma/scripts/seed-qa-identities.ts`, which resets the test accounts' passwords. It refuses a production or remote database, and a database named exactly `umrah_connects` unless `QA_SEED_ALLOW_DATABASE=umrah_connects` is set. It needs a `DATABASE_URL` for the same database as the API, with the owner's login, not the API's restricted one. The passwords land in `.project/local/qa-credentials.json`; never commit that file.
+3. **Check the database.** The command first runs `platform/api/prisma/scripts/seed-qa-identities.ts`, which resets the test accounts' passwords. It refuses a production or remote database, and a database named exactly `umrah_connects` unless `QA_SEED_ALLOW_DATABASE=umrah_connects` is set. It needs a `DATABASE_URL` for the same database as the API, with the owner's login, not the API's restricted one. The passwords land in `.project/local/qa-credentials.json`; never commit that file. It then runs `platform/api/prisma/scripts/link-qa-traveler.ts`, which links the first test traveler to their record at the test operator, because the flows cannot read the emailed invitation; flow 28 needs that link. With `--no-seed`, neither runs.
 4. **Install the app** on the device. The API address is fixed when the app is built: `EXPO_PUBLIC_API_URL=http://10.0.2.2:4000/api/v1` for the Android emulator, `http://localhost:4000/api/v1` for the iPhone simulator. Use a build that includes its own JavaScript, not one that waits for a development server.
 5. **iPhone simulator:** turn off Settings, General, AutoFill & Passwords, "AutoFill Passwords and Passkeys". Otherwise the "strong password" panel can cover the sign-up form. Hiding the software keyboard is not needed.
 
@@ -64,6 +64,7 @@ A fresh start on the iPhone simulator resets that simulator's whole Keychain, so
 | 25 | Two travelers connect, one follows the other; both last after a restart | social |
 | 26 | Invoice: more than is owed is refused; voiding asks first and leaves nothing outstanding | money |
 | 27 | Menus of the platform admin, finance and hotel roles; the hotel's reports | sign-in |
+| 28 | Traveler's invoice: the operator chooses which of two travelers it is for, issues it and records a part payment; that traveler reads it under My trips and can change nothing | smoke, money |
 
 Each run gives its records a new name, so runs do not disturb each other and nothing has to be cleaned up.
 

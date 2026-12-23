@@ -62,6 +62,8 @@ const credentials = process.env.QA_CREDENTIALS_PATH || join(repo, '.project/loca
 if (!args.includes('--no-seed')) {
   const seeded = run('npx', ['ts-node', '--transpile-only', 'prisma/scripts/seed-qa-identities.ts'], { cwd: api, env: { ...env, QA_CREDENTIALS_PATH: credentials } });
   if (seeded.status !== 0) stop('The test accounts were not prepared, so nothing was run.');
+  const linked = run('npx', ['ts-node', '--transpile-only', 'prisma/scripts/link-qa-traveler.ts'], { cwd: api });
+  if (linked.status !== 0) stop('The test traveler was not linked to their record, so nothing was run.');
 }
 if (!existsSync(credentials)) stop(`No test accounts at ${credentials}. Run again without --no-seed.`);
 
