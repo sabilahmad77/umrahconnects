@@ -10,16 +10,34 @@ import { plainAmount } from './numbers.ts';
 export interface ListingBookingLike {
   status?: string;
   paymentStatus?: string;
+  totalAmountCents?: number;
+  /** Received, net of refunds and lost disputes; absent from an older server. */
+  paidCents?: number;
+  refundedCents?: number;
+  /** Taken but not counted; waiting for the provider's refund. */
+  heldCents?: number;
+}
+
+/** Refunded money lowered the price, so it is not owed again. */
+const listingBookingSettled = (b: ListingBookingLike) =>
+  b.paymentStatus === 'PAID' ||
+  (b.paymentStatus === 'PARTIAL' && b.paidCents !== undefined && Number(b.paidCents) + Number(b.refundedCents ?? 0) >= Number(b.totalAmountCents ?? Infinity));
+
+/** The payment badge: "PARTIAL" would be wrong for money that is held or was given back. */
+export function listingBookingPaymentLabel(b: ListingBookingLike): string {
+  if (Number(b.heldCents ?? 0) > 0) return 'REFUND PENDING';
+  if (b.paymentStatus === 'PARTIAL' && Number(b.refundedCents ?? 0) > 0 && listingBookingSettled(b)) return 'PARTLY REFUNDED';
+  return String(b.paymentStatus);
 }
 
 /** A traveler's marketplace booking that still takes money (createCheckout's own refusals). */
 export function canPayListingBooking(b: ListingBookingLike): boolean {
-  return b.paymentStatus !== 'PAID' && !['CANCELLED', 'REFUNDED', 'COMPLETED'].includes(String(b.status));
+  return !listingBookingSettled(b) && !Number(b.heldCents ?? 0) && !['CANCELLED', 'REFUNDED', 'COMPLETED'].includes(String(b.status));
 }
 
 /** The server lets a customer cancel only a pending booking with no payment recorded or in progress. */
 export function customerMayCancel(b: ListingBookingLike): boolean {
-  return b.status === 'PENDING' && b.paymentStatus === 'UNPAID';
+  return b.status === 'PENDING' && b.paymentStatus === 'UNPAID' && !Number(b.heldCents ?? 0);
 }
 
 /** The server takes a rating only for the customer's own completed booking. */

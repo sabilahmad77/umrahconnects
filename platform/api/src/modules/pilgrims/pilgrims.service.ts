@@ -19,8 +19,10 @@ export class PilgrimsService {
   ) {}
 
   /** The organization's pilgrims a list query matches; the list and the export share it. */
-  private listWhere(tenantId: string, { search, status, tags }: QueryPilgrimDto): Prisma.PilgrimWhereInput {
-    const where: Prisma.PilgrimWhereInput = { tenantId, deletedAt: null };
+  private listWhere(tenantId: string, { search, status, tags, archived }: QueryPilgrimDto): Prisma.PilgrimWhereInput {
+    const where: Prisma.PilgrimWhereInput = archived === 'true'
+      ? { tenantId, deletedAt: { not: null }, erasedAt: null }
+      : { tenantId, deletedAt: null };
     if (search) {
       const match = { contains: search, mode: 'insensitive' as const };
       where.OR = [

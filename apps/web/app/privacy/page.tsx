@@ -27,11 +27,11 @@ const SECTIONS: Section[] = [
     h: '2. Information we collect',
     list: [
       'Account details: your name, email address, phone number, password (stored only as a hash), the organization you belong to and your role. If you sign in with Google, we receive your name, email address and profile picture from Google.',
-      'Traveler (pilgrim) records: operator staff enter these on the traveler’s behalf. They can include name, gender, date of birth, nationality, email, phone, passport number, passport expiry and issuing country, national ID number, accessibility needs, medical notes and vaccination status.',
+      'Traveler (pilgrim) records: operator staff enter these on the traveler’s behalf. They can include name (also in Arabic), gender, date of birth, nationality, email, phone, address, passport number and expiry, and notes. Notes and trip incident reports can mention health or other needs.',
       'Documents: PDF or image files uploaded for a trip or visa application, such as passport scans, photos, vaccination records, ID cards, birth and marriage certificates, proof of mahram and bank statements.',
       'Bookings, invoices and payments: what was booked, amounts, invoices, payment and refund records. Card details are entered on the payment processor’s form; we do not receive or store full card numbers.',
-      'Provider and business details: for hotels, transport companies, visa agencies and operators, business and licence details submitted for verification, and for transport companies, driver names, phone numbers and licence numbers.',
-      'Messages and community content: direct messages, posts, comments, group discussions and your public profile (headline and bio).',
+      'Provider and business details: for hotels, transport companies, visa agencies and operators, business and licence details submitted for verification, and for transport companies, driver names, phone numbers, licence numbers and ID or Iqama numbers.',
+      'Messages and community content: direct messages, posts, comments, group discussions, your public profile (such as headline, bio, city and pictures), the reports you send us and the people you block. Before a picture for a profile, post, group or listing is stored, we remove hidden details such as the place and camera it was taken with.',
       'Security logs: the IP address and browser or device description used when you sign in and when actions are recorded in our audit log, used to protect accounts and investigate misuse.',
     ],
   },
@@ -47,7 +47,8 @@ const SECTIONS: Section[] = [
       'Your organization: staff of the operator that holds a traveler record see it according to their role.',
       'Providers in your trip: booking details needed to deliver a service are shared with the hotel, transport company or visa agency involved.',
       'Travelers: a traveler who accepts an invitation from their operator sees their own booking, group and visa status, never passport, medical, payment or internal details.',
-      'Community content: posts are visible to the audience chosen when posting (everyone, verified accounts, or a chosen group of roles or followers). Direct messages are visible only to the people in the conversation. You can report posts, comments, messages and profiles, and block accounts.',
+      'Our moderators: when someone reports a post, comment, message or profile, moderators see the report and what was reported, and can remove it. You can also block accounts. Posts, comments and profile texts are checked automatically against a list of offensive words.',
+      'Community content: posts are visible to the audience chosen when posting (everyone, verified accounts, or a chosen group of roles or followers). Direct messages are visible to the people in the conversation. If one of them reports a message, our moderators see it.',
     ],
   },
   {
@@ -76,7 +77,7 @@ const SECTIONS: Section[] = [
       <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
         The steps are also on the <Link href="/account/delete" className="font-medium text-brand-600 underline">account deletion page</Link>, which you can open without signing in.
         That page also lists what is removed and what is kept.
-        Traveler records that an operator holds about you belong to that operator; ask them to delete or correct them.
+        Traveler records that an operator holds about you belong to that operator; ask them to correct them or to delete them permanently.
       </p>
     ),
   },
