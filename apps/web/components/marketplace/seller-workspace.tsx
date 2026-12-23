@@ -16,6 +16,7 @@ import {
   useMyListings,
   useMyQuotes,
   useMyVendors,
+  useUpdateVendor,
   useRespondQuote,
   useUpdateListing,
 } from '@/hooks/use-marketplace';
@@ -46,27 +47,42 @@ export const STATUS_TONE: Record<string, 'neutral' | 'success' | 'warning' | 'da
   ARCHIVED: 'danger',
 };
 
-/** A seller profile is the name travelers see on the organization's listings. */
-export function SellerProfileForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () => void }) {
+/** A seller profile is the name travelers see on the organization's listings. With `vendor` the form edits that profile. */
+export function SellerProfileForm({ vendor, onDone, onCancel }: { vendor?: any; onDone?: () => void; onCancel?: () => void }) {
   const { user } = useAuthContext();
   const create = useCreateVendor();
-  const [name, setName] = useState(user?.tenantName ?? '');
-  const [type, setType] = useState(DEFAULT_VENDOR_TYPE[user?.tenantType ?? ''] ?? 'OTHER');
-  const [city, setCity] = useState('');
-  const [email, setEmail] = useState(user?.email ?? '');
-  const [phone, setPhone] = useState('');
-  const [description, setDescription] = useState('');
+  const update = useUpdateVendor();
+  const busy = create.isPending || update.isPending;
+  const savedType = DEFAULT_VENDOR_TYPE[vendor?.type ?? ''] ?? 'OTHER';
+  const [name, setName] = useState<string>(vendor ? vendor.name : user?.tenantName ?? '');
+  const [type, setType] = useState(vendor ? savedType : DEFAULT_VENDOR_TYPE[user?.tenantType ?? ''] ?? 'OTHER');
+  const [city, setCity] = useState<string>(vendor?.city ?? '');
+  const [email, setEmail] = useState<string>(vendor ? vendor.email ?? '' : user?.email ?? '');
+  const [phone, setPhone] = useState<string>(vendor?.phone ?? '');
+  const [description, setDescription] = useState<string>(vendor?.description ?? '');
   const [error, setError] = useState('');
 
   const submit = async () => {
     setError('');
     if (!name.trim()) return setError('Enter the name travelers should see.');
+    if (vendor && !email.trim()) return setError('Enter a contact email.');
     try {
+      if (vendor) {
+        // An emptied optional field is sent as null, which clears it.
+        await update.mutateAsync({
+          id: vendor.id, name: name.trim(), email: email.trim(),
+          city: city.trim() || null, phone: phone.trim() || null, description: description.trim() || null,
+          ...(type !== savedType ? { type } : {}),
+        });
+        toast.success('Seller profile saved');
+        onDone?.();
+        return;
+      }
       await create.mutateAsync({ name: name.trim(), type, city: city.trim() || undefined, email: email.trim() || undefined, phone: phone.trim() || undefined, description: description.trim() || undefined });
       toast.success('Seller profile created');
       onDone?.();
     } catch (e) {
-      setError(apiErrorMessage(e, 'The seller profile could not be created.'));
+      setError(apiErrorMessage(e, vendor ? 'The seller profile could not be saved.' : 'The seller profile could not be created.'));
     }
   };
 
@@ -115,12 +131,12 @@ export function SellerProfileForm({ onDone, onCancel }: { onDone?: () => void; o
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex justify-end gap-2">
         {onCancel && (
-          <Button variant="secondary" onClick={onCancel} disabled={create.isPending}>
+          <Button variant="secondary" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
         )}
-        <Button type="submit" busy={create.isPending}>
-          Create seller profile
+        <Button type="submit" busy={busy}>
+          {vendor ? 'Save changes' : 'Create seller profile'}
         </Button>
       </div>
     </form>
@@ -218,6 +234,7 @@ export function SellerWorkspace({ canManage }: { canManage: boolean }) {
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [addingProfile, setAddingProfile] = useState(false);
+  const [editingProfile, setEditingProfile] = useState<any | null>(null);
   const listings = useMyListings({ status: status || undefined, search: search.trim() || undefined, page, limit: 20 }, (vendors.data?.length ?? 0) > 0);
 
   if (vendors.error) return <QueryFailure error={vendors.error} onRetry={() => vendors.refetch()} />;
@@ -246,6 +263,11 @@ export function SellerWorkspace({ canManage }: { canManage: boolean }) {
               <span key={v.id} className="inline-flex items-center gap-1.5">
                 <Building2 className="h-4 w-4 text-brand-600" aria-hidden="true" /> {v.name}
                 <Badge tone={v.verified ? 'success' : 'neutral'}>{v.verified ? 'Verified' : 'Verification pending'}</Badge>
+                {canManage && (
+                  <Button variant="quiet" className="px-2 py-1 text-xs" aria-label={`Edit seller profile ${v.name}`} onClick={() => setEditingProfile(v)}>
+                    Edit
+                  </Button>
+                )}
               </span>
             ))}
           </p>
@@ -343,6 +365,14 @@ export function SellerWorkspace({ canManage }: { canManage: boolean }) {
       )}
 
       {creating && <CreateListingModal vendors={vendors.data} onClose={() => setCreating(false)} onCreated={() => listings.refetch()} />}
+      {editingProfile && (
+        <ModalSurface title="Edit seller profile" onClose={() => setEditingProfile(null)}>
+          <div className="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl">
+            <h2 className="mb-3 text-lg font-bold text-gray-900">Edit seller profile</h2>
+            <SellerProfileForm key={editingProfile.id} vendor={editingProfile} onCancel={() => setEditingProfile(null)} onDone={() => { setEditingProfile(null); vendors.refetch(); }} />
+          </div>
+        </ModalSurface>
+      )}
       {addingProfile && (
         <ModalSurface title="Add seller profile" onClose={() => setAddingProfile(false)}>
           <div className="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl">
