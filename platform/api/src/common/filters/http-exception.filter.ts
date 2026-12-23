@@ -16,6 +16,11 @@ export interface ErrorResponse {
   };
 }
 
+/** Prisma reports a deadlock as P2034, or with the database's own code when it came from raw SQL. */
+const isDeadlock = (e: unknown) =>
+  (e instanceof Prisma.PrismaClientKnownRequestError && (e.code === 'P2034' || e.meta?.code === '40P01'))
+  || (e instanceof Prisma.PrismaClientUnknownRequestError && /deadlock detected|40P01/.test(e.message));
+
 /**
  * Converts every failure into the standard envelope. Internal details (stack
  * traces, SQL, Prisma messages) are logged server-side only; clients receive a
@@ -51,6 +56,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
       // Only the rate limiter's own message ("ThrottlerException: Too Many Requests") is replaced. A 429 a
       // service raises on purpose (e.g. VERIFICATION_COOLDOWN) keeps its message, code and retry details.
       if (exception instanceof ThrottlerException) message = 'Too many requests. Please slow down and try again shortly.';
+    } else if (isDeadlock(exception)) {
+      // The database stopped one of two changes that were waiting for each other; nothing of it was saved.
+      status = HttpStatus.CONFLICT;
+      code = 'CONFLICT';
+      message = 'Someone else was changing the same records at that moment. Nothing was saved; please try again.';
+      this.logger.warn(`[${requestId}] Deadlock on ${request.method} ${request.path}`);
     } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       ({ status, code, message } = this.fromPrisma(exception));
       if (status >= 500) this.logger.error(`[${requestId}] Prisma ${exception.code}: ${exception.message}`);

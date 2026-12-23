@@ -9,6 +9,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { useJoinGroup, useLeaveGroup, useMyGroupInvites, useMyGroups, usePublicGroups, useRespondGroupInvite } from '@/hooks/use-groups';
 import { plural } from '@/components/social/social-utils';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { calendarDate } from '@/lib/dates';
 
 /**
  * Groups from a member's point of view (travelers included): invitations to
@@ -113,7 +114,7 @@ function MyGroups() {
                 <p className="text-xs text-gray-600">
                   {g.tripType ?? 'Group'} · {plural(g._count?.posts ?? 0, 'post')} · {String(g.membership?.role ?? 'member').toLowerCase()}
                 </p>
-                {g.departureDate && <p className="mt-1 text-xs text-gray-600">Departs {new Date(g.departureDate).toLocaleDateString()}</p>}
+                {g.departureDate && <p className="mt-1 text-xs text-gray-600">Departs {calendarDate(g.departureDate)}</p>}
               </Link>
               {g.membership?.role !== 'OWNER' && (
                 <Button

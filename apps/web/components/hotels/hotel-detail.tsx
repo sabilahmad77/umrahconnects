@@ -24,6 +24,7 @@ import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { cn } from '@/lib/utils';
 import { FormField, HotelFormFields, hotelFormErrors, hotelFormFromHotel, hotelUpdatePayload, type HotelForm } from './hotel-form';
 import { BookingStatusBadge, ModalFooter, ModalHeader, sar, shortDate } from './hotel-ui';
+import { useEditVersion } from '@/hooks/use-edit-version';
 
 type TabKey = 'overview' | 'roomtypes' | 'rooms' | 'bookings' | 'allotments' | 'edit';
 const TAB_LABEL: Record<TabKey, string> = {
@@ -189,6 +190,7 @@ function RoomTypesTab({ hotelId, writable }: { hotelId: string; writable: boolea
 function RoomTypeModal({ hotelId, roomType, onClose }: { hotelId: string; roomType: any | null; onClose: () => void }) {
   const create = useCreateRoomType();
   const update = useUpdateRoomType();
+  const version = useEditVersion(roomType);
   const pending = create.isPending || update.isPending;
   const [form, setForm] = useState({
     name: roomType?.name ?? '',
@@ -218,11 +220,12 @@ function RoomTypeModal({ hotelId, roomType, onClose }: { hotelId: string; roomTy
       amenities: String(form.amenities).split(',').map((s: string) => s.trim()).filter(Boolean),
     };
     try {
-      if (roomType) await update.mutateAsync({ roomTypeId: roomType.id, ...body });
+      if (roomType) await update.mutateAsync({ roomTypeId: roomType.id, rowVersion: version.opened, ...body });
       else await create.mutateAsync({ hotelId, ...body, maxOccupancy: body.occupancy, occupancy: undefined });
       toast.success(roomType ? 'Room type saved' : 'Room type added');
       onClose();
     } catch (e) {
+      version.refused(e);
       setServerError(apiErrorMessage(e, 'The room type could not be saved.'));
     }
   };
@@ -338,6 +341,7 @@ function RoomsTab({ hotelId, writable }: { hotelId: string; writable: boolean })
 function RoomModal({ hotelId, room, roomTypes, onClose }: { hotelId: string; room: any | null; roomTypes: any[]; onClose: () => void }) {
   const create = useCreateRoom();
   const update = useUpdateRoom();
+  const version = useEditVersion(room);
   const pending = create.isPending || update.isPending;
   const [form, setForm] = useState({
     roomNumber: room?.roomNumber ?? '', roomTypeId: room?.roomTypeId ?? '', floor: room?.floor ?? '',
@@ -367,11 +371,12 @@ function RoomModal({ hotelId, room, roomTypes, onClose }: { hotelId: string; roo
     // Occupied rooms keep their status: it follows the guest on the booking.
     if (!room || room.status !== 'OCCUPIED') body.status = form.status;
     try {
-      if (room) await update.mutateAsync({ roomId: room.id, ...body });
+      if (room) await update.mutateAsync({ roomId: room.id, rowVersion: version.opened, ...body });
       else await create.mutateAsync({ hotelId, ...body, roomTypeId: body.roomTypeId || undefined, floor: body.floor || undefined });
       toast.success(room ? `Room ${body.roomNumber} saved` : `Room ${body.roomNumber} added`);
       onClose();
     } catch (e) {
+      version.refused(e);
       setServerError(apiErrorMessage(e, 'The room could not be saved.'));
     }
   };
@@ -546,6 +551,7 @@ function AllotmentsTab({ hotel }: { hotel: any }) {
 function AllotmentModal({ hotelId, allotment, onClose }: { hotelId: string; allotment: any | null; onClose: () => void }) {
   const create = useCreateAllotment();
   const update = useUpdateAllotment();
+  const version = useEditVersion(allotment);
   const { data: roomTypes = [] } = useHotelRoomTypes(hotelId);
   const pending = create.isPending || update.isPending;
   const [form, setForm] = useState({
@@ -577,11 +583,12 @@ function AllotmentModal({ hotelId, allotment, onClose }: { hotelId: string; allo
       contractPrice: form.rate ? Number(form.rate) : 0, notes: form.notes.trim() || undefined,
     };
     try {
-      if (allotment) await update.mutateAsync({ allotmentId: allotment.id, ...common });
+      if (allotment) await update.mutateAsync({ allotmentId: allotment.id, rowVersion: version.opened, ...common });
       else await create.mutateAsync({ hotelId, ...common, checkIn: form.checkIn, checkOut: form.checkOut, roomTypeId: form.roomTypeId || undefined });
       toast.success(allotment ? 'Allotment updated' : 'Allotment contracted');
       onClose();
     } catch (e) {
+      version.refused(e);
       setServerError(apiErrorMessage(e, 'The allotment could not be saved.'));
     }
   };
@@ -701,6 +708,7 @@ function AssignRoomsModal({ hotelId, allotments, onClose }: { hotelId: string; a
 function EditTab({ h, onSaved }: { h: any; onSaved: () => void }) {
   const router = useRouter();
   const update = useUpdateHotel();
+  const version = useEditVersion(h);
   const remove = useDeleteHotel();
   const [form, setForm] = useState<HotelForm>(hotelFormFromHotel(h));
   const [touched, setTouched] = useState(false);
@@ -713,10 +721,11 @@ function EditTab({ h, onSaved }: { h: any; onSaved: () => void }) {
     if (Object.keys(errors).length || update.isPending) return;
     setServerError('');
     try {
-      await update.mutateAsync({ id: h.id, ...hotelUpdatePayload(form), status: form.status });
+      version.saved(await update.mutateAsync({ id: h.id, rowVersion: version.opened, ...hotelUpdatePayload(form), status: form.status }));
       toast.success('Hotel saved');
       onSaved();
     } catch (e) {
+      version.refused(e);
       setServerError(apiErrorMessage(e, 'The hotel could not be saved.'));
     }
   };

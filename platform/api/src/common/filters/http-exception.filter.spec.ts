@@ -1,5 +1,6 @@
 import { ArgumentsHost, HttpException, HttpStatus } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
+import { Prisma } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 import { HttpExceptionFilter } from './http-exception.filter';
 
@@ -56,5 +57,21 @@ describe('HttpExceptionFilter — 429 (F5)', () => {
   it('a plain 429 without a body of its own keeps its message and the standard code', () => {
     const { body } = render(new HttpException('Slow down: 3 uploads per minute', HttpStatus.TOO_MANY_REQUESTS));
     expect(body.error).toMatchObject({ code: 'TOO_MANY_REQUESTS', message: 'Slow down: 3 uploads per minute' });
+  });
+});
+
+describe('HttpExceptionFilter: two changes that waited for each other', () => {
+  it('answers 409 and asks to try again, however the database reported it', () => {
+    const known = (code: string, meta?: Record<string, unknown>) =>
+      new Prisma.PrismaClientKnownRequestError('stopped', { code, meta, clientVersion: 'test' });
+    for (const e of [
+      known('P2034'),
+      known('P2010', { code: '40P01' }),
+      new Prisma.PrismaClientUnknownRequestError('ERROR: deadlock detected', { clientVersion: 'test' }),
+    ]) {
+      const { status, body } = render(e);
+      expect(status).toBe(409);
+      expect(body.error.message).toContain('Nothing was saved');
+    }
   });
 });
