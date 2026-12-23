@@ -10,6 +10,7 @@ import { PayActor, PaymentsService } from '../payments/payments.service';
 import { assertOwnedIfPresent, requireId } from '../../common/tenant-scope';
 import {
   adjustBookingPaid,
+  assertBookingInvoiceable,
   assertNoOpenDispute,
   bookingCreditedByInvoice,
   liveCustomerInvoiceWhere,
@@ -18,6 +19,7 @@ import {
   inPaymentLocks,
   lockBookingMoney,
   moveBookingMoneyOntoInvoice,
+  sameCurrency,
 } from '../bookings/booking-money';
 import { LineItemDto } from './dto/finance.dto';
 
@@ -164,6 +166,7 @@ export class FinanceService {
       amountCents: Number(p.amountCents ?? 0),
       ...(p.refundedCents !== undefined ? { refundedCents: Number(p.refundedCents ?? 0) } : {}),
       ...(p.chargebackCents !== undefined ? { chargebackCents: Number(p.chargebackCents ?? 0) } : {}),
+      ...(p.capturedCents != null ? { capturedCents: Number(p.capturedCents) } : {}),
       ...(p.invoice?.totalCents !== undefined
         ? { invoice: { ...p.invoice, totalCents: Number(p.invoice.totalCents) } }
         : {}),
@@ -273,6 +276,7 @@ export class FinanceService {
   async createInvoice(tenantId: string, dto: any, createdBy?: string) {
     await this.assertInvoiceParties(tenantId, dto);
     if (dto.bookingId && (dto.type ?? 'CUSTOMER') === 'CUSTOMER') {
+      await assertBookingInvoiceable(this.prisma, tenantId, dto.bookingId);
       const live = await this.prisma.invoice.findFirst({
         where: liveCustomerInvoiceWhere(tenantId, dto.bookingId),
         select: { id: true },
@@ -332,6 +336,7 @@ export class FinanceService {
     return this.normalizeInvoice(
       await this.prisma.$transaction(async (tx) => {
         await lockBookingMoney(tx, bookingId);
+        await assertBookingInvoiceable(tx, tenantId, bookingId);
         const live = await tx.invoice.findFirst({
           where: liveCustomerInvoiceWhere(tenantId, bookingId),
           select: { id: true },
@@ -353,7 +358,7 @@ export class FinanceService {
       where: { id: bookingId, tenantId },
       select: { bookingRef: true, paidAmountCents: true, currency: true },
     });
-    if (!booking || booking.currency !== currency) return inv;
+    if (!booking || !sameCurrency(booking.currency, currency)) return inv;
     await assertNoOpenDispute(tx, tenantId, bookingId);
     const paid = await moveBookingMoneyOntoInvoice(tx, {
       tenantId,
@@ -402,6 +407,7 @@ export class FinanceService {
         );
       }
       if (bills) {
+        if (bills !== current.bookingId) await assertBookingInvoiceable(tx, tenantId, bills);
         const live = await tx.invoice.findFirst({
           where: { AND: [liveCustomerInvoiceWhere(tenantId, bills), { id: { not: current.id } }] },
           select: { id: true },
@@ -693,7 +699,7 @@ export class FinanceService {
         dto.discountCents,
         dto.lineItems,
       ].some((v) => v !== undefined) ||
-      (dto.currency !== undefined && String(dto.currency).toUpperCase() !== current.currency);
+      (dto.currency !== undefined && String(dto.currency).toUpperCase() !== current.currency.toUpperCase());
     if (touchesBilling && current.status !== 'DRAFT') {
       throw new BadRequestException(
         `Amounts, line items and currency of a ${current.status} invoice cannot change. Void it and issue a new one.`,

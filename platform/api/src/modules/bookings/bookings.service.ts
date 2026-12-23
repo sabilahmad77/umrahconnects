@@ -411,7 +411,7 @@ export class BookingsService {
           issuedToName,
           issuedAt,
           dueAt,
-          currency: fresh.currency,
+          currency: fresh.currency.toUpperCase(),
           subtotalCents: BigInt(totalCents),
           taxCents: BigInt(0),
           discountCents: BigInt(0),
@@ -512,7 +512,7 @@ export class BookingsService {
         departureDate: dto.departureDate ? new Date(dto.departureDate) : undefined,
         returnDate: dto.returnDate ? new Date(dto.returnDate) : undefined,
         basePriceCents: BigInt(Math.round((dto.priceAdult ?? dto.basePriceCents ?? dto.basePrice ?? 0) * (dto.priceAdult ? 100 : 1))),
-        currency: dto.currency ?? 'SAR',
+        currency: String(dto.currency ?? 'SAR').toUpperCase(),
         maxCapacity: dto.maxCapacity ?? 40,
         includes: {},
         isPublished: false,
@@ -538,7 +538,7 @@ export class BookingsService {
     if (dto.returnDate !== undefined) data.returnDate = dto.returnDate ? new Date(dto.returnDate) : null;
     if (dto.priceAdult !== undefined) data.basePriceCents = BigInt(Math.round(Number(dto.priceAdult) * 100));
     if (dto.basePriceCents !== undefined) data.basePriceCents = BigInt(Math.round(Number(dto.basePriceCents)));
-    if (dto.currency !== undefined) data.currency = dto.currency;
+    if (dto.currency !== undefined) data.currency = String(dto.currency).toUpperCase();
     if (dto.maxCapacity !== undefined) data.maxCapacity = Number(dto.maxCapacity);
     if (dto.includes !== undefined) data.includes = dto.includes;
     if (dto.isPublished !== undefined) data.isPublished = dto.isPublished;
