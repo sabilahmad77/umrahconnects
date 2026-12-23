@@ -1,0 +1,10 @@
+# Starts the app signed out, as on a new phone.
+appId: com.umrahconnects.mobile
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible:
+      id: login-email
+    timeout: 60000

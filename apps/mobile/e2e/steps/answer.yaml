@@ -1,0 +1,25 @@
+# Presses a button of an alert. QUESTION is a pattern for its title or text, BUTTON the button. It is the
+# first one under the text (index 0 counts from the top), because a button behind the alert can have the same
+# wording. When the alert is still there, that was the one behind it, and the next one is pressed.
+appId: com.umrahconnects.mobile
+---
+- extendedWaitUntil:
+    visible: ${QUESTION}
+    timeout: 30000
+- tapOn:
+    text: ${BUTTON}
+    below:
+      text: ${QUESTION}
+    index: 0
+- waitForAnimationToEnd:
+    timeout: 2000
+- runFlow:
+    when:
+      visible: ${QUESTION}
+    commands:
+      - tapOn:
+          text: ${BUTTON}
+          below:
+            text: ${QUESTION}
+          index: 1
+          optional: true

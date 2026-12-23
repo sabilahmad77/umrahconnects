@@ -61,6 +61,22 @@ describe('HttpExceptionFilter — 429 (F5)', () => {
   });
 });
 
+describe('HttpExceptionFilter: two changes that waited for each other', () => {
+  it('answers 409 and asks to try again, however the database reported it', () => {
+    const known = (code: string, meta?: Record<string, unknown>) =>
+      new Prisma.PrismaClientKnownRequestError('stopped', { code, meta, clientVersion: 'test' });
+    for (const e of [
+      known('P2034'),
+      known('P2010', { code: '40P01' }),
+      new Prisma.PrismaClientUnknownRequestError('ERROR: deadlock detected', { clientVersion: 'test' }),
+    ]) {
+      const { status, body } = render(e);
+      expect(status).toBe(409);
+      expect(body.error.message).toContain('Nothing was saved');
+    }
+  });
+});
+
 describe('HttpExceptionFilter — database unavailable', () => {
   const known = (code: string, message = 'x') => new Prisma.PrismaClientKnownRequestError(message, { code, clientVersion: 'test' });
 

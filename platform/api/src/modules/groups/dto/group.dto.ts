@@ -4,6 +4,7 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { RawJson } from '../../../common/decorators/raw-json.decorator';
+import { EditVersion } from '../../../common/edit-version';
 import { IsSafeLink } from '../../../common/validators/safe-link';
 
 export const GROUP_VISIBILITY_VALUES = ['PRIVATE', 'UNLISTED', 'PUBLIC'];
@@ -32,6 +33,7 @@ export class CreateGroupDto extends GroupFieldsDto {
 }
 
 export class UpdateGroupDto extends GroupFieldsDto {
+  @EditVersion() rowVersion?: number;
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(200) name?: string;
   @IsOptional() @IsString() @MaxLength(20000) briefingNotes?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(200) @RawJson() itinerary?: unknown[];

@@ -10,6 +10,7 @@ import {
 } from '@/hooks/use-transport';
 import { FormField } from '@/components/hotels/hotel-form';
 import { ModalFooter, ModalHeader, humanize } from '@/components/dashboard/workflow-ui';
+import { useEditVersion } from '@/hooks/use-edit-version';
 
 /*
  * Vehicle, driver and route forms (create and edit). Validation mirrors the
@@ -33,6 +34,7 @@ type Change = React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextA
 export function VehicleFormModal({ vehicle, onClose }: { vehicle?: any; onClose: () => void }) {
   const create = useCreateVehicle();
   const update = useUpdateVehicle();
+  const version = useEditVersion(vehicle);
   const pending = create.isPending || update.isPending;
   const [form, setForm] = useState({
     plateNumber: vehicle?.plateNumber ?? '', type: vehicle?.type ?? 'BUS_LARGE', capacity: String(vehicle?.capacity ?? ''),
@@ -65,11 +67,12 @@ export function VehicleFormModal({ vehicle, onClose }: { vehicle?: any; onClose:
     };
     if (!onTrip) body.status = form.status;
     try {
-      if (vehicle) await update.mutateAsync({ id: vehicle.id, ...body });
+      if (vehicle) await update.mutateAsync({ id: vehicle.id, rowVersion: version.opened, ...body });
       else await create.mutateAsync(stripEmpty({ ...body, licensedForHajj: form.licensedForHajj, saudiLicenseNo: form.saudiLicenseNo.trim() }));
       toast.success(vehicle ? 'Vehicle saved' : 'Vehicle added');
       onClose();
     } catch (e) {
+      version.refused(e);
       setServerError(apiErrorMessage(e, 'The vehicle could not be saved.'));
     }
   };
@@ -111,6 +114,7 @@ export function VehicleFormModal({ vehicle, onClose }: { vehicle?: any; onClose:
 export function DriverFormModal({ driver, onClose }: { driver?: any; onClose: () => void }) {
   const create = useCreateDriver();
   const update = useUpdateDriver();
+  const version = useEditVersion(driver);
   const pending = create.isPending || update.isPending;
   const [form, setForm] = useState({
     firstName: driver?.firstName ?? '', lastName: driver?.lastName ?? '', phone: driver?.phone ?? '', email: driver?.email ?? '',
@@ -142,11 +146,12 @@ export function DriverFormModal({ driver, onClose }: { driver?: any; onClose: ()
     };
     if (!onTrip) body.status = form.status;
     try {
-      if (driver) await update.mutateAsync({ id: driver.id, ...body });
+      if (driver) await update.mutateAsync({ id: driver.id, rowVersion: version.opened, ...body });
       else await create.mutateAsync(stripEmpty(body));
       toast.success(driver ? 'Driver saved' : 'Driver added');
       onClose();
     } catch (e) {
+      version.refused(e);
       setServerError(apiErrorMessage(e, 'The driver could not be saved.'));
     }
   };
@@ -184,6 +189,7 @@ export function DriverFormModal({ driver, onClose }: { driver?: any; onClose: ()
 export function RouteFormModal({ route, onClose }: { route?: any; onClose: () => void }) {
   const create = useCreateRoute();
   const update = useUpdateRoute();
+  const version = useEditVersion(route);
   const pending = create.isPending || update.isPending;
   const vehicles = useVehicleList({ limit: 100 });
   const drivers = useDriverList({ limit: 100 });
@@ -235,11 +241,12 @@ export function RouteFormModal({ route, onClose }: { route?: any; onClose: () =>
     };
     if (!fullyBooked || form.status !== 'ACTIVE') body.status = form.status;
     try {
-      if (route) await update.mutateAsync({ id: route.id, ...body });
+      if (route) await update.mutateAsync({ id: route.id, rowVersion: version.opened, ...body });
       else await create.mutateAsync(stripEmpty(body));
       toast.success(route ? 'Route saved' : 'Route added');
       onClose();
     } catch (e) {
+      version.refused(e);
       setServerError(apiErrorMessage(e, 'The route could not be saved.'));
     }
   };

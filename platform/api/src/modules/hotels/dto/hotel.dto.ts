@@ -5,6 +5,7 @@ import {
 } from 'class-validator';
 import { IsSafeLink } from '../../../common/validators/safe-link';
 import { HotelContractType } from '@prisma/client';
+import { EditVersion } from '../../../common/edit-version';
 
 /*
  * Request contracts for /hotels. Every field the web client and the audit scripts send is
@@ -74,6 +75,7 @@ export class CreateHotelDto extends HotelFieldsDto {
 }
 
 export class UpdateHotelDto extends HotelFieldsDto {
+  @EditVersion() rowVersion?: number;
   @IsOptional() @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(255) name?: string;
   /** The edit form sends 0 when the rating is cleared. */
   @IsOptional() @IsInt() @Min(0) @Max(5) starRating?: number | null;
@@ -105,6 +107,7 @@ export class CreateRoomTypeDto extends RoomTypeFieldsDto {
 }
 
 export class UpdateRoomTypeDto extends RoomTypeFieldsDto {
+  @EditVersion() rowVersion?: number;
   @IsOptional() @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(100) name?: string;
   @IsOptional() @IsInt() @Min(1) @Max(20) occupancy?: number;
 }
@@ -136,6 +139,7 @@ export class CreateRoomDto extends RoomFieldsDto {
 }
 
 export class UpdateRoomDto extends RoomFieldsDto {
+  @EditVersion() rowVersion?: number;
   @IsOptional() @Transform(toTrimmedStr) @IsString() @IsNotEmpty() @MaxLength(40) roomNumber?: string;
   /** null / '' detaches the room from its type. */
   @IsOptional() @Transform(emptyToNull) @IsUUID() roomTypeId?: string | null;
@@ -167,6 +171,7 @@ export class CreateHotelBookingDto extends HotelBookingFieldsDto {
 }
 
 export class UpdateHotelBookingDto extends HotelBookingFieldsDto {
+  @EditVersion() rowVersion?: number;
   @IsOptional() @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(200) guestName?: string;
   @IsOptional() @IsDateString() checkIn?: string;
   @IsOptional() @IsDateString() checkOut?: string;
@@ -190,6 +195,7 @@ export class CreateAllotmentDto {
 
 /** Adjusts a contract. Dates are fixed once rooms are assigned against them; bookedRooms is server-owned. */
 export class UpdateAllotmentDto {
+  @EditVersion() rowVersion?: number;
   @IsOptional() @Transform(upper) @IsIn(Object.values(HotelContractType)) contractType?: HotelContractType;
   @IsOptional() @IsInt() @Min(1) @Max(100_000) totalRooms?: number;
   @IsOptional() @IsInt() @Min(0) @Max(100_000) overbookBuffer?: number;

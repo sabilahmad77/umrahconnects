@@ -1,0 +1,57 @@
+appId: com.umrahconnects.mobile
+name: Create a visa application and a service request, and move the request on
+tags:
+  - records
+env:
+  SUBJECT: "E2E request ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_ADMIN_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_ADMIN_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-visa-compliance"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- extendedWaitUntil:
+    visible:
+      id: visa-pilgrim
+    timeout: 30000
+- tapOn:
+    id: visa-pilgrim
+    index: 0
+- tapOn:
+    id: sheet-submit
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Visa application created"
+      BUTTON: "OK"
+- tapOn:
+    id: tab-requests
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-subject"
+      TEXT: "${SUBJECT}"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${SUBJECT}"
+- scrollUntilVisible:
+    element: "Move to in progress"
+    timeout: 30000
+- tapOn: Move to in progress
+- extendedWaitUntil:
+    visible: "In progress"
+    timeout: 30000
