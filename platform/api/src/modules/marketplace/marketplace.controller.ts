@@ -124,15 +124,23 @@ export class MarketplaceController {
     return { success: true, data: await this.marketplaceService.listInquiries({ tenantId }) };
   }
 
+  @Get('inquiries/mine')
+  @RequirePermissions('marketplace:listing:read')
+  @ApiOperation({ summary: 'Inquiries I sent, with the seller’s reply' })
+  async listSentInquiries(@CurrentUser() user: Principal) {
+    return { success: true, data: await this.marketplaceService.listSentInquiries(user.sub) };
+  }
+
   @Put('inquiries/:id')
   @RequirePermissions('marketplace:listing:manage')
   @ApiOperation({ summary: 'Respond to an inquiry' })
   async respondInquiry(
     @TenantId() tenantId: string,
+    @CurrentUser() user: Principal,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: RespondInquiryDto,
   ) {
-    const data = await this.marketplaceService.respondInquiry(tenantId, id, body.response, body.status);
+    const data = await this.marketplaceService.respondInquiry(tenantId, user.sub, id, body.response, body.status);
     return { success: true, data };
   }
 

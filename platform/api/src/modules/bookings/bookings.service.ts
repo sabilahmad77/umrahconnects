@@ -479,20 +479,23 @@ export class BookingsService {
 
   // ── Packages ──────────────────────────────────────────────────────────────────
 
-  async findPackages(tenantId: string, query: any = {}) {
-    const { type, page = 1, limit = 20 } = query;
-    const skip = (+page - 1) * +limit;
-    const where: any = { tenantId, deletedAt: null };
-    if (type) where.tripType = type;
+  /** One page when `page` or `limit` is asked for, otherwise every package: the website's pickers have no paging. */
+  async findPackages(tenantId: string, query: { page?: number; limit?: number } = {}) {
+    const where = { tenantId, deletedAt: null };
+    const paged = query.page !== undefined || query.limit !== undefined;
+    const page = query.page ?? 1;
+    const take = paged ? query.limit ?? 20 : undefined;
     const [items, total] = await Promise.all([
-      this.prisma.package.findMany({ where, skip, take: +limit, orderBy: { createdAt: 'desc' }, include: { _count: { select: { bookings: true } } } }),
+      this.prisma.package.findMany({
+        where,
+        skip: take ? (page - 1) * take : undefined,
+        take,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        include: { _count: { select: { bookings: true } } },
+      }),
       this.prisma.package.count({ where }),
     ]);
-    return { items: items.map(i => this.normalizeBigInt(i)), total, page: +page, limit: +limit, totalPages: Math.ceil(total / +limit) };
-  }
-
-  findAllPackages(tenantId: string) {
-    return this.findPackages(tenantId);
+    return { items: items.map((i) => this.normalizeBigInt(i)), total, page, limit: take ?? total, totalPages: take ? Math.ceil(total / take) : 1 };
   }
 
   async findPackage(tenantId: string, id: string) {

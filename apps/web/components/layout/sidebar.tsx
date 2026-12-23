@@ -194,9 +194,9 @@ export function Sidebar({ mobile = false }: { mobile?: boolean }) {
         aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
         aria-expanded={!collapsed}
         onClick={() => setCollapsed(!collapsed)}
-        className="absolute -right-5 top-[72px] z-20 flex h-11 w-11 items-center justify-center rounded-full border border-sandstone bg-white p-0 shadow-sm transition-colors hover:bg-gray-50"
+        className="absolute -end-5 top-[72px] z-20 flex h-11 w-11 items-center justify-center rounded-full border border-sandstone bg-white p-0 shadow-sm transition-colors hover:bg-gray-50"
       >
-        {collapsed ? <ChevronRight className="h-3 w-3 text-brand-500" /> : <ChevronLeft className="h-3 w-3 text-brand-500" />}
+        {collapsed ? <ChevronRight className="h-3 w-3 text-brand-500 rtl:rotate-180" /> : <ChevronLeft className="h-3 w-3 text-brand-500 rtl:rotate-180" />}
       </Button>
       )}
     </aside>

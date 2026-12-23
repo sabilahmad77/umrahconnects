@@ -67,11 +67,14 @@ export function PackagesView() {
                 {p.maxCapacity && <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5" /> up to {p.maxCapacity}</span>}
               </div>
               <p className="font-heading font-bold text-brand-600 mt-3">{fmt(p.basePriceCents, p.currency)}<span className="text-xs text-gray-600 font-normal"> / adult</span></p>
-              {canManage && (
-                <Button variant="secondary" type="button" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)} className="mt-3 px-3 py-1.5 text-xs">
-                  <Pencil aria-hidden="true" className="h-3.5 w-3.5" /> Edit
-                </Button>
-              )}
+              <div className="mt-2 flex items-center justify-between">
+                <span className="text-xs font-semibold text-gray-600">{p.isPublished ? 'Published' : 'Not published'}</span>
+                {canManage && (
+                  <Button variant="quiet" type="button" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)} className="px-2 py-1 text-xs font-semibold text-brand-700">
+                    <Pencil aria-hidden="true" className="h-3.5 w-3.5" /> Edit
+                  </Button>
+                )}
+              </div>
             </div>
           ))}
         </div>
