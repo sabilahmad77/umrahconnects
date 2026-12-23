@@ -45,11 +45,12 @@ Branch `closure/claude-experience`, 2026-11-05. App `com.umrahconnects.mobile` 0
 
 ## Changed after the runs above (2026-12-23), not yet run on a device or simulator
 
-Checked by type check, lint, 117 unit tests and release JavaScript bundles for both platforms. "Browser" means the app's web export in Chromium against a local API.
+Checked by type check, lint, 118 unit tests and release JavaScript bundles for both platforms. "Browser" means the app's web export in Chromium against a local API.
 
 | Check | Result so far | Look for on a device |
 |---|---|---|
-| Social "Following" and "Groups" | Browser: follow, following feed, accept an invitation, join. Unfollow, decline and leave NOT RUN | All of them, plus a full group |
+| Social "Following" and "Groups" | Browser: following feed, follow and unfollow, accept and decline an invitation, join. Leave NOT RUN | All of them, plus a full group |
+| Report in a conversation | Browser: a message and a person, both stored by the API | Same |
 | Sign-in refusals | Browser: a locked account shows its reason after the right password; a wrong password never does | Same |
 | Google sign-in | Hidden on iOS (`GOOGLE_HIDDEN` in `lib/google.ts`), hint to set a password by email | Hint on iPhone, button unchanged on Android |
 | Keyboard | NOT RUN | Every form, the comment box and the message box stay above the keyboard; Android sheets especially |

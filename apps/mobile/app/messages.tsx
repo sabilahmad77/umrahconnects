@@ -30,7 +30,7 @@ function MessagesScreen() {
 
   if (activeId) {
     const conv = items.find((c) => c.id === activeId);
-    return <Thread conversationId={activeId} title={conversationName(conv)} onBack={() => setActiveId(null)} />;
+    return <Thread conversationId={activeId} title={conversationName(conv)} other={conv?.other} onBack={() => setActiveId(null)} />;
   }
 
   return (
@@ -69,7 +69,9 @@ function MessagesScreen() {
   );
 }
 
-function Thread({ conversationId, title, onBack }: { conversationId: string; title: string; onBack: () => void }) {
+function Thread({ conversationId, title, other, onBack }: {
+  conversationId: string; title: string; other?: { userId?: string; displayName?: string } | null; onBack: () => void;
+}) {
   const msgs = useMessages(conversationId);
   const send = useSendMessage();
   const barInset = useBarInset();
@@ -92,7 +94,16 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
 
   return (
     <ChatScreen>
-      <GreenHeader title={title} onBack={onBack} />
+      <GreenHeader
+        title={title}
+        onBack={onBack}
+        right={other?.userId ? (
+          <Pressable onPress={() => setModTarget({ type: 'user', id: other.userId!, name: other.displayName, item: other })} hitSlop={8}
+            accessibilityRole="button" accessibilityLabel={`Report or block ${other.displayName ?? 'this person'}`}>
+            <MoreHorizontal color={colors.white} size={22} />
+          </Pressable>
+        ) : undefined}
+      />
       <FlatList
         ref={listRef}
         style={{ flex: 1 }}
@@ -105,15 +116,18 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
           const mine = item.isMine === true;
           return (
             <View style={[s.bubbleWrap, mine && { alignItems: 'flex-end' }]}>
-              {/* Long-press someone else's message to report it or block them. */}
-              <Pressable
-                disabled={mine || !item.id}
-                onLongPress={() => setModTarget({ type: 'message', id: String(item.id), name: item.sender?.displayName, item })}
-                accessibilityHint={mine ? undefined : 'Long press to report or block'}
-                style={[s.bubble, mine ? s.bubbleMine : s.bubbleTheirs]}>
+              <View style={[s.bubble, mine ? s.bubbleMine : s.bubbleTheirs]}>
                 <Text style={[s.bubbleTxt, mine && { color: colors.white }]}>{item.body ?? item.content}</Text>
-              </Pressable>
-              <Text style={s.bubbleTime}>{item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</Text>
+              </View>
+              <View style={s.bubbleFoot}>
+                <Text style={s.bubbleTime}>{item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</Text>
+                {mine || !item.id ? null : (
+                  <Pressable onPress={() => setModTarget({ type: 'message', id: String(item.id), name: item.sender?.displayName, item })} hitSlop={10}
+                    accessibilityRole="button" accessibilityLabel="Report this message">
+                    <Text style={s.report}>Report</Text>
+                  </Pressable>
+                )}
+              </View>
             </View>
           );
         }}
@@ -196,7 +210,9 @@ const s = StyleSheet.create({
   bubbleMine: { backgroundColor: colors.brand500, borderBottomRightRadius: 4 },
   bubbleTheirs: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray100, borderBottomLeftRadius: 4 },
   bubbleTxt: { fontSize: fontSize.sm, color: colors.gray800, fontFamily: font.body, lineHeight: 20 },
-  bubbleTime: { fontSize: 10, color: colors.gray400, fontFamily: font.body, marginTop: 2, marginHorizontal: 4 },
+  bubbleFoot: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 2, marginHorizontal: 4 },
+  bubbleTime: { fontSize: 10, color: colors.gray400, fontFamily: font.body },
+  report: { fontSize: 11, color: colors.gray500, fontFamily: font.bodySemi },
 
   composer: { flexDirection: 'row', gap: 8, padding: spacing.sm, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.gray100 },
   input: { flex: 1, backgroundColor: colors.gray100, borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: 11, fontSize: fontSize.sm, fontFamily: font.body, color: colors.gray900 },
