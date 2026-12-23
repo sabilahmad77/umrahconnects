@@ -10,7 +10,6 @@ import {
 import { Alert, Badge, Button, Input, LoadingState, ModalSurface, QueryFailure, UnavailablePage, Select, Textarea } from '@/components/ui/system';
 import { tablistKeys } from '@/components/ui/tablist';
 import { apiErrorMessage } from '@/lib/api-error';
-import { bookingTransitions } from '@/lib/booking-transitions';
 import { bookingEstimateCents } from '@/lib/booking-estimate';
 import { cn } from '@/lib/utils';
 import { useAuthContext } from '@/components/providers/auth-provider';
@@ -25,9 +24,9 @@ import {
   useRequestQuote,
   useRespondInquiry,
   useUpdateListing,
-  useUpdateMarketplaceBooking,
 } from '@/hooks/use-marketplace';
 import { ListingMedia } from './listing-visual';
+import { BookingsTable } from './bookings-received';
 import { ListingForm } from './listing-form';
 import { ListingStatusActions, STATUS_TONE } from './seller-workspace';
 import { categoryLabel, formatMoney, isDirectlyBookable, isTakenDown, listingPriceLabel, PRICING_MODEL_LABEL, sellerLabel, STATUS_LABEL } from './listing-rules';
@@ -406,71 +405,9 @@ function InquiriesTab({ listingId, canManage }: { listingId: string; canManage: 
 
 function BookingsTab({ listingId, canManage }: { listingId: string; canManage: boolean }) {
   const { data = [], isLoading, error, refetch } = useListingBookings(listingId);
-  const update = useUpdateMarketplaceBooking();
   if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
   if (isLoading) return <LoadingState label="Loading bookings…" />;
-  if (!data.length) return <p className="rounded-xl border border-gray-200 bg-white py-10 text-center text-sm text-gray-600">No bookings yet.</p>;
-  return (
-    <div role="region" aria-label="Bookings on this listing" tabIndex={0} className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
-      <table className="w-full text-sm">
-        <thead className="border-b border-gray-200 text-xs text-gray-600">
-          <tr>
-            <th className="p-3 text-left">Customer</th>
-            <th className="p-3 text-left">Dates</th>
-            <th className="p-3 text-left">Party</th>
-            <th className="p-3 text-left">Total</th>
-            <th className="p-3 text-left">Status</th>
-            <th className="p-3 text-left">Payment</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-50">
-          {data.map((b: any) => {
-            const next = bookingTransitions(b.status);
-            return (
-              <tr key={b.id}>
-                <td className="p-3">
-                  <p className="font-medium text-gray-900">{b.customerName}</p>
-                  <p className="text-xs text-gray-600">{b.customerEmail ?? b.customerPhone ?? ''}</p>
-                </td>
-                <td className="p-3 text-xs text-gray-600">
-                  {b.startDate ? new Date(b.startDate).toLocaleDateString() : '—'}
-                  {b.endDate ? ` → ${new Date(b.endDate).toLocaleDateString()}` : ''}
-                </td>
-                <td className="p-3">{b.partySize}</td>
-                <td className="p-3 font-medium">{formatMoney(b.totalAmountCents, b.currency)}</td>
-                <td className="p-3">
-                  {canManage && next.length > 0 ? (
-                    // Only the transitions the server accepts from this state (PAID/REFUNDED come from payments).
-                    <Select
-                      aria-label={`Status of the booking for ${b.customerName}`}
-                      value={b.status}
-                      disabled={update.isPending}
-                      onChange={async (e) => {
-                        try {
-                          await update.mutateAsync({ id: b.id, status: e.target.value });
-                          toast.success('Booking updated');
-                        } catch (err) {
-                          toast.error(apiErrorMessage(err, 'The booking could not be updated.'));
-                        }
-                      }}
-                      className="py-1 text-xs"
-                    >
-                      {[b.status, ...next].map((s: string) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </Select>
-                  ) : (
-                    <span className="text-xs font-medium text-gray-700">{b.status}</span>
-                  )}
-                </td>
-                <td className="p-3 text-xs font-medium text-gray-700">{b.paymentStatus}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <BookingsTable label="Bookings on this listing" bookings={data} canManage={canManage} />;
 }
 
 function ListingQuotesTab({ listingId }: { listingId: string }) {

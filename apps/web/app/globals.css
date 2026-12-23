@@ -136,6 +136,10 @@
   button:disabled { cursor: not-allowed; }
   input, textarea, select { min-width: 0; }
   h1, h2, h3, p { overflow-wrap: break-word; }
+  /* Long emails and references stay inside their own column. */
+  dd { overflow-wrap: anywhere; }
+  /* A row of tabs scrolls or wraps on a phone; names never shrink over each other. */
+  [role='tablist'] > [role='tab'] { flex-shrink: 0; white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   }
