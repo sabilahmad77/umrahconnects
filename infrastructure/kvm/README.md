@@ -193,6 +193,18 @@ to the deploy that follows.) Prepare the host (§1), `docker compose … up -d u
 dump **and** its `.sha256` from `OFFSITE_REMOTE/daily/` (`rclone copy`), `scripts/pg-restore.sh <dump> verify`, then
 `scripts/pg-restore.sh <dump> replace`, then `scripts/deploy.sh <sha>`.
 
+**Bring in data from the version before migrations** (commit `f71a6de` and older, which used `prisma db push`). Only if
+a database of that version turns up; none is known. Take the dump with
+`pg_dump --format=custom --no-owner --no-privileges`, record it with `sha256sum <file> > <file>.sha256`, then on the new
+server, before its first deployment:
+1. `docker compose --env-file .env.production up -d --wait uc-postgres`, then `scripts/pg-restore.sh <dump> replace`.
+2. `scripts/deploy.sh <sha>`. It builds the release, sees that there is no migration history, and stops.
+3. Record the starting point as already there:
+   `API_IMAGE=umrah-connect-api:<sha12> docker compose --env-file .env.production run --rm uc-migrate ./node_modules/.bin/prisma migrate resolve --applied 20260917000000_baseline`.
+4. The same `scripts/deploy.sh <sha>` again. It takes a backup and runs every later migration.
+
+Rehearsed with the live version's own tables and sample data: every row of every table was kept.
+
 **Replace the live database** (data damage): `scripts/pg-restore.sh <dump> replace` asks for the database name, takes
 a local safety backup, stops `uc-api`, creates the runtime roles if missing, restores with `--exit-on-error`,
 re-applies the API's runtime login and grants (`runtime-role.sql`), restarts `uc-api`. Everything written after the
