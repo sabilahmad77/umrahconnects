@@ -6,6 +6,7 @@ import { Select, Input, Textarea , Button , QueryFailure, UnavailablePage } from
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { RouteLink } from '@/components/layout/route-link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft, Loader2, AlertCircle, Save, Edit3, Trash2, Plus, X,
@@ -240,9 +241,8 @@ function BookingsTab({ p, refetch }: { p: any; refetch: () => void }) {
           <ul className="divide-y divide-gray-50">
             {p.bookings.map((linked: any) => {
               const booking = bookings.find((b: any) => b.id === linked.id) ?? linked;
-              return (
-                <li key={linked.id} className="p-4">
-                  <Link href={`/bookings/${linked.id}`} className="flex items-center justify-between hover:text-brand-600">
+              const summary = (
+                <>
                     <div>
                       <p className="text-sm font-medium text-gray-900">{booking.bookingRef ?? linked.id.slice(0, 8)}</p>
                       <p className="text-xs text-gray-600">{booking.package?.name ?? '—'} · {booking.status ?? ''}</p>
@@ -250,7 +250,13 @@ function BookingsTab({ p, refetch }: { p: any; refetch: () => void }) {
                     {booking.totalAmountCents != null && (
                       <p className="text-sm font-bold text-gray-900">{booking.currency} {(Number(booking.totalAmountCents) / 100).toLocaleString()}</p>
                     )}
-                  </Link>
+                </>
+              );
+              return (
+                <li key={linked.id} className="p-4">
+                  <RouteLink href={`/bookings/${linked.id}`} className="flex items-center justify-between hover:text-brand-600" fallback={<div className="flex items-center justify-between">{summary}</div>}>
+                    {summary}
+                  </RouteLink>
                 </li>
               );
             })}

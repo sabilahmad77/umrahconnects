@@ -7,7 +7,7 @@ import { apiClient } from '@/lib/api';
  * Traveler ↔ pilgrim links (P06, DECISIONS.md D-022).
  *
  * Organization side: /pilgrims/:id/account-links (crm:pilgrim:read / update).
- * Traveler side: /travelers/me/* — the caller's own links and status-only trips.
+ * Traveler side: /travelers/me/* — the caller's own links and status-only trips (invoices: use-traveler-invoices.ts).
  * The invitation token is only ever sent in a request body.
  */
 
@@ -63,6 +63,8 @@ export interface InvitationPreview {
 
 const linksKey = (pilgrimId: string) => ['pilgrims', pilgrimId, 'account-links'] as const;
 const TRIPS_KEY = ['travelers', 'me', 'trips'] as const;
+/** Trips and invoices: both follow the link. */
+const MINE_KEY = ['travelers', 'me'] as const;
 
 // ── Organization side ─────────────────────────────────────────────────────
 
@@ -122,7 +124,7 @@ export function useAnswerInvitation() {
   return useMutation({
     mutationFn: async ({ action, token }: { action: 'accept' | 'decline'; token: string }) =>
       (await apiClient.post(`/travelers/me/links/${action}`, { token })).data.data,
-    onSettled: () => qc.invalidateQueries({ queryKey: TRIPS_KEY }),
+    onSettled: () => qc.invalidateQueries({ queryKey: MINE_KEY }),
   });
 }
 
@@ -130,6 +132,6 @@ export function useUnlinkTrip() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (linkId: string) => (await apiClient.delete(`/travelers/me/links/${linkId}`)).data.data,
-    onSettled: () => qc.invalidateQueries({ queryKey: TRIPS_KEY }),
+    onSettled: () => qc.invalidateQueries({ queryKey: MINE_KEY }),
   });
 }

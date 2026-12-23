@@ -161,6 +161,14 @@ export function otherCurrencyLines(others?: CurrencyTotals[] | null): string[] {
 export const invoiceStatus = (invoice: { status?: string | null; isOverdue?: boolean }): string =>
   invoice.isOverdue ? 'OVERDUE' : (invoice.status ?? '');
 
+/** An invoice's state in the traveler's words, as on the website. */
+export function travelerInvoiceStatus(inv: { status?: string | null; isOverdue?: boolean }): { label: string; tone: 'red' | 'green' | 'yellow' } {
+  if (inv.isOverdue) return { label: 'Overdue', tone: 'red' };
+  if (inv.status === 'PAID') return { label: 'Paid', tone: 'green' };
+  if (inv.status === 'PARTIALLY_PAID') return { label: 'Partly paid', tone: 'yellow' };
+  return { label: 'To pay', tone: 'yellow' };
+}
+
 /** A positive amount in major units, as minor units; null when it is not one. */
 export function toCents(input: string): number | null {
   const text = plainAmount(input);

@@ -74,7 +74,7 @@ export function buildInvitationMail({ organizationName, link, expiresAt }: Invit
       text:
         `Assalamu alaikum,\n\n` +
         `${organizationName} manages your trip on Umrah Connect and has invited you to link your ` +
-        `traveler account, so you can follow your booking, group and visa status yourself.\n\n` +
+        `traveler account, so you can follow your booking, group and visa status and see the invoices issued to you.\n\n` +
         `Open this link and sign in with the Umrah Connect account that uses this email address, or create one first. ` +
         `The address must be verified on your account. The link works once and expires on ${formatInZone(expiresAt, 'en', null)}:\n` +
         `${link}\n\n` +
@@ -88,7 +88,7 @@ export function buildInvitationMail({ organizationName, link, expiresAt }: Invit
       text:
         `السلام عليكم،\n\n` +
         `تدير ${organizationName} رحلتك على Umrah Connect، وتدعوك إلى ربط حسابك كمسافر ` +
-        `لتتابع بنفسك حالة الحجز والمجموعة والتأشيرة.\n\n` +
+        `لتتابع بنفسك حالة الحجز والمجموعة والتأشيرة، وتطّلع على الفواتير الصادرة لك.\n\n` +
         `افتح هذا الرابط وسجّل الدخول بحساب Umrah Connect المرتبط بعنوان البريد هذا، أو أنشئ حسابًا أولًا. ` +
         `يجب أن يكون العنوان مؤكدًا في حسابك. يُستخدم الرابط مرة واحدة وينتهي في ${formatInZone(expiresAt, 'ar', null)}:\n` +
         `${link}\n\n` +

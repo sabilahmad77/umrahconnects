@@ -53,6 +53,16 @@ export interface PilgrimDocument {
   createdAt: string;
 }
 
+/** Reads the traveler's documents as they are now, and shows them. */
+export function useReadPilgrimDocuments(pilgrimId: string) {
+  const qc = useQueryClient();
+  return async (): Promise<PilgrimDocument[] | undefined> => {
+    const { data } = await apiClient.get(`/pilgrims/${pilgrimId}`);
+    qc.setQueryData(['pilgrims', pilgrimId, 'detail'], data.data);
+    return data.data?.documents;
+  };
+}
+
 export function useUploadPilgrimDocument() {
   const qc = useQueryClient();
   return useMutation({

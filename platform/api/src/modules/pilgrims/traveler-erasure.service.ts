@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { BookingStatus, Prisma, VisaRequestStatus, VisaStatus } from '@prisma/client';
+import { NEXT_VERSION } from '../../common/edit-version';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import type { Principal } from '../auth/principal';
@@ -161,7 +162,7 @@ export class TravelerErasureService {
         data: {
           applicantName: ERASED_APPLICANT, applicantPassport: null, applicantNationality: null,
           externalRef: null, regulatorData: Prisma.DbNull, rejectionCode: null, rejectionReason: null,
-          riskScore: null, notes: null, documents: [], timeline: withoutDetails(c.timeline),
+          riskScore: null, notes: null, documents: [], timeline: withoutDetails(c.timeline), ...NEXT_VERSION,
         },
       });
     }

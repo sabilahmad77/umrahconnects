@@ -34,6 +34,9 @@ import { currentDbContext } from '../../prisma/db-context';
  *  4. The same key with a DIFFERENT body is a 409: the client has reused a key
  *     for a different request, which no answer can be right for.
  *
+ * An edit (PUT) may carry the header too: when its answer was lost, the repeat gets that answer
+ * instead of being refused because the first try already moved the record to a new version.
+ *
  * A request without the header is untouched — this adds a guarantee, it does not
  * change any existing behaviour. Charges are deliberately out of scope: payments
  * carry their own, older idempotency (Payment.idempotencyKey) which also reaches
@@ -161,7 +164,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
 
   /** The key this request should be settled under, or nothing (leave it alone). */
   private usableKey(request: Request & { user?: { sub?: string } }): string | null {
-    if (request.method !== 'POST') return null;
+    if (request.method !== 'POST' && request.method !== 'PUT') return null;
     const header = request.headers['idempotency-key'];
     const key = (Array.isArray(header) ? header[0] : header)?.trim();
     if (!key) return null;

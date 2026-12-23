@@ -135,6 +135,7 @@ function RootNavigator() {
           <Stack.Screen name="listing/[id]" options={{ title: 'Service' }} />
           <Stack.Screen name="my-bookings" options={{ title: 'My bookings' }} />
           <Stack.Screen name="my-trips" options={{ title: 'My trips' }} />
+          <Stack.Screen name="my-invoice/[id]" options={{ title: 'Invoice' }} />
           <Stack.Screen name="visa/[id]" options={{ title: 'Visa application' }} />
           <Stack.Screen name="visa-documents" options={{ title: 'Documents' }} />
           <Stack.Screen name="visa-request/[id]" options={{ title: 'Service request' }} />

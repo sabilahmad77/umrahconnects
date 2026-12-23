@@ -4,6 +4,7 @@ import { Card, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { PayOnWebsite } from '@/components/PayOnWebsite';
 import { InvoiceActions } from '@/components/ops/InvoiceForms';
+import { InvoiceTraveler } from '@/components/ops/InvoiceTraveler';
 import { useInvoice } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
@@ -71,6 +72,8 @@ function InvoiceDetail() {
                 ) : <Text style={s.meta}>Taking a card payment on this invoice needs the payment permission. Ask your finance team.</Text>}
               </Card>
             ) : inv.status === 'DRAFT' ? <Text style={s.meta}>This invoice is a draft. It takes payments once it is issued.</Text> : null}
+
+            <InvoiceTraveler invoice={inv} />
 
             {lines.length > 0 ? (
               <Card>

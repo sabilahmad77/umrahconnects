@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { RouteLink } from '@/components/layout/route-link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
@@ -590,24 +591,24 @@ function AssignmentsTab({
           requests workflow.
         </p>
         <div className="flex flex-wrap gap-2 pt-2">
-          <Link
+          <RouteLink
             href="/requests"
             className="bg-brand-50 text-brand-700 hover:bg-brand-100 rounded-lg px-3 py-1.5 text-xs"
           >
             Marketplace requests →
-          </Link>
-          <Link
+          </RouteLink>
+          <RouteLink
             href="/transport/assignments"
             className="inline-flex items-center gap-1 rounded-lg bg-purple-50 px-3 py-1.5 text-xs text-purple-700 hover:bg-purple-100"
           >
             <Bus aria-hidden="true" className="h-3 w-3" /> Transport assignments
-          </Link>
-          <Link
+          </RouteLink>
+          <RouteLink
             href="/compliance"
             className="inline-flex items-center gap-1 rounded-lg bg-green-50 px-3 py-1.5 text-xs text-green-800 hover:bg-green-100"
           >
             <FileCheck2 aria-hidden="true" className="h-3 w-3" /> Visa workflow
-          </Link>
+          </RouteLink>
         </div>
       </div>
     </div>

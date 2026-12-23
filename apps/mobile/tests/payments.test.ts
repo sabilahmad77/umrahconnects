@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bookingHasBalance, budgetText, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, draftInvoiceBody, formatMoney, listingBookingPaymentLabel, lineTotalCents, mayRateSeller, invoiceBalanceCents, outstandingCents,
-  providerBookingMoves, sellerLabel, sellerScore, toCents, webPages, invoiceStatus, otherCurrencyLines,
+  providerBookingMoves, sellerLabel, sellerScore, toCents, webPages, invoiceStatus, otherCurrencyLines, travelerInvoiceStatus,
 } from '../lib/pure/payments.ts';
 
 test('a marketplace booking is payable until it is paid or closed (createCheckout refusals)', () => {
@@ -143,4 +143,10 @@ test('a void or cancelled invoice owes nothing', () => {
   assert.equal(invoiceBalanceCents({ status: 'VOID', totalCents: 15050, paidCents: 0 }), 0);
   assert.equal(invoiceBalanceCents({ status: 'CANCELLED', totalCents: 15050, paidCents: 0 }), 0);
   assert.equal(invoiceBalanceCents({ status: 'SENT', totalCents: 15050, paidCents: 50 }), 15000);
+});
+
+test('a traveler reads what an invoice asks of them, not the internal status', () => {
+  const label = (status: string, isOverdue = false) => travelerInvoiceStatus({ status, isOverdue }).label;
+  assert.deepEqual(['ISSUED', 'SENT', 'PARTIALLY_PAID', 'PAID'].map((st) => label(st)), ['To pay', 'To pay', 'Partly paid', 'Paid']);
+  assert.equal(label('PARTIALLY_PAID', true), 'Overdue');
 });

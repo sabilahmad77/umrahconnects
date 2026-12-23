@@ -19,6 +19,8 @@ import { EmailVerificationNotice } from './email-verification';
 import { Sidebar } from './sidebar';
 import { Header } from './header';
 import { AreaLinks } from './area-links';
+import { KeepTypedText } from './keep-typed-text';
+import { SignInAgain } from './sign-in-again';
 
 const NavigationContext = createContext({ openNavigation: () => {} });
 export const useWorkspaceNavigation = () => useContext(NavigationContext);
@@ -127,6 +129,8 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   return (
     <NavigationContext.Provider value={{ openNavigation: () => setNavigationOpen(true) }}>
       <CapabilitySync />
+      <KeepTypedText />
+      <SignInAgain user={user} />
       <div className="workspace-shell flex h-dvh min-h-0 overflow-hidden bg-[#F4F6F3]">
         <a href="#workspace-main" className="skip-link">
           Skip to content

@@ -8,9 +8,9 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { FormField } from '@/components/hotels/hotel-form';
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { useCapabilities } from '@/hooks/use-capabilities';
-import { useRemovePilgrimDocument, useUploadPilgrimDocument, type PilgrimDocument } from '@/hooks/use-pilgrims';
-import { apiErrorMessage } from '@/lib/api-error';
-import { DOCUMENT_ACCEPT, documentFileProblem, openTravelerDocument } from '@/lib/private-documents';
+import { useReadPilgrimDocuments, useRemovePilgrimDocument, useUploadPilgrimDocument, type PilgrimDocument } from '@/hooks/use-pilgrims';
+import { apiErrorMessage, writeOutcomeUnknown } from '@/lib/api-error';
+import { DOCUMENT_ACCEPT, documentFileProblem, openTravelerDocument, travelerUploadLanded } from '@/lib/private-documents';
 import { humanizeStatus } from '@/lib/statuses';
 
 // Mirrors DocumentType in platform/api/src/modules/pilgrims/dto/add-document.dto.ts.
@@ -28,6 +28,7 @@ export function TravelerDocuments({ pilgrimId, documents }: { pilgrimId: string;
   const { ready, can } = useCapabilities();
   const canEdit = can('crm:pilgrim:update');
   const upload = useUploadPilgrimDocument();
+  const readDocuments = useReadPilgrimDocuments(pilgrimId);
   const remove = useRemovePilgrimDocument();
   const { ask, dialog } = useConfirm();
   const [type, setType] = useState('PASSPORT');
@@ -43,11 +44,18 @@ export function TravelerDocuments({ pilgrimId, documents }: { pilgrimId: string;
 
   const send = async (id: string, body: { file: File; type: string; expiresAt?: string; replacesId?: string }) => {
     setProgress({ id, percent: 0 });
+    const before = documents;
     try {
       await upload.mutateAsync({ pilgrimId, ...body, onProgress: (percent) => setProgress({ id, percent }) });
       toast.success(body.replacesId ? 'Document replaced' : 'Document uploaded');
       return true;
     } catch (e) {
+      // The connection can drop after the server stored the file: look before it is sent again.
+      const now = writeOutcomeUnknown(e) ? await readDocuments().catch(() => undefined) : undefined;
+      if (travelerUploadLanded(before, now, { name: body.file.name, type: body.type, replacesId: body.replacesId })) {
+        toast.success('The server did receive the file, so it is saved.');
+        return true;
+      }
       toast.error(apiErrorMessage(e, 'The document could not be uploaded. Try again.'));
       return false;
     } finally {

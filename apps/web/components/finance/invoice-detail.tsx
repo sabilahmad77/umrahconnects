@@ -1,7 +1,7 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import Link from 'next/link';
+import { useState } from 'react';
+import { RouteLink } from '@/components/layout/route-link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
@@ -18,9 +18,11 @@ import {
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
 import { invoiceWriteProblem } from '@/lib/money-errors';
+import { apiErrorCode } from '@/lib/account-deletion';
 import { humanize } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
+import { useRecordForm } from '@/hooks/use-edit-version';
 import {
   useDeleteInvoice,
   useInvoice,
@@ -43,6 +45,7 @@ import { PaymentGatewayPanel } from './payment-gateway-panel';
 import { RefundDialog, isGatewayPayment, isHeldForRefund, PaymentDifferences, refundableCents } from './refund-dialog';
 import { amountProblem, centsToInput, formatAmount, parseMajorToCents } from './money';
 import { PrintableInvoice, formatAddress, invoiceDay, printInvoice } from './invoice-document';
+import { InvoiceTravelerCard } from './invoice-traveler-card';
 import { tablistKeys } from '@/components/ui/tablist';
 import { momentDateTime, saudiToday } from '@/lib/dates';
 
@@ -232,7 +235,7 @@ export function InvoiceDetail({ id }: { id: string }) {
           ))}
       </div>
 
-      {tab === 'overview' && <Overview inv={inv} />}
+      {tab === 'overview' && <Overview inv={inv} canEdit={canEdit} seesBookings={can('booking:booking:read')} />}
       {tab === 'payments' && <PaymentsTab inv={inv} refetch={() => void refetch()} />}
       {tab === 'edit' && canEdit && <EditTab inv={inv} refetch={() => void refetch()} />}
       {confirm && <ConfirmDialog spec={confirm} onClose={() => setConfirm(null)} />}
@@ -268,7 +271,7 @@ export function invoiceOutstandingCents(inv: { status?: string; totalCents?: num
   return isClosedInvoice(inv) ? 0 : Math.max(0, Number(inv.totalCents ?? 0) - Number(inv.paidCents ?? 0));
 }
 
-function Overview({ inv }: { inv: any }) {
+function Overview({ inv, canEdit, seesBookings }: { inv: any; canEdit: boolean; seesBookings: boolean }) {
   const currency = inv.currency ?? 'SAR';
   const totalCents = Number(inv.totalCents ?? 0);
   const paidCents = Number(inv.paidCents ?? 0);
@@ -371,16 +374,18 @@ function Overview({ inv }: { inv: any }) {
             <Building2 aria-hidden="true" className="h-3.5 w-3.5" /> Booking
           </p>
           {inv.bookingId ? (
-            <Link
+            <RouteLink
               href={`/bookings/${inv.bookingId}`}
+              fallback={<p className="text-xs text-gray-600">Linked to a booking</p>}
               className="text-brand-600 text-xs hover:underline"
             >
               Open the linked booking →
-            </Link>
+            </RouteLink>
           ) : (
             <p className="text-xs text-gray-600">No booking linked</p>
           )}
         </div>
+        {inv.type === 'CUSTOMER' && seesBookings && (inv.bookingId || inv.pilgrimId) && <InvoiceTravelerCard inv={inv} canEdit={canEdit} />}
         <div className="rounded-xl border border-gray-200 bg-white p-5">
           <p className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-gray-600">
             <Calendar aria-hidden="true" className="h-3.5 w-3.5" /> Key dates
@@ -541,8 +546,6 @@ function RecordPaymentForm({
   const [reference, setReference] = useState('');
   const [paidOn, setPaidOn] = useState(() => saudiToday());
   const [error, setError] = useState<string | null>(null);
-  // One key per recording: a double click or a retried request is recorded once.
-  const key = useRef<string>(crypto.randomUUID());
   const open =
     ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(String(inv.status)) &&
     outstandingCents > 0;
@@ -563,17 +566,18 @@ function RecordPaymentForm({
         method,
         referenceNumber: reference.trim() || undefined,
         paidAt: new Date(`${paidOn}T12:00:00`).toISOString(),
-        idempotencyKey: key.current,
+        expectedPaidCents: Number(inv.paidCents ?? 0),
       });
       toast.success(
         saved?.idempotentReplay ? 'This payment was already recorded' : 'Payment recorded',
       );
-      key.current = crypto.randomUUID();
       setAmount('');
       setReference('');
       onRecorded();
     } catch (e) {
       setError(apiErrorMessage(e, 'The payment could not be recorded.'));
+      // Somebody else recorded one meanwhile: show it above what is typed here.
+      if (apiErrorCode(e) === 'INVOICE_PAID_AMOUNT_CHANGED') onRecorded();
     }
   };
 
@@ -669,6 +673,15 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
+const invoiceForm = (inv: any) => ({
+  issuedToName: inv.issuedToName ?? '',
+  email: inv.issuedToEmail ?? '',
+  subtotal: centsToInput(Number(inv.subtotalCents ?? 0)),
+  tax: centsToInput(Number(inv.taxCents ?? 0)),
+  dueDate: inv.dueAt ? String(inv.dueAt).slice(0, 10) : '',
+  notes: inv.notes ?? '',
+});
+
 /**
  * What an editor may change. While DRAFT the billed amounts can still be
  * corrected; once issued they are fixed (void and issue a new invoice), so only
@@ -678,14 +691,7 @@ function EditTab({ inv, refetch }: { inv: any; refetch: () => void }) {
   const update = useUpdateInvoice();
   const draft = inv.status === 'DRAFT';
   const closed = ['PAID', 'VOID', 'CANCELLED'].includes(String(inv.status));
-  const [form, setForm] = useState({
-    issuedToName: inv.issuedToName ?? '',
-    email: inv.issuedToEmail ?? '',
-    subtotal: centsToInput(Number(inv.subtotalCents ?? 0)),
-    tax: centsToInput(Number(inv.taxCents ?? 0)),
-    dueDate: inv.dueAt ? String(inv.dueAt).slice(0, 10) : '',
-    notes: inv.notes ?? '',
-  });
+  const { form, setForm, version, saved } = useRecordForm(inv, invoiceForm);
   const [error, setError] = useState<string | null>(null);
   const set =
     (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -696,6 +702,7 @@ function EditTab({ inv, refetch }: { inv: any; refetch: () => void }) {
     if (update.isPending) return;
     const body: Record<string, unknown> = {
       id: inv.id,
+      rowVersion: version.opened,
       notes: form.notes,
       dueDate: form.dueDate || null,
     };
@@ -717,10 +724,11 @@ function EditTab({ inv, refetch }: { inv: any; refetch: () => void }) {
     }
     setError(null);
     try {
-      await update.mutateAsync(body as any);
+      saved(await update.mutateAsync(body as any));
       toast.success('Invoice saved');
       refetch();
     } catch (e) {
+      version.refused(e);
       setError(invoiceWriteProblem(e, 'The invoice could not be saved.'));
     }
   };

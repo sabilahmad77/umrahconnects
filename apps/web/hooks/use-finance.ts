@@ -17,6 +17,23 @@ export function useInvoice(id?: string) {
 }
 
 // ── Update invoice fields (customer, dates, notes; amounts while DRAFT) ──
+export interface InvoiceTraveler {
+  traveler: { id: string; name: string } | null;
+  /** Chosen by the organization, or simply the booking's only traveler. */
+  chosen: boolean;
+  linked: boolean;
+  visible: boolean;
+  choices: { id: string; name: string }[];
+}
+
+/** Which traveler sees the invoice in their own account (finance:invoice:read with booking:booking:read). */
+export function useInvoiceTraveler(id: string) {
+  return useQuery({
+    queryKey: ['finance', 'invoices', id, 'traveler'],
+    queryFn: async () => (await apiClient.get(`/finance/invoices/${id}/traveler`)).data.data as InvoiceTraveler,
+  });
+}
+
 export function useUpdateInvoice() {
   const qc = useQueryClient();
   return useMutation({
@@ -53,9 +70,8 @@ export function useInvoiceTransition() {
 }
 
 /**
- * Record a manual payment (cash, bank transfer, card terminal…). Amount in
- * major units; the idempotency key makes a repeated submit return the first
- * recording instead of a second payment.
+ * Record a manual payment (cash, bank transfer, card terminal…). The API client adds the
+ * key that makes a repeated submit return the first recording instead of a second payment.
  */
 export function useRecordPayment() {
   const qc = useQueryClient();
@@ -70,7 +86,8 @@ export function useRecordPayment() {
       method: string;
       referenceNumber?: string;
       paidAt?: string;
-      idempotencyKey: string;
+      /** What the page shows as paid: the server refuses the payment once that has changed. */
+      expectedPaidCents: number;
     }) => {
       const { data } = await apiClient.post(`/finance/invoices/${id}/payments`, body);
       return data.data;

@@ -1,6 +1,7 @@
 import { assertRefundBalanceUnchanged, assertRefundProtected } from '../payments/refund-balance';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Invoice, Prisma } from '@prisma/client';
+import { assertVersion, atVersion, changedMeanwhile, NEXT_VERSION } from '../../common/edit-version';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { formatMoney } from '../../common/display';
@@ -26,6 +27,8 @@ import { byCurrencyOrder, totalsByCurrency } from '../../common/currency';
 import { saudiToday } from '../../common/dates';
 import { CUSTOMER_INVOICE, invoiceTotals, isOverdueInvoice, overdueInvoice } from './invoice-totals';
 import { LineItemDto } from './dto/finance.dto';
+import { displayName } from '../pilgrims/account-links/link-rules';
+import { isShownInvoice, soleTraveler } from '../travelers/invoice-access';
 
 /** Gateways driven by the payments module — refunds/edits must go through it. */
 const PROVIDER_GATEWAYS = new Set(['sandbox', 'stripe']);
@@ -111,7 +114,7 @@ export class FinanceService {
             throw new ConflictException('This invoice changed meanwhile. Refresh and try again.');
           }
         },
-        apply: (tx) => tx.invoice.update({ where: { id: current.id }, data }),
+        apply: (tx) => tx.invoice.update({ where: { id: current.id }, data: { ...data, ...NEXT_VERSION } }),
       },
     );
   }
@@ -119,11 +122,13 @@ export class FinanceService {
   /**
    * Write an invoice that must still be as it was read: money or another person may have
    * moved it since, and an unconditional write would put its old status back over that.
+   * `version` is the one an edit form was opened with, when it says.
    */
   private async updateUnchanged(
     db: Pick<Tx, 'invoice'>,
     current: { id: string; tenantId: string; status: string; paidCents: number | bigint },
     data: Prisma.InvoiceUncheckedUpdateManyInput,
+    version?: number,
   ) {
     const { count } = await db.invoice.updateMany({
       where: {
@@ -131,9 +136,11 @@ export class FinanceService {
         tenantId: current.tenantId,
         status: current.status as any,
         paidCents: BigInt(current.paidCents),
+        ...atVersion(version),
       },
-      data,
+      data: { ...data, ...NEXT_VERSION },
     });
+    if (!count && version != null) throw changedMeanwhile('invoice');
     if (!count) throw new ConflictException('This invoice changed meanwhile. Refresh and try again.');
     return db.invoice.findUniqueOrThrow({ where: { id: current.id } });
   }
@@ -239,6 +246,40 @@ export class FinanceService {
       select: { name: true, nameAr: true, licenseNumber: true, email: true, phone: true, website: true, country: true },
     });
     return { ...this.normalizeInvoice(inv), issuer };
+  }
+
+  /** Which traveler sees this invoice in their own account (the rule is in invoice-access.ts), and the booking's travelers to choose from. */
+  async invoiceTraveler(tenantId: string, id: string) {
+    const inv = await this.prisma.invoice.findFirst({
+      where: { id, tenantId },
+      select: { type: true, status: true, bookingId: true, pilgrimId: true },
+    });
+    if (!inv) throw new NotFoundException('Invoice not found');
+    const booking = inv.bookingId
+      ? await this.prisma.booking.findFirst({
+          where: { id: inv.bookingId, tenantId },
+          select: { travelerCount: true, subAgentId: true, pilgrims: { select: { pilgrimId: true }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }] } },
+        })
+      : null;
+    const listed = booking?.pilgrims.map((p) => p.pilgrimId) ?? [];
+    const travelerId = inv.pilgrimId ?? (booking ? soleTraveler(booking) : null);
+    const people = await this.prisma.pilgrim.findMany({
+      where: { tenantId, deletedAt: null, id: { in: inv.pilgrimId ? [...listed, inv.pilgrimId] : listed } },
+      select: { id: true, firstNameEn: true, lastNameEn: true },
+    });
+    const choices = people
+      .sort((a, b) => listed.indexOf(a.id) - listed.indexOf(b.id))
+      .map((p) => ({ id: p.id, name: displayName(p.firstNameEn, p.lastNameEn) }));
+    const traveler = choices.find((c) => c.id === travelerId) ?? null;
+    const linked = !!traveler && (await this.prisma.pilgrimAccountLink.count({ where: { tenantId, pilgrimId: traveler.id, status: 'ACTIVE' } })) > 0;
+    return {
+      traveler,
+      /** Chosen by the organization, or simply the booking's only traveler. */
+      chosen: !!inv.pilgrimId,
+      linked,
+      visible: linked && isShownInvoice(inv),
+      choices: inv.type === 'CUSTOMER' ? choices : [],
+    };
   }
 
   /**
@@ -404,6 +445,7 @@ export class FinanceService {
     data: Prisma.InvoiceUncheckedUpdateManyInput,
     next: { bookingId: string | null; type: string },
     actor?: PayActor,
+    version?: number,
   ) {
     const bills = next.type === 'CUSTOMER' && !FinanceService.closes(current.status) ? next.bookingId : null;
     return this.prisma.$transaction(async (tx) => {
@@ -428,7 +470,7 @@ export class FinanceService {
         });
         if (live) throw FinanceService.liveInvoiceConflict(live.id);
       }
-      const updated = await this.updateUnchanged(tx, current, data);
+      const updated = await this.updateUnchanged(tx, current, data, version);
       return bills ? this.takeBookingMoney(tx, updated, bills, actor?.sub) : updated;
     }, LOCKED_TX);
   }
@@ -474,7 +516,8 @@ export class FinanceService {
    * Record a manual payment (cash, bank transfer, card terminal…). Only issued
    * invoices take money; the amount is capped at the outstanding balance, read
    * under a row lock so two recordings cannot both fit the same balance. A
-   * replayed idempotency key returns the first recording.
+   * replayed idempotency key returns the first recording. `expectedPaidCents` refuses
+   * the same payment entered from two open pages, which each have a key of their own.
    */
   async recordPayment(tenantId: string, invoiceId: string, dto: any, actorUserId?: string) {
     await this.findOne(tenantId, invoiceId);
@@ -511,6 +554,12 @@ export class FinanceService {
       const inv = await tx.invoice.findFirstOrThrow({ where: { id: invoiceId, tenantId } });
       if (inv.bookingId !== (owner?.bookingId ?? null)) {
         throw new ConflictException('This invoice changed meanwhile. Refresh and try again.');
+      }
+      if (dto.expectedPaidCents !== undefined && BigInt(dto.expectedPaidCents) !== BigInt(inv.paidCents ?? 0)) {
+        throw new ConflictException({
+          code: 'INVOICE_PAID_AMOUNT_CHANGED',
+          message: 'The paid amount of this invoice changed after you opened it, so this payment was not recorded. Check the payments on the invoice before you record it.',
+        });
       }
       const creditedBookingId = await bookingCreditedByInvoice(tx, inv);
       if (inv.status === 'DRAFT') {
@@ -620,6 +669,7 @@ export class FinanceService {
   // ── Invoice edit / status / delete ─────────────────────────────────────
   async updateInvoice(tenantId: string, id: string, dto: any, actor?: PayActor) {
     const current = await this.findOne(tenantId, id);
+    assertVersion(current, dto.rowVersion, 'invoice');
     await this.assertInvoiceParties(tenantId, {
       bookingId: dto.bookingId,
       pilgrimId: dto.pilgrimId,
@@ -719,8 +769,8 @@ export class FinanceService {
         (next.type !== current.type || (data.currency ?? current.currency) !== current.currency));
     return this.normalizeInvoice(
       relinked
-        ? await this.relinkInvoice(tenantId, current, data, next, actor)
-        : await this.updateUnchanged(this.prisma, current, data),
+        ? await this.relinkInvoice(tenantId, current, data, next, actor, dto.rowVersion)
+        : await this.updateUnchanged(this.prisma, current, data, dto.rowVersion),
     );
   }
 

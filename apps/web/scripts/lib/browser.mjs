@@ -225,6 +225,12 @@ export async function mailedLink(offset, to, pattern, timeout = 20_000) {
   return null;
 }
 
+/** Chrome from CHROME_PATH, or the one installed on a Mac. */
+export function launch() {
+  const mac = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  return loadPlaywright().chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || (fs.existsSync(mac) ? mac : undefined) });
+}
+
 /** Runs the groups named on the command line (default: all), writes the report and ends the process. */
 export async function runSections(name, sections) {
   const wanted = process.argv.slice(2);
@@ -237,9 +243,7 @@ export async function runSections(name, sections) {
     console.error('CRAWL_PASSWORD is required.');
     process.exit(2);
   }
-  const { chromium } = loadPlaywright();
-  const mac = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || (fs.existsSync(mac) ? mac : undefined) });
+  const browser = await launch();
   try {
     for (const [key, run] of Object.entries(sections)) {
       if (wanted.length && !wanted.includes(key)) continue;
