@@ -8,6 +8,7 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { ASSIGNMENT_STATUSES, useAssignments } from '@/hooks/use-transport';
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { dateTime, humanize } from '@/components/dashboard/workflow-ui';
+import { pickupPoint } from '@/lib/export-rows';
 import { cn } from '@/lib/utils';
 import { TripActions, TripModal, TripStatusBadge } from './trip-shared';
 
@@ -79,11 +80,15 @@ export function AssignmentsList() {
                   <tr key={a.id} className="align-top">
                     <td className="p-3 text-xs text-gray-700 whitespace-nowrap">
                       {dateTime(a.scheduledAt)}
+                      {pickupPoint(a) && <p className="max-w-[14rem] whitespace-normal text-gray-900">{pickupPoint(a)}</p>}
                       {a.customerName && <p className="text-gray-600">{a.customerName}</p>}
                     </td>
                     <td className="p-3">{a.route ? <Link href={`/transport/routes/${a.route.id}`} className="text-brand-700 hover:underline">{a.route.name}</Link> : <span className="text-xs text-gray-600">Private transfer</span>}</td>
                     <td className="p-3">{a.vehicle ? <Link href={`/transport/vehicles/${a.vehicle.id}`} className="text-brand-700 hover:underline font-medium">{a.vehicle.plateNumber}</Link> : '—'}</td>
-                    <td className="p-3">{a.driver ? <Link href={`/transport/drivers/${a.driver.id}`} className="text-brand-700 hover:underline">{a.driver.firstName} {a.driver.lastName}</Link> : <span className="text-xs text-orange-800">No driver</span>}</td>
+                    <td className="p-3">
+                      {a.driver ? <Link href={`/transport/drivers/${a.driver.id}`} className="text-brand-700 hover:underline">{a.driver.firstName} {a.driver.lastName}</Link> : <span className="text-xs text-orange-800">No driver</span>}
+                      {a.driver?.phone && <a href={`tel:${a.driver.phone.replace(/[^+\d]/g, '')}`} className="block whitespace-nowrap text-xs text-gray-700 hover:underline">{a.driver.phone}</a>}
+                    </td>
                     <td className="p-3">{a.passengerCount}</td>
                     <td className="p-3"><TripStatusBadge status={a.status} /></td>
                     {canManage && <td className="p-3"><TripActions trip={a} onEdit={() => setEditing(a)} /></td>}

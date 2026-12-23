@@ -67,6 +67,33 @@ describe('large lists: paging, latest messages, trending and dashboard totals', 
     expect((await send(w.hotelB, 'get', `/hotels/bookings?search=${tag}`)).meta.total).toBe(0);
   });
 
+  it('any traveler can be found by full name or by id, however many there are', async () => {
+    const tag = uniq();
+    const add = (n: number, firstNameEn: string, lastNameEn: string) => ({
+      tenantId: w.opA.tenantId, firstNameEn, lastNameEn, passportNumber: `P${tag}${n}`, createdAt: day(-n),
+    });
+    await ctx.prisma.pilgrim.createMany({ data: [
+      ...Array.from({ length: 101 }, (_, n) => add(n, `Guest${tag}`, `Number ${n}`)),
+      add(200, 'Aisha', `Khan ${tag}`), add(201, 'Aisha', `Noor ${tag}`), add(202, '100%', `Khan ${tag}`),
+    ] });
+    const found = async (q: string, who = w.opA) => (await get(who, `/pilgrims?limit=100&${q}`)) as { items: any[]; total: number };
+    const names = (list: { items: any[] }) => list.items.map((p) => `${p.firstNameEn} ${p.lastNameEn}`).sort();
+
+    // The newest hundred do not hold her; her full name does, in either order.
+    expect(names(await found(`search=${tag}`))).not.toContain(`Aisha Khan ${tag}`);
+    expect(names(await found(`search=${encodeURIComponent(`aisha khan ${tag}`)}`))).toEqual([`Aisha Khan ${tag}`]);
+    expect(names(await found(`search=${encodeURIComponent(`${tag}  khan aisha`)}`))).toEqual([`Aisha Khan ${tag}`]);
+    // A sign that means "anything" in a search pattern is only that sign here.
+    expect(names(await found(`search=${encodeURIComponent(`% ${tag}`)}`))).toEqual([`100% Khan ${tag}`]);
+
+    const two = (await found(`search=${encodeURIComponent(`aisha ${tag}`)}`)).items.map((p) => p.id);
+    expect((await found(`ids=${two.join(',')}`)).items.map((p) => p.id).sort()).toEqual([...two].sort());
+    expect((await found(`ids=${two.join(',')}`, w.opB)).total).toBe(0);
+    const status = async (q: string) => (await ctx.http().get(api(`/pilgrims?${q}`)).set(bearer(w.opA))).status;
+    expect(await status('ids=not-an-id')).toBe(400);
+    expect(await status(`ids=${Array.from({ length: 101 }, () => randomUUID()).join(',')}`)).toBe(400);
+  });
+
   it('dashboard totals match the rows behind them', async () => {
     const rows = await ctx.prisma.hotelBooking.findMany({ where: { tenantId: w.hotelA.tenantId } });
     const booked = rows.filter((b) => b.status !== 'CANCELLED' && b.currency === 'SAR');

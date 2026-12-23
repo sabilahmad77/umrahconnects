@@ -588,8 +588,8 @@ export class TransportService {
         where, skip, take: +limit, orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
         include: {
           vehicle: { select: { id: true, plateNumber: true, type: true, capacity: true } },
-          route: { select: { id: true, name: true, movementType: true, originCity: true, destCity: true } },
-          driver: { select: { id: true, firstName: true, lastName: true } },
+          route: { select: { id: true, name: true, movementType: true, originCity: true, destCity: true, pickupPoint: true, dropoffPoint: true } },
+          driver: { select: { id: true, firstName: true, lastName: true, phone: true } },
         },
       }),
       this.prisma.transportAssignment.count({ where }),

@@ -13,8 +13,9 @@ import {
 import { toast } from 'sonner';
 import {
   useBookings, useBookingStats, useCreateBooking,
-  usePackages, usePilgrims,
+  usePackages,
 } from '@/hooks/use-api';
+import { RecordSelect, travelerChoice } from '@/components/ui/record-select';
 import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { centsToMajor, formatAmount, parseMajorToCents } from '@/components/finance/money';
@@ -326,16 +327,14 @@ function NewBookingModal({
   pending: boolean;
 }) {
   const packages = usePackages();
-  const pilgrims = usePilgrims({ limit: 100 });
   // A deposit marks money as received, so only accounts that may record payments enter one (B2).
   const { can } = useCapabilities();
   const canRecordDeposit = can('finance:payment:process');
 
   const pkgList: any[] = Array.isArray(packages.data) ? packages.data : (packages.data as any)?.items ?? [];
-  const pilgrimList: any[] = pilgrims.data?.items ?? [];
 
   const [packageId, setPackageId] = useState(pkgList[0]?.id ?? '');
-  const [leadPilgrimId, setLeadPilgrimId] = useState(pilgrimList[0]?.id ?? '');
+  const [leadPilgrimId, setLeadPilgrimId] = useState('');
   const [travellers, setTravellers] = useState('1');
   const [customTotal, setCustomTotal] = useState('');
   const [depositAmount, setDepositAmount] = useState('');
@@ -344,9 +343,8 @@ function NewBookingModal({
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
 
-  // Auto-fill packageId / leadPilgrimId once data loads
+  // Auto-fill packageId once data loads. The traveler is always chosen by a person.
   if (!packageId && pkgList[0]?.id) setPackageId(pkgList[0].id);
-  if (!leadPilgrimId && pilgrimList[0]?.id) setLeadPilgrimId(pilgrimList[0].id);
 
   // The server prices a booking at the package's adult price per traveller unless a negotiated total is given.
   const pkg = pkgList.find((p) => p.id === packageId);
@@ -395,10 +393,6 @@ function NewBookingModal({
           <p className="text-sm text-gray-600 py-6 text-center">
             No packages found. Create a package first from the operator setup.
           </p>
-        ) : pilgrimList.length === 0 ? (
-          <p className="text-sm text-gray-600 py-6 text-center">
-            No pilgrims found. Add at least one pilgrim before booking.
-          </p>
         ) : (
           <div className="space-y-3">
             <label className="block">
@@ -413,20 +407,8 @@ function NewBookingModal({
                 ))}
               </Select>
             </label>
-            <label className="block">
-              <span className="block text-xs font-semibold text-gray-600 mb-1">Lead pilgrim *</span>
-              <Select
-                value={leadPilgrimId}
-                onChange={(e) => setLeadPilgrimId(e.target.value)}
-                className="w-full text-sm px-3 py-2.5 border border-gray-200 rounded-lg outline-none bg-white"
-              >
-                {pilgrimList.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {[p.firstNameEn, p.lastNameEn].filter(Boolean).join(' ') || p.id.slice(0, 8)}
-                  </option>
-                ))}
-              </Select>
-            </label>
+            <RecordSelect resource="pilgrims" label="Lead pilgrim *" noun="pilgrim" empty="Choose a pilgrim…"
+              value={leadPilgrimId} onPick={setLeadPilgrimId} describe={travelerChoice} />
             <label className="block">
               <span className="block text-xs font-semibold text-gray-600 mb-1">Travellers priced at the package rate *</span>
               <Input inputMode="numeric" value={travellers} onChange={(e) => setTravellers(e.target.value)} className="w-full text-sm px-3 py-2.5 border border-gray-500 rounded-lg outline-none" />

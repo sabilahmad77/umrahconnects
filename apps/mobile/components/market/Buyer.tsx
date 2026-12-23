@@ -1,16 +1,16 @@
 import { useRef, useState } from 'react';
-import { Alert, StyleSheet } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Field, FormSheet } from '@/components/Forms';
 import { Text } from '@/components/Type';
-import { useApiAction, useRequestListingBooking } from '@/hooks/use-api';
+import { useApiAction, useApiGet, useRequestListingBooking } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { displayName } from '@/lib/pure/access';
-import { typedDay } from '@/lib/pure/dates';
+import { showDay, typedDay } from '@/lib/pure/dates';
 import { bookingTotalCents } from '@/lib/pure/listings';
 import { formatMoney } from '@/lib/pure/payments';
-import { colors, fontSize } from '@/lib/theme';
+import { colors, fontSize, spacing } from '@/lib/theme';
 
 export type BuyerAsk = 'book' | 'inquire' | 'quote';
 
@@ -107,7 +107,28 @@ export function BuyerSheet({ ask, listing, canSeeBookings, onClose }: { ask: Buy
   );
 }
 
+/** What this person asked about the listing, with the seller's answers. */
+export function MyInquiries({ listingId }: { listingId: string }) {
+  const sent = useApiGet<any[]>('/marketplace/inquiries/mine');
+  const mine = (sent.data ?? []).filter((q) => q.listingId === listingId);
+  if (!mine.length) return null;
+  return (
+    <View style={{ gap: spacing.sm, marginTop: spacing.sm }}>
+      <Text style={s.name}>Your inquiries</Text>
+      {mine.map((q) => (
+        <View key={q.id} style={s.inquiry}>
+          <Text style={s.note}>{showDay(q.createdAt)}</Text>
+          <Text style={s.text}>{q.message}</Text>
+          <Text style={s.text}>{q.response ? `Answer: ${q.response}` : 'No answer yet.'}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  inquiry: { gap: 4, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.gray100 },
+  text: { fontSize: fontSize.sm, color: colors.gray800, lineHeight: 20 },
   name: { fontSize: fontSize.base, color: colors.gray800, fontWeight: '600' },
   note: { fontSize: fontSize.sm, color: colors.gray600, lineHeight: 20 },
 });

@@ -34,7 +34,9 @@ import {
   useUpdateBookingStatus,
 } from '@/hooks/use-bookings';
 import { useBookingInvoices } from '@/hooks/use-finance';
-import { useGroups, usePackages, usePilgrims } from '@/hooks/use-api';
+import { useGroup } from '@/hooks/use-groups';
+import { usePackages } from '@/hooks/use-api';
+import { usePilgrimsById } from '@/hooks/use-pilgrims';
 import {
   Alert,
   Button,
@@ -46,6 +48,7 @@ import {
   Select,
   Textarea,
 } from '@/components/ui/system';
+import { RecordSelect, travelerChoice, travelerName } from '@/components/ui/record-select';
 import { formatAmount } from '@/components/finance/money';
 import { tablistKeys } from '@/components/ui/tablist';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -331,18 +334,14 @@ function PilgrimsTab({
 }) {
   const { ask, dialog: confirmDialog } = useConfirm();
   const {
-    data: pilgrimsData,
+    data: records,
     error: pilgrimsError,
     refetch: retryPilgrims,
-  } = usePilgrims({ limit: 100 });
+  } = usePilgrimsById((b.pilgrims ?? []).map((p: any) => p.pilgrimId));
   const add = useAddPilgrimToBooking();
   const remove = useRemovePilgrimFromBooking();
   const [selectedId, setSelectedId] = useState('');
-  const pilgrimsList = pilgrimsData?.items ?? [];
   const inBooking = new Set((b.pilgrims ?? []).map((p: any) => p.pilgrimId));
-  const available = pilgrimsList.filter((p: any) => !inBooking.has(p.id));
-  const nameOf = (p: any) =>
-    [p.firstNameEn, p.lastNameEn].filter(Boolean).join(' ') || p.firstNameAr || p.id.slice(0, 8);
 
   if (pilgrimsError)
     return <QueryFailure error={pilgrimsError} onRetry={() => void retryPilgrims()} />;
@@ -355,20 +354,10 @@ function PilgrimsTab({
           <h2 className="mb-3 inline-flex items-center gap-2 text-sm font-bold text-gray-900">
             <Users2 aria-hidden="true" className="h-4 w-4" /> Attach pilgrim
           </h2>
-          <div className="flex gap-2">
-            <Select
-              aria-label="Pilgrim to attach"
-              value={selectedId}
-              onChange={(e) => setSelectedId(e.target.value)}
-              className="flex-1"
-            >
-              <option value="">Select pilgrim…</option>
-              {available.map((p: any) => (
-                <option key={p.id} value={p.id}>
-                  {nameOf(p)} — {p.passportNumber ?? 'no passport'}
-                </option>
-              ))}
-            </Select>
+          <div className="space-y-2">
+            <RecordSelect resource="pilgrims" label="Pilgrim to attach" noun="pilgrim" empty="Select pilgrim…"
+              value={selectedId} onPick={setSelectedId} describe={travelerChoice}
+              usable={(p) => !inBooking.has(p.id)} />
             <Button
               disabled={!selectedId}
               busy={add.isPending}
@@ -401,8 +390,8 @@ function PilgrimsTab({
         ) : (
           <ul className="divide-y divide-gray-50">
             {b.pilgrims.map((bp: any) => {
-              const linked = pilgrimsList.find((p: any) => p.id === bp.pilgrimId);
-              const name = linked ? nameOf(linked) : bp.pilgrimId.slice(0, 8);
+              const linked = records?.get(bp.pilgrimId);
+              const name = linked ? travelerName(linked) : records ? 'Archived traveler' : 'Traveler';
               return (
                 <li key={bp.id} className="flex items-center justify-between p-4">
                   <Link
@@ -461,23 +450,19 @@ function AssignmentsTab({
   canUpdate: boolean;
   refetch: () => void;
 }) {
-  const { data: groupsData, error: groupsError, refetch: retryGroups } = useGroups({ limit: 50 });
   const { data: pkgs, error: packagesError, refetch: retryPackages } = usePackages();
   const assignGroup = useAssignGroupToBooking();
   const assignPkg = useAssignPackage();
-  const groups = groupsData?.items ?? [];
+  const current = useGroup(b.groupId ?? undefined);
   const packages = Array.isArray(pkgs) ? pkgs : ((pkgs as any)?.items ?? []);
   const [groupId, setGroupId] = useState<string>(b.groupId ?? '');
   const [packageId, setPackageId] = useState<string>(b.packageId ?? '');
 
-  if (groupsError || packagesError) {
+  if (packagesError) {
     return (
       <QueryFailure
-        error={groupsError || packagesError}
-        onRetry={() => {
-          void retryGroups();
-          void retryPackages();
-        }}
+        error={packagesError}
+        onRetry={() => void retryPackages()}
       />
     );
   }
@@ -496,21 +481,10 @@ function AssignmentsTab({
         <h2 className="inline-flex items-center gap-2 text-sm font-bold text-gray-900">
           <Users2 aria-hidden="true" className="h-4 w-4" /> Group
         </h2>
-        <div className="flex gap-2">
-          <Select
-            aria-label="Group"
-            value={groupId}
-            disabled={!canUpdate}
-            onChange={(e) => setGroupId(e.target.value)}
-            className="flex-1"
-          >
-            <option value="">No group</option>
-            {groups.map((g: any) => (
-              <option key={g.id} value={g.id}>
-                {g.name} ({g.status})
-              </option>
-            ))}
-          </Select>
+        <div className="space-y-2">
+          <RecordSelect resource="groups" label="Group" noun="group" empty="No group" disabled={!canUpdate}
+            value={groupId} chosen={current.data} onPick={setGroupId} describe={(g) => `${g.name} (${g.status})`}
+            usable={(g) => !['COMPLETED', 'CANCELLED'].includes(g.status)} />
           {canUpdate && (
             <Button
               busy={assignGroup.isPending}

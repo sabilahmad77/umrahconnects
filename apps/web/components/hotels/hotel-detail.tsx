@@ -1,11 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft, Hotel, Save, Trash2, Plus, BedDouble, ListChecks, Calendar, Star, DoorOpen, CalendarCheck2,
-  Pencil, Users, Globe2,
+  Pencil, Users, Globe2, Download,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
@@ -13,14 +13,18 @@ import { Alert, Button, Checkbox, Input, LoadingState, ModalSurface, QueryFailur
 import { tablistKeys } from '@/components/ui/tablist';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { useCapabilities } from '@/hooks/use-capabilities';
-import { usePilgrims } from '@/hooks/use-api';
+import { usePilgrimsById } from '@/hooks/use-pilgrims';
 import {
   HOTEL_CONTRACT_TYPES, ROOM_MANUAL_STATUSES,
-  useAssignableBookings, useCreateAllotment, useCreateRoom, useCreateRoomAssignment, useCreateRoomType, useDeleteHotel,
+  useCreateAllotment, useCreateRoom, useCreateRoomAssignment, useCreateRoomType, useDeleteHotel,
   useDeleteRoom, useHotel, useHotelAllotments, useHotelBookings, useHotelRoomTypes, useHotelRooms, useReleaseRoomAssignment,
   useRoomAssignments, useUpdateAllotment, useUpdateHotel, useUpdateRoom, useUpdateRoomType,
 } from '@/hooks/use-hotels';
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
+import { RecordSelect, travelerName } from '@/components/ui/record-select';
+import { downloadCsv } from '@/components/dashboard/csv';
+import { roomingRows } from '@/lib/export-rows';
+import { saudiToday } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { FormField, HotelFormFields, hotelFormErrors, hotelFormFromHotel, hotelUpdatePayload, type HotelForm } from './hotel-form';
 import { BookingStatusBadge, ModalFooter, ModalHeader, sar, shortDate } from './hotel-ui';
@@ -459,6 +463,9 @@ function AllotmentsTab({ hotel }: { hotel: any }) {
   const canRelease = can('hotel:assignment:manage');
   const allotments = useHotelAllotments(hotel.id);
   const assignments = useRoomAssignments(hotel.id);
+  const canName = can('crm:pilgrim:read');
+  const guests = usePilgrimsById(canName ? (assignments.data ?? []).flatMap((r: any) => r.pilgrims ?? []) : []);
+  const namesIn = (r: any): string[] => (r.pilgrims ?? []).map((id: string) => guests.data?.get(id)).filter(Boolean).map(travelerName);
   const release = useReleaseRoomAssignment();
   const [allotmentForm, setAllotmentForm] = useState<any | null>(null);
   const [assigning, setAssigning] = useState(false);
@@ -510,8 +517,17 @@ function AllotmentsTab({ hotel }: { hotel: any }) {
             <h2 className="text-sm font-bold text-gray-900 inline-flex items-center gap-2"><Users className="h-4 w-4" /> Room assignments</h2>
             <p className="text-xs text-gray-600 mt-0.5">Travelers of your bookings placed into contracted rooms.</p>
           </div>
-          {canAssign && open.length > 0 && <Button type="button" onClick={() => setAssigning(true)} className="text-sm"><Plus className="h-4 w-4" /> Assign rooms</Button>}
+          <div className="flex flex-wrap gap-2">
+            {canName && (assignments.data ?? []).length > 0 && (
+              <Button type="button" variant="secondary" className="text-sm" disabled={guests.isLoading || !!guests.error}
+                onClick={() => downloadCsv(`rooming-list-${saudiToday()}.csv`, roomingRows(hotel.name, assignments.data ?? [], guests.data ?? new Map()))}>
+                <Download className="h-4 w-4" /> Rooming list
+              </Button>
+            )}
+            {canAssign && open.length > 0 && <Button type="button" onClick={() => setAssigning(true)} className="text-sm"><Plus className="h-4 w-4" /> Assign rooms</Button>}
+          </div>
         </div>
+        {guests.error && <p role="alert" className="px-4 pt-3 text-xs text-red-700">The travelers’ names could not be loaded.</p>}
         {assignments.error ? <div className="p-4"><QueryFailure error={assignments.error} onRetry={() => assignments.refetch()} /></div>
           : assignments.isLoading ? <LoadingState label="Loading assignments…" />
             : (assignments.data ?? []).length === 0 ? (
@@ -523,6 +539,7 @@ function AllotmentsTab({ hotel }: { hotel: any }) {
                     <div>
                       <p className="font-medium text-gray-900">{r.booking?.bookingRef ?? 'Booking'}{r.roomNumber ? ` · room ${r.roomNumber}` : ''}</p>
                       <p className="text-xs text-gray-600">{shortDate(r.checkIn)} → {shortDate(r.checkOut)} · {r.pilgrimCount} traveler{r.pilgrimCount === 1 ? '' : 's'}</p>
+                      {namesIn(r).length > 0 && <p className="mt-0.5 text-xs text-gray-700">{namesIn(r).join(', ')}</p>}
                     </div>
                     {canRelease && (
                       <Button variant="quiet" type="button" className="text-xs text-red-700 hover:underline" busy={release.isPending && release.variables?.assignmentId === r.id}
@@ -627,16 +644,14 @@ function AllotmentModal({ hotelId, allotment, onClose }: { hotelId: string; allo
 
 function AssignRoomsModal({ hotelId, allotments, onClose }: { hotelId: string; allotments: any[]; onClose: () => void }) {
   const create = useCreateRoomAssignment();
-  const bookings = useAssignableBookings();
-  const pilgrims = usePilgrims({ limit: 100 });
   const [form, setForm] = useState({ allotmentId: allotments[0]?.id ?? '', bookingId: '', checkIn: '', checkOut: '', roomNumber: '' });
   const [selected, setSelected] = useState<string[]>([]);
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState('');
   const allotment = allotments.find((a) => a.id === form.allotmentId);
-  const booking = (bookings.data ?? []).find((b: any) => b.id === form.bookingId);
-  const names = useMemo(() => new Map((pilgrims.data?.items ?? []).map((p: any) => [p.id, [p.firstNameEn, p.lastNameEn].filter(Boolean).join(' ') || p.firstNameAr || 'Traveler'])), [pilgrims.data]);
+  const [booking, setBooking] = useState<any>(null);
   const bookingPilgrims: string[] = (booking?.pilgrims ?? []).map((bp: any) => bp.pilgrimId);
+  const records = usePilgrimsById(bookingPilgrims);
   const checkIn = form.checkIn || allotment?.checkIn?.slice(0, 10) || '';
   const checkOut = form.checkOut || allotment?.checkOut?.slice(0, 10) || '';
   const errors: Record<string, string> = {};
@@ -663,21 +678,18 @@ function AssignRoomsModal({ hotelId, allotments, onClose }: { hotelId: string; a
       <form noValidate onSubmit={(e) => { e.preventDefault(); save(); }} className="bg-white rounded-xl w-full max-w-lg p-5 shadow-xl max-h-[90vh] overflow-y-auto">
         <ModalHeader title="Assign a contracted room" onClose={onClose} busy={create.isPending} />
         {serverError && <div className="mb-3"><Alert title={serverError} /></div>}
-        {bookings.error ? <QueryFailure error={bookings.error} onRetry={() => bookings.refetch()} /> : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <FormField label="Allotment *" error={err.allotmentId} full>{(p) => (
               <Select {...p} value={form.allotmentId} onChange={(e) => setForm((f) => ({ ...f, allotmentId: e.target.value, checkIn: '', checkOut: '' }))}>
                 {allotments.map((a) => <option key={a.id} value={a.id}>{shortDate(a.checkIn)} → {shortDate(a.checkOut)} · {a.roomTypeName ?? 'any type'} · {a.availableRooms} left</option>)}
               </Select>
             )}</FormField>
-            <FormField label="Booking *" error={err.bookingId} full>{(p) => (
-              <Select {...p} value={form.bookingId} onChange={(e) => { setForm((f) => ({ ...f, bookingId: e.target.value })); setSelected([]); }}>
-                <option value="">{bookings.isLoading ? 'Loading bookings…' : 'Choose a booking…'}</option>
-                {(bookings.data ?? []).filter((b: any) => !['CANCELLED', 'REFUNDED'].includes(b.status)).map((b: any) => (
-                  <option key={b.id} value={b.id}>{b.bookingRef} · {b.pilgrims?.length ?? 0} traveler(s) · {title(b.status)}</option>
-                ))}
-              </Select>
-            )}</FormField>
+            <div className="sm:col-span-2">
+              <RecordSelect resource="bookings" label="Booking *" noun="booking" empty="Choose a booking…" error={err.bookingId}
+                value={form.bookingId} onPick={(id, b) => { setForm((f) => ({ ...f, bookingId: id })); setBooking(b ?? null); setSelected([]); }}
+                usable={(b) => !['CANCELLED', 'REFUNDED'].includes(b.status)}
+                describe={(b) => `${b.bookingRef} · ${b.pilgrims?.length ?? 0} traveler(s) · ${title(b.status)}`} />
+            </div>
             <FormField label="Check-in">{(p) => <Input {...p} type="date" value={checkIn} onChange={(e) => setForm((f) => ({ ...f, checkIn: e.target.value }))} />}</FormField>
             <FormField label="Check-out" error={err.checkOut}>{(p) => <Input {...p} type="date" value={checkOut} onChange={(e) => setForm((f) => ({ ...f, checkOut: e.target.value }))} />}</FormField>
             <FormField label="Room number">{(p) => <Input {...p} value={form.roomNumber} onChange={(e) => setForm((f) => ({ ...f, roomNumber: e.target.value }))} placeholder="From the hotel's rooming list" />}</FormField>
@@ -689,7 +701,7 @@ function AssignRoomsModal({ hotelId, allotments, onClose }: { hotelId: string; a
                     {bookingPilgrims.map((pid) => (
                       <label key={pid} className="flex items-center gap-2 text-sm">
                         <Checkbox checked={selected.includes(pid)} onChange={(e) => setSelected((s) => e.target.checked ? [...s, pid] : s.filter((x) => x !== pid))} />
-                        {names.get(pid) ?? `Traveler ${pid.slice(0, 8)}`}
+                        {records.data?.has(pid) ? travelerName(records.data.get(pid)) : `Traveler ${pid.slice(0, 8)}`}
                       </label>
                     ))}
                   </div>
@@ -697,7 +709,6 @@ function AssignRoomsModal({ hotelId, allotments, onClose }: { hotelId: string; a
               </fieldset>
             )}
           </div>
-        )}
         <ModalFooter onClose={onClose} pending={create.isPending} cta="Assign room" />
       </form>
     </ModalSurface>

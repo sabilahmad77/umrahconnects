@@ -8,11 +8,11 @@ import { useRouter } from 'next/navigation';
 import { apiErrorMessage } from '@/lib/api-error';
 import { Alert, Button, Input, LoadingState, ModalSurface, QueryFailure, Select } from '@/components/ui/system';
 import { useCapabilities } from '@/hooks/use-capabilities';
-import { usePilgrims } from '@/hooks/use-api';
 import { VISA_STATUSES, VISA_STATUS_META, useCreateVisa, useVisaList, useVisaStats } from '@/hooks/use-visa';
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { ModalFooter, ModalHeader, shortDate } from '@/components/dashboard/workflow-ui';
 import { FormField } from '@/components/hotels/hotel-form';
+import { RecordSelect, travelerChoice } from '@/components/ui/record-select';
 import { cn } from '@/lib/utils';
 import { VisaFormFields, emptyVisaForm, visaFormErrors, visaPayload, type VisaForm } from './visa-form';
 import { plural } from '@/components/social/social-utils';
@@ -185,28 +185,16 @@ function NewVisaModal({ canLinkTravelers, onClose }: { canLinkTravelers: boolean
       <form noValidate onSubmit={(e) => { e.preventDefault(); save(); }} className="bg-white rounded-xl w-full max-w-2xl p-5 shadow-xl max-h-[90vh] overflow-y-auto">
         <ModalHeader title="New visa application" onClose={onClose} busy={create.isPending} />
         {serverError && <div className="mb-3"><Alert title={serverError} /></div>}
-        {canLinkTravelers && <TravelerPicker value={pilgrimId} onPick={pick} />}
+        {/* Accounts that may not read traveler records never trigger the request. */}
+        {canLinkTravelers && (
+          <div className="mb-3">
+            <RecordSelect resource="pilgrims" label="Traveler record (optional)" noun="traveler" empty="Not linked — external applicant"
+              value={pilgrimId} onPick={pick} describe={travelerChoice} hint="Fills the applicant details from your traveler records" />
+          </div>
+        )}
         <VisaFormFields form={form} setForm={setForm} errors={touched ? errors : {}} isEdit={false} canManage={false} />
         <ModalFooter onClose={onClose} pending={create.isPending} cta="Create application" />
       </form>
     </ModalSurface>
-  );
-}
-
-/** Only rendered for accounts that may read traveler records, so nobody else triggers the request. */
-function TravelerPicker({ value, onPick }: { value: string; onPick: (id: string, pilgrim?: any) => void }) {
-  const pilgrims = usePilgrims({ limit: 100 });
-  const list = pilgrims.data?.items ?? [];
-  return (
-    <div className="mb-3">
-      <FormField label="Traveler record (optional)" hint={pilgrims.error ? 'Traveler records could not be loaded; enter the applicant below.' : 'Fills the applicant details from your CRM'}>{(p) => (
-        <Select {...p} value={value} onChange={(e) => onPick(e.target.value, list.find((x: any) => x.id === e.target.value))} disabled={!!pilgrims.error}>
-          <option value="">{pilgrims.isLoading ? 'Loading travelers…' : 'Not linked — external applicant'}</option>
-          {list.map((x: any) => (
-            <option key={x.id} value={x.id}>{[x.firstNameEn, x.lastNameEn].filter(Boolean).join(' ') || x.firstNameAr || 'Traveler'}{x.passportNumber ? ` · ${x.passportNumber}` : ''}</option>
-          ))}
-        </Select>
-      )}</FormField>
-    </div>
   );
 }
