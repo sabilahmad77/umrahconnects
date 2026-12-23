@@ -152,6 +152,32 @@ five release images are kept; deploying the running commit again leaves `:previo
 starts the release that was running again and waits until it is healthy. A deploy that stops at any step returns the
 checkout to the running release's commit, because the timers run their scripts from it. Rehearsed end to end: `docs/control-tower/evidence/eng100/a09/deploy-rehearsal.md`.
 
+### Check the money records
+
+Two scripts look at money that older releases may have recorded wrongly. A fresh install (§3) should list nothing. Run
+the first one after the first deployment, and after any deployment onto a database that already holds bookings:
+
+```bash
+cd /opt/umrah-connect/infrastructure/kvm
+owner_psql() { docker compose --env-file .env.production exec -T uc-postgres psql -X -U umrah -d umrah_connects "$@"; }
+sql=../../platform/api/prisma/scripts
+owner_psql < $sql/check-money-records.sql      # read-only: lists bookings, invoices and payments that do not add up
+```
+
+Use the values of `POSTGRES_USER` and `POSTGRES_DB` if they are not the defaults. The last line of the list says how
+many rows the second script can correct and how many somebody must decide. To correct the first kind:
+
+```bash
+scripts/pg-backup.sh                               # the way back is §9 item 3
+owner_psql < $sql/correct-money-records.sql    # shows every change and a code; saves nothing
+owner_psql -v apply=<code> < $sql/correct-money-records.sql
+```
+
+The last command saves exactly the changes that were shown, or stops if they are no longer the same. It changes only
+our own records, never money at the payment provider, and writes the old and new values to the audit log. It briefly
+blocks bookings and payments, so run it at a quiet moment. Then run the check again. Rehearsal on a throwaway local
+database: `platform/api/prisma/scripts/qa/rehearse-money-records.sh`.
+
 ## 5. Backups and restore
 
 **Schedule.** `umrah-backup.timer`, 02:30 UTC: `pg_dump -Fc` → `pg_restore --list` (must contain table data) →
