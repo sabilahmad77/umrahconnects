@@ -152,6 +152,12 @@ five release images are kept; deploying the running commit again leaves `:previo
 starts the release that was running again and waits until it is healthy. A deploy that stops at any step returns the
 checkout to the running release's commit, because the timers run their scripts from it. Rehearsed end to end: `docs/control-tower/evidence/eng100/a09/deploy-rehearsal.md`.
 
+**API first, website second.** A release that changes what sign-up sends would refuse people who still have the old form.
+For the terms, set `TERMS_SWITCHOVER_UNTIL` in `.env.production` before the deploy, to a time shortly after the website
+goes live (with a zone, at most 72 hours ahead; the settings check of the deploy refuses anything else). Until then the old form
+still creates accounts, and those people must accept the terms at first use of the new website or app. It ends by itself,
+without a restart. The other order, website first, has no such bridge: the old API refuses the new form.
+
 ## 5. Backups and restore
 
 **Schedule.** `umrah-backup.timer`, 02:30 UTC: `pg_dump -Fc` → `pg_restore --list` (must contain table data) →

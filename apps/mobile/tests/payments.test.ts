@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bookingHasBalance, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, formatMoney, outstandingCents, providerBookingMoves, toCents, webPages,
+  bookingHasBalance, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, draftInvoiceBody, formatMoney, lineTotalCents, outstandingCents, providerBookingMoves, toCents, webPages,
 } from '../lib/pure/payments.ts';
 
 test('a marketplace booking is payable until it is paid or closed (createCheckout refusals)', () => {
@@ -75,4 +75,19 @@ test('a provider moves its own bookings; payment states are never offered', () =
   assert.deepEqual(providerBookingMoves('CONFIRMED'), ['COMPLETED', 'CANCELLED']);
   assert.deepEqual(providerBookingMoves('PAID'), ['COMPLETED']);
   for (const closed of ['COMPLETED', 'CANCELLED', 'REFUNDED', undefined]) assert.deepEqual(providerBookingMoves(closed), [], String(closed));
+});
+
+test('a draft invoice carries its amount as the subtotal, not only on the line', () => {
+  const body = draftInvoiceBody(' Client ', '', 12345);
+  assert.equal(body.subtotalCents, 12345);
+  assert.deepEqual(body.lineItems, [{ description: 'Service', quantity: 1, unitPriceCents: 12345 }]);
+  assert.equal(body.clientName, 'Client');
+});
+
+test('an invoice line shows its amount in every shape the API stores', () => {
+  assert.equal(lineTotalCents({ quantity: 2, unitPriceCents: 150 }), 300);
+  assert.equal(lineTotalCents({ qty: 3, unitPrice: 1.5 }), 450);
+  assert.equal(lineTotalCents({ qty: 2, unitPriceCents: 150, totalCents: 345 }), 345);
+  assert.equal(lineTotalCents({ total: 12.34 }), 1234);
+  assert.equal(lineTotalCents({ description: 'No price' }), null);
 });

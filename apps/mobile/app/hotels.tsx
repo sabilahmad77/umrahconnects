@@ -108,7 +108,6 @@ function AddHotelModal({ open, onClose }: { open: boolean; onClose: () => void }
   const [city, setCity] = useState('Makkah');
   const [country, setCountry] = useState('SA');
   const [starRating, setStarRating] = useState('5');
-  const [totalRooms, setTotalRooms] = useState('');
   const [area, setArea] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [contactPerson, setContactPerson] = useState('');
@@ -126,19 +125,18 @@ function AddHotelModal({ open, onClose }: { open: boolean; onClose: () => void }
         city: city.trim() || undefined,
         country: country.trim() || 'SA',
         starRating: Number(starRating) || undefined,
-        totalRooms: Number(totalRooms) || undefined,
         area: area.trim() || undefined,
         postalCode: postalCode.trim() || undefined,
         contactPerson: contactPerson.trim() || undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
-        distanceToHaramMeters: Number(distance.replace(/,/g, '')) || undefined,
+        distanceToHaram: Number(distance.replace(/,/g, '')) || undefined,
       });
       // reset
-      setName(''); setTotalRooms(''); setArea(''); setPostalCode('');
+      setName(''); setArea(''); setPostalCode('');
       setContactPerson(''); setPhone(''); setEmail(''); setDistance('');
       onClose();
-      Alert.alert('Hotel added', 'Your hotel is now visible across the platform.');
+      Alert.alert('Hotel added', 'Add its rooms from the web workspace.');
     } catch (e) {
       Alert.alert('Could not create hotel', describeApiError(e).message);
     }
@@ -160,10 +158,7 @@ function AddHotelModal({ open, onClose }: { open: boolean; onClose: () => void }
             <View style={{ flex: 1 }}><Field label="City" value={city} onChangeText={setCity} placeholder="Makkah" /></View>
             <View style={{ width: 80 }}><Field label="Country" value={country} onChangeText={setCountry} placeholder="SA" autoCapitalize="characters" /></View>
           </View>
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <View style={{ flex: 1 }}><Field label="Star rating" value={starRating} onChangeText={setStarRating} keyboardType="numeric" /></View>
-            <View style={{ flex: 1 }}><Field label="Total rooms" value={totalRooms} onChangeText={setTotalRooms} keyboardType="numeric" /></View>
-          </View>
+          <Field label="Star rating" value={starRating} onChangeText={setStarRating} keyboardType="numeric" />
           <Field label="Area / neighborhood" value={area} onChangeText={setArea} placeholder="Ajyad" />
           <Field label="Postal code" value={postalCode} onChangeText={setPostalCode} keyboardType="numeric" />
           <Field label="Contact person" value={contactPerson} onChangeText={setContactPerson} />

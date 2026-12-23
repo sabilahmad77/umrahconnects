@@ -192,7 +192,7 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
     if (!pilgrimId) return Alert.alert('Select a pilgrim');
     try {
       await createM.mutateAsync({
-        pilgrimId, visaType, country, regulatorySystem: system,
+        pilgrimId, visaType, destinationCountry: country.trim() || undefined, regulatorySystem: system,
       });
       onClose();
       Alert.alert('Visa application created');

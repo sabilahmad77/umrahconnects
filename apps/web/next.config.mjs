@@ -97,6 +97,10 @@ const nextConfig = {
       { source: '/uploads/:path*', destination: `${API_ORIGIN}/uploads/:path*` },
     ];
   },
+  async redirects() {
+    // The old page only announced an API that does not exist yet.
+    return [{ source: '/api-docs', destination: '/integrations', permanent: false }];
+  },
   images: {
     remotePatterns: [
       // The production domain is umrahconnect.io (singular). The previous

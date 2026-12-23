@@ -12,7 +12,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
 import { isIsoDate } from '@/lib/pure/documents';
 import { countLabel } from '@/lib/pure/lists';
-import { toCents } from '@/lib/pure/payments';
+import { draftInvoiceBody, toCents } from '@/lib/pure/payments';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
 import { FormScroll, SheetBody } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
@@ -197,12 +197,8 @@ function AddInvoiceModal({ onClose }: { onClose: () => void }) {
     if (dueDate && !isIsoDate(dueDate)) return Alert.alert('Check the date', 'Use the format YYYY-MM-DD for the due date.');
     try {
       await createM.mutateAsync({
-        clientName: clientName.trim(),
-        currency: 'SAR',
+        ...draftInvoiceBody(clientName, description, unitPriceCents),
         dueDate: dueDate || undefined,
-        lineItems: [
-          { description: description.trim() || 'Service', quantity: 1, unitPriceCents },
-        ],
       });
       onClose();
       Alert.alert('Draft invoice saved', 'It stays a draft until it is issued from the web workspace.');

@@ -54,7 +54,7 @@ function serviceFor(current: PaymentWebhookEvent, claimCount: 0 | 1) {
     PAYMENT_SANDBOX_ENABLED: 'true',
     SANDBOX_WEBHOOK_SECRET: SECRET,
   });
-  const service = new PaymentsService(prisma, config, {} as AuditService);
+  const service = new PaymentsService(prisma, config, {} as AuditService, {} as never);
   return { service, delegate };
 }
 
@@ -174,6 +174,7 @@ describe('PaymentsService webhook processing lease', () => {
         SANDBOX_WEBHOOK_SECRET: SECRET,
       }),
       {} as AuditService,
+      {} as never,
     );
     const body = raw(current.eventId);
 

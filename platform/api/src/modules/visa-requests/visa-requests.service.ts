@@ -7,6 +7,7 @@ import {
   VisaRequestNoteVisibility,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { statusWords } from '../../common/display';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuditService } from '../audit/audit.service';
 import { assertOwnedIfPresent } from '../../common/tenant-scope';
@@ -469,7 +470,7 @@ export class VisaRequestsService {
     });
 
     await this.addEvent(id, actor, 'STATUS_CHANGED', `Status ${before.status} → ${dto.status}`, before.status, dto.status);
-    await this.notifyAssignee(tenantId, ticket, actor, `Visa request ${ticket.ticketNumber} is now ${dto.status}`, ticket.subject);
+    await this.notifyAssignee(tenantId, ticket, actor, `Visa request ${ticket.ticketNumber} is now ${statusWords(dto.status)}`, ticket.subject);
     await this.trail(tenantId, actor, 'UPDATE', ticket, before, ticket);
     return ticket;
   }

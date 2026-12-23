@@ -50,28 +50,30 @@ export async function handOverWork(
   return { offersHandedOver, offersWithdrawn, ticketsUnassigned: tickets.count, invitationsWithdrawn: invitations.count, groupsHandedOver };
 }
 
+/** The groups the person owned. Their other memberships stay with what they wrote. */
+async function handOverGroups(tx: Tx, userId: string, tenantId: string, successorId: string): Promise<number> {
+  const owned = { userId, role: 'OWNER', group: { tenantId } };
+  const groups = await tx.groupMember.findMany({ where: owned, select: { groupId: true }, orderBy: { groupId: 'asc' } });
+  await tx.groupMember.deleteMany({ where: owned });
+  return giveOwnerlessGroupsTo(tx, successorId, groups.map((g) => g.groupId));
+}
+
 /**
- * Only an owner can name another owner, so a trip group left without one goes to the successor.
+ * Only an owner can name another owner, so a trip group left without one goes to `successorId`.
  * Owners are not counted among the enrolled; a member who becomes the owner leaves that count.
  */
-async function handOverGroups(tx: Tx, userId: string, tenantId: string, successorId: string): Promise<number> {
-  const owned = await tx.groupMember.findMany({
-    where: { userId, role: 'OWNER', group: { tenantId } },
-    select: { id: true, groupId: true },
-    orderBy: { groupId: 'asc' },
-  });
-  await tx.groupMember.deleteMany({ where: { id: { in: owned.map((m) => m.id) } } });
+export async function giveOwnerlessGroupsTo(tx: Tx, successorId: string, groupIds: string[]): Promise<number> {
   let handedOver = 0;
-  for (const { groupId } of owned) {
+  for (const groupId of groupIds) {
     if (await tx.groupMember.count({ where: { groupId, role: 'OWNER', status: 'ACTIVE' } })) continue;
     const key = { groupId_userId: { groupId, userId: successorId } };
-    const before = await tx.groupMember.findUnique({ where: key, select: { role: true, status: true } });
+    const before = await tx.groupMember.findUnique({ where: key, select: { role: true } });
     await tx.groupMember.upsert({
       where: key,
       create: { groupId, userId: successorId, role: 'OWNER', status: 'ACTIVE' },
       update: { role: 'OWNER', status: 'ACTIVE' },
     });
-    if (before?.status === 'ACTIVE' && before.role !== 'OWNER') {
+    if (before && before.role !== 'OWNER') {
       await tx.tripGroup.updateMany({ where: { id: groupId, enrolledCount: { gt: 0 } }, data: { enrolledCount: { decrement: 1 } } });
     }
     handedOver++;
