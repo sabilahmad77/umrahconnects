@@ -106,7 +106,11 @@ function RootNavigator() {
           <Stack.Screen name="messages" options={{ headerShown: false }} />
           {/* Screens using the default green stack header */}
           <Stack.Screen name="hotels" options={{ title: 'Hotels' }} />
+          <Stack.Screen name="hotel/[id]" options={{ title: 'Hotel' }} />
+          <Stack.Screen name="hotel-bookings" options={{ title: 'Hotel bookings' }} />
           <Stack.Screen name="transport" options={{ title: 'Transport' }} />
+          <Stack.Screen name="trips" options={{ title: 'Transport trips' }} />
+          <Stack.Screen name="packages" options={{ title: 'Packages' }} />
           <Stack.Screen name="groups" options={{ title: 'Trip Groups' }} />
           <Stack.Screen name="group/[id]" options={{ title: 'Group' }} />
           <Stack.Screen name="connections" options={{ title: 'Connections' }} />

@@ -1,0 +1,121 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  bookingEditBody, bookingMoves, centsField, centsOrZero, driverBody, hotelBody, hotelDraft, invoiceEditBody, invoiceMoves, newBookingBody, newBookingTotal,
+  newTravelerBody, packageBody, packageDraft, paymentBody, roomBody, stayBody, travelerBody, tripBody, vehicleBody, wholeNumber,
+} from '../lib/pure/operations.ts';
+
+const body = (r: any) => { assert.ok('body' in r, r.problem); return r.body; };
+const problem = (r: any) => { assert.ok('problem' in r, 'should have been refused'); return r.problem as string; };
+
+test('amounts and whole numbers are never guessed', () => {
+  assert.equal(centsOrZero(''), 0);
+  assert.equal(centsOrZero('0.00'), 0);
+  assert.equal(centsOrZero('12,50'), 1250);
+  assert.equal(centsOrZero('abc'), null);
+  assert.equal(centsField(1250), '12.50');
+  assert.equal(centsField(null), '');
+  assert.equal(wholeNumber('', 1, 5), undefined);
+  assert.equal(wholeNumber('٣', 1, 5), 3);
+  assert.equal(wholeNumber('1.5', 1, 5), null);
+  assert.equal(wholeNumber('6', 1, 5), null);
+});
+
+test('a finished booking offers no moves', () => {
+  for (const status of ['COMPLETED', 'CANCELLED', 'REFUNDED', undefined]) assert.deepEqual(bookingMoves(status), []);
+  assert.deepEqual(bookingMoves('DRAFT'), ['CONFIRMED']);
+});
+
+test('editing only the notes of a booking sends no dates', () => {
+  const current = { departureDate: '2027-01-10T00:00:00.000Z', returnDate: '2027-01-20T00:00:00.000Z' };
+  const same = { departure: '2027-01-10', ret: '2027-01-20', notes: 'Window seats' };
+  assert.deepEqual(JSON.parse(JSON.stringify(body(bookingEditBody(same, current)))), { notes: 'Window seats' });
+  assert.equal(body(bookingEditBody({ ...same, ret: '2027-01-21' }, current)).returnDate, '2027-01-21');
+  problem(bookingEditBody({ ...same, ret: '' }, current));
+  problem(bookingEditBody({ ...same, ret: '2027-01-09' }, current));
+});
+
+const pkg = { id: 'p1', basePriceCents: 500000, currency: 'USD' };
+const booking = { pkg, lead: { id: 't1' }, travelers: '3', total: '', deposit: '', departure: '', ret: '', status: 'DRAFT', notes: '' };
+
+test('a new booking takes the package price and currency unless a total is typed', () => {
+  assert.equal(newBookingTotal(booking), 1500000);
+  const plain = body(newBookingBody(booking));
+  assert.equal(plain.currency, 'USD');
+  assert.ok(!('totalAmountCents' in plain));
+  assert.equal(body(newBookingBody({ ...booking, total: '12000.50' })).totalAmountCents, 1200050);
+  assert.equal(body(newBookingBody({ ...booking, deposit: '1000.50' })).depositAmount, 1000.5);
+});
+
+test('a new booking refuses a deposit above the total, a free trip and missing choices', () => {
+  problem(newBookingBody({ ...booking, deposit: '15000.01' }));
+  problem(newBookingBody({ ...booking, pkg: { ...pkg, basePriceCents: 0 } }));
+  problem(newBookingBody({ ...booking, lead: null }));
+  problem(newBookingBody({ ...booking, travelers: '0' }));
+  problem(newBookingBody({ ...booking, total: '1,000' }));
+});
+
+test('a package keeps its price through an edit', () => {
+  const sent = body(packageBody(packageDraft({ name: 'Ramadan', tripType: 'UMRAH', basePriceCents: 1200050, durationDays: 14, maxCapacity: 40 })));
+  assert.deepEqual(sent, { name: 'Ramadan', type: 'UMRAH', priceAdult: 12000.5, durationDays: 14, maxCapacity: 40 });
+});
+
+test('amounts go only with a draft invoice', () => {
+  const d = { name: 'Customer', email: '', subtotal: '100', tax: '15', due: '', notes: '' };
+  assert.equal(body(invoiceEditBody(d, true)).subtotalCents, 10000);
+  assert.ok(!('subtotalCents' in body(invoiceEditBody(d, false))));
+  assert.deepEqual(invoiceMoves('PAID'), []);
+});
+
+test('a recorded payment is never above the balance or in the future', () => {
+  const d = { amount: '50', method: 'cash', reference: '', paidOn: '2026-12-20' };
+  assert.equal(body(paymentBody(d, 5000, '2026-12-23')).amountCents, 5000);
+  problem(paymentBody({ ...d, amount: '50.01' }, 5000, '2026-12-23'));
+  problem(paymentBody({ ...d, paidOn: '2026-12-24' }, 5000, '2026-12-23'));
+});
+
+test('nothing is made up about a traveler', () => {
+  const d = { firstName: 'Test', lastName: 'Traveler', passport: 'X123', birth: '', nationality: '', gender: '', phone: '', email: '' };
+  const sent = JSON.parse(JSON.stringify(body(newTravelerBody(d))));
+  assert.deepEqual(sent, { firstName: 'Test', lastName: 'Traveler', passportNumber: 'X123' });
+  assert.equal(body(newTravelerBody({ ...d, nationality: 'pk' })).nationality, 'PK');
+  problem(newTravelerBody({ ...d, birth: '31/12/1980' }));
+  const edit = { ...d, firstNameAr: '', lastNameAr: '', passportExpiry: '', address: '', status: 'LEAD', notes: '' };
+  assert.equal(body(travelerBody(edit)).dateOfBirth, null);
+});
+
+const trip = {
+  vehicle: { id: 'v1', capacity: 10, plateNumber: 'ABC' }, driver: null, route: null, day: '2027-01-10', time: '14:30', passengers: '4',
+  customerName: '', customerPhone: '', customerEmail: '', pickup: '', dropoff: '', price: '', status: 'SCHEDULED', notes: '',
+};
+
+test('a trip fits its vehicle and the seats left on its route', () => {
+  assert.equal(body(tripBody(trip)).passengerCount, 4);
+  problem(tripBody({ ...trip, passengers: '11' }));
+  const route = { id: 'r1', totalSeats: 10, bookedSeats: 8 };
+  problem(tripBody({ ...trip, route }));
+  // The trip being edited already holds three of the booked seats.
+  body(tripBody({ ...trip, route }, { status: 'SCHEDULED', routeId: 'r1', passengerCount: 3 }));
+  assert.ok(!('vehicleId' in body(tripBody(trip, { status: 'IN_PROGRESS' }))));
+});
+
+test('fleet status is sent only when someone changed it', () => {
+  const v = { brand: '', model: '', year: '', plate: 'ABC', capacity: '10', type: 'VAN', status: 'BOOKED', notes: '' };
+  assert.equal(body(vehicleBody(v, { status: 'BOOKED' })).status, undefined);
+  assert.equal(body(vehicleBody({ ...v, status: 'AVAILABLE' }, { status: 'BOOKED' })).status, 'AVAILABLE');
+  const driver = { firstName: 'A', lastName: 'B', phone: '1', email: '', license: '', expiry: '', status: '', notes: '' };
+  assert.equal(body(driverBody(driver)).licenseExpiry, null);
+});
+
+test('hotel, room and stay rules match the server', () => {
+  const h = { ...hotelDraft(), name: 'Hotel', distance: '300' };
+  assert.equal(body(hotelBody(h)).distanceToHaram, 300);
+  assert.ok(!('distanceToHaramMeters' in body(hotelBody(h))));
+  problem(hotelBody({ ...h, checkIn: '25:00' }));
+  const room = { number: '101', floor: '', capacity: '3', beds: '2', price: '', roomTypeId: '', status: '' };
+  assert.equal(body(roomBody(room, { availableBeds: 3 })).availableBeds, 2);
+  const stay = { hotel: { id: 'h1' }, guestName: 'Guest', guestEmail: '', guestPhone: '', guestNationality: '', checkIn: '2027-01-10', checkOut: '2027-01-12', guests: '2', room: null, amount: '', status: 'PENDING', notes: '' };
+  assert.equal(body(stayBody(stay)).hotelId, 'h1');
+  problem(stayBody({ ...stay, checkOut: '2027-01-10' }));
+  problem(stayBody(stay, undefined, true));
+});

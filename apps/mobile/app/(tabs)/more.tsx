@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import {
   BookOpen, Bus, Building2, CalendarCheck2, ChevronRight, DollarSign, FileCheck2, FolderOpen, Inbox,
-  LogOut, MapPin, MessageCircle, Newspaper, Plane, Settings as SettingsIcon,
+  LogOut, MapPin, MessageCircle, Newspaper, Package, Plane, Settings as SettingsIcon,
   Store, TrendingUp, UserPlus, Users, UsersRound, Wallet,
 } from 'lucide-react-native';
 import { useSignOut } from '@/hooks/use-api';
@@ -29,6 +29,7 @@ const ACCOUNT_ROWS: Row[] = [
 const WORKSPACE_ROWS: Row[] = [
   { label: 'Pilgrims & CRM', Icon: Users, href: '/(tabs)/pilgrims', module: 'pilgrims' },
   { label: 'Bookings', Icon: BookOpen, href: '/(tabs)/bookings', module: 'bookings' },
+  { label: 'Packages', Icon: Package, href: '/packages', module: 'packages' },
   { label: 'Trip Groups', Icon: UsersRound, href: '/groups', module: 'groups' },
   { label: 'Hotels', Icon: Building2, href: '/hotels', module: 'hotels' },
   { label: 'Transport', Icon: Bus, href: '/transport', module: 'transport' },

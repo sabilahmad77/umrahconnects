@@ -72,12 +72,6 @@ export function useBookingStats() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Hotels
 // ─────────────────────────────────────────────────────────────────────────────
-export function useHotels(params: any = {}) {
-  return useQuery({
-    queryKey: ['hotels', params],
-    queryFn: async () => (await apiClient.get('/hotels', { params })).data?.data,
-  });
-}
 export function useHotelStats() {
   return useQuery({
     queryKey: ['hotels', 'stats'],
@@ -88,24 +82,6 @@ export function useHotelStats() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Transport
 // ─────────────────────────────────────────────────────────────────────────────
-export function useTransportVehicles() {
-  return useQuery({
-    queryKey: ['transport', 'vehicles'],
-    queryFn: async () => (await apiClient.get('/transport/vehicles')).data?.data,
-  });
-}
-export function useTransportDrivers() {
-  return useQuery({
-    queryKey: ['transport', 'drivers'],
-    queryFn: async () => (await apiClient.get('/transport/drivers')).data?.data,
-  });
-}
-export function useTransportRoutes() {
-  return useQuery({
-    queryKey: ['transport', 'routes'],
-    queryFn: async () => (await apiClient.get('/transport/routes')).data?.data,
-  });
-}
 export function useTransportStats() {
   return useQuery({
     queryKey: ['transport', 'stats'],
@@ -411,50 +387,9 @@ export function useMarkAllRead() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Hotels — mutations
 // ─────────────────────────────────────────────────────────────────────────────
-export function useCreateHotel() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: any) => (await apiClient.post('/hotels', vars)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['hotels'] }); },
-  });
-}
-
-export function useUpdateHotel() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: { id: string; data: any }) =>
-      (await apiClient.put(`/hotels/${vars.id}`, vars.data)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['hotels'] }); },
-  });
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Transport — mutations
 // ─────────────────────────────────────────────────────────────────────────────
-export function useCreateVehicle() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: any) => (await apiClient.post('/transport/vehicles', vars)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['transport'] }); },
-  });
-}
-
-export function useCreateDriver() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: any) => (await apiClient.post('/transport/drivers', vars)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['transport'] }); },
-  });
-}
-
-export function useCreateRoute() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: any) => (await apiClient.post('/transport/routes', vars)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['transport'] }); },
-  });
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Marketplace — full
 // ─────────────────────────────────────────────────────────────────────────────
@@ -508,14 +443,6 @@ export function useSubmitOffer() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Pilgrims — mutations
 // ─────────────────────────────────────────────────────────────────────────────
-export function useCreatePilgrim() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: any) => (await apiClient.post('/pilgrims', vars)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pilgrims'] }); },
-  });
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Groups — mutations
 // ─────────────────────────────────────────────────────────────────────────────
@@ -530,14 +457,6 @@ export function useCreateGroup() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Bookings — mutations
 // ─────────────────────────────────────────────────────────────────────────────
-export function useCreateBooking() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: any) => (await apiClient.post('/bookings', vars)).data?.data,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['bookings'] }); },
-  });
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Finance — mutations
 // ─────────────────────────────────────────────────────────────────────────────

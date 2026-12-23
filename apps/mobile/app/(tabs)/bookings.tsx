@@ -7,6 +7,10 @@ import { Card, ScreenTitle, StatusBadge } from '@/components/UI';
 import { ListState, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { usePagedList } from '@/hooks/use-api';
+import { SmallButton } from '@/components/Actions';
+import { NewBookingForm } from '@/components/ops/BookingForms';
+import { useAuthStore } from '@/lib/auth-store';
+import { hasCapability } from '@/lib/pure/access';
 import { countLabel } from '@/lib/pure/lists';
 import { formatMoney } from '@/lib/pure/payments';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
@@ -25,11 +29,15 @@ export default function BookingsRoute() {
 
 function BookingsScreen() {
   const router = useRouter();
+  const profile = useAuthStore((st) => st.profile);
   const [filter, setFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const query = useDebounced(search.trim());
   const list = usePagedList(['bookings', 'list'], '/bookings', { search: query || undefined, status: filter !== 'ALL' ? filter : undefined });
   const { refreshing, onRefresh } = useRefresh(list);
+  const canCreate = hasCapability(profile, 'booking:booking:create') && hasCapability(profile, 'booking:package:read') && hasCapability(profile, 'crm:pilgrim:read');
+  const [creating, setCreating] = useState(false);
+  const open = (id: string) => router.push({ pathname: '/booking/[id]', params: { id } } as any);
   const items: any[] = list.items;
 
   return (
@@ -42,6 +50,7 @@ function BookingsScreen() {
         ListHeaderComponent={
           <View style={{ gap: spacing.md }}>
             <ScreenTitle title="Bookings" subtitle={typeof list.total === 'number' ? countLabel(list.total, 'booking') : undefined} />
+            {canCreate ? <SmallButton title="New booking" onPress={() => setCreating(true)} /> : null}
             <SearchField value={search} onChangeText={setSearch} placeholder="Search booking reference…" />
             {/* Filters */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterRow}>
@@ -59,7 +68,7 @@ function BookingsScreen() {
         }
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
         renderItem={({ item }) => (
-          <TouchableOpacity activeOpacity={0.7} onPress={() => router.push({ pathname: '/booking/[id]', params: { id: item.id } } as any)} accessibilityRole="button">
+          <TouchableOpacity activeOpacity={0.7} onPress={() => open(item.id)} accessibilityRole="button">
             <Card>
               <View style={s.bookingHead}>
                 <View style={{ flex: 1 }}>
@@ -82,13 +91,14 @@ function BookingsScreen() {
         )}
         ListEmptyComponent={
           <ListState query={list} skeletonHeight={90} skeletons={4}
-            empty={{ icon: <BookOpen color={colors.gray300} size={40} />, title: query ? 'No bookings match your search' : filter === 'ALL' ? 'No bookings yet' : 'No bookings with this status', subtitle: 'New bookings are created from the web workspace.' }} />
+            empty={{ icon: <BookOpen color={colors.gray300} size={40} />, title: query ? 'No bookings match your search' : filter === 'ALL' ? 'No bookings yet' : 'No bookings with this status', subtitle: canCreate && !query && filter === 'ALL' ? 'Create one from a package and a traveler.' : undefined }} />
         }
         ListFooterComponent={
           <PagedFooter loaded={items.length} total={list.total} hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} failed={list.isFetchNextPageError} onMore={() => void list.fetchNextPage()} />
         }
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
+      {creating ? <NewBookingForm onClose={() => setCreating(false)} onCreated={(b) => { if (b?.id) open(b.id); }} /> : null}
     </SafeAreaView>
   );
 }

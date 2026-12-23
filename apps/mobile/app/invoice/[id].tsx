@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Card, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { PayOnWebsite } from '@/components/PayOnWebsite';
+import { InvoiceActions } from '@/components/ops/InvoiceForms';
 import { useInvoice } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
@@ -19,8 +20,8 @@ export default function InvoiceRoute() {
 }
 
 /**
- * One invoice exactly as the server reports it (GET /finance/invoices/:id). Editing, issuing
- * and recording payments stay in the web workspace; a card payment is handed off to it.
+ * One invoice exactly as the server reports it (GET /finance/invoices/:id). A card
+ * payment or a refund is made on the website.
  */
 function InvoiceDetail() {
   const { id: rawId } = useLocalSearchParams<{ id: string }>();
@@ -57,6 +58,8 @@ function InvoiceDetail() {
               <Row label="Total" value={formatMoney(inv.totalCents, inv.currency)} />
               <Row label="Paid" value={formatMoney(inv.paidCents, inv.currency)} />
               <Row label="Outstanding" value={balance === null ? '—' : formatMoney(balance, inv.currency)} />
+              {inv.notes ? <Text style={s.meta}>{inv.notes}</Text> : null}
+              <InvoiceActions invoice={inv} />
             </Card>
 
             {canPayInvoice(inv) ? (
@@ -65,7 +68,7 @@ function InvoiceDetail() {
                   <PayOnWebsite url={(web) => webPages.invoice(web, id)} onReturn={invoice.refetch} label="Collect payment on the website" />
                 ) : <Text style={s.meta}>Taking a card payment on this invoice needs the payment permission. Ask your finance team.</Text>}
               </Card>
-            ) : inv.status === 'DRAFT' ? <Text style={s.meta}>This invoice is a draft. Issue it on the website before it can take payments.</Text> : null}
+            ) : inv.status === 'DRAFT' ? <Text style={s.meta}>This invoice is a draft. It takes payments once it is issued.</Text> : null}
 
             {lines.length > 0 ? (
               <Card>

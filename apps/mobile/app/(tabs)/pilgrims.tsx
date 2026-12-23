@@ -1,19 +1,17 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Search, UserCircle2, Users, X } from 'lucide-react-native';
+import { Plus, Search, UserCircle2, Users } from 'lucide-react-native';
 import { Card, ScreenTitle, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
-import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { countLabel } from '@/lib/pure/lists';
-
+import { NewTravelerForm } from '@/components/ops/TravelerForms';
 import { PagedFooter, useDebounced } from '@/components/ListControls';
-import { useCreatePilgrim, usePagedList, usePilgrimStats } from '@/hooks/use-api';
+import { usePagedList, usePilgrimStats } from '@/hooks/use-api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
-import { FormScroll, SheetBody } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
 const STATUS_TONE: Record<string, any> = {
@@ -110,86 +108,8 @@ function PilgrimsScreen() {
         </Pressable>
       ) : null}
 
-      {open && <AddPilgrimModal onClose={() => setOpen(false)} />}
+      {open && <NewTravelerForm onClose={() => setOpen(false)} />}
     </SafeAreaView>
-  );
-}
-
-function AddPilgrimModal({ onClose }: { onClose: () => void }) {
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [passportNumber, setPassportNumber] = useState('');
-  const [dob, setDob] = useState('1990-01-01');
-  const [nationality, setNationality] = useState('SA');
-  const [gender, setGender] = useState<'MALE' | 'FEMALE'>('MALE');
-  const createM = useCreatePilgrim();
-
-  const submit = async () => {
-    if (!firstName.trim() || !lastName.trim() || !passportNumber.trim()) {
-      return Alert.alert('Required', 'First name, last name, and passport are required.');
-    }
-    try {
-      await createM.mutateAsync({
-        firstName: firstName.trim(), lastName: lastName.trim(),
-        phone: phone.trim() || undefined, email: email.trim() || undefined,
-        passportNumber: passportNumber.trim(), dateOfBirth: dob,
-        nationality, gender,
-      });
-      onClose();
-      Alert.alert('Pilgrim added');
-    } catch (e) {
-      Alert.alert('Could not create pilgrim', describeApiError(e).message);
-    }
-  };
-
-  return (
-    <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
-      <SheetBody>
-        <View style={s.modalHeader}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
-          <Text style={s.modalTitle}>Add pilgrim</Text>
-          <Pressable onPress={submit} disabled={createM.isPending}>
-            {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
-          </Pressable>
-        </View>
-        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <View style={{ flex: 1 }}><Field label="First name *" value={firstName} onChangeText={setFirstName} /></View>
-            <View style={{ flex: 1 }}><Field label="Last name *" value={lastName} onChangeText={setLastName} /></View>
-          </View>
-          <Field label="Passport number *" value={passportNumber} onChangeText={setPassportNumber} autoCapitalize="characters" />
-          <Field label="Date of birth (YYYY-MM-DD)" keyboardType="numbers-and-punctuation" value={dob} onChangeText={setDob} />
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <View style={{ flex: 1 }}><Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" /></View>
-            <View style={{ flex: 1 }}><Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" /></View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <View style={{ width: 90 }}><Field label="Nationality" value={nationality} onChangeText={setNationality} autoCapitalize="characters" /></View>
-            <View style={{ flex: 1 }}>
-              <Text style={s.fieldLabel}>Gender</Text>
-              <View style={{ flexDirection: 'row', gap: 6 }}>
-                {(['MALE', 'FEMALE'] as const).map(g => (
-                  <Pressable key={g} onPress={() => setGender(g)} style={[s.chip, gender === g && s.chipActive]}>
-                    <Text style={[s.chipText, gender === g && s.chipTextActive]}>{g}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          </View>
-        </FormScroll>
-      </SheetBody>
-    </Modal>
-  );
-}
-
-function Field({ label, ...rest }: any) {
-  return (
-    <View>
-      <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput {...rest} placeholderTextColor={colors.gray400} style={s.input} />
-    </View>
   );
 }
 
@@ -214,16 +134,4 @@ const s = StyleSheet.create({
     backgroundColor: colors.brand500, alignItems: 'center', justifyContent: 'center',
     shadowColor: colors.brand500, shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8,
   },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.gray100, backgroundColor: colors.white },
-  modalTitle: { fontSize: fontSize.base, fontWeight: '700', color: colors.gray900 },
-  postBtn: { color: colors.brand600, fontWeight: '700', fontSize: fontSize.base },
-  fieldLabel: { fontSize: 11, fontWeight: '700', color: colors.gray600, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
-  input: {
-    backgroundColor: colors.white, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.gray200,
-    paddingHorizontal: spacing.md, paddingVertical: 12, fontSize: fontSize.sm, color: colors.gray900,
-  },
-  chip: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: radius.lg, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray200, flex: 1, alignItems: 'center' },
-  chipActive: { backgroundColor: colors.brand50, borderColor: colors.brand500 },
-  chipText: { fontSize: fontSize.xs, color: colors.gray600, fontWeight: '600' },
-  chipTextActive: { color: colors.brand700 },
 });
