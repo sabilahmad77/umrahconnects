@@ -1,8 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { lockOrganizationMembers } from '../auth/session-lock';
 import {
   ALL_PERMISSIONS,
   ASSIGNABLE_ROLES_BY_TENANT_TYPE,
+  ORG_ADMIN_ROLE_BY_TENANT_TYPE,
   PERMISSION_CATALOG,
   RoleCode,
   ROLE_CODES,
@@ -183,9 +186,38 @@ export class RbacService {
       throw new ForbiddenException('This role cannot be managed in your organization');
     }
     await this.assertCallerCovers(actor, roleId);
-    const res = await this.prisma.userRole.deleteMany({ where: { userId, roleId } });
-    if (!res.count) throw new NotFoundException('This user does not have that role');
+    await this.prisma.$transaction(async (tx) => {
+      await lockOrganizationMembers(tx, actor.tenantId);
+      await this.assertAnotherAdministrator(tx, actor.tenantId, userId, roleId);
+      const res = await tx.userRole.deleteMany({ where: { userId, roleId } });
+      if (!res.count) throw new NotFoundException('This user does not have that role');
+    });
     return { revoked: roleId };
+  }
+
+  /**
+   * Refuses (409 LAST_ADMINISTRATOR) when `userId` is the organization's only administrator who
+   * can act: not locked, and holding a role that has not expired. Call it under
+   * `lockOrganizationMembers`. With `roleId`, only losing that role is considered.
+   */
+  async assertAnotherAdministrator(tx: Prisma.TransactionClient, tenantId: string, userId: string, roleId?: string) {
+    const tenant = await tx.tenant.findUnique({ where: { id: tenantId }, select: { type: true } });
+    const name = ORG_ADMIN_ROLE_BY_TENANT_TYPE[tenant?.type ?? ''];
+    if (!name) return;
+    const holders = await tx.userRole.findMany({
+      where: {
+        role: { tenantId: null, name },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        user: { tenantId, deletedAt: null, status: { notIn: ['INACTIVE', 'LOCKED'] } },
+      },
+      select: { userId: true, roleId: true },
+    });
+    if (!holders.some((h) => h.userId === userId && (!roleId || h.roleId === roleId))) return;
+    if (holders.some((h) => h.userId !== userId)) return;
+    throw new ConflictException({
+      code: 'LAST_ADMINISTRATOR',
+      message: 'This is the only administrator of your organization. Make another member an administrator first.',
+    });
   }
 
   async createTenantRole(actor: Actor, name: string, description: string | undefined, permissions: string[]) {

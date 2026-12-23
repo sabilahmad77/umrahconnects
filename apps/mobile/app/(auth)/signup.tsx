@@ -1,9 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import {
-  Alert, Image, KeyboardAvoidingView, Platform, Pressable,
-  ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Eye, EyeOff, Lock, Mail, Phone, User } from 'lucide-react-native';
 import { apiClient, describeApiError } from '@/lib/api';
@@ -14,6 +11,8 @@ import { tokensFromResponse } from '@/lib/session';
 import { PrimaryButton } from '@/components/brand';
 import { PRODUCT_OF } from '@/lib/pure/company';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { FormScreen, FormScroll } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 const LOGO = require('../../assets/logo-mark.png');
 
@@ -49,8 +48,8 @@ export default function SignupScreen() {
 
   return (
     <SafeAreaView style={s.container} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+      <FormScreen>
+        <FormScroll contentContainerStyle={s.scroll}>
           <View style={s.hero}>
             <View style={s.logoTile}><Image source={LOGO} style={{ width: 48, height: 48 }} resizeMode="contain" /></View>
             <Text style={s.brand}>Create your account</Text>
@@ -58,14 +57,14 @@ export default function SignupScreen() {
           </View>
 
           <View style={{ gap: spacing.md }}>
-            <Field label="Full name" icon={<User color={colors.gray400} size={18} />} value={fullName} onChangeText={setFullName} placeholder="Ahmad Khan" />
-            <Field label="Email" icon={<Mail color={colors.gray400} size={18} />} value={email} onChangeText={setEmail} placeholder="you@email.com" autoCapitalize="none" keyboardType="email-address" />
-            <Field label="Phone (optional)" icon={<Phone color={colors.gray400} size={18} />} value={phone} onChangeText={setPhone} placeholder="+9665xxxxxxxx (international format)" keyboardType="phone-pad" />
+            <Field label="Full name" icon={<User color={colors.gray400} size={18} />} value={fullName} onChangeText={setFullName} placeholder="Ahmad Khan" autoCapitalize="words" autoComplete="name" textContentType="name" />
+            <Field label="Email" icon={<Mail color={colors.gray400} size={18} />} value={email} onChangeText={setEmail} placeholder="you@email.com" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
+            <Field label="Phone (optional)" icon={<Phone color={colors.gray400} size={18} />} value={phone} onChangeText={setPhone} placeholder="+9665xxxxxxxx (international format)" keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
             <View>
               <Text style={s.label}>Password</Text>
               <View style={s.inputWrap}>
                 <Lock color={colors.gray400} size={18} />
-                <TextInput accessibilityLabel="Password" value={password} onChangeText={setPassword} secureTextEntry={!showPw} placeholder="Create a password" placeholderTextColor={colors.gray400} style={s.input} />
+                <TextInput accessibilityLabel="Password" value={password} onChangeText={setPassword} secureTextEntry={!showPw} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" textContentType="newPassword" placeholder="Create a password" placeholderTextColor={colors.gray400} style={s.input} />
                 <Pressable onPress={() => setShowPw(v => !v)} hitSlop={10} accessibilityRole="button" accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
                   {showPw ? <EyeOff color={colors.gray400} size={18} /> : <Eye color={colors.gray400} size={18} />}
                 </Pressable>
@@ -83,8 +82,8 @@ export default function SignupScreen() {
           </View>
 
           <Text style={s.copyright}>© 2026 Umrah Connect · {PRODUCT_OF}</Text>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScroll>
+      </FormScreen>
     </SafeAreaView>
   );
 }

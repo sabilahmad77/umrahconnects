@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { CalendarClock, CheckCircle2, ExternalLink, FileText, History, Plus, RefreshCcw, Trash2, Upload, XCircle } from 'lucide-react-native';
 import { Card, SectionTitle, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState } from '@/components/States';
@@ -11,6 +11,7 @@ import { describeApiError } from '@/lib/api';
 import { openVisaDocument, pickDocument } from '@/lib/documents';
 import { documentActions, humanize, isIsoDate, isTransientFailure, type PickedFile, uploadLanded, VISA_DOCUMENT_TYPES } from '@/lib/pure/documents';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 export const DOCUMENT_TONE: Record<string, any> = { MISSING: 'gray', RECEIVED: 'blue', VERIFIED: 'green', REJECTED: 'red', EXPIRED: 'yellow' };
 
@@ -240,7 +241,7 @@ function AddDocumentSheet({ visaId, onClose }: { visaId: string; onClose: () => 
     <FormSheet title="Add a required document" cta="Add" busy={add.isPending} error={serverError} onClose={onClose} onSubmit={() => void submit()}>
       <Field label="Document name *" value={name} onChangeText={setName} placeholder="Passport bio page" maxLength={200} error={touched ? nameError : null} />
       <ChipPicker label="Type" options={VISA_DOCUMENT_TYPES} value={type} onChange={setType} format={humanize} />
-      <Field label="Expires (YYYY-MM-DD)" value={expiresAt} onChangeText={setExpiresAt} placeholder="2031-05-20" autoCapitalize="none" autoCorrect={false} error={touched ? dateError : null} />
+      <Field label="Expires (YYYY-MM-DD)" keyboardType="numbers-and-punctuation" value={expiresAt} onChangeText={setExpiresAt} placeholder="2031-05-20" autoCapitalize="none" autoCorrect={false} error={touched ? dateError : null} />
     </FormSheet>
   );
 }

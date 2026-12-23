@@ -182,7 +182,7 @@ cd ~/Projects/umrah-connects/platform/api
 npx tsc --noEmit && pnpm lint && npx vitest run
 npx vitest run --config vitest.e2e.config.ts             # resets umrah_connects_test; runs as uc_app
 cd ../../apps/web
-npx tsc --noEmit && npx eslint app components hooks lib middleware.ts && npx vitest run
+npx tsc --noEmit && npx eslint app components hooks lib proxy.ts && npx vitest run
 NODE_ENV=production API_PROXY_ORIGIN=http://localhost:4000 npx next build
 ```
 
@@ -289,7 +289,7 @@ Full record: `docs/control-tower/`. Read `ENGINEERING_100_FINAL_REPORT.md` first
 pnpm workspace + Turborepo monorepo.
 
 ```
-apps/web/            Next.js 14 frontend (App Router)
+apps/web/            Next.js 16 frontend (App Router)
 apps/mobile/         Expo app: NOT at parity, out of scope for now
 platform/api/        NestJS 10 API + Prisma 5 (PostgreSQL)
 infrastructure/kvm/  Production stack for Hostinger KVM 8 (Compose, Caddy, PostgreSQL 16, scripts, systemd units)
@@ -311,7 +311,7 @@ docs/ui-ux/          Design system and design decisions
 | `hooks/` | TanStack Query hooks per domain, plus `use-capabilities.ts` (every UI permission check). |
 | `lib/api.ts` | Axios client to `/proxy-api` (same origin). Handles silent refresh via the httpOnly cookie, single-flight writes, and `Idempotency-Key` on creates. |
 | `lib/workspace-access.ts` | The one route→capability table, used for navigation, route guards and landing pages. Never authorize by role name. |
-| `middleware.ts` | Adds the proxy secret and the real client IP to `/proxy-api/*` requests. |
+| `proxy.ts` | Adds the proxy secret and the real client IP to `/proxy-api/*` requests. |
 | `next.config.mjs` | Rewrites `/proxy-api/*` to `API_PROXY_ORIGIN/api/v1/*`. |
 | `tailwind.config.ts`, `app/globals.css` | Brand palette: deep green `brand`, `gold`, `ivory`, `navy`, `midnight`. |
 | `public/` | Logos. The approved hero image is expected at `public/images/hero/makkah-approved.webp` and has not been supplied yet. |
@@ -342,12 +342,11 @@ docs/ui-ux/          Design system and design decisions
   - Turborepo 2, TypeScript 5.6, Prettier 3
   - Husky, commitlint, lint-staged
 - **Web:**
-  - next 14.2, react 18.3, @tanstack/react-query 5, axios
+  - next 16.5, react 19.3, @tanstack/react-query 5, axios
   - tailwindcss 3.4 with tailwind-merge, class-variance-authority, clsx, tailwindcss-animate
   - Radix UI (dialog, dropdown-menu, popover, select, tabs, tooltip, switch, avatar, label, scroll-area, separator, slot, toast)
   - lucide-react, sonner, vaul, cmdk, framer-motion, recharts
-  - react-hook-form, @hookform/resolvers, zod, date-fns, next-intl
-  - next-auth (beta; present but not the auth path)
+  - react-hook-form, @hookform/resolvers, zod, date-fns
   - **@stripe/stripe-js 9.16** and **@stripe/react-stripe-js 6.10**
   - Dev: eslint 9, vitest 2.
 - **API:**

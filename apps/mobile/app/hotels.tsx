@@ -1,8 +1,5 @@
 import { useState } from 'react';
-import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
-  Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Building2, MapPin, Plus, Star, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
@@ -14,6 +11,8 @@ import { hasCapability } from '@/lib/pure/access';
 import { countLabel, searchParam } from '@/lib/pure/lists';
 import { useCreateHotel, useHotelStats, usePagedList } from '@/hooks/use-api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { FormScroll, SheetBody } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 export default function HotelsRoute() {
   return <RequireModule module="hotels"><HotelsScreen /></RequireModule>;
@@ -133,7 +132,7 @@ function AddHotelModal({ open, onClose }: { open: boolean; onClose: () => void }
         contactPerson: contactPerson.trim() || undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
-        distanceToHaramMeters: distance ? Number(distance) : undefined,
+        distanceToHaramMeters: Number(distance.replace(/,/g, '')) || undefined,
       });
       // reset
       setName(''); setTotalRooms(''); setArea(''); setPostalCode('');
@@ -147,7 +146,7 @@ function AddHotelModal({ open, onClose }: { open: boolean; onClose: () => void }
 
   return (
     <Modal visible={open} animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.gray50 }}>
+      <SheetBody>
         <View style={s.modalHeader}>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>Add hotel</Text>
@@ -155,7 +154,7 @@ function AddHotelModal({ open, onClose }: { open: boolean; onClose: () => void }
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
           <Field label="Hotel name *" value={name} onChangeText={setName} placeholder="Hilton Makkah" />
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <View style={{ flex: 1 }}><Field label="City" value={city} onChangeText={setCity} placeholder="Makkah" /></View>
@@ -173,8 +172,8 @@ function AddHotelModal({ open, onClose }: { open: boolean; onClose: () => void }
             <View style={{ flex: 1 }}><Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" /></View>
           </View>
           <Field label="Distance to Haram (meters)" value={distance} onChangeText={setDistance} keyboardType="numeric" />
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScroll>
+      </SheetBody>
     </Modal>
   );
 }

@@ -63,7 +63,7 @@ export class MembersService {
     return held > 0;
   }
 
-  private async assertManager(actor: Actor) {
+  async assertManager(actor: Actor) {
     if (!(await this.isManager(actor))) throw new ForbiddenException('Only an administrator of your organization can manage its members');
   }
 
@@ -90,7 +90,7 @@ export class MembersService {
     return roles.filter((_, i) => allowed[i]).map((r) => ({ id: r.id, name: r.name, label: roleLabel(r.name) }));
   }
 
-  private async record(actor: Principal, action: 'CREATE' | 'DELETE' | 'PERMISSION_CHANGE', resource: string, resourceId: string, metadata: Record<string, unknown>, ctx: RequestContext) {
+  async record(actor: Principal, action: 'CREATE' | 'DELETE' | 'PERMISSION_CHANGE', resource: string, resourceId: string, metadata: Record<string, unknown>, ctx: RequestContext) {
     await this.audit.log({
       tenantId: actor.tenantId,
       actorId: actor.sub,

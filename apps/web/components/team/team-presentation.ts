@@ -14,6 +14,11 @@ export function canTakeRole(member: OrganizationMember, role: MemberRole, granta
   return !member.isYou && grantable.some((entry) => entry.id === role.id);
 }
 
+/** Removing someone takes all their roles away, so every one must be a role the caller could give. */
+export function canRemoveMember(member: OrganizationMember, grantable: MemberRole[]): boolean {
+  return !member.isYou && member.roles.every((role) => grantable.some((entry) => entry.id === role.id));
+}
+
 export type JoinProblem = { title: string; body: string; action?: 'verify-email' | 'switch-account' };
 
 /** Maps the API's error codes to what the invited person can do next. */

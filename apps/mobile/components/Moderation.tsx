@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Ban, Flag, X } from 'lucide-react-native';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
@@ -8,6 +8,7 @@ import {
 } from '@/lib/pure/moderation';
 import { useBlockUser, useReport } from '@/hooks/use-api';
 import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
+import { Text, TextInput } from '@/components/Type';
 
 export interface ModerationTarget {
   type: ReportTarget;
@@ -64,7 +65,7 @@ export function ModerationSheet({ target, onClose }: { target: ModerationTarget 
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={close}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         {/* Not accessibility elements: on iOS an accessible parent hides every button inside it from VoiceOver. */}
         <Pressable style={s.backdrop} onPress={close} accessible={false}>
           <Pressable style={s.sheet} onPress={() => undefined} accessible={false}>

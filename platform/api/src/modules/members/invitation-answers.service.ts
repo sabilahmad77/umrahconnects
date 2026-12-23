@@ -5,7 +5,7 @@ import { SystemScoped } from '../../prisma/db-context';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
 import type { Principal } from '../auth/principal';
-import { lockUserSessions } from '../auth/session-lock';
+import { lockOrganizationMembers, lockUserSessions } from '../auth/session-lock';
 import { COMMUNITY_TENANT_SLUG, ROLE_CODES } from '../rbac/catalog';
 import { hashInvitationToken, isWellFormedInvitationToken, normalizeEmail } from '../pilgrims/account-links/link-rules';
 import type { RequestContext } from '../pilgrims/account-links/pilgrim-account-links.service';
@@ -89,7 +89,10 @@ export class InvitationAnswersService {
     const userId = principal.sub;
     await this.prisma
       .$transaction(async (tx) => {
+        await lockOrganizationMembers(tx, invitation.tenantId);
         await lockUserSessions(tx, userId);
+        // The sender may have left since the check above; their invitations end with them.
+        if (!(await tx.user.count({ where: { id: invitation.invitedBy, tenantId: invitation.tenantId, deletedAt: null } }))) throw invalidInvitation();
         // Single use: only the request that removes this exact, unexpired link goes on.
         const claimed = await tx.organizationInvitation.deleteMany({
           where: { id: invitation.id, tokenHash: invitation.tokenHash, expiresAt: { gt: new Date() } },
