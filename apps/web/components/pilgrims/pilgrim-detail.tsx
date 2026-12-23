@@ -285,7 +285,7 @@ function EditTab({ p, refetch }: { p: any; refetch: () => void }) {
   });
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-5 max-w-3xl space-y-3">
+    <div data-work className="bg-white rounded-xl border border-gray-200 p-5 max-w-3xl space-y-3">
       <h2 className="text-sm font-bold text-gray-900 inline-flex items-center gap-2"><Edit3 className="h-4 w-4" /> Edit pilgrim</h2>
       <div className="grid grid-cols-2 gap-3">
         <LabeledInput label="First name (EN)" value={form.firstName} onChange={(v) => setForm({ ...form, firstName: v })} />

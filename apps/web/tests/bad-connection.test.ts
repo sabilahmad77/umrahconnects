@@ -151,9 +151,9 @@ describe('typed text that is not saved', () => {
     expect(unsaved.hasTypedText()).toBe(false);
     name.value = 'Bilal Khan';
     expect(unsaved.hasTypedText()).toBe(true);
-    unsaved.forgetTyped('/notifications/read-all');
+    unsaved.savedTyped('/notifications/read-all');
     expect(unsaved.hasTypedText()).toBe(true);
-    unsaved.forgetTyped('/pilgrims/t1');
+    unsaved.savedTyped('/pilgrims/t1');
     expect(unsaved.hasTypedText()).toBe(false);
     name.value = 'Bilal';
     expect(unsaved.hasTypedText()).toBe(true);
@@ -184,6 +184,33 @@ describe('typed text that is not saved', () => {
     unsaved.rememberField(note);
     note.value = 'Bus leaves at 6';
     expect(unsaved.hasTypedText()).toBe(true);
+  });
+
+  it('in a panel without a form, is saved only by what was sent with it', () => {
+    const reply = field('', {
+      matches: (selector: string) => selector === 'input, textarea, select' || selector.startsWith('textarea'),
+      closest: (selector: string) => (selector.split(', ').includes('main') ? {} : null),
+    });
+    unsaved.rememberField(reply);
+    reply.value = 'Yes, for 40 people. \nCall Us';
+    const photo = new FormData();
+    photo.append('file', new Blob(['x']));
+    for (const other of [undefined, { liked: true }, photo, { body: 'Yes, for 40 people.' }]) unsaved.savedTyped('/social/posts/p1/like', other);
+    expect(unsaved.hasTypedText()).toBe(true);
+    unsaved.savedTyped('/inquiries/q1/respond', { response: 'Yes, for 40 people. \ncall us', tags: ['a'] });
+    expect(unsaved.hasTypedText()).toBe(false);
+  });
+
+  it('counts a choice in a panel that is saved as a whole', () => {
+    const status = field('LEAD', {
+      matches: (selector: string) => selector === 'input, textarea, select',
+      closest: (selector: string) => (selector.includes('[data-work]') ? {} : null),
+    });
+    unsaved.rememberField(status);
+    status.value = 'BOOKED';
+    expect(unsaved.hasTypedText()).toBe(true);
+    unsaved.savedTyped('/pilgrims/t1', { status: 'BOOKED', notes: null });
+    expect(unsaved.hasTypedText()).toBe(false);
   });
 });
 

@@ -847,7 +847,7 @@ function SettingsTab({ group }: { group: any }) {
     <>
     {confirmDialog}
     <div className="max-w-2xl space-y-4">
-      <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-5">
+      <div data-work className="space-y-3 rounded-xl border border-gray-200 bg-white p-5">
         <h2 className="inline-flex items-center gap-2 text-sm font-bold text-gray-900">
           <Edit3 aria-hidden="true" className="h-4 w-4" /> Group settings
         </h2>
