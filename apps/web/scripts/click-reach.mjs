@@ -102,9 +102,9 @@ function loadAccessRules() {
   const load = (file) => {
     const source = fs.readFileSync(path.join(WEB_DIR, 'lib', `${file}.ts`), 'utf8');
     const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
-    const module = { exports: {} };
-    new Function('module', 'exports', 'require', outputText)(module, module.exports, (name) => load(name.replace('./', '')));
-    return module.exports;
+    const loaded = { exports: {} };
+    new Function('module', 'exports', 'require', outputText)(loaded, loaded.exports, (name) => load(name.replace('./', '')));
+    return loaded.exports;
   };
   return load('workspace-access');
 }

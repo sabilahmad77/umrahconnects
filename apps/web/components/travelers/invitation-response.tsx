@@ -111,7 +111,7 @@ export function InvitationResponse() {
       {phase === 'accepted' && (
         <Card className="space-y-3">
           <p className="inline-flex items-center gap-2 text-base font-semibold text-brand-700"><CheckCircle2 aria-hidden="true" className="h-5 w-5" /> Your account is linked</p>
-          <p className="text-sm text-gray-600">Booking, group and visa status for this trip now appear on your travel plan. You can unlink at any time.</p>
+          <p className="text-sm text-gray-600">Booking, group and visa status for this trip, and invoices issued to you, now appear on your travel plan. You can unlink at any time.</p>
           <Link href="/travel-plan" className="uc-button uc-button-primary">Open my travel plan</Link>
         </Card>
       )}
@@ -146,9 +146,9 @@ export function InvitationDetails({
         <p className="mt-1 text-sm text-gray-600">This invitation expires on {formatDate(details.expiresAt)}.</p>
       </div>
       <ul className="list-disc space-y-1 pl-5 text-sm text-gray-700">
-        <li>You will see the booking, group and visa status {details.organization.name} holds for this traveler record.</li>
+        <li>You will see the booking, group and visa status {details.organization.name} holds for this traveler record, and the invoices issued to this traveler.</li>
         <li>{details.organization.name} will see that your account accepted: your name and email address.</li>
-        <li>Passport, medical, payment and internal details are never shown here.</li>
+        <li>Passport, medical and internal details are never shown here.</li>
         <li>You can unlink at any time from your travel plan.</li>
       </ul>
       <div className="flex flex-wrap gap-2">

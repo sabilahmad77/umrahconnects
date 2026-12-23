@@ -45,6 +45,7 @@ import { PaymentGatewayPanel } from './payment-gateway-panel';
 import { RefundDialog, isGatewayPayment, isHeldForRefund, PaymentDifferences, refundableCents } from './refund-dialog';
 import { amountProblem, centsToInput, formatAmount, parseMajorToCents } from './money';
 import { PrintableInvoice, formatAddress, invoiceDay, printInvoice } from './invoice-document';
+import { InvoiceTravelerCard } from './invoice-traveler-card';
 import { tablistKeys } from '@/components/ui/tablist';
 import { momentDateTime, saudiToday } from '@/lib/dates';
 
@@ -234,7 +235,7 @@ export function InvoiceDetail({ id }: { id: string }) {
           ))}
       </div>
 
-      {tab === 'overview' && <Overview inv={inv} />}
+      {tab === 'overview' && <Overview inv={inv} canEdit={canEdit} seesBookings={can('booking:booking:read')} />}
       {tab === 'payments' && <PaymentsTab inv={inv} refetch={() => void refetch()} />}
       {tab === 'edit' && canEdit && <EditTab inv={inv} refetch={() => void refetch()} />}
       {confirm && <ConfirmDialog spec={confirm} onClose={() => setConfirm(null)} />}
@@ -270,7 +271,7 @@ export function invoiceOutstandingCents(inv: { status?: string; totalCents?: num
   return isClosedInvoice(inv) ? 0 : Math.max(0, Number(inv.totalCents ?? 0) - Number(inv.paidCents ?? 0));
 }
 
-function Overview({ inv }: { inv: any }) {
+function Overview({ inv, canEdit, seesBookings }: { inv: any; canEdit: boolean; seesBookings: boolean }) {
   const currency = inv.currency ?? 'SAR';
   const totalCents = Number(inv.totalCents ?? 0);
   const paidCents = Number(inv.paidCents ?? 0);
@@ -384,6 +385,7 @@ function Overview({ inv }: { inv: any }) {
             <p className="text-xs text-gray-600">No booking linked</p>
           )}
         </div>
+        {inv.type === 'CUSTOMER' && seesBookings && (inv.bookingId || inv.pilgrimId) && <InvoiceTravelerCard inv={inv} canEdit={canEdit} />}
         <div className="rounded-xl border border-gray-200 bg-white p-5">
           <p className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-gray-600">
             <Calendar aria-hidden="true" className="h-3.5 w-3.5" /> Key dates

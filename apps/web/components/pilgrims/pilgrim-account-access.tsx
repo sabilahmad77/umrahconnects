@@ -92,8 +92,9 @@ export function PilgrimAccountAccess({ pilgrim }: { pilgrim: { id: string; email
           <h3 className="inline-flex items-center gap-2 text-sm font-bold text-gray-900"><Link2 aria-hidden="true" className="h-4 w-4" /> Traveler account access</h3>
           <p className="mt-1 text-sm text-gray-600">
             Invite this traveler to follow their booking, group and visa status from their own Umrah Connect account.
+            They also see the invoices you issue to them, with the amounts paid and due, but never drafts or your notes.
             Only the account that has verified the invited email address can accept. Travelers never see passport,
-            medical, payment or internal details, and you can revoke access at any time.
+            medical or internal details, and you can revoke access at any time.
           </p>
         </div>
         <AccountAccessStatus

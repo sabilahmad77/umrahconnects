@@ -26,7 +26,7 @@ const ROUTE_MODULE: readonly [string, ModuleKey][] = [
   ['/visa/', 'compliance'], ['/visa-request/', 'compliance'], ['/booking/', 'bookings'], ['/request/', 'requests'],
   ['/listing/', 'marketplace'], ['/(tabs)/market', 'marketplace'], ['/my-listings', 'myListings'], ['/invoice/', 'finance'], ['/(tabs)/finance', 'finance'], ['/messages', 'messages'],
   ['/social', 'social'], ['/group/', 'myGroups'], ['/connections', 'social'],
-  ['/hotel-bookings', 'hotels'], ['/trips', 'transport'], ['/my-bookings', 'myBookings'], ['/my-trips', 'myTrips'],
+  ['/hotel-bookings', 'hotels'], ['/trips', 'transport'], ['/my-bookings', 'myBookings'], ['/my-trips', 'myTrips'], ['/my-invoice/', 'myTrips'],
   ['/pilgrim/', 'pilgrims'], ['/my-listings', 'myListings'], ['/settings', 'settings'],
 ];
 

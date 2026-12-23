@@ -53,7 +53,7 @@ export function LinkedTrips() {
         open={!!target}
         onOpenChange={(open) => { if (!open && !unlink.isPending) setTarget(null); }}
         title="Unlink this trip?"
-        description={target ? `You will stop seeing the status ${target.organization.name} holds for ${target.traveler.name}. They will need to invite you again to relink.` : undefined}
+        description={target ? `You will stop seeing the status and invoices ${target.organization.name} holds for ${target.traveler.name}. They will need to invite you again to relink.` : undefined}
       >
         <div className="flex justify-end gap-2">
           <Button variant="secondary" disabled={unlink.isPending} onClick={() => setTarget(null)}>Keep linked</Button>
@@ -72,7 +72,7 @@ export function LinkedTripsEmpty() {
       <p className="text-sm text-gray-600">
         If a travel organizer manages your Umrah or Hajj trip on Umrah Connect, they can email you an invitation.
         Open that link while signed in to this account — its email address must be verified and must be the one the
-        invitation was sent to. Your booking, group and visa status then appear here.
+        invitation was sent to. Your booking, group and visa status, and invoices issued to you, then appear here.
       </p>
       <p className="text-sm text-gray-600">Nothing is linked automatically, even when your name or email matches a booking.</p>
     </Card>
