@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bookingEditBody, bookingMoves, centsField, centsOrZero, driverBody, groupPlacesLeft, groupTakesPeople, hotelBody, hotelDraft, invoiceEditBody, invoiceMoves, leftText, newBookingBody, newBookingTotal,
-  newTravelerBody, packageBody, packageDraft, packageSeatsLeft, paymentBody, roomBody, seatsTakenText, stayBody, travelerBody, tripBody, tripTimesOn, vehicleBody, wholeNumber,
+  bookingEditBody, bookingMoves, centsField, centsOrZero, driverBody, hotelBody, hotelDraft, licenseWarning, scheduleBody, invoiceEditBody, invoiceMoves, newBookingBody,
+  newBookingTotal, newTravelerBody, packageBody, packageDraft, paymentBody, roomBody, stayBody, travelerBody, tripBody, vehicleBody, wholeNumber, groupPlacesLeft,
+  groupTakesPeople, leftText, packageSeatsLeft, seatsTakenText, tripTimesOn,
 } from '../lib/pure/operations.ts';
 
 const body = (r: any) => { assert.ok('body' in r, r.problem); return r.body; };
@@ -131,6 +132,29 @@ test('hotel, room and stay rules match the server', () => {
   assert.equal(body(stayBody(stay)).hotelId, 'h1');
   problem(stayBody({ ...stay, checkOut: '2027-01-10' }));
   problem(stayBody(stay, undefined, true));
+});
+
+test('a birth date in the future is refused', () => {
+  const d = { firstName: 'A', lastName: 'B', passport: 'P1', birth: '2990-01-01', nationality: '', gender: '', phone: '', email: '' };
+  assert.match(problem(newTravelerBody(d)), /future/);
+  assert.equal(body(newTravelerBody({ ...d, birth: '1980-01-01' })).dateOfBirth, '1980-01-01');
+});
+
+test('scheduling an accepted transport offer needs a vehicle, a time and room', () => {
+  const d = { vehicle: { id: 'v1', plateNumber: 'KSA 1', capacity: 30 }, route: null, day: '2027-01-15', time: '14:30', passengers: '12', notes: ' ' };
+  assert.deepEqual(body(scheduleBody(d)), { vehicleId: 'v1', routeId: undefined, scheduledAt: new Date(2027, 0, 15, 14, 30).toISOString(), passengerCount: 12, notes: undefined });
+  assert.match(problem(scheduleBody({ ...d, vehicle: null })), /vehicle/);
+  assert.match(problem(scheduleBody({ ...d, time: '' })), /time/);
+  assert.match(problem(scheduleBody({ ...d, passengers: '31' })), /seats 30/);
+  assert.match(problem(scheduleBody({ ...d, route: { id: 'r1', totalSeats: 20, bookedSeats: 15 } })), /5 seats/);
+});
+
+test('a license is mentioned only when it has expired or soon will', () => {
+  const now = Date.parse('2026-12-23T00:00:00Z');
+  assert.match(licenseWarning('2026-01-01', now)!, /^License expired/);
+  assert.match(licenseWarning('2027-01-10', now)!, /^License expires/);
+  assert.equal(licenseWarning('2028-01-01', now), null);
+  assert.equal(licenseWarning(null, now), null);
 });
 
 test('seats and places left are shown only when the server gave both numbers', () => {

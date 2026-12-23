@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { toCsv } from '../../common/csv';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -10,8 +10,14 @@ import { QueryPilgrimDto } from './dto/query-pilgrim.dto';
 import { presentTravelerDocument } from './traveler-documents.service';
 import { assertOwnedIfPresent } from '../../common/tenant-scope';
 import { addBookingTraveler } from '../bookings/booking-changes';
-import { calendarDay } from '../../common/dates';
+import { calendarDay, saudiToday } from '../../common/dates';
 import { atVersion, changedMeanwhile, NEXT_VERSION } from '../../common/edit-version';
+
+function assertBorn(dateOfBirth?: string | null) {
+  if (dateOfBirth && calendarDay(dateOfBirth) > saudiToday()) {
+    throw new BadRequestException('The date of birth cannot be in the future');
+  }
+}
 
 @Injectable()
 export class PilgrimsService {
@@ -104,7 +110,8 @@ export class PilgrimsService {
   async create(tenantId: string, dto: CreatePilgrimDto, createdBy: string | null) {
     await assertOwnedIfPresent(this.prisma.familyGroup, dto.familyGroupId, tenantId, 'Family group');
     await this.assertMahram(tenantId, dto.mahramId);
-    return this.prisma.pilgrim.create({
+    assertBorn(dto.dateOfBirth);
+    return this.withPassport(tenantId, dto.passportNumber, null, (tx) => tx.pilgrim.create({
       data: {
         tenantId,
         createdBy,
@@ -127,11 +134,12 @@ export class PilgrimsService {
         notes: dto.notes,
         tags: dto.tags ?? [],
       },
-    });
+    }));
   }
 
   async update(tenantId: string, id: string, dto: UpdatePilgrimDto) {
-    await this.findOne(tenantId, id);
+    const current = await this.findOne(tenantId, id);
+    assertBorn(dto.dateOfBirth);
     const data: any = { ...NEXT_VERSION };
     if ((dto as any).firstName !== undefined) data.firstNameEn = (dto as any).firstName;
     if ((dto as any).lastName !== undefined) data.lastNameEn = (dto as any).lastName;
@@ -158,9 +166,37 @@ export class PilgrimsService {
       await assertOwnedIfPresent(this.prisma.familyGroup, dto.familyGroupId, tenantId, 'Family group');
       data.familyGroupId = dto.familyGroupId || null;
     }
-    const saved = await this.prisma.pilgrim.updateMany({ where: { id, tenantId, ...atVersion(dto.rowVersion) }, data });
-    if (!saved.count) throw changedMeanwhile('traveler');
-    return this.prisma.pilgrim.findUniqueOrThrow({ where: { id } });
+    // Records that already share a number stay editable; only a new number is checked.
+    const newNumber = dto.passportNumber !== current.passportNumber ? dto.passportNumber : null;
+    return this.withPassport(tenantId, newNumber, id, async (tx) => {
+      const saved = await tx.pilgrim.updateMany({ where: { id, tenantId, ...atVersion(dto.rowVersion) }, data });
+      if (!saved.count) throw changedMeanwhile('traveler');
+      return tx.pilgrim.findUniqueOrThrow({ where: { id } });
+    });
+  }
+
+  /**
+   * A passport belongs to one person, so a second record with its number is the same traveler
+   * entered twice. The lock makes simultaneous saves of one number wait for each other.
+   */
+  private withPassport<T>(tenantId: string, passportNumber: string | null | undefined, ownId: string | null, save: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    const number = passportNumber?.trim();
+    if (!number) return save(this.prisma);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`passport:${tenantId}:${number.toUpperCase()}`}, 0))`;
+      const taken = await tx.pilgrim.findFirst({
+        where: {
+          tenantId, deletedAt: null, ...(ownId ? { id: { not: ownId } } : {}),
+          passportNumber: { equals: number.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' },
+        },
+        select: { firstNameEn: true, lastNameEn: true },
+      });
+      if (taken) {
+        const name = [taken.firstNameEn, taken.lastNameEn].filter(Boolean).join(' ') || 'another traveler';
+        throw new ConflictException(`This passport number is already saved for ${name}`);
+      }
+      return save(tx);
+    });
   }
 
   /** The mahram is another traveler record of the same organization. */

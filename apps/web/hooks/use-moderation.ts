@@ -17,7 +17,7 @@ export interface ContentReport {
   resolvedAt: string | null;
   reporter: { id: string; firstName: string | null; lastName: string | null } | null;
   targetUser: { userId: string; displayName: string; isSuspended: boolean } | null;
-  target: { excerpt: string; hidden: boolean } | null;
+  target: { excerpt: string; hidden: boolean; editedAfterReport?: boolean } | null;
   /** True while a removal or suspension made through this report is in force. */
   targetHidden: boolean;
 }

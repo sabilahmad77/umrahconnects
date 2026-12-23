@@ -88,6 +88,12 @@ function DetailsCard({ r }: { r: any }) {
           ))}
         </dl>
       )}
+      {r.trip && (
+        <dl className="grid grid-cols-2 gap-3 rounded-lg bg-saudi-50 p-3 text-sm">
+          <Field label="Pickup" value={new Date(r.trip.scheduledAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} />
+          <Field label="Vehicle" value={r.trip.vehicle?.plateNumber ?? null} />
+        </dl>
+      )}
       {conversion && (
         <p className="rounded-lg bg-saudi-50 p-3 text-xs text-saudi-700">
           Converted into a {String(conversion.kind).replace(/_/g, ' ').toLowerCase()} on {new Date(conversion.at).toLocaleDateString()}.

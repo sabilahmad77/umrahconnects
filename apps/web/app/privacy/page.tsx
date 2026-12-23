@@ -56,7 +56,7 @@ const SECTIONS: Section[] = [
     list: [
       'Website hosting: Vercel.',
       'Application server and database: Hostinger.',
-      'File storage for uploaded documents and images: Cloudflare R2. Documents are private; each one opens through a link that expires after a few minutes.',
+      'File storage for uploaded documents and images: Cloudflare R2. Uploaded documents are private; each one opens through a link that expires after a few minutes. Some older traveler records may hold a web link to an outside site instead of an upload, until staff replace it; we do not control that site.',
       'Card payments on the website: Stripe.',
       'Sign in with Google: Google.',
       'Email delivery: Hostinger.',
@@ -65,7 +65,7 @@ const SECTIONS: Section[] = [
   {
     h: '6. Security',
     p: [
-      'Data travels over encrypted connections (HTTPS). Access is limited by role and organization, and important actions are recorded in an audit log. A document opens only for someone allowed to see it, through a link that expires after a few minutes.',
+      'Data travels over encrypted connections (HTTPS). Access is limited by role and organization, and important actions are recorded in an audit log. An uploaded document opens only for someone allowed to see it, through a link that expires after a few minutes.',
     ],
   },
   {

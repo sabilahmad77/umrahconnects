@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bookingHasBalance, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, draftInvoiceBody, formatMoney, invoiceStatus, listingBookingPaymentLabel, lineTotalCents, mayRateSeller, otherCurrencyLines, outstandingCents, providerBookingMoves, sellerLabel, sellerScore, toCents, webPages,
+  bookingHasBalance, budgetText, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, draftInvoiceBody, formatMoney, listingBookingPaymentLabel, lineTotalCents, mayRateSeller, invoiceBalanceCents, outstandingCents,
+  providerBookingMoves, sellerLabel, sellerScore, toCents, webPages, invoiceStatus, otherCurrencyLines,
 } from '../lib/pure/payments.ts';
 
 test('a marketplace booking is payable until it is paid or closed (createCheckout refusals)', () => {
@@ -116,6 +117,13 @@ test('a seller is shown with its approved organization, and with a score only on
   assert.equal(sellerScore({ rating: null, ratingCount: 0 }), null);
 });
 
+test('a budget with one open end says so', () => {
+  assert.equal(budgetText(null, 200000, 'SAR'), 'Up to SAR 2,000');
+  assert.equal(budgetText(100000, null, 'SAR'), 'From SAR 1,000');
+  assert.equal(budgetText(100000, 200000, 'SAR'), 'SAR 1,000 – SAR 2,000');
+  assert.equal(budgetText(null, undefined), '—');
+});
+
 test('amounts keep their own currency and their halalas, and other currencies are listed apart', () => {
   assert.equal(formatMoney(135050, 'SAR'), 'SAR 1,350.50');
   assert.deepEqual(otherCurrencyLines([
@@ -129,4 +137,10 @@ test('an invoice past its day is shown as overdue even when nobody marked it', (
   assert.equal(invoiceStatus({ status: 'SENT', isOverdue: true }), 'OVERDUE');
   assert.equal(invoiceStatus({ status: 'SENT', isOverdue: false }), 'SENT');
   assert.equal(invoiceStatus({ status: 'OVERDUE' }), 'OVERDUE');
+});
+
+test('a void or cancelled invoice owes nothing', () => {
+  assert.equal(invoiceBalanceCents({ status: 'VOID', totalCents: 15050, paidCents: 0 }), 0);
+  assert.equal(invoiceBalanceCents({ status: 'CANCELLED', totalCents: 15050, paidCents: 0 }), 0);
+  assert.equal(invoiceBalanceCents({ status: 'SENT', totalCents: 15050, paidCents: 50 }), 15000);
 });
