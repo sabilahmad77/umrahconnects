@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { RouteLink } from '@/components/layout/route-link';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle, ArrowLeft, BookOpen, Bus, Calendar, CheckCircle2, Download, Edit3, EyeOff, FileText, Globe, Hotel, Link2, Lock,
@@ -738,16 +739,21 @@ function RelatedTab({ groupId }: { groupId: string }) {
           <p className="py-8 text-center text-sm text-gray-600">No bookings linked to this group yet.</p>
         ) : (
           <ul className="divide-y divide-gray-50">
-            {bookings.map((b: any) => (
-              <li key={b.id} className="p-4">
-                <Link href="/bookings" className="block">
+            {bookings.map((b: any) => {
+              const summary = (
+                <>
                   <p className="text-sm font-semibold text-gray-900">{b.bookingRef ?? b.id.slice(0, 8)}</p>
                   <p className="text-xs text-gray-600">
                     {b.package?.name ?? '—'} · {b.status}
                   </p>
-                </Link>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={b.id} className="p-4">
+                  <RouteLink href={`/bookings/${b.id}`} className="block" fallback={summary}>{summary}</RouteLink>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -761,16 +767,21 @@ function RelatedTab({ groupId }: { groupId: string }) {
           <p className="py-8 text-center text-sm text-gray-600">No transport assignments linked to this group yet.</p>
         ) : (
           <ul className="divide-y divide-gray-50">
-            {assignments.map((a: any) => (
-              <li key={a.id} className="p-4">
-                <Link href="/transport" className="block">
+            {assignments.map((a: any) => {
+              const summary = (
+                <>
                   <p className="text-sm font-semibold text-gray-900">{a.route?.name ?? '—'}</p>
                   <p className="text-xs text-gray-600">
                     {a.vehicle?.plateNumber ?? '—'} · {momentDate(a.scheduledAt)} · {a.status}
                   </p>
-                </Link>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={a.id} className="p-4">
+                  <RouteLink href="/transport/assignments" className="block" fallback={summary}>{summary}</RouteLink>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

@@ -3,6 +3,7 @@ import { LinkedStatBlock as KPI, CountTile as Tile } from '@/components/ui/syste
 import { Button , QueryFailure } from '@/components/ui/system';
 
 import Link from 'next/link';
+import { RouteLink } from '@/components/layout/route-link';
 import {
   Wallet, FileText, FileClock, FileCheck2, FileX2, PauseCircle, AlertTriangle,
   CreditCard, ClipboardList, Percent, RefreshCw, ArrowRight, Loader2, AlertCircle,
@@ -155,11 +156,11 @@ export function FinanceDashboard() {
 
 function QuickAction({ href, label, icon: Icon, bg }: { href: string; label: string; icon: any; bg: string }) {
   return (
-    <Link href={href} className="group flex flex-col items-center text-center bg-white border border-gray-200 rounded-xl p-3 hover:border-brand-200 hover:shadow-sm transition-all">
+    <RouteLink href={href} className="group flex flex-col items-center text-center bg-white border border-gray-200 rounded-xl p-3 hover:border-brand-200 hover:shadow-sm transition-all">
       <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center mb-2', bg)}>
         <Icon className="h-5 w-5" />
       </div>
       <p className="text-xs font-medium text-gray-700 group-hover:text-brand-700">{label}</p>
-    </Link>
+    </RouteLink>
   );
 }

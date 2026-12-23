@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import Link from 'next/link';
+import { RouteLink } from '@/components/layout/route-link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
@@ -371,12 +371,13 @@ function Overview({ inv }: { inv: any }) {
             <Building2 aria-hidden="true" className="h-3.5 w-3.5" /> Booking
           </p>
           {inv.bookingId ? (
-            <Link
+            <RouteLink
               href={`/bookings/${inv.bookingId}`}
+              fallback={<p className="text-xs text-gray-600">Linked to a booking</p>}
               className="text-brand-600 text-xs hover:underline"
             >
               Open the linked booking →
-            </Link>
+            </RouteLink>
           ) : (
             <p className="text-xs text-gray-600">No booking linked</p>
           )}
