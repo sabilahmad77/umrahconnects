@@ -54,3 +54,9 @@ test('parseProfile accepts /auth/me and rejects incomplete payloads', () => {
   assert.equal(parseProfile({ id: 'u', tenantId: 't' }), null);
   assert.equal(parseProfile(null), null);
 });
+
+test('the terms are asked only when the server says so', () => {
+  const raw = { id: 'u', tenantId: 't', permissions: [] };
+  assert.equal(parseProfile({ ...raw, termsRequired: true })!.termsRequired, true);
+  for (const value of [false, undefined, 'true']) assert.equal(parseProfile({ ...raw, termsRequired: value })!.termsRequired, false);
+});

@@ -501,16 +501,37 @@ export class HotelsService {
   }
 
   // ── Hotel bookings (direct guest bookings) ─────────────────────────────
-  async getHotelBookings(tenantId: string, filter: { hotelId?: string; status?: string } = {}) {
-    const where: any = { tenantId };
-    if (filter.hotelId) where.hotelId = filter.hotelId;
-    if (filter.status) where.status = filter.status;
-    const items = await this.prisma.hotelBooking.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      include: { hotel: { select: { id: true, name: true, city: true } } },
-    });
-    return this.withRoomNumbers(tenantId, items.map(serializeBooking));
+  /** Newest first, one page at a time; `search` matches the guest's name, phone, email or the hotel's name. */
+  async getHotelBookings(
+    tenantId: string,
+    filter: { hotelId?: string; status?: string; search?: string; page?: number; limit?: number } = {},
+  ) {
+    const page = Math.max(1, Math.trunc(Number(filter.page)) || 1);
+    const limit = Math.min(200, Math.max(1, Math.trunc(Number(filter.limit)) || 50));
+    const search = typeof filter.search === 'string' ? filter.search.trim().slice(0, 100).replace(/[\\%_]/g, '\\$&') : '';
+    const matches = { contains: search, mode: 'insensitive' as const };
+    const where: Prisma.HotelBookingWhereInput = {
+      tenantId,
+      ...(filter.hotelId ? { hotelId: filter.hotelId } : {}),
+      ...(filter.status ? { status: filter.status } : {}),
+      ...(search
+        ? { OR: [{ guestName: matches }, { guestPhone: matches }, { guestEmail: matches }, { hotel: { name: matches } }] }
+        : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.hotelBooking.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        include: { hotel: { select: { id: true, name: true, city: true } } },
+      }),
+      this.prisma.hotelBooking.count({ where }),
+    ]);
+    return {
+      items: await this.withRoomNumbers(tenantId, rows.map(serializeBooking)),
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    };
   }
 
   private async withRoomNumbers<T extends { roomId?: string | null }>(tenantId: string, bookings: T[]) {
@@ -880,16 +901,20 @@ export class HotelsService {
 
     const [
       ownHotels, activeHotels, sharedHotels, totalRoomTypes, allRooms,
-      hotelBookings, upcomingCheckIns, upcomingCheckOuts,
+      bookingsByStatus, booked, upcomingCheckIns, upcomingCheckOuts,
     ] = await Promise.all([
       this.prisma.hotel.count({ where: { tenantId } }),
       this.prisma.hotel.count({ where: { tenantId, status: 'ACTIVE' } }),
       this.prisma.hotel.count({ where: { tenantId: null } }),
       this.prisma.roomType.count({ where: { hotel: { tenantId } } }),
       this.prisma.room.findMany({ where: { tenantId }, select: { status: true } }),
-      this.prisma.hotelBooking.findMany({
-        where: { tenantId },
-        select: { status: true, totalAmountCents: true, currency: true },
+      this.prisma.hotelBooking.groupBy({ by: ['status'], where: { tenantId }, _count: { _all: true } }),
+      // What was booked, not what was paid: no payment is linked to hotel bookings (F13) —
+      // money is recorded as Finance invoices.
+      this.prisma.hotelBooking.aggregate({
+        where: { tenantId, currency: 'SAR', status: { not: 'CANCELLED' } },
+        _sum: { totalAmountCents: true },
+        _count: { _all: true },
       }),
       this.prisma.hotelBooking.findMany({
         where: { tenantId, checkIn: { gte: today, lte: in7days }, status: { in: ['CONFIRMED', 'PENDING'] } },
@@ -904,10 +929,7 @@ export class HotelsService {
     ]);
 
     const rooms = this.roomFigures(allRooms);
-    // What was booked, not what was paid: no payment is linked to hotel bookings (F13) —
-    // money is recorded as Finance invoices.
-    const booked = hotelBookings.filter((b) => b.status !== 'CANCELLED' && b.currency === 'SAR');
-    const bookedValue = booked.reduce((sum, b) => sum + Number(b.totalAmountCents), 0);
+    const withStatus = (status: string) => bookingsByStatus.find((g) => g.status === status)?._count._all ?? 0;
 
     const vendor = await this.prisma.vendor.findFirst({ where: { tenantId } });
     const activeListings = vendor
@@ -928,12 +950,12 @@ export class HotelsService {
         booked: rooms.bookedRooms, maintenance: rooms.maintenanceRooms,
       },
       occupancyRate: rooms.occupancy,
-      bookedValue: { amountCents: bookedValue, count: booked.length, currency: 'SAR' },
+      bookedValue: { amountCents: Number(booked._sum.totalAmountCents ?? 0), count: booked._count._all, currency: 'SAR' },
       bookings: {
-        total: hotelBookings.length,
-        pending: hotelBookings.filter((b) => b.status === 'PENDING').length,
-        confirmed: hotelBookings.filter((b) => b.status === 'CONFIRMED').length,
-        checkedIn: hotelBookings.filter((b) => b.status === 'CHECKED_IN').length,
+        total: bookingsByStatus.reduce((sum, g) => sum + g._count._all, 0),
+        pending: withStatus('PENDING'),
+        confirmed: withStatus('CONFIRMED'),
+        checkedIn: withStatus('CHECKED_IN'),
       },
       upcomingCheckIns: upcomingCheckIns.map((b: any) => ({ id: b.id, guestName: b.guestName, hotel: b.hotel?.name, checkIn: b.checkIn, status: b.status })),
       upcomingCheckOuts: upcomingCheckOuts.map((b: any) => ({ id: b.id, guestName: b.guestName, hotel: b.hotel?.name, checkOut: b.checkOut, status: b.status })),

@@ -46,11 +46,15 @@ export class HotelsController {
     @TenantId() tenantId: string,
     @Query('hotelId', new ParseUUIDPipe({ optional: true })) hotelId?: string,
     @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
   ) {
     if (status && !(HOTEL_BOOKING_STATUSES as readonly string[]).includes(status)) {
       throw new BadRequestException(`status must be one of ${HOTEL_BOOKING_STATUSES.join(', ')}`);
     }
-    return { success: true, data: await this.service.getHotelBookings(tenantId, { hotelId, status }) };
+    const { items, meta } = await this.service.getHotelBookings(tenantId, { hotelId, status, search, page, limit });
+    return { success: true, data: items, meta };
   }
 
   @Post('bookings')
