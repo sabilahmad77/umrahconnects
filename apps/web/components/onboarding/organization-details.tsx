@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Alert, Button, Card, Input, LoadingState, QueryFailure, Select } from '@/components/ui/system';
@@ -167,6 +167,8 @@ function DetailsEditor({
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const uploads = useKycUploads();
+  // A message about missing documents or details is answered by adding or changing one.
+  useEffect(() => setError(''), [uploads.queue, form]);
   const countries = useMemo(
     () => COUNTRY_CODES.map((code) => ({ code, name: countryName(code) })).sort((a, b) => a.name.localeCompare(b.name)),
     [],
