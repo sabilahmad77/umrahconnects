@@ -200,13 +200,11 @@ async function request(browser) {
   check('the server holds the booking as paid', mine?.paymentStatus === 'PAID' && Number(mine?.totalAmountCents) === 450_050, `${bookings.status} ${mine?.status} ${mine?.paymentStatus} ${mine?.totalAmountCents}`);
   await shot(t, 'request-paid');
 
-  // Without a published listing, the agreed offer is kept as an archived listing of the hotel, which holds the booking.
-  await open(h, '/marketplace?tab=mine');
-  await h.getByRole('link', { name: offer }).first().click();
-  await h.getByRole('tab', { name: 'Bookings (1)' }).click({ timeout: 20_000 });
-  const row = h.locator('main').getByText(/4,?500\.50/).first();
-  check('the hotel finds the booking under its listings', await row.waitFor({ timeout: 15_000 }).then(() => true, () => false));
-  check('and sees it paid', await hasText(h, /\bpaid\b/i), path_(h));
+  await open(h, '/marketplace?tab=bookings');
+  const row = h.locator('main li, main tr, main article').filter({ hasText: offer }).last();
+  check('the hotel finds the booking under Bookings received', await row.waitFor({ timeout: 15_000 }).then(() => true, () => false));
+  const booked = (await row.innerText().catch(() => '')).replace(/\s+/g, ' ');
+  check('with the agreed amount, and paid', /4,?500\.50/.test(booked) && /\bpaid\b/i.test(booked), booked);
   await shot(h, 'request-seller');
   await leave(traveler, hotel);
 }
