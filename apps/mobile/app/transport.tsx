@@ -171,13 +171,14 @@ function AddVehicleModal({ onClose }: { onClose: () => void }) {
   const createM = useCreateVehicle();
 
   const submit = async () => {
-    if (!make.trim() || !model.trim() || !plateNumber.trim()) {
-      return Alert.alert('Required', 'Make, model and plate number are required.');
+    const seats = Number(plainAmount(capacity));
+    if (!make.trim() || !model.trim() || !plateNumber.trim() || !seats) {
+      return Alert.alert('Required', 'Make, model, capacity and plate number are required.');
     }
     try {
       await createM.mutateAsync({
         make: make.trim(), model: model.trim(), year: Number(year) || undefined,
-        plateNumber: plateNumber.trim(), capacity: Number(capacity) || undefined, type,
+        plateNumber: plateNumber.trim(), capacity: seats, type,
       });
       onClose();
       Alert.alert('Vehicle added');
@@ -192,7 +193,7 @@ function AddVehicleModal({ onClose }: { onClose: () => void }) {
       <Field label="Model *" value={model} onChangeText={setModel} placeholder="Sprinter" />
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <View style={{ flex: 1 }}><Field label="Year" value={year} onChangeText={setYear} keyboardType="numeric" /></View>
-        <View style={{ flex: 1 }}><Field label="Capacity" value={capacity} onChangeText={setCapacity} keyboardType="numeric" /></View>
+        <View style={{ flex: 1 }}><Field label="Capacity *" value={capacity} onChangeText={setCapacity} keyboardType="numeric" /></View>
       </View>
       <Field label="Plate number *" value={plateNumber} onChangeText={setPlateNumber} autoCapitalize="characters" />
       <PickerRow label="Type" value={type} options={['VAN', 'BUS', 'CAR', 'COASTER']} onChange={setType} />
