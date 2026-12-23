@@ -14,6 +14,7 @@ import { useGroup, useJoinGroup, useLeaveGroup, useRespondGroupInvite } from '@/
 import { GroupDiscussion } from './group-discussion';
 import { GroupPolls } from './group-polls';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { calendarDate } from '@/lib/dates';
 
 const VISIBILITY = {
   PUBLIC: { label: 'Public', Icon: Globe },
@@ -98,8 +99,8 @@ export function CommunityGroupDetail({ id }: { id: string }) {
               {(g.departureDate || g.returnDate) && (
                 <span className="inline-flex items-center gap-1">
                   <Calendar aria-hidden="true" className="h-3.5 w-3.5" />
-                  {g.departureDate ? new Date(g.departureDate).toLocaleDateString() : 'To be confirmed'} –{' '}
-                  {g.returnDate ? new Date(g.returnDate).toLocaleDateString() : 'To be confirmed'}
+                  {g.departureDate ? calendarDate(g.departureDate) : 'To be confirmed'} –{' '}
+                  {g.returnDate ? calendarDate(g.returnDate) : 'To be confirmed'}
                 </span>
               )}
             </div>

@@ -23,6 +23,8 @@ import { GroupDiscussion } from './group-discussion';
 import { GroupPolls } from './group-polls';
 import { GROUP_STATUS, GroupsLoading } from './groups-list';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { useEditVersion } from '@/hooks/use-edit-version';
+import { calendarDate } from '@/lib/dates';
 
 type TabKey = 'overview' | 'members' | 'discussion' | 'polls' | 'notes' | 'documents' | 'incidents' | 'related' | 'settings';
 
@@ -155,8 +157,8 @@ function OverviewTab({ group }: { group: any }) {
         <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 lg:col-span-2">
           <h2 className="text-sm font-bold text-gray-900">Trip details</h2>
           <div className="grid grid-cols-2 gap-3 text-sm">
-            <Detail label="Departure" value={group.departureDate ? new Date(group.departureDate).toLocaleDateString() : '—'} icon={Calendar} />
-            <Detail label="Return" value={group.returnDate ? new Date(group.returnDate).toLocaleDateString() : '—'} icon={Calendar} />
+            <Detail label="Departure" value={group.departureDate ? calendarDate(group.departureDate) : '—'} icon={Calendar} />
+            <Detail label="Return" value={group.returnDate ? calendarDate(group.returnDate) : '—'} icon={Calendar} />
             <Detail label="Season" value={group.season ?? '—'} icon={BookOpen} />
             <Detail label="Capacity" value={`${group.enrolledCount ?? 0} / ${group.capacity ?? '—'}`} icon={Users2} />
           </div>
@@ -782,6 +784,7 @@ function SettingsTab({ group }: { group: any }) {
   const { ask, dialog: confirmDialog } = useConfirm();
   const router = useRouter();
   const update = useUpdateGroup();
+  const version = useEditVersion(group);
   const remove = useDeleteGroup();
   const [name, setName] = useState(group.name ?? '');
   const [description, setDescription] = useState(group.description ?? '');
@@ -797,8 +800,9 @@ function SettingsTab({ group }: { group: any }) {
   const submit = async () => {
     if (invalid) return;
     try {
-      await update.mutateAsync({
+      const saved = await update.mutateAsync({
         id: group.id,
+        rowVersion: version.opened,
         name: name.trim(),
         description,
         visibility,
@@ -808,8 +812,10 @@ function SettingsTab({ group }: { group: any }) {
         departureDate: departureDate || undefined,
         returnDate: returnDate || undefined,
       });
+      version.saved(saved);
       toast.success('Group saved');
     } catch (e) {
+      version.refused(e);
       toast.error(apiErrorMessage(e, 'The group could not be saved.'));
     }
   };

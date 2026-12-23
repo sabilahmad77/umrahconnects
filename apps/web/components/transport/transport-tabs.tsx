@@ -10,6 +10,7 @@ import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { dateTime, humanize, sar, shortDate } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
 import { DriverFormModal, RouteFormModal, VehicleFormModal } from './fleet-forms';
+import { saudiToday } from '@/lib/dates';
 
 type SectionKey = 'vehicles' | 'drivers' | 'routes';
 
@@ -38,7 +39,8 @@ export function StatusPill({ status, tone }: { status: string; tone: Record<stri
 /** Licence status for a driver, from the expiry date. */
 export function licenceNote(expiry?: string | null): { text: string; tone: string } | null {
   if (!expiry) return null;
-  const days = Math.floor((new Date(expiry).getTime() - Date.now()) / 86_400_000);
+  // Valid through its last day, counted in Saudi days as the server does.
+  const days = Math.round((Date.parse(expiry.slice(0, 10)) - Date.parse(saudiToday())) / 86_400_000);
   if (days < 0) return { text: `Licence expired ${shortDate(expiry)}`, tone: 'text-red-700' };
   if (days <= 30) return { text: `Licence expires ${shortDate(expiry)}`, tone: 'text-orange-800' };
   return { text: `Licence valid to ${shortDate(expiry)}`, tone: 'text-gray-600' };
