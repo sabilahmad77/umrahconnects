@@ -10,6 +10,7 @@ import { Alert, Button, Input, LoadingState, ModalSurface, QueryFailure, Unavail
 import { tablistKeys } from '@/components/ui/tablist';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { useCapabilities } from '@/hooks/use-capabilities';
+import { useRecordForm } from '@/hooks/use-edit-version';
 import {
   VISA_TERMINAL_STATUSES, useApproveVisa, useCancelVisa, useRejectVisa, useSubmitVisa, useUpdateVisa, useVisa,
 } from '@/hooks/use-visa';
@@ -19,7 +20,7 @@ import { FormField } from '@/components/hotels/hotel-form';
 import { cn } from '@/lib/utils';
 import { VisaDocumentPanel } from './visa-document-panel';
 import { VisaStatusBadge, applicantOf } from './compliance-list';
-import { SYSTEM_LABEL, VisaFormFields, visaFormErrors, visaFormFromVisa, visaPayload, type VisaForm } from './visa-form';
+import { SYSTEM_LABEL, VisaFormFields, visaFormErrors, visaFormFromVisa, visaPayload } from './visa-form';
 import { saudiToday } from '@/lib/dates';
 
 type TabKey = 'overview' | 'documents' | 'timeline' | 'edit';
@@ -255,7 +256,7 @@ function Timeline({ v }: { v: any }) {
 
 function EditTab({ v, canManage }: { v: any; canManage: boolean }) {
   const update = useUpdateVisa();
-  const [form, setForm] = useState<VisaForm>(visaFormFromVisa(v));
+  const { form, setForm, version, saved } = useRecordForm(v, visaFormFromVisa);
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState('');
   const errors = visaFormErrors(form, { requireName: !v.pilgrimId });
@@ -265,9 +266,10 @@ function EditTab({ v, canManage }: { v: any; canManage: boolean }) {
     if (Object.keys(errors).length || update.isPending) return;
     setServerError('');
     try {
-      await update.mutateAsync({ id: v.id, ...visaPayload(form, { includeRef: canManage, forUpdate: true }) });
+      saved(await update.mutateAsync({ id: v.id, rowVersion: version.opened, ...visaPayload(form, { includeRef: canManage, forUpdate: true }) }));
       toast.success('Application saved');
     } catch (e) {
+      version.refused(e);
       setServerError(apiErrorMessage(e, 'The application could not be saved.'));
     }
   };

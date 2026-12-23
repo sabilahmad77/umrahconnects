@@ -2,9 +2,11 @@ import { useRef, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { alertFailure, confirmAction, SmallButton } from '@/components/Actions';
+import { EditNotice } from '@/components/EditNotice';
 import { ChipPicker, Field, FormSheet } from '@/components/Forms';
 import { Text } from '@/components/Type';
 import { useApiAction } from '@/hooks/use-api';
+import { useEditForm } from '@/hooks/use-edit-form';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
@@ -50,20 +52,24 @@ export function InvoiceActions({ invoice: inv }: { invoice: any }) {
   );
 }
 
-function EditInvoiceForm({ invoice: inv, onClose }: { invoice: any; onClose: () => void }) {
+const INVOICE_LABELS = { name: 'Customer name', email: 'Customer email', due: 'Due date' };
+const invoiceDraft = (inv: any): InvoiceDraft => ({
+  name: inv.issuedToName ?? '', email: inv.issuedToEmail ?? '', subtotal: centsField(inv.subtotalCents), tax: centsField(inv.taxCents), due: dayField(inv.dueAt), notes: inv.notes ?? '',
+});
+
+function EditInvoiceForm({ invoice: opened, onClose }: { invoice: any; onClose: () => void }) {
+  const { d, setD, item: inv, version, error, setError, fail, notice } = useEditForm(opened, invoiceDraft, `/finance/invoices/${opened.id}`);
   const draft = inv.status === 'DRAFT';
-  const [d, setD] = useState<InvoiceDraft>({ name: inv.issuedToName ?? '', email: inv.issuedToEmail ?? '', subtotal: centsField(inv.subtotalCents), tax: centsField(inv.taxCents), due: dayField(inv.dueAt), notes: inv.notes ?? '' });
-  const [error, setError] = useState<string | null>(null);
   const save = useApiAction('finance', 'bookings');
   const field = (key: keyof InvoiceDraft) => ({ value: d[key], onChangeText: (value: string) => setD((x) => ({ ...x, [key]: value })) });
   const submit = () => {
     const result = invoiceEditBody(d, draft, inv);
     if ('problem' in result) return setError(result.problem);
     setError(null);
-    save.mutate({ method: 'put', path: `/finance/invoices/${inv.id}`, body: result.body }, { onSuccess: onClose, onError: (e) => setError(describeApiError(e).message) });
+    save.mutate({ method: 'put', path: `/finance/invoices/${inv.id}`, body: { ...result.body, rowVersion: version } }, { onSuccess: onClose, onError: (e) => fail(e) });
   };
   return (
-    <FormSheet title="Edit invoice" cta="Save" busy={save.isPending} error={error} onClose={onClose} onSubmit={submit}>
+    <FormSheet title="Edit invoice" cta="Save" busy={save.isPending} error={error} notice={<EditNotice notice={notice} noun="invoice" labels={INVOICE_LABELS} />} onClose={onClose} onSubmit={submit}>
       <Field label="Customer name" {...field('name')} maxLength={200} />
       <Field label="Customer email" {...field('email')} keyboardType="email-address" autoCapitalize="none" maxLength={255} />
       {draft ? (

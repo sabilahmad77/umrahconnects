@@ -22,6 +22,7 @@ import { apiErrorCode } from '@/lib/account-deletion';
 import { humanize } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
+import { useRecordForm } from '@/hooks/use-edit-version';
 import {
   useDeleteInvoice,
   useInvoice,
@@ -669,6 +670,15 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
+const invoiceForm = (inv: any) => ({
+  issuedToName: inv.issuedToName ?? '',
+  email: inv.issuedToEmail ?? '',
+  subtotal: centsToInput(Number(inv.subtotalCents ?? 0)),
+  tax: centsToInput(Number(inv.taxCents ?? 0)),
+  dueDate: inv.dueAt ? String(inv.dueAt).slice(0, 10) : '',
+  notes: inv.notes ?? '',
+});
+
 /**
  * What an editor may change. While DRAFT the billed amounts can still be
  * corrected; once issued they are fixed (void and issue a new invoice), so only
@@ -678,14 +688,7 @@ function EditTab({ inv, refetch }: { inv: any; refetch: () => void }) {
   const update = useUpdateInvoice();
   const draft = inv.status === 'DRAFT';
   const closed = ['PAID', 'VOID', 'CANCELLED'].includes(String(inv.status));
-  const [form, setForm] = useState({
-    issuedToName: inv.issuedToName ?? '',
-    email: inv.issuedToEmail ?? '',
-    subtotal: centsToInput(Number(inv.subtotalCents ?? 0)),
-    tax: centsToInput(Number(inv.taxCents ?? 0)),
-    dueDate: inv.dueAt ? String(inv.dueAt).slice(0, 10) : '',
-    notes: inv.notes ?? '',
-  });
+  const { form, setForm, version, saved } = useRecordForm(inv, invoiceForm);
   const [error, setError] = useState<string | null>(null);
   const set =
     (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -696,6 +699,7 @@ function EditTab({ inv, refetch }: { inv: any; refetch: () => void }) {
     if (update.isPending) return;
     const body: Record<string, unknown> = {
       id: inv.id,
+      rowVersion: version.opened,
       notes: form.notes,
       dueDate: form.dueDate || null,
     };
@@ -717,10 +721,11 @@ function EditTab({ inv, refetch }: { inv: any; refetch: () => void }) {
     }
     setError(null);
     try {
-      await update.mutateAsync(body as any);
+      saved(await update.mutateAsync(body as any));
       toast.success('Invoice saved');
       refetch();
     } catch (e) {
+      version.refused(e);
       setError(invoiceWriteProblem(e, 'The invoice could not be saved.'));
     }
   };

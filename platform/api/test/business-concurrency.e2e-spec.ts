@@ -488,6 +488,8 @@ describe('business rules at the same moment and in an awkward order', () => {
       const driver = await ok(w.transportA, 'post', '/transport/drivers', { firstName: 'Edit', lastName: uniq(), phone: '+966500000000' });
       const route = await ok(w.transportA, 'post', '/transport/routes', { name: `Edit ${uniq()}`, originCity: 'JEDDAH', destCity: 'MAKKAH' });
       const trip = await ok(w.transportA, 'post', '/transport/assignments', { vehicleId: vehicle.id, scheduledAt: at(5, 9) });
+      const visa = await ok(w.visaA, 'post', '/compliance/visas', { applicantName: 'Edit', visaType: 'UMRAH' });
+      const invoice = await ok(w.opA, 'post', '/finance/invoices', { issuedToName: 'Edit', subtotal: 100 });
       const records: [Actor, string, any, string?][] = [
         [w.opA, '/bookings', await newBooking()],
         [w.opA, '/packages', await newPackage(5), 'description'],
@@ -502,6 +504,8 @@ describe('business rules at the same moment and in an awkward order', () => {
         [w.transportA, '/transport/drivers', driver],
         [w.transportA, '/transport/routes', route],
         [w.transportA, '/transport/assignments', trip],
+        [w.visaA, '/compliance/visas', visa],
+        [w.opA, '/finance/invoices', invoice],
       ];
       for (const [who, path, record, field = 'notes'] of records) {
         const url = `${path}/${record.id}`;
@@ -527,6 +531,41 @@ describe('business rules at the same moment and in an awkward order', () => {
       expect([moved.rowVersion, sold.rowVersion]).toEqual([b.rowVersion + 1, b.rowVersion + 2]);
       await refused(w.opA, 'put', `/bookings/${b.id}`, { notes: 'late', rowVersion: b.rowVersion }, /Someone else changed/);
       await ok(w.opA, 'put', `/bookings/${b.id}`, { notes: 'after', rowVersion: sold.rowVersion });
+    });
+
+    it('an invoice form opened as a draft is refused once the invoice was issued or linked elsewhere', async () => {
+      const inv = await ok(w.opA, 'post', '/finance/invoices', { issuedToName: 'Draft', subtotal: 100 });
+      const url = `/finance/invoices/${inv.id}`;
+      const b = await newBooking();
+      const linked = await ok(w.opA, 'put', url, { bookingId: b.id, rowVersion: inv.rowVersion });
+      await refused(w.opA, 'put', url, { bookingId: null, rowVersion: inv.rowVersion }, /Someone else changed/);
+      await ok(w.opA, 'put', `${url}/issue`, {});
+      const late = await call(w.opA, 'put', url, { subtotal: 5, rowVersion: linked.rowVersion });
+      expect([late.status, late.body.error.code]).toEqual([409, 'CHANGED_MEANWHILE']);
+    });
+
+    it('a payment does not get in the way of an invoice’s editor', async () => {
+      const inv = await ok(w.opA, 'post', '/finance/invoices', { issuedToName: 'Paid', subtotal: 100 });
+      const issued = await ok(w.opA, 'put', `/finance/invoices/${inv.id}/issue`, {});
+      await ok(w.opA, 'post', `/finance/invoices/${inv.id}/payments`, { amount: 10, method: 'cash' });
+      await ok(w.opA, 'put', `/finance/invoices/${inv.id}`, { notes: 'Edited', rowVersion: issued.rowVersion });
+    });
+
+    it('a visa form opened before the decision cannot blank the visa number', async () => {
+      const v = await ok(w.visaA, 'post', '/compliance/visas', { applicantName: 'Decision', visaType: 'UMRAH' });
+      const url = `/compliance/visas/${v.id}`;
+      const step = (status: string) => ok(w.visaA, 'put', url, { status });
+      const started = await step('DOCUMENTS_COLLECTING');
+      expect(started.rowVersion).toBe(v.rowVersion + 1);
+      await refused(w.visaA, 'put', url, { status: 'UNDER_REVIEW', rowVersion: v.rowVersion }, /Someone else changed/);
+      await ctx.prisma.visaApplication.update({ where: { id: v.id }, data: { status: 'UNDER_REVIEW' } });
+      const approved = await ok(w.visaA, 'put', `${url}/approve`, { visaNumber: 'V-1' });
+      await refused(w.visaA, 'put', url, { externalRef: '', notes: 'late', rowVersion: started.rowVersion }, /Someone else changed/);
+      expect((await ok(w.visaA, 'put', url, { notes: 'after', rowVersion: approved.rowVersion })).externalRef).toBe('V-1');
+      // Closed applications still take notes, and still from the version that was read.
+      const closed = await ok(w.visaA, 'put', url, { status: 'EXPIRED' });
+      await refused(w.visaA, 'put', url, { notes: 'late', rowVersion: approved.rowVersion }, /Someone else changed/);
+      await ok(w.visaA, 'put', url, { notes: 'closed', rowVersion: closed.rowVersion });
     });
 
     it('people joining a group do not get in the way of its editor', async () => {

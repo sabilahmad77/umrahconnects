@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, VisaStatus } from '@prisma/client';
+import { assertVersion, atVersion, changedMeanwhile, NEXT_VERSION } from '../../common/edit-version';
 import { leadingTotal } from '../../common/currency';
 import { PrismaService } from '../../prisma/prisma.service';
 import { calendarDay, saudiToday } from '../../common/dates';
@@ -218,10 +219,10 @@ export class ComplianceService {
    * VISA_TRANSITIONS, stamps the server-owned fields, appends the timeline and
    * notifies the filer on decisions.
    */
-  private async transition(tenantId: string, current: any, to: string, actor: VisaActor, extras: TransitionExtras = {}, fields: Record<string, unknown> = {}) {
+  private async transition(tenantId: string, current: any, to: string, actor: VisaActor, extras: TransitionExtras = {}, fields: Record<string, unknown> = {}, version?: number) {
     assertVisaTransition(current.status, to);
     const now = new Date();
-    const data: any = { ...fields, status: to as VisaStatus };
+    const data: any = { ...fields, status: to as VisaStatus, ...NEXT_VERSION };
     if (to === 'SUBMITTED') data.submittedAt = now;
     if (to === 'APPROVED') {
       data.approvedAt = now;
@@ -247,9 +248,10 @@ export class ComplianceService {
     }];
     // Conditional: a decision made since `current` was read wins over this one.
     const moved = await this.prisma.visaApplication.updateMany({
-      where: { id: current.id, tenantId, status: current.status },
+      where: { id: current.id, tenantId, status: current.status, ...atVersion(version) },
       data,
     });
+    if (!moved.count && version != null) throw changedMeanwhile('application');
     if (!moved.count) throw new ConflictException('This application changed meanwhile. Refresh and try again.');
     const visa = await this.prisma.visaApplication.findUniqueOrThrow({ where: { id: current.id } });
     await this.announceStatus(tenantId, visa, current.status, to, actor);
@@ -278,9 +280,10 @@ export class ComplianceService {
   async updateVisa(tenantId: string, id: string, dto: any, actor: VisaActor = {}) {
     const current: any = await this.findVisaById(tenantId, id);
     if (VISA_TERMINAL_STATUSES.includes(current.status)) {
-      const changed = Object.entries(dto).filter(([k, v]) => v !== undefined && k !== 'notes').map(([k]) => k);
+      const changed = Object.entries(dto).filter(([k, v]) => v !== undefined && k !== 'notes' && k !== 'rowVersion').map(([k]) => k);
       if (changed.length) throw new ConflictException(`This application is ${current.status}; only its notes can still change`);
     }
+    assertVersion(current, dto.rowVersion, 'application');
     await this.assertVisaLinks(tenantId, dto);
     const data: any = {};
     if (dto.pilgrimId !== undefined) data.pilgrimId = dto.pilgrimId || null;
@@ -322,11 +325,15 @@ export class ComplianceService {
       if (dto.status === 'EXPIRED' && validUntil && calendarDay(validUntil) >= saudiToday()) {
         throw new ConflictException(`This visa is valid until ${calendarDay(validUntil).toISOString().slice(0, 10)}, so it has not expired yet`);
       }
-      return this.serialize(await this.transition(tenantId, current, dto.status, actor, {}, data));
+      return this.serialize(await this.transition(tenantId, current, dto.status, actor, {}, data, dto.rowVersion));
     }
     if (!Object.keys(data).length) return this.serialize(current);
-    const visa = await this.prisma.visaApplication.update({ where: { id: current.id }, data });
-    return this.serialize(visa);
+    const saved = await this.prisma.visaApplication.updateMany({
+      where: { id: current.id, tenantId, ...atVersion(dto.rowVersion) },
+      data: { ...data, ...NEXT_VERSION },
+    });
+    if (!saved.count) throw changedMeanwhile('application');
+    return this.serialize(await this.prisma.visaApplication.findUniqueOrThrow({ where: { id: current.id } }));
   }
 
   /** Cancels (withdraws) an application. The record and its history stay. */

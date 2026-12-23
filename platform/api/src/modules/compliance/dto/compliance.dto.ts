@@ -1,4 +1,5 @@
 import { RawJson } from '../../../common/decorators/raw-json.decorator';
+import { EditVersion } from '../../../common/edit-version';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
@@ -117,6 +118,7 @@ export class UpdateVisaDto extends VisaFieldsDto {
   @IsOptional() @IsString() @MaxLength(100) externalRef?: string;
   /** Visa validity end date — only meaningful once the visa is approved. */
   @IsOptional() @Transform(emptyToNull) @IsDateString() expiresAt?: string | null;
+  @EditVersion() rowVersion?: number;
 }
 
 export class ApproveVisaDto {
