@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import { RbacService } from '../rbac/rbac.service';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { VisaRequestsService } from './visa-requests.service';
 import { TenantId, CurrentUser } from '../../common/decorators/tenant.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
@@ -100,7 +101,9 @@ export class VisaRequestsController {
     return { success: true, data: await this.service.changeStatus(tenantId, id, dto, user) };
   }
 
+  /** A public response is emailed to the requester, so this is limited like other routes that send mail. */
   @Post(':id/notes')
+  @Throttle({ default: { limit: 60, ttl: 10 * 60_000 } })
   @RequirePermissions('visa:application:submit')
   async addNote(
     @TenantId() tenantId: string,
