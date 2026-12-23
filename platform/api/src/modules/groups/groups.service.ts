@@ -83,7 +83,7 @@ export class GroupsService {
         where,
         skip,
         take: +limit,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           _count: { select: { incidents: true, members: true, posts: true, notes: true, polls: true } },
         },
@@ -115,7 +115,7 @@ export class GroupsService {
         where,
         skip,
         take: +limit,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         select: PUBLIC_GROUP_SELECT,
       }),
       this.prisma.tripGroup.count({ where }),

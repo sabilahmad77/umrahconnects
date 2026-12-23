@@ -24,7 +24,7 @@ export function HotelForm({ hotel: opened, onClose }: { hotel?: any; onClose: ()
       notice={<EditNotice notice={notice} noun="hotel" labels={{ name: 'Hotel name', stars: 'Star rating', distance: 'Distance to the Haram', contact: 'Contact person', checkIn: 'Check-in time', checkOut: 'Check-out time' }} />} onClose={onClose} onSubmit={submit}>
       <Field label="Hotel name" {...field('name')} maxLength={255} />
       <Field label="City" {...field('city')} maxLength={100} />
-      <Field label="Country (2-letter code)" {...field('country')} autoCapitalize="characters" maxLength={2} />
+      <Field label="Country (2-letter code)" {...field('country')} autoCapitalize="characters" />
       <Field label="Star rating (1 to 5)" {...field('stars')} keyboardType="number-pad" maxLength={1} />
       <Field label="Area" {...field('area')} placeholder="Ajyad" maxLength={120} />
       <Field label="Address" {...field('address')} maxLength={1000} />

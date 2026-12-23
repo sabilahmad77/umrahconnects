@@ -1107,7 +1107,7 @@ export class MarketplaceService {
     if (!quote) throw new NotFoundException('Quote not found');
     if (quote.status !== 'OFFERED') throw new ConflictException('Only an offered quote can be accepted');
     if (dto.offeredPriceCents != null && BigInt(dto.offeredPriceCents) !== quote.offeredPriceCents) {
-      throw new ConflictException('The seller changed the price. Refresh to see the new one.');
+      throw new ConflictException('The seller changed the price. Check the new one before you accept it.');
     }
     if (quote.validUntil && quote.validUntil.getTime() < Date.now()) {
       throw new ConflictException('This quote has expired');

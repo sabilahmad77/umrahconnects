@@ -70,7 +70,7 @@ export class ComplianceService {
       { externalRef: { contains: search, mode: 'insensitive' } },
     ];
     const [items, total] = await Promise.all([
-      this.prisma.visaApplication.findMany({ where, skip, take: +limit, orderBy: { createdAt: 'desc' } }),
+      this.prisma.visaApplication.findMany({ where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
       this.prisma.visaApplication.count({ where }),
     ]);
     // Applications filed for a traveler record show that traveler; tenant-scoped so a

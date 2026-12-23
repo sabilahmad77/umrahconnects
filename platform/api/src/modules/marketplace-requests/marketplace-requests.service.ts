@@ -96,7 +96,7 @@ export class MarketplaceRequestsService {
     const [items, total] = await Promise.all([
       this.prisma.marketplaceRequest.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
         include: { offers: { orderBy: { createdAt: 'desc' } } },
@@ -121,7 +121,7 @@ export class MarketplaceRequestsService {
     const [items, total] = await Promise.all([
       this.prisma.marketplaceRequest.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
         // Only the caller's own offers — never other providers' offers.
@@ -591,7 +591,7 @@ export class MarketplaceRequestsService {
     const [items, total] = await Promise.all([
       this.prisma.requestOffer.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
         include: { request: true },

@@ -185,7 +185,7 @@ function ApplicantSheet({ v, onClose }: { v: any; onClose: () => void }) {
     <FormSheet title="Edit applicant" cta="Save" busy={save.isPending} error={error} onClose={onClose} onSubmit={submit}>
       <Field label="Applicant name, as in the passport" {...field('name')} maxLength={200} />
       <Field label="Passport number" {...field('passport')} autoCapitalize="characters" autoCorrect={false} />
-      <Field label="Nationality (2-letter code)" {...field('nationality')} autoCapitalize="characters" maxLength={2} placeholder="PK" />
+      <Field label="Nationality (2-letter code)" {...field('nationality')} autoCapitalize="characters" placeholder="PK" />
       <Field label="Visa type" {...field('visaType')} maxLength={100} />
     </FormSheet>
   );

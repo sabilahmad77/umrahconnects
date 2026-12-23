@@ -110,7 +110,7 @@ export function HotelFormFields({ form, setForm, errors, showStatus = true }: {
           {cities.map((c) => <option key={c} value={c}>{c.charAt(0) + c.slice(1).toLowerCase()}</option>)}
         </Select>
       )}</FormField>
-      <FormField label="Country code *" error={errors.country} hint="2 letters, e.g. SA">{(p) => <Input {...p} value={form.country} maxLength={2} onChange={set('country')} />}</FormField>
+      <FormField label="Country code *" error={errors.country} hint="2 letters, e.g. SA">{(p) => <Input {...p} value={form.country} onChange={set('country')} />}</FormField>
       <FormField label="Area / district">{(p) => <Input {...p} value={form.area} onChange={set('area')} placeholder="Ajyad" />}</FormField>
       <FormField label="Postal code">{(p) => <Input {...p} value={form.postalCode} onChange={set('postalCode')} />}</FormField>
       <FormField label="Address" full>{(p) => <Input {...p} value={form.address} onChange={set('address')} />}</FormField>

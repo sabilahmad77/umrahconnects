@@ -184,7 +184,7 @@ export class AdminService {
     const skip = (+page - 1) * +limit;
     const [rows, total] = await Promise.all([
       this.prisma.tenant.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           _count: { select: { users: true, kycRecords: { where: { verifiedAt: { not: null } } } } },
         },
@@ -398,7 +398,7 @@ export class AdminService {
     const skip = (+page - 1) * +limit;
     const [items, total, roles] = await Promise.all([
       this.prisma.user.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         select: {
           ...AdminService.USER_FIELDS,
           tenant: { select: { id: true, name: true, type: true, status: true } },
@@ -804,7 +804,7 @@ export class AdminService {
     const skip = (+page - 1) * +limit;
     const [items, total] = await Promise.all([
       this.prisma.listing.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: { vendor: { select: { id: true, name: true, status: true, tenantId: true } } },
       }),
       this.prisma.listing.count({ where }),
@@ -1027,7 +1027,7 @@ export class AdminService {
     if (actorId) where.actorId = actorId;
     const skip = (+page - 1) * +limit;
     const [items, total] = await Promise.all([
-      this.prisma.auditLog.findMany({ where, skip, take: +limit, orderBy: { occurredAt: 'desc' } }),
+      this.prisma.auditLog.findMany({ where, skip, take: +limit, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }] }),
       this.prisma.auditLog.count({ where }),
     ]);
     // Rows written before the log left out what records say about travelers still hold it.
