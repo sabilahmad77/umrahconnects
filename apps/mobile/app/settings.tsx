@@ -1,25 +1,26 @@
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import Constants from 'expo-constants';
 import * as WebBrowser from 'expo-web-browser';
 import type { AxiosError } from 'axios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, ExternalLink, Globe, Save, Trash2, UserRound } from 'lucide-react-native';
+import { Ban, Building2, ExternalLink, Globe, Save, Trash2, UserRound } from 'lucide-react-native';
 import { useBlocks, useUnblockUser } from '@/hooks/use-api';
 import { blockedUsers } from '@/lib/pure/moderation';
 import { apiClient, describeApiError } from '@/lib/api';
 import { API_URL, WEB_URL } from '@/lib/config';
 import {
-  accountDeletionWebUrl, deletionBody, deletionOutcome, GOOGLE_REAUTH_UNAVAILABLE_MESSAGE, PASSWORD_REQUIRED_MESSAGE, WRONG_GOOGLE_ACCOUNT_MESSAGE,
+  accountDeletionWebUrl, deletionBody, deletionOutcome, GOOGLE_REAUTH_UNAVAILABLE_MESSAGE, legalPages, PASSWORD_REQUIRED_MESSAGE, WRONG_GOOGLE_ACCOUNT_MESSAGE,
 } from '@/lib/pure/account';
 import { fetchGoogleAvailability, signInWithGoogle } from '@/lib/google';
 import { canOpen, DASHBOARD_LABEL, displayName as displayNameOf } from '@/lib/pure/access';
 import { ErrorState, useRefresh } from '@/components/States';
 import { useAuthStore } from '@/lib/auth-store';
+import { COMPANY, PRODUCT_OF } from '@/lib/pure/company';
 import { PrimaryButton } from '@/components/brand';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { FormScreen, FormScroll } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 /**
  * Account (read-only, from GET /auth/me) and the public profile (GET/PUT /social/accounts/me).
@@ -66,51 +67,81 @@ export default function SettingsScreen() {
   });
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.gray50 }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: 60 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-    >
-      <View style={s.card}>
-        <View style={s.cardHead}>
-          <Globe color={colors.brand500} size={18} />
-          <Text style={s.cardTitle}>Account</Text>
-        </View>
-        <Row label="Name" value={displayNameOf(profile) || '—'} />
-        <Row label="Email" value={profile?.email ?? '—'} />
-        <Row label="Email verified" value={profile?.emailVerified ? 'Yes' : 'No'} />
-        <Row label="Organization" value={profile?.tenant?.name ?? '—'} />
-        <Row label="Workspace" value={dashboard ? DASHBOARD_LABEL[dashboard] : '—'} />
-        <Row label="Roles" value={Array.from(new Set(profile?.roles ?? [])).join(', ') || '—'} />
-        <Text style={s.hint}>Change your password, link Google or manage your organization on the Umrah Connect website.</Text>
-      </View>
-
-      {canSocial ? (
+    <FormScreen>
+      <FormScroll
+        style={{ backgroundColor: colors.gray50 }}
+        contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: 60 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      >
         <View style={s.card}>
           <View style={s.cardHead}>
-            <UserRound color={colors.brand500} size={18} />
-            <Text style={s.cardTitle}>Public profile</Text>
+            <Globe color={colors.brand500} size={18} />
+            <Text style={s.cardTitle}>Account</Text>
           </View>
-          {account.isLoading ? <ActivityIndicator color={colors.brand500} /> : account.isError ? (
-            <ErrorState error={account.error} onRetry={() => void account.refetch()} compact />
-          ) : (
-            <>
-              <Field label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="Your name" />
-              <Field label="Headline" value={headline} onChangeText={setHeadline} placeholder="e.g. Umrah operator · Makkah" />
-              <Field label="Bio" value={bio} onChangeText={setBio} placeholder="Tell the community about yourself" multiline numberOfLines={3} style={{ minHeight: 80, textAlignVertical: 'top' }} />
-              <PrimaryButton title="Save profile" loading={save.isPending} onPress={() => save.mutate()} left={<Save color={colors.white} size={16} />} />
-            </>
-          )}
+          <Row label="Name" value={displayNameOf(profile) || '—'} />
+          <Row label="Email" value={profile?.email ?? '—'} />
+          <Row label="Email verified" value={profile?.emailVerified ? 'Yes' : 'No'} />
+          <Row label="Organization" value={profile?.tenant?.name ?? '—'} />
+          <Row label="Workspace" value={dashboard ? DASHBOARD_LABEL[dashboard] : '—'} />
+          <Row label="Roles" value={Array.from(new Set(profile?.roles ?? [])).join(', ') || '—'} />
+          <Text style={s.hint}>Change your password, link Google or manage your organization on the Umrah Connect website.</Text>
         </View>
-      ) : null}
 
-      {canSocial ? <BlockedUsersCard /> : null}
+        {canSocial ? (
+          <View style={s.card}>
+            <View style={s.cardHead}>
+              <UserRound color={colors.brand500} size={18} />
+              <Text style={s.cardTitle}>Public profile</Text>
+            </View>
+            {account.isLoading ? <ActivityIndicator color={colors.brand500} /> : account.isError ? (
+              <ErrorState error={account.error} onRetry={() => void account.refetch()} compact />
+            ) : (
+              <>
+                <Field label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="Your name" />
+                <Field label="Headline" value={headline} onChangeText={setHeadline} placeholder="e.g. Umrah operator · Makkah" />
+                <Field label="Bio" value={bio} onChangeText={setBio} placeholder="Tell the community about yourself" multiline numberOfLines={3} style={{ minHeight: 80, textAlignVertical: 'top' }} />
+                <PrimaryButton title="Save profile" loading={save.isPending} onPress={() => save.mutate()} left={<Save color={colors.white} size={16} />} />
+              </>
+            )}
+          </View>
+        ) : null}
 
-      <DeleteAccountCard />
+        {canSocial ? <BlockedUsersCard /> : null}
 
-      {__DEV__ ? <Text style={s.hint}>Development API: {API_URL}</Text> : null}
-      <Text style={s.version}>Umrah Connect · v{Constants.expoConfig?.version ?? ''}</Text>
-    </ScrollView>
+        <DeleteAccountCard />
+
+        <AboutCard />
+
+        {__DEV__ ? <Text style={s.hint}>Development API: {API_URL}</Text> : null}
+        <Text style={s.version}>Umrah Connect · v{Constants.expoConfig?.version ?? ''}</Text>
+      </FormScroll>
+    </FormScreen>
+  );
+}
+
+/** Who makes the app, with the terms, privacy policy and contact address. */
+function AboutCard() {
+  const legal = legalPages(WEB_URL);
+  const links = [
+    { label: 'Terms of Service', open: () => WebBrowser.openBrowserAsync(legal.terms) },
+    { label: 'Privacy Policy', open: () => WebBrowser.openBrowserAsync(legal.privacy) },
+    { label: COMPANY.email, open: () => Linking.openURL(`mailto:${COMPANY.email}`) },
+  ];
+  return (
+    <View style={s.card}>
+      <View style={s.cardHead}>
+        <Building2 color={colors.brand500} size={18} />
+        <Text style={s.cardTitle}>About Umrah Connect</Text>
+      </View>
+      <Text style={s.body}>{PRODUCT_OF}</Text>
+      <Text style={s.hint}>{COMPANY.address}</Text>
+      {links.map((l) => (
+        <Pressable key={l.label} onPress={() => void l.open().catch(() => undefined)} style={s.webLink} accessibilityRole="link">
+          <ExternalLink color={colors.brand600} size={14} />
+          <Text style={s.link}>{l.label}</Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 

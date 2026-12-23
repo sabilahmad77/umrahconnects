@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import {
@@ -11,6 +11,7 @@ import { useSignOut } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, DASHBOARD_LABEL, displayName, type ModuleKey } from '@/lib/pure/access';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 type Row = { label: string; Icon: any; href: string; module: ModuleKey };
 

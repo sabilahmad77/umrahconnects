@@ -6,7 +6,7 @@ import { TransportService } from './transport/transport.service';
 
 describe('mutation result integrity', () => {
   it('does not claim a group member was removed when no membership exists', async () => {
-    const service = new GroupsService({} as never, {} as never);
+    const service = new GroupsService({} as never, {} as never, {} as never);
     vi.spyOn(service as any, 'manageGroup').mockResolvedValue({ id: 'group' });
     vi.spyOn(service as any, 'deleteMembership').mockResolvedValue(false);
 

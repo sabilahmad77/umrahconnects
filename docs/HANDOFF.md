@@ -26,7 +26,7 @@ Connects” — only the repo slug keeps the s).
 ## 2. Architecture
 
 - **Monorepo:** pnpm 9.12 + turbo. Node ≥ 20.
-- **`apps/web`** — Next.js 14 App Router. TanStack Query for data; axios client
+- **`apps/web`** — Next.js 16 App Router. TanStack Query for data; axios client
   at `apps/web/lib/api.ts` pointing at **`/proxy-api`** (a `next.config`
   rewrite to the API) so web+API are same-origin on any host — do not replace
   with absolute URLs.

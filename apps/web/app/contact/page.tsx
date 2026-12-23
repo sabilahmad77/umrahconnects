@@ -1,6 +1,7 @@
 import { Mail, MessageSquare, Building2, LifeBuoy } from 'lucide-react';
 import { PublicShell, PublicHero } from '@/components/public/public-chrome';
 import { InquiryForm } from '@/components/public/inquiry-form';
+import { COMPANY } from '@/lib/company';
 
 export const metadata = { title: 'Contact Us — Umrah Connect' };
 
@@ -11,8 +12,8 @@ const VARIANTS: Record<string, { eyebrow: string; title: string; subtitle: strin
   default: { eyebrow: 'CONTACT US', title: 'Get in touch.', subtitle: 'Questions, feedback or partnership ideas — send us a message and we’ll respond as soon as we can.', type: 'CONTACT', Icon: Mail },
 };
 
-export default function ContactPage({ searchParams }: { searchParams: { type?: string } }) {
-  const key = (searchParams?.type ?? 'default').toLowerCase();
+export default async function ContactPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
+  const key = ((await searchParams).type ?? 'default').toLowerCase();
   const v = VARIANTS[key] ?? VARIANTS.default;
   return (
     <PublicShell>
@@ -25,8 +26,9 @@ export default function ContactPage({ searchParams }: { searchParams: { type?: s
           metadata={{ source: key }}
         />
         <div className="mt-6 flex items-center justify-center gap-2 text-[13px] text-gray-600">
-          <Mail className="h-4 w-4" /> Prefer email? Reach us at <span className="text-brand-600 font-medium">hello@umrahconnect.app</span>
+          <Mail className="h-4 w-4" /> Prefer email? Reach us at <a href={`mailto:${COMPANY.email}`} className="text-brand-600 font-medium underline">{COMPANY.email}</a>
         </div>
+        <p className="mt-2 text-center text-[13px] text-gray-600">{COMPANY.legalName}, {COMPANY.address}</p>
       </section>
     </PublicShell>
   );

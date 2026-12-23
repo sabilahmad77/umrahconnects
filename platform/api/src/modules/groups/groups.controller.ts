@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, ParseUUIDPipe, Req } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
-import { GroupAccess, GroupsService } from './groups.service';
+import { GroupAccess, GroupsService, groupAccessOf } from './groups.service';
 import {
   CreateGroupDto, UpdateGroupDto, QueryGroupDto, CreateIncidentDto, UpdateIncidentDto,
   QueryPublicGroupDto, AddGroupMemberDto, CreateGroupInviteDto, RespondGroupInviteDto,
@@ -30,16 +30,8 @@ export class GroupsController {
   ) {}
 
   /** The caller as the groups service sees them: identity plus their CRM capabilities (from the database). */
-  private async access(req: any): Promise<GroupAccess> {
-    const granted = await this.rbac.permissionsFor(req);
-    const user: Principal = req.user;
-    return {
-      userId: user.sub,
-      tenantId: user.tenantId,
-      email: user.email,
-      canRead: granted.has('crm:pilgrim:read'),
-      canUpdate: granted.has('crm:pilgrim:update'),
-    };
+  private access(req: any): Promise<GroupAccess> {
+    return groupAccessOf(this.rbac, req);
   }
 
   // ── Listing & basic CRUD ────────────────────────────────────────────

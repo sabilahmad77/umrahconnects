@@ -1,10 +1,12 @@
-import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, ParseUUIDPipe, Req } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { SocialService } from './social.service';
 import { TenantId, CurrentUser } from '../../common/decorators/tenant.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { AnyAuthenticated } from '../../common/decorators/access.decorator';
 import { Principal } from '../auth/principal';
+import { groupAccessOf } from '../groups/groups.service';
+import { RbacService } from '../rbac/rbac.service';
 import {
   QueryFeedDto,
   CreatePostDto,
@@ -36,7 +38,10 @@ import {
 @Controller({ path: 'social', version: '1' })
 @ApiBearerAuth()
 export class SocialController {
-  constructor(private readonly service: SocialService) {}
+  constructor(
+    private readonly service: SocialService,
+    private readonly rbac: RbacService,
+  ) {}
 
   @Get('feed')
   @RequirePermissions('social:post:read')
@@ -200,11 +205,12 @@ export class SocialController {
   }
 
   // ─── Safety: reports (Google Play UGC policy) ──────────────────────────
-  /** Report a post, comment, message or user the caller can see. One open report per reporter and target. */
+  /** Report a post, comment, message, group post, group comment or user the caller can see. One open report per reporter and target. */
   @Post('reports')
   @AnyAuthenticated()
-  async createReport(@CurrentUser() user: Principal, @Body() dto: CreateReportDto) {
-    return { success: true, data: await this.service.createReport(user.sub, dto, user.roles) };
+  async createReport(@Req() req: any, @CurrentUser() user: Principal, @Body() dto: CreateReportDto) {
+    const groupAccess = await groupAccessOf(this.rbac, req);
+    return { success: true, data: await this.service.createReport(user.sub, dto, user.roles, groupAccess) };
   }
 
   /** Platform moderation queue. */
