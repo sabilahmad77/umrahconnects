@@ -143,7 +143,7 @@ export default function LoginScreen() {
                 <Text style={s.label}>Email</Text>
                 <View style={s.inputWrap}>
                   <Mail color={colors.gray400} size={18} />
-                  <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
+                  <TextInput testID="login-email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
                     keyboardType="email-address" textContentType="username" autoComplete="email"
                     placeholder="you@example.com" placeholderTextColor={colors.gray400} style={s.input}
                     accessibilityLabel="Email" />
@@ -158,7 +158,7 @@ export default function LoginScreen() {
                 </View>
                 <View style={s.inputWrap}>
                   <Lock color={colors.gray400} size={18} />
-                  <TextInput value={password} onChangeText={setPassword} secureTextEntry={!showPw}
+                  <TextInput testID="login-password" value={password} onChangeText={setPassword} secureTextEntry={!showPw}
                     textContentType="password" autoComplete="password" onSubmitEditing={() => submit()}
                     placeholder="Your password" placeholderTextColor={colors.gray400} style={s.input}
                     accessibilityLabel="Password" />
@@ -168,7 +168,7 @@ export default function LoginScreen() {
                 </View>
               </View>
 
-              <PrimaryButton title="Log In" loading={login.isPending} onPress={() => submit()} style={{ marginTop: 4 }} />
+              <PrimaryButton testID="login-submit" title="Log In" loading={login.isPending} onPress={() => submit()} style={{ marginTop: 4 }} />
 
               {GOOGLE_HIDDEN ? (
                 <Text style={s.hint}>Joined with Google? Tap “Forgot password?” to set a password by email, then log in with your email and that password.</Text>

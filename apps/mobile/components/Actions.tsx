@@ -2,16 +2,17 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Type';
 import { describeApiError } from '@/lib/api';
+import { testId } from '@/lib/pure/test-id';
 import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
 
 /** A small pill button for a row or card. `label` is what a screen reader says when the title alone is unclear. */
-export function SmallButton({ title, label, onPress, disabled, busy, tone = 'primary' }: {
-  title: string; label?: string; onPress: () => void; disabled?: boolean; busy?: boolean; tone?: 'primary' | 'quiet' | 'danger';
+export function SmallButton({ title, label, onPress, disabled, busy, tone = 'primary', testID }: {
+  title: string; label?: string; testID?: string; onPress: () => void; disabled?: boolean; busy?: boolean; tone?: 'primary' | 'quiet' | 'danger';
 }) {
   const color = tone === 'primary' ? colors.white : tone === 'danger' ? colors.red600 : colors.gray700;
   return (
     <Pressable
-      onPress={onPress} disabled={disabled || busy} hitSlop={4}
+      testID={testID ?? testId('button', title)} onPress={onPress} disabled={disabled || busy} hitSlop={4}
       style={[s.button, tone !== 'primary' && s.quiet, (disabled || busy) && { opacity: 0.6 }]}
       accessibilityRole="button" accessibilityLabel={label ?? title} accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }}
     >
@@ -35,7 +36,7 @@ export function TabChips<T extends string>({ tabs, value, onChange }: { tabs: re
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} keyboardShouldPersistTaps="handled">
       {tabs.map((tab) => (
-        <Pressable key={tab.key} onPress={() => onChange(tab.key)} style={[s.tab, tab.key === value && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab.key === value }}>
+        <Pressable key={tab.key} testID={testId('tab', tab.key)} onPress={() => onChange(tab.key)} style={[s.tab, tab.key === value && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab.key === value }}>
           <Text style={[s.tabText, tab.key === value && { color: colors.white }]}>{tab.label}</Text>
         </Pressable>
       ))}

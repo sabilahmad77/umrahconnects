@@ -1,0 +1,218 @@
+appId: com.umrahconnects.mobile
+name: Write, edit, report, block and delete posts and comments
+tags:
+  - smoke
+  - safety
+env:
+  POST: "Post ${MAESTRO_RUN}"
+  COMMENT: "Comment ${MAESTRO_RUN}"
+---
+# Bilal writes a post, edits it and comments on it.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_B_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_B_PASSWORD}"
+- runFlow: ../steps/unblock-everyone.yaml
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-social-hub"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-your-post"
+      TEXT: "${POST}"
+      MULTILINE: "yes"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/find.yaml
+    env:
+      NAME: "${POST}"
+- tapOn:
+    id: post-options
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Your post"
+      BUTTON: "Edit"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-your-post"
+      TEXT: " edited"
+      MULTILINE: "yes"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: "${POST} edited"
+    timeout: 30000
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "post-comments"
+- extendedWaitUntil:
+    visible:
+      id: comment-text
+    timeout: 30000
+- tapOn:
+    id: comment-text
+- inputText: ${COMMENT}
+- tapOn:
+    id: comment-send
+- extendedWaitUntil:
+    visible: "${COMMENT}"
+    timeout: 30000
+- tapOn:
+    id: comment-options
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Your comment"
+      BUTTON: "Edit"
+- extendedWaitUntil:
+    visible: "Editing your comment"
+    timeout: 30000
+- tapOn:
+    id: comment-text
+- inputText: " edited"
+- tapOn:
+    id: comment-send
+- extendedWaitUntil:
+    visible: "${COMMENT} edited"
+    timeout: 30000
+# Amina reports the comment and the post, then blocks Bilal: the post disappears.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- runFlow: ../steps/unblock-everyone.yaml
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-social-hub"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- runFlow:
+    file: ../steps/find.yaml
+    env:
+      NAME: "${POST}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "post-comments"
+- extendedWaitUntil:
+    visible:
+      id: comment-options
+    timeout: 30000
+- tapOn:
+    id: comment-options
+- extendedWaitUntil:
+    visible:
+      id: moderation-report
+    timeout: 30000
+- tapOn:
+    id: moderation-report
+- extendedWaitUntil:
+    visible:
+      id: reason-abuse
+    timeout: 30000
+- tapOn:
+    id: reason-abuse
+- tapOn:
+    id: report-send
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Our moderators will review it.*"
+      BUTTON: "OK"
+- tapOn:
+    id: comments-close
+- extendedWaitUntil:
+    visible:
+      id: post-options
+    timeout: 30000
+- tapOn:
+    id: post-options
+- extendedWaitUntil:
+    visible:
+      id: moderation-report
+    timeout: 30000
+- tapOn:
+    id: moderation-report
+- extendedWaitUntil:
+    visible:
+      id: reason-spam
+    timeout: 30000
+- tapOn:
+    id: reason-spam
+- tapOn:
+    id: report-send
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Our moderators will review it.*"
+      BUTTON: "OK"
+- tapOn:
+    id: post-options
+- extendedWaitUntil:
+    visible:
+      id: moderation-block
+    timeout: 30000
+- tapOn:
+    id: moderation-block
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "You will no longer see their posts.*"
+      BUTTON: "Block"
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: ".* is blocked.*"
+      BUTTON: "OK"
+- extendedWaitUntil:
+    visible: "No posts match your search"
+    timeout: 30000
+- runFlow: ../steps/unblock-everyone.yaml
+# Bilal deletes the post.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_B_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_B_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-social-hub"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- runFlow:
+    file: ../steps/find.yaml
+    env:
+      NAME: "${POST}"
+- tapOn:
+    id: post-options
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Your post"
+      BUTTON: "Delete"
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Its comments are deleted too.*"
+      BUTTON: "Delete"
+- extendedWaitUntil:
+    visible: "No posts match your search"
+    timeout: 30000

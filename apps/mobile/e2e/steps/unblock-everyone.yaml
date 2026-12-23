@@ -1,0 +1,30 @@
+# Clears the block list, also after an earlier run stopped half way.
+appId: com.umrahconnects.mobile
+---
+- runFlow:
+    file: open-row.yaml
+    env:
+      ROW: row-profile-settings
+- scrollUntilVisible:
+    element:
+      id: delete-account-open
+    timeout: 40000
+- repeat:
+    times: 5
+    while:
+      visible:
+        id: unblock
+    commands:
+      - tapOn:
+          id: unblock
+          index: 0
+      - runFlow:
+          file: answer.yaml
+          env:
+            QUESTION: You will see their posts again.*
+            BUTTON: Unblock
+      - waitForAnimationToEnd:
+          timeout: 4000
+- extendedWaitUntil:
+    visible: You haven.t blocked anyone.*
+    timeout: 20000
