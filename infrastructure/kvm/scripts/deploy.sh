@@ -57,6 +57,10 @@ TABLES="$(application_tables)" ||
 if [ "$TABLES" = "0" ]; then
   log "database ${DB:-umrah_connects} is empty (first deployment): nothing to back up yet"
 else
+  has_history="$(compose exec -T uc-postgres psql -X -At -U "$(env_get POSTGRES_USER)" -d "${DB:-umrah_connects}" \
+    -c "SELECT to_regclass('public._prisma_migrations') IS NOT NULL")" || die "cannot query database ${DB:-umrah_connects}; nothing was changed"
+  [ "$has_history" = "t" ] ||
+    die "database ${DB:-umrah_connects} has tables but no migration history: it comes from the version before migrations. Nothing was changed. Follow README: \"Bring in data from the version before migrations\", then run this deploy again"
   log "pre-deploy backup"
   rc=0
   ./scripts/pg-backup.sh || rc=$?
@@ -85,6 +89,7 @@ if API_IMAGE="$TAG" compose up -d --wait --wait-timeout 180 &&
     docker tag umrah-connect-api:current umrah-connect-api:previous
   fi
   docker tag "$TAG" umrah-connect-api:current
+  apply_proxy_config
   # Keep the five newest release images plus :current and :previous (rmi of a tag only untags a shared image).
   docker images umrah-connect-api --format '{{.Tag}}' | grep -E '^[0-9a-f]{12}$' | tail -n +6 |
     while read -r old; do docker rmi "umrah-connect-api:$old" > /dev/null 2>&1 || true; done

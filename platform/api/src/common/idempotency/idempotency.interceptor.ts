@@ -54,7 +54,7 @@ const WAIT_FOR_WINNER_MS = 30_000;
 export const STALE_CLAIM_MS = 60_000;
 /**
  * A gateway refund calls the provider outside its transactions (up to three calls, each with
- * two retries of a 20 s timeout) and takes the payment's locks twice: about five minutes at
+ * one retry of a 12 s timeout) and takes the payment's locks twice: about three minutes at
  * worst. Taking its claim over sooner could send the refund twice.
  */
 export const STALE_REFUND_CLAIM_MS = 10 * 60_000;
