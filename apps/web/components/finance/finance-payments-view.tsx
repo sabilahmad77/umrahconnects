@@ -102,7 +102,7 @@ export function FinancePaymentsView() {
         </div>
       </div>
 
-      <label className="flex w-full items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 sm:w-80">
+      <label data-not-work className="flex w-full items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 sm:w-80">
         <Search aria-hidden="true" className="h-4 w-4 text-gray-600" />
         <span className="sr-only">Search this page</span>
         <input

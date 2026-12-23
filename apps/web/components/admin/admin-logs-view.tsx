@@ -55,7 +55,7 @@ export function AdminLogsView() {
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div data-not-work className="flex flex-col sm:flex-row gap-3">
         <Input aria-label="Action"
           value={action}
           onChange={(e) => { setAction(e.target.value.toUpperCase()); setPage(1); }}

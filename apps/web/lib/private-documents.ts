@@ -1,5 +1,6 @@
 import { apiClient } from './api';
 import { apiErrorMessage } from './api-error';
+import { hasTypedText } from './unsaved';
 
 /**
  * Opening a stored document.
@@ -28,8 +29,20 @@ export function documentFileProblem(file: { name: string; size: number }): strin
  * page ever shows it. It is therefore fetched from the current page: a tab opened for it would stay
  * behind, empty, and on a phone the person would be left there. The `download` attribute keeps this
  * page in place even when the file can no longer be sent.
+ *
+ * Browsers ignore that attribute for a file at another address, as the file storage is once live,
+ * and treat it as leaving this page. With something typed and unsaved here, such a file therefore
+ * gets its own tab: no false warning about leaving, and nothing lost when the file is not sent.
  */
 function startDownload(url: string) {
+  if (hasTypedText() && new URL(url, window.location.href).origin !== window.location.origin) {
+    const tab = window.open(url, '_blank');
+    if (tab) {
+      tab.opener = null;
+      return;
+    }
+    // The browser allowed no new tab: it asks before leaving, and staying keeps what is typed.
+  }
   const link = document.createElement('a');
   link.href = url;
   link.download = '';
