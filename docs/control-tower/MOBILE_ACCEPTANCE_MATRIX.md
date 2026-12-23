@@ -43,6 +43,22 @@ Branch `closure/claude-experience`, 2026-11-05. App `com.umrahconnects.mobile` 0
 | Logout | PASS (iOS-JS) | NOT RUN | |
 | Token clearing | PASS (code, unit tests, iOS-JS logout) | NOT RUN | The code is shared: tokens live only in SecureStore. |
 
+## Changed after the runs above (2026-12-23), not yet run on a device or simulator
+
+Checked by type check, lint, 118 unit tests and release JavaScript bundles for both platforms. "Browser" means the app's web export in Chromium against a local API.
+
+| Check | Result so far | Look for on a device |
+|---|---|---|
+| Social "Following" and "Groups" | Browser: following feed, follow and unfollow, accept and decline an invitation, join. Leave NOT RUN | All of them, plus a full group |
+| Report in a conversation | Browser: a message and a person, both stored by the API | Same |
+| Sign-in refusals | Browser: a locked account shows its reason after the right password; a wrong password never does | Same |
+| Google sign-in | Hidden on iOS (`GOOGLE_HIDDEN` in `lib/google.ts`), hint to set a password by email | Hint on iPhone, button unchanged on Android |
+| Keyboard | NOT RUN | Every form, the comment box and the message box stay above the keyboard; Android sheets especially |
+| Safe areas and status bar | NOT RUN | Tab bar with Android three-button navigation; readable status bar icons on green and white screens |
+| Brand font | Browser only | Inter in body text |
+| Reinstall on iPhone | NOT RUN | Delete the app while signed in, reinstall: it opens on sign-in |
+| Numbers | Unit tests | Arabic digits in amount, date and count fields |
+
 **Not exercised on either platform:** visa approve, reject, cancel and status moves; ticket notes, resolve, escalate, close, reopen and assign; sending an offer; received bookings and My trips with real data; load-more; tapping a notification; opening an old version; expired-link retry.
 
 **Why Android stops here:** with other projects running on this Mac (load average 30 to 170, swap up to 24 GB), the emulator repeatedly stopped responding, and twice disk fell below 1 GB and it had to be shut down. The last attempt hung for over 11 minutes on `adb install`.

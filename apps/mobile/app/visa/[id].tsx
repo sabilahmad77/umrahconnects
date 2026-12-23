@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Button, Card, SectionTitle, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { Field, FormSheet, ReasonSheet, type ReasonPrompt } from '@/components/Forms';
@@ -13,6 +13,7 @@ import { humanize, isIsoDate } from '@/lib/pure/documents';
 import { formatMoney } from '@/lib/pure/payments';
 import { visaDecisionWaiting, visaNextSteps, type VisaStep } from '@/lib/pure/workflow';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 export const VISA_STATUS_TONE: Record<string, any> = {
   NOT_STARTED: 'gray', DOCUMENTS_COLLECTING: 'yellow', SUBMITTED: 'blue', UNDER_REVIEW: 'yellow',
@@ -184,7 +185,7 @@ function ApproveSheet({ v, onClose }: { v: any; onClose: () => void }) {
     <FormSheet title="Approve visa" cta="Approve" busy={action.isPending} error={serverError} onClose={onClose} onSubmit={() => void submit()}>
       <Text style={s.meta}>{applicantOf(v)}. The decision is recorded against your account and the filer is notified.</Text>
       <Field label="Visa number *" value={visaNumber} onChangeText={setVisaNumber} autoCapitalize="characters" autoCorrect={false} maxLength={100} error={touched ? numberError : null} />
-      <Field label="Valid until (YYYY-MM-DD)" value={expiresAt} onChangeText={setExpiresAt} autoCapitalize="none" autoCorrect={false} placeholder="2027-05-20" error={touched ? dateError : null} />
+      <Field label="Valid until (YYYY-MM-DD)" keyboardType="numbers-and-punctuation" value={expiresAt} onChangeText={setExpiresAt} autoCapitalize="none" autoCorrect={false} placeholder="2027-05-20" error={touched ? dateError : null} />
     </FormSheet>
   );
 }

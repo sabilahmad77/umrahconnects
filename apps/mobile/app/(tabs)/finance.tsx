@@ -1,9 +1,6 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
-  Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CheckCircle2, Clock, FileText, Plus, X } from 'lucide-react-native';
 import { Card, ScreenTitle, StatusBadge } from '@/components/UI';
@@ -13,8 +10,12 @@ import { useApiGet, useCreateInvoice, usePagedList } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
+import { isIsoDate } from '@/lib/pure/documents';
 import { countLabel } from '@/lib/pure/lists';
+import { toCents } from '@/lib/pure/payments';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
+import { FormScroll, SheetBody } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 export const INVOICE_STATUS_TONE: Record<string, any> = {
   DRAFT: 'gray', ISSUED: 'blue', SENT: 'blue', PARTIALLY_PAID: 'yellow', PAID: 'green', OVERDUE: 'red', CANCELLED: 'gray', VOID: 'gray',
@@ -191,13 +192,16 @@ function AddInvoiceModal({ onClose }: { onClose: () => void }) {
     if (!clientName.trim() || !amount.trim()) {
       return Alert.alert('Required', 'Client name and amount required.');
     }
+    const unitPriceCents = toCents(amount);
+    if (!unitPriceCents) return Alert.alert('Check the amount', 'Enter an amount greater than zero, with at most two decimals.');
+    if (dueDate && !isIsoDate(dueDate)) return Alert.alert('Check the date', 'Use the format YYYY-MM-DD for the due date.');
     try {
       await createM.mutateAsync({
         clientName: clientName.trim(),
         currency: 'SAR',
         dueDate: dueDate || undefined,
         lineItems: [
-          { description: description.trim() || 'Service', quantity: 1, unitPriceCents: Math.round(Number(amount) * 100) },
+          { description: description.trim() || 'Service', quantity: 1, unitPriceCents },
         ],
       });
       onClose();
@@ -209,7 +213,7 @@ function AddInvoiceModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.gray50 }}>
+      <SheetBody>
         <View style={s.modalHeader}>
           <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>New invoice</Text>
@@ -217,7 +221,7 @@ function AddInvoiceModal({ onClose }: { onClose: () => void }) {
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
           <View>
             <Text style={s.fLabel}>Client name *</Text>
             <TextInput value={clientName} onChangeText={setClientName} placeholder="Al-Haramain Tours" placeholderTextColor={colors.gray400} style={s.input} />
@@ -229,15 +233,15 @@ function AddInvoiceModal({ onClose }: { onClose: () => void }) {
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <View style={{ flex: 1 }}>
               <Text style={s.fLabel}>Amount (SAR) *</Text>
-              <TextInput value={amount} onChangeText={setAmount} keyboardType="numeric" style={s.input} />
+              <TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={s.input} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.fLabel}>Due date (YYYY-MM-DD)</Text>
-              <TextInput value={dueDate} onChangeText={setDueDate} placeholder="2026-08-01" placeholderTextColor={colors.gray400} style={s.input} />
+              <TextInput value={dueDate} keyboardType="numbers-and-punctuation" onChangeText={setDueDate} placeholder="2026-08-01" placeholderTextColor={colors.gray400} style={s.input} />
             </View>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScroll>
+      </SheetBody>
     </Modal>
   );
 }
