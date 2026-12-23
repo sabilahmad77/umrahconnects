@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { ReasonSheet, type ReasonPrompt } from '@/components/Forms';
@@ -11,6 +11,8 @@ import { hasCapability } from '@/lib/pure/access';
 import { humanize } from '@/lib/pure/documents';
 import { ticketActions } from '@/lib/pure/workflow';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { FormScreen, FormScroll } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 export const REQUEST_TONE: Record<string, any> = {
   OPEN: 'blue', IN_PROGRESS: 'yellow', WAITING_ON_CUSTOMER: 'purple', ESCALATED: 'red', RESOLVED: 'green', CLOSED: 'gray',
@@ -59,105 +61,106 @@ function VisaRequestDetail() {
   };
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.gray50 }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      keyboardShouldPersistTaps="handled"
-    >
-      {ticket.isLoading ? <Skeleton h={160} style={{ borderRadius: radius.xl }} />
-        : ticket.isError ? <ErrorState error={ticket.error} onRetry={() => void ticket.refetch()} />
-        : t && can && id ? (
-          <>
-            <Card>
-              <Text style={s.ref}>{t.ticketNumber}</Text>
-              <Text style={s.title}>{t.subject}</Text>
-              <View style={s.badges}>
-                <StatusBadge label={humanize(t.status)} tone={REQUEST_TONE[t.status] ?? 'gray'} />
-                <StatusBadge label={humanize(t.priority)} tone={t.priority === 'URGENT' ? 'red' : t.priority === 'HIGH' ? 'yellow' : 'gray'} />
-                <StatusBadge label={humanize(t.category)} />
-                {t.isOverdue ? <StatusBadge label="Overdue" tone="red" /> : null}
-              </View>
-              {t.description ? <Text style={s.body}>{t.description}</Text> : null}
-              <Row label="Requester" value={t.requesterName ?? '—'} />
-              <Row label="Email" value={t.requesterEmail ?? '—'} />
-              <Row label="Phone" value={t.requesterPhone ?? '—'} />
-              <Row label="Due" value={t.dueAt ? new Date(t.dueAt).toLocaleDateString() : 'No due date'} />
-              <Row label="Assignee" value={t.assigneeName ?? 'Unassigned'} />
-              {t.escalationReason ? <Text style={s.alert}>Escalation: {t.escalationReason}</Text> : null}
-              {t.resolution ? <Text style={s.resolved}>Resolution: {t.resolution}</Text> : null}
-            </Card>
-
-            {caps.canSubmit || caps.canManage ? (
+    <FormScreen>
+      <FormScroll
+        style={{ backgroundColor: colors.gray50 }}
+        contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      >
+        {ticket.isLoading ? <Skeleton h={160} style={{ borderRadius: radius.xl }} />
+          : ticket.isError ? <ErrorState error={ticket.error} onRetry={() => void ticket.refetch()} />
+          : t && can && id ? (
+            <>
               <Card>
-                <Text style={s.section}>Workflow</Text>
-                <View style={{ gap: spacing.sm }}>
-                  {can.moves.map((status) => (
-                    <Button key={status} title={`Move to ${humanize(status).toLowerCase()}`} variant="secondary" loading={busy === status} disabled={!!busy}
-                      onPress={() => void run(status, () => action.mutateAsync({ id, action: 'status', body: { status } }))} />
-                  ))}
-                  {can.resolve ? <Button title="Resolve" variant="secondary" disabled={!!busy} onPress={() => reason('Resolve ticket', 'How was this resolved? *', 'Resolve', 3, (resolution) => action.mutateAsync({ id, action: 'resolve', body: { resolution } }))} /> : null}
-                  {can.escalate ? <Button title="Escalate" variant="secondary" disabled={!!busy} onPress={() => reason('Escalate ticket', 'Why is this being escalated? *', 'Escalate', 3, (why) => action.mutateAsync({ id, action: 'escalate', body: { reason: why } }))} /> : null}
-                  {can.close ? <Button title="Close" variant="secondary" disabled={!!busy} onPress={() => reason('Close ticket', 'Closing note (optional)', 'Close ticket', 0, (text) => action.mutateAsync({ id, action: 'close', body: { note: text || undefined } }))} /> : null}
-                  {can.reopen ? <Button title="Reopen" variant="secondary" disabled={!!busy} onPress={() => reason('Reopen ticket', 'Why is this being reopened? *', 'Reopen', 3, (why) => action.mutateAsync({ id, action: 'reopen', body: { reason: why } }))} /> : null}
+                <Text style={s.ref}>{t.ticketNumber}</Text>
+                <Text style={s.title}>{t.subject}</Text>
+                <View style={s.badges}>
+                  <StatusBadge label={humanize(t.status)} tone={REQUEST_TONE[t.status] ?? 'gray'} />
+                  <StatusBadge label={humanize(t.priority)} tone={t.priority === 'URGENT' ? 'red' : t.priority === 'HIGH' ? 'yellow' : 'gray'} />
+                  <StatusBadge label={humanize(t.category)} />
+                  {t.isOverdue ? <StatusBadge label="Overdue" tone="red" /> : null}
                 </View>
-                {can.assign ? (
-                  <View style={{ marginTop: spacing.md }}>
-                    <Text style={s.label}>Assign to</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 6 }} keyboardShouldPersistTaps="handled">
-                      {[{ id: null as string | null, name: 'Unassigned' }, ...(assignees.data ?? [])].map((a) => (
-                        <Pressable key={a.id ?? 'none'} disabled={!!busy} onPress={() => void run('ASSIGN', () => action.mutateAsync({ id, action: 'assign', body: { assigneeId: a.id } }))}
-                          style={[s.chip, (t.assigneeId ?? null) === a.id && s.chipActive]} accessibilityRole="button" accessibilityState={{ selected: (t.assigneeId ?? null) === a.id }}>
-                          <Text style={[s.chipText, (t.assigneeId ?? null) === a.id && s.chipTextActive]}>{a.name}</Text>
+                {t.description ? <Text style={s.body}>{t.description}</Text> : null}
+                <Row label="Requester" value={t.requesterName ?? '—'} />
+                <Row label="Email" value={t.requesterEmail ?? '—'} />
+                <Row label="Phone" value={t.requesterPhone ?? '—'} />
+                <Row label="Due" value={t.dueAt ? new Date(t.dueAt).toLocaleDateString() : 'No due date'} />
+                <Row label="Assignee" value={t.assigneeName ?? 'Unassigned'} />
+                {t.escalationReason ? <Text style={s.alert}>Escalation: {t.escalationReason}</Text> : null}
+                {t.resolution ? <Text style={s.resolved}>Resolution: {t.resolution}</Text> : null}
+              </Card>
+
+              {caps.canSubmit || caps.canManage ? (
+                <Card>
+                  <Text style={s.section}>Workflow</Text>
+                  <View style={{ gap: spacing.sm }}>
+                    {can.moves.map((status) => (
+                      <Button key={status} title={`Move to ${humanize(status).toLowerCase()}`} variant="secondary" loading={busy === status} disabled={!!busy}
+                        onPress={() => void run(status, () => action.mutateAsync({ id, action: 'status', body: { status } }))} />
+                    ))}
+                    {can.resolve ? <Button title="Resolve" variant="secondary" disabled={!!busy} onPress={() => reason('Resolve ticket', 'How was this resolved? *', 'Resolve', 3, (resolution) => action.mutateAsync({ id, action: 'resolve', body: { resolution } }))} /> : null}
+                    {can.escalate ? <Button title="Escalate" variant="secondary" disabled={!!busy} onPress={() => reason('Escalate ticket', 'Why is this being escalated? *', 'Escalate', 3, (why) => action.mutateAsync({ id, action: 'escalate', body: { reason: why } }))} /> : null}
+                    {can.close ? <Button title="Close" variant="secondary" disabled={!!busy} onPress={() => reason('Close ticket', 'Closing note (optional)', 'Close ticket', 0, (text) => action.mutateAsync({ id, action: 'close', body: { note: text || undefined } }))} /> : null}
+                    {can.reopen ? <Button title="Reopen" variant="secondary" disabled={!!busy} onPress={() => reason('Reopen ticket', 'Why is this being reopened? *', 'Reopen', 3, (why) => action.mutateAsync({ id, action: 'reopen', body: { reason: why } }))} /> : null}
+                  </View>
+                  {can.assign ? (
+                    <View style={{ marginTop: spacing.md }}>
+                      <Text style={s.label}>Assign to</Text>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 6 }} keyboardShouldPersistTaps="handled">
+                        {[{ id: null as string | null, name: 'Unassigned' }, ...(assignees.data ?? [])].map((a) => (
+                          <Pressable key={a.id ?? 'none'} disabled={!!busy} onPress={() => void run('ASSIGN', () => action.mutateAsync({ id, action: 'assign', body: { assigneeId: a.id } }))}
+                            style={[s.chip, (t.assigneeId ?? null) === a.id && s.chipActive]} accessibilityRole="button" accessibilityState={{ selected: (t.assigneeId ?? null) === a.id }}>
+                            <Text style={[s.chipText, (t.assigneeId ?? null) === a.id && s.chipTextActive]}>{a.name}</Text>
+                          </Pressable>
+                        ))}
+                      </ScrollView>
+                    </View>
+                  ) : null}
+                  {problem ? <Text style={s.alert} accessibilityRole="alert">{problem}</Text> : null}
+                </Card>
+              ) : <Text style={s.meta}>You can follow this ticket. Working on it needs the visa submission permission.</Text>}
+
+              <Card>
+                <Text style={s.section}>Notes and responses</Text>
+                {can.note ? (
+                  <View style={{ gap: spacing.sm, marginBottom: spacing.md }}>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      {(['INTERNAL', 'PUBLIC'] as const).map((v) => (
+                        <Pressable key={v} onPress={() => setVisibility(v)} style={[s.chip, visibility === v && s.chipActive]} accessibilityRole="radio" accessibilityState={{ selected: visibility === v }}>
+                          <Text style={[s.chipText, visibility === v && s.chipTextActive]}>{v === 'INTERNAL' ? 'Internal note' : 'Public response'}</Text>
                         </Pressable>
                       ))}
-                    </ScrollView>
+                    </View>
+                    <Text style={s.meta}>{visibility === 'INTERNAL' ? 'Internal notes stay with the team.' : 'Public responses are visible to the requester.'}</Text>
+                    <TextInput value={note} onChangeText={setNote} multiline maxLength={5000} style={s.input} accessibilityLabel="Note"
+                      placeholder={visibility === 'INTERNAL' ? 'Context for the team…' : 'Reply to the requester…'} placeholderTextColor={colors.gray400} />
+                    <Pressable onPress={sendNote} disabled={!note.trim() || !!busy} style={[s.send, (!note.trim() || !!busy) && { opacity: 0.5 }]} accessibilityRole="button">
+                      {busy === 'NOTE' ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={s.sendText}>{visibility === 'INTERNAL' ? 'Add note' : 'Send response'}</Text>}
+                    </Pressable>
                   </View>
-                ) : null}
-                {problem ? <Text style={s.alert} accessibilityRole="alert">{problem}</Text> : null}
+                ) : t.status === 'CLOSED' ? <Text style={s.meta}>The ticket is closed; reopen it to add notes.</Text> : null}
+                {(t.notes ?? []).length === 0 ? <Text style={s.meta}>No notes yet.</Text> : (t.notes as any[]).map((n) => (
+                  <View key={n.id} style={[s.note, n.visibility === 'INTERNAL' && s.noteInternal]}>
+                    <Text style={s.meta}>{n.visibility === 'INTERNAL' ? 'Internal' : 'Public'} · {n.authorName ?? 'System'} · {when(n.createdAt)}</Text>
+                    <Text style={s.body}>{n.body}</Text>
+                  </View>
+                ))}
               </Card>
-            ) : <Text style={s.meta}>You can follow this ticket. Working on it needs the visa submission permission.</Text>}
 
-            <Card>
-              <Text style={s.section}>Notes and responses</Text>
-              {can.note ? (
-                <View style={{ gap: spacing.sm, marginBottom: spacing.md }}>
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    {(['INTERNAL', 'PUBLIC'] as const).map((v) => (
-                      <Pressable key={v} onPress={() => setVisibility(v)} style={[s.chip, visibility === v && s.chipActive]} accessibilityRole="radio" accessibilityState={{ selected: visibility === v }}>
-                        <Text style={[s.chipText, visibility === v && s.chipTextActive]}>{v === 'INTERNAL' ? 'Internal note' : 'Public response'}</Text>
-                      </Pressable>
-                    ))}
+              <Card>
+                <Text style={s.section}>Timeline</Text>
+                {(t.events ?? []).length === 0 ? <Text style={s.meta}>Nothing recorded yet.</Text> : (t.events as any[]).map((e) => (
+                  <View key={e.id} style={{ paddingVertical: 6 }}>
+                    <Text style={s.body}>{e.message}</Text>
+                    <Text style={s.meta}>{humanize(e.type)} · {when(e.createdAt)}</Text>
                   </View>
-                  <Text style={s.meta}>{visibility === 'INTERNAL' ? 'Internal notes stay with the team.' : 'Public responses are visible to the requester.'}</Text>
-                  <TextInput value={note} onChangeText={setNote} multiline maxLength={5000} style={s.input} accessibilityLabel="Note"
-                    placeholder={visibility === 'INTERNAL' ? 'Context for the team…' : 'Reply to the requester…'} placeholderTextColor={colors.gray400} />
-                  <Pressable onPress={sendNote} disabled={!note.trim() || !!busy} style={[s.send, (!note.trim() || !!busy) && { opacity: 0.5 }]} accessibilityRole="button">
-                    {busy === 'NOTE' ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={s.sendText}>{visibility === 'INTERNAL' ? 'Add note' : 'Send response'}</Text>}
-                  </Pressable>
-                </View>
-              ) : t.status === 'CLOSED' ? <Text style={s.meta}>The ticket is closed; reopen it to add notes.</Text> : null}
-              {(t.notes ?? []).length === 0 ? <Text style={s.meta}>No notes yet.</Text> : (t.notes as any[]).map((n) => (
-                <View key={n.id} style={[s.note, n.visibility === 'INTERNAL' && s.noteInternal]}>
-                  <Text style={s.meta}>{n.visibility === 'INTERNAL' ? 'Internal' : 'Public'} · {n.authorName ?? 'System'} · {when(n.createdAt)}</Text>
-                  <Text style={s.body}>{n.body}</Text>
-                </View>
-              ))}
-            </Card>
-
-            <Card>
-              <Text style={s.section}>Timeline</Text>
-              {(t.events ?? []).length === 0 ? <Text style={s.meta}>Nothing recorded yet.</Text> : (t.events as any[]).map((e) => (
-                <View key={e.id} style={{ paddingVertical: 6 }}>
-                  <Text style={s.body}>{e.message}</Text>
-                  <Text style={s.meta}>{humanize(e.type)} · {when(e.createdAt)}</Text>
-                </View>
-              ))}
-            </Card>
-          </>
-        ) : null}
-      {prompt ? <ReasonSheet prompt={prompt} onClose={() => setPrompt(null)} describeError={(e) => describeApiError(e).message} /> : null}
-    </ScrollView>
+                ))}
+              </Card>
+            </>
+          ) : null}
+        {prompt ? <ReasonSheet prompt={prompt} onClose={() => setPrompt(null)} describeError={(e) => describeApiError(e).message} /> : null}
+      </FormScroll>
+    </FormScreen>
   );
 }
 

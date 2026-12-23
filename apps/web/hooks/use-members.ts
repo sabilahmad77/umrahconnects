@@ -85,6 +85,10 @@ export function useTakeMemberRole() {
   );
 }
 
+export function useRemoveMember() {
+  return useMembersMutation((userId: string) => apiClient.delete(`/organization/members/${userId}`));
+}
+
 export function usePreviewMemberInvitation() {
   return useMutation({
     mutationFn: async (token: string) =>

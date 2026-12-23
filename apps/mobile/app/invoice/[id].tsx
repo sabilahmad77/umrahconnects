@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Card, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { PayOnWebsite } from '@/components/PayOnWebsite';
@@ -10,6 +10,7 @@ import { humanize } from '@/lib/pure/documents';
 import { canPayInvoice, formatMoney, outstandingCents, webPages } from '@/lib/pure/payments';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 import { INVOICE_STATUS_TONE, PAYMENT_STATUS_TONE } from '../(tabs)/finance';
+import { Text } from '@/components/Type';
 
 const date = (v?: string | null) => (v ? new Date(v).toLocaleDateString() : '—');
 

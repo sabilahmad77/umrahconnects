@@ -150,11 +150,11 @@ export class PilgrimAccountLinksService {
   }
 
   private async present(tenantId: string, links: LinkWithAccount[], now = new Date()): Promise<OrganizationLinkView[]> {
-    // Staff names are looked up inside the organization only.
+    // The ids come from this organization's own rows, so a former staff member is still named.
     const staffIds = [...new Set(links.flatMap((l) => [l.invitedBy, l.revokedBy]).filter((v): v is string => !!v))];
     const staff = staffIds.length
       ? await this.prisma.user.findMany({
-          where: { id: { in: staffIds }, tenantId },
+          where: { id: { in: staffIds } },
           select: { id: true, firstName: true, lastName: true },
         })
       : [];

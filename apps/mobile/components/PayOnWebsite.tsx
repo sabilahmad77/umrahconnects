@@ -1,8 +1,9 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { ExternalLink } from 'lucide-react-native';
 import { useWebHandoff } from '@/hooks/use-web-handoff';
 import { WEB_URL } from '@/lib/config';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 /**
  * The hand-off for paying. The app takes no card details and has no payment SDK: this opens

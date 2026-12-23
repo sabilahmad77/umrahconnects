@@ -154,6 +154,41 @@ export function useGroups(params: any = {}) {
     queryFn: async () => (await apiClient.get('/groups', { params })).data?.data,
   });
 }
+/** Groups the signed-in person belongs to, with their role in each. */
+export function useMyGroups() {
+  return useQuery({
+    queryKey: ['groups', 'mine'],
+    queryFn: async () => (await apiClient.get('/groups/mine')).data?.data,
+  });
+}
+
+/** Unanswered group invitations addressed to the signed-in person. */
+export function useGroupInvites() {
+  return useQuery({
+    queryKey: ['groups', 'invites'],
+    queryFn: async () => (await apiClient.get('/groups/invites/mine')).data?.data,
+  });
+}
+
+export function useRespondToInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { inviteId: string; accept: boolean }) =>
+      (await apiClient.post(`/groups/invites/${vars.inviteId}/respond`, { accept: vars.accept })).data?.data,
+    onSettled: () => qc.invalidateQueries({ queryKey: ['groups'] }),
+  });
+}
+
+/** Joins or leaves a public group. The lists are re-read even after a refusal: the group may have filled up. */
+export function useGroupMembership() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { groupId: string; action: 'join' | 'leave' }) =>
+      (await apiClient.post(`/groups/${vars.groupId}/${vars.action}`)).data?.data,
+    onSettled: () => qc.invalidateQueries({ queryKey: ['groups'] }),
+  });
+}
+
 export function useGroupStats() {
   return useQuery({
     queryKey: ['groups', 'stats'],
@@ -292,10 +327,20 @@ export function useSavePost() {
   });
 }
 
-export function useDiscoverPeople() {
+/** Follow or unfollow a person, by social account id. Their posts join or leave the "Following" feed. */
+export function useFollow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { accountId: string; following: boolean }) =>
+      (await apiClient.post(`/social/accounts/${vars.accountId}/follow`, { following: vars.following })).data?.data,
+    onSettled: () => qc.invalidateQueries({ queryKey: ['social'] }),
+  });
+}
+
+export function useDiscoverPeople(params: { search?: string; limit?: number } = {}) {
   return useQuery({
-    queryKey: ['social', 'discover', 'people'],
-    queryFn: async () => (await apiClient.get('/social/discover/people')).data?.data,
+    queryKey: ['social', 'discover', 'people', params],
+    queryFn: async () => (await apiClient.get('/social/discover/people', { params })).data?.data,
   });
 }
 
