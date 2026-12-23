@@ -138,6 +138,8 @@ export const ROLES: Record<string, string> = {
   'GET /pilgrims/:id': 'admin staff visa',
   'PUT /pilgrims/:id': 'admin staff visa',
   'DELETE /pilgrims/:id': 'admin',
+  'POST /pilgrims/:id/restore': 'admin',
+  'DELETE /pilgrims/:id/permanent': 'admin',
   'POST /pilgrims/:id/documents': 'admin staff visa',
   'PUT /pilgrims/:id/family-group': 'admin staff visa',
   'POST /pilgrims/:id/bookings': 'admin staff visa',

@@ -98,6 +98,9 @@ describe('records of another organization or person', () => {
     // Travelers, packages, bookings
     const pilgrim = await A('post', '/pilgrims', { firstName: 'Owned', lastName: 'Record', passportNumber: `ISO${uniq()}` });
     const spare = await A('post', '/pilgrims', { firstName: 'Second', lastName: 'Record' });
+    const archived = await A('post', '/pilgrims', { firstName: 'Archived', lastName: 'Record' });
+    const toErase = await A('post', '/pilgrims', { firstName: 'Erased', lastName: 'Record' });
+    for (const p of [archived, toErase]) await A('delete', `/pilgrims/${p.id}`);
     const pkg = await A('post', '/packages', { name: `Package ${uniq()}`, type: 'UMRAH', priceAdult: 1000 });
     const booking = await A('post', '/bookings', { packageId: pkg.id, pilgrimIds: [pilgrim.id] });
     const loose = await A('post', '/bookings', { packageId: pkg.id });
@@ -107,6 +110,8 @@ describe('records of another organization or person', () => {
       'GET /pilgrims/:id': [[pilgrim.id]],
       'PUT /pilgrims/:id': [[pilgrim.id], { firstName: 'Changed' }],
       'DELETE /pilgrims/:id': [[spare.id]],
+      'POST /pilgrims/:id/restore': [[archived.id], {}],
+      'DELETE /pilgrims/:id/permanent': [[toErase.id]],
       'POST /pilgrims/:id/documents': [[pilgrim.id], { type: 'PASSPORT', fileUrl: 'https://files.test/p.pdf', fileName: 'p.pdf' }],
       'PUT /pilgrims/:id/family-group': [[pilgrim.id], { familyGroupId: null }],
       'POST /pilgrims/:id/bookings': [[spare.id], { bookingId: loose.id }],
