@@ -1,0 +1,203 @@
+appId: com.umrahconnects.mobile
+name: A visa application is rejected with a reason, and the next one approved
+tags:
+  - records
+env:
+  LAST: "Visa${MAESTRO_RUN}"
+  REASON: "Photo unreadable ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_ADMIN_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_ADMIN_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-pilgrims-crm"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-first-name"
+      TEXT: "Omar"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-last-name"
+      TEXT: "${LAST}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-passport-number"
+      TEXT: "V2${MAESTRO_RUN}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-date-of-birth"
+      TEXT: "1985-03-14"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-nationality"
+      TEXT: "PK"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "option-gender-male"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-visa-compliance"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- extendedWaitUntil:
+    visible:
+      id: visa-pilgrim
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Omar ${LAST}"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: visa-pilgrim
+    index: 0
+- tapOn:
+    id: sheet-submit
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Visa application created"
+      BUTTON: "OK"
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${LAST}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-collect-documents"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-submit-application"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-mark-under-review"
+# A rejection needs a reason, and the reason shows on the application.
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-reject"
+- extendedWaitUntil:
+    visible:
+      id: field-reason-for-rejection
+    timeout: 30000
+- runFlow:
+    file: ../steps/refused.yaml
+    env:
+      REASON: "Enter at least 3 characters."
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-reason-for-rejection"
+      TEXT: "${REASON}"
+      MULTILINE: "yes"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: "${REASON}"
+    timeout: 30000
+- assertNotVisible:
+    id: button-approve
+# The same traveler can apply again. An approval needs a visa number and a date that has not passed.
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-visa-compliance"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- extendedWaitUntil:
+    visible:
+      id: visa-pilgrim
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Omar ${LAST}"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: visa-pilgrim
+    index: 0
+- tapOn:
+    id: sheet-submit
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Visa application created"
+      BUTTON: "OK"
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${LAST}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-collect-documents"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-submit-application"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-mark-under-review"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-approve"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-valid-until"
+      TEXT: "2024-01-31"
+- tapOn:
+    id: sheet-submit
+- extendedWaitUntil:
+    visible: "Enter the visa number issued by the regulator."
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "The expiry date must be in the future."
+    timeout: 30000
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-visa-number"
+      TEXT: "N${MAESTRO_RUN}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-valid-until"
+      TEXT: "${MAESTRO_END}"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "N${MAESTRO_RUN}"
+    timeout: 30000
+- assertNotVisible:
+    id: button-reject

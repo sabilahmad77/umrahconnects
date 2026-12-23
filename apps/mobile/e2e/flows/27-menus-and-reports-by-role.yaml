@@ -1,0 +1,173 @@
+appId: com.umrahconnects.mobile
+name: Menus and reports show only what the role works with
+tags:
+  - sign-in
+---
+# Platform admin: home, alerts and settings.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_SUPER_ADMIN_EMAIL}"
+      PASSWORD: "${MAESTRO_SUPER_ADMIN_PASSWORD}"
+- tapOn:
+    id: tab-profile
+- extendedWaitUntil:
+    visible:
+      id: profile-role
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: row-profile-settings
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: tab-home
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: tab-alerts
+    timeout: 30000
+- assertNotVisible:
+    id: tab-marketplace
+- assertNotVisible:
+    id: row-messages
+- assertNotVisible:
+    id: row-connections
+- assertNotVisible:
+    id: row-requests
+- assertNotVisible:
+    id: row-social-hub
+- assertNotVisible:
+    id: row-bookings
+- assertNotVisible:
+    id: row-finance
+- assertNotVisible:
+    id: row-reports
+- assertNotVisible:
+    id: row-pilgrims-crm
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    timeout: 30000
+- assertNotVisible:
+    id: row-messages
+- assertNotVisible:
+    id: row-connections
+- assertNotVisible:
+    id: row-requests
+- assertNotVisible:
+    id: row-social-hub
+- assertNotVisible:
+    id: row-bookings
+- assertNotVisible:
+    id: row-finance
+- assertNotVisible:
+    id: row-reports
+- assertNotVisible:
+    id: row-pilgrims-crm
+# Finance: no travelers, groups, visa or transport.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_FINANCE_A_EMAIL}"
+      PASSWORD: "${MAESTRO_FINANCE_A_PASSWORD}"
+- tapOn:
+    id: tab-profile
+- extendedWaitUntil:
+    visible:
+      id: profile-role
+    timeout: 30000
+- assertNotVisible:
+    id: row-pilgrims-crm
+- assertNotVisible:
+    id: row-trip-groups
+- assertNotVisible:
+    id: row-visa-compliance
+- assertNotVisible:
+    id: row-transport
+- scrollUntilVisible:
+    element:
+      id: row-finance
+    timeout: 30000
+- assertNotVisible:
+    id: row-pilgrims-crm
+- assertNotVisible:
+    id: row-trip-groups
+- assertNotVisible:
+    id: row-visa-compliance
+- assertNotVisible:
+    id: row-transport
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    timeout: 30000
+- assertNotVisible:
+    id: row-pilgrims-crm
+- assertNotVisible:
+    id: row-trip-groups
+- assertNotVisible:
+    id: row-visa-compliance
+- assertNotVisible:
+    id: row-transport
+# Hotel: its menu, and reports about hotels, rooms and stays only.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_HOTEL_A_EMAIL}"
+      PASSWORD: "${MAESTRO_HOTEL_A_PASSWORD}"
+- tapOn:
+    id: tab-profile
+- extendedWaitUntil:
+    visible:
+      id: profile-role
+    timeout: 30000
+- assertNotVisible:
+    id: row-pilgrims-crm
+- assertNotVisible:
+    id: row-trip-groups
+- assertNotVisible:
+    id: row-visa-compliance
+- assertNotVisible:
+    id: row-transport
+- scrollUntilVisible:
+    element:
+      id: row-hotels
+    timeout: 30000
+- assertNotVisible:
+    id: row-pilgrims-crm
+- assertNotVisible:
+    id: row-trip-groups
+- assertNotVisible:
+    id: row-visa-compliance
+- assertNotVisible:
+    id: row-transport
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    timeout: 30000
+- assertNotVisible:
+    id: row-pilgrims-crm
+- assertNotVisible:
+    id: row-trip-groups
+- assertNotVisible:
+    id: row-visa-compliance
+- assertNotVisible:
+    id: row-transport
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-reports"
+- extendedWaitUntil:
+    visible: "Rooms by status"
+    timeout: 30000
+- assertNotVisible: "Total Pilgrims"
+- assertNotVisible: "Vehicles"
+- assertNotVisible: "Visa Approval"
+- assertNotVisible: "Pilgrim status"
+- assertNotVisible: "Bookings by status"
+- scrollUntilVisible:
+    element: "Hotel stays by status"
+    timeout: 30000
+- assertNotVisible: "Visa pipeline"
+- assertNotVisible: "Vehicles by status"
+- assertNotVisible: "Trips by status"

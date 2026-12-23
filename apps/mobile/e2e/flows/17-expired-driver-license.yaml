@@ -1,0 +1,127 @@
+appId: com.umrahconnects.mobile
+name: A driver with an expired license cannot take a trip
+tags:
+  - records
+env:
+  PLATE: "L${MAESTRO_RUN}"
+  DRIVER: "Expired${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRANSPORT_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRANSPORT_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-transport"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-plate-number"
+      TEXT: "${PLATE}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-seats"
+      TEXT: "12"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element:
+      id: tab-drivers
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: tab-drivers
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-first-name"
+      TEXT: "Salem"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-last-name"
+      TEXT: "${DRIVER}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-phone"
+      TEXT: "+966500000321"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-license-number"
+      TEXT: "X${MAESTRO_RUN}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-license-expiry"
+      TEXT: "2024-01-31"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/find.yaml
+    env:
+      NAME: "${DRIVER}"
+- extendedWaitUntil:
+    visible: ".*License expired.*"
+    timeout: 30000
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-transport"
+- extendedWaitUntil:
+    visible:
+      id: button-open
+    timeout: 30000
+- tapOn:
+    id: button-open
+- extendedWaitUntil:
+    visible:
+      id: button-new-trip
+    timeout: 30000
+- tapOn:
+    id: button-new-trip
+- runFlow:
+    file: ../steps/pick.yaml
+    env:
+      ID: "pick-vehicle"
+      NAME: "${PLATE}"
+      SEARCH: "yes"
+- runFlow:
+    file: ../steps/pick.yaml
+    env:
+      ID: "pick-driver"
+      NAME: "${DRIVER}"
+      SEARCH: "yes"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-pickup-day"
+      TEXT: "${MAESTRO_START}"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-pickup-time"
+      TEXT: "09:30"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-passengers"
+      TEXT: "4"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/refused.yaml
+    env:
+      REASON: ".*${DRIVER}.*licen[cs]e expires.*"

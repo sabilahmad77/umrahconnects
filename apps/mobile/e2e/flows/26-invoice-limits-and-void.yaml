@@ -1,0 +1,94 @@
+appId: com.umrahconnects.mobile
+name: An invoice refuses too large a payment, and voiding it asks first
+tags:
+  - money
+env:
+  CLIENT: "E2E void ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_FINANCE_A_EMAIL}"
+      PASSWORD: "${MAESTRO_FINANCE_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-finance"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-client-name"
+      TEXT: "${CLIENT}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-amount"
+      TEXT: "800"
+- tapOn:
+    id: sheet-submit
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Draft invoice saved"
+      BUTTON: "OK"
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${CLIENT}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-issue-invoice"
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "The amounts are fixed once.*"
+      BUTTON: "Issue invoice"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-record-payment"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-amount-in-sar"
+      TEXT: "900"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/refused.yaml
+    env:
+      REASON: "That is more than the invoice still owes.*"
+- tapOn:
+    id: sheet-close
+- extendedWaitUntil:
+    notVisible:
+      id: sheet-submit
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Payments \\(0\\)"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: button-void-invoice
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: button-void-invoice
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "A void invoice takes no payments.*"
+      BUTTON: "Void invoice"
+- extendedWaitUntil:
+    notVisible:
+      id: button-void-invoice
+    timeout: 30000
+- assertNotVisible:
+    id: button-record-payment
+- assertVisible: "SAR 0"

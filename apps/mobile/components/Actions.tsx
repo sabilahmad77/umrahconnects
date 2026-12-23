@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Type';
 import { describeApiError } from '@/lib/api';
@@ -33,10 +33,14 @@ export function DetailRow({ label, value }: { label: string; value?: string | nu
 
 /** Sections of one screen, scrolling sideways when they do not fit. */
 export function TabChips<T extends string>({ tabs, value, onChange }: { tabs: readonly { key: T; label: string }[]; value: T; onChange: (key: T) => void }) {
+  const bar = useRef<ScrollView>(null);
+  const left = useRef<Partial<Record<T, number>>>({});
+  // The chosen tab moves near the start, so the ones after it come into view on a narrow screen.
+  useEffect(() => { bar.current?.scrollTo({ x: Math.max(0, (left.current[value] ?? 0) - 80), animated: true }); }, [value]);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} keyboardShouldPersistTaps="handled">
+    <ScrollView ref={bar} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} keyboardShouldPersistTaps="handled">
       {tabs.map((tab) => (
-        <Pressable key={tab.key} testID={testId('tab', tab.key)} onPress={() => onChange(tab.key)} style={[s.tab, tab.key === value && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab.key === value }}>
+        <Pressable key={tab.key} onLayout={(e) => { left.current[tab.key] = e.nativeEvent.layout.x; }} testID={testId('tab', tab.key)} onPress={() => onChange(tab.key)} style={[s.tab, tab.key === value && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab.key === value }}>
           <Text style={[s.tabText, tab.key === value && { color: colors.white }]}>{tab.label}</Text>
         </Pressable>
       ))}

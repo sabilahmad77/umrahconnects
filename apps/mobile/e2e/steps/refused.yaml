@@ -1,0 +1,12 @@
+# Submits the open form and expects it to stay open and say why. REASON is a pattern for what it says
+appId: com.umrahconnects.mobile
+---
+- tapOn:
+    id: sheet-submit
+- extendedWaitUntil:
+    visible:
+      id: sheet-error
+      text: ${REASON}
+    timeout: 30000
+- assertVisible:
+    id: sheet-submit
