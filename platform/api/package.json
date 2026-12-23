@@ -16,6 +16,7 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "ts-node prisma/seed.ts",
+    "old-data:cleanup": "ts-node --transpile-only src/modules/legacy-data/old-data-cleanup.cli.ts",
     "retention:cleanup": "ts-node --transpile-only src/modules/retention/retention-cleanup.cli.ts",
     "storage:cleanup-orphans": "ts-node --transpile-only src/modules/storage/cleanup/orphan-cleanup.cli.ts",
     "db:reset": "prisma migrate reset",
