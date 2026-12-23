@@ -43,6 +43,8 @@ export interface StoredUser {
   emailVerified?: boolean;
   tenantStatus?: string;
   hasPassword?: boolean;
+  /** Joined without being asked for the terms: the workspace asks first. */
+  termsRequired?: boolean;
 }
 
 export type DashboardType =

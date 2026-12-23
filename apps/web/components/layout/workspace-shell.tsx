@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthContext } from '@/components/providers/auth-provider';
 import { Alert, Drawer, LoadingState } from '@/components/ui/system';
+import { AcceptTerms } from '@/components/auth/accept-terms';
 import { AccessDenied } from '@/components/auth/access-denied';
 import { CapabilitySync } from '@/components/auth/capability-sync';
 import {
@@ -85,6 +86,16 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   }
 
   const path = normalizePath(pathname);
+  // Settings stays open: it is where somebody who does not agree deletes the account.
+  if (user.termsRequired && path !== '/settings') {
+    return (
+      <>
+        <CapabilitySync />
+        <AcceptTerms user={user} />
+      </>
+    );
+  }
+
   const pending = isPendingOrganization(user);
   let content: React.ReactNode;
   if (decision.kind === 'allow') {
