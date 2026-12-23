@@ -31,6 +31,7 @@ export default async function setup({ provide }: GlobalSetupContext) {
   try {
     const seeded: { table: string; rows: string }[] = [];
     for (const table of await dataTables(owner)) {
+      // eslint-disable-next-line no-restricted-syntax -- a table name cannot be a parameter; these come from the test database's own catalog
       const [{ rows }] = await owner.$queryRawUnsafe<{ rows: string | null }[]>(`SELECT json_agg(t)::text AS rows FROM ${table} t`);
       if (rows) seeded.push({ table, rows });
     }

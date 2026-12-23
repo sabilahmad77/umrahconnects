@@ -7,8 +7,10 @@ import { dataTables, resolveTestDatabaseUrl } from './db-url';
 
 const owner = new PrismaClient({ datasources: { db: { url: resolveTestDatabaseUrl() } } });
 try {
+  // eslint-disable-next-line no-restricted-syntax -- a table name cannot be a parameter; these come from the test database's own catalog
   await owner.$executeRawUnsafe(`TRUNCATE ${(await dataTables(owner)).join(', ')} RESTART IDENTITY CASCADE`);
   for (const { table, rows } of inject('e2eMigrationRows')) {
+    // eslint-disable-next-line no-restricted-syntax -- a table name cannot be a parameter; these come from the test database's own catalog
     await owner.$executeRawUnsafe(`INSERT INTO ${table} SELECT * FROM json_populate_recordset(NULL::${table}, $1::json)`, rows);
   }
 } finally {
