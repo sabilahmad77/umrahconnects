@@ -125,4 +125,16 @@ else
 fi
 
 printf '\nvalidate-blueprint: %s\n' "$([ "$failures" = 0 ] && echo "all checks passed" || echo "$failures check(s) FAILED")"
+printf '\n== set-keys.sh (made-up answers, on a copy)\n'
+keys="$(mktemp -d)"
+mkdir "$keys/scripts"
+cp scripts/set-keys.sh scripts/lib.sh "$keys/scripts/"
+cp .env.production.example "$keys/.env.production"
+out="$(printf '%s\n' smtp.example.com 'not an address' me@example.com 'a$b #c"d' | "$keys/scripts/set-keys.sh" email 2>&1)"
+grep -qxF "SMTP_PASS='a\$b #c\"d'" "$keys/.env.production" && grep -qx 'SMTP_USER=me@example.com' "$keys/.env.production"
+result $? "stores right answers and refuses wrong ones"
+! grep -qF 'a$b' <<< "$out"
+result $? "does not show a secret"
+rm -rf "$keys"
+
 [ "$failures" = 0 ]
