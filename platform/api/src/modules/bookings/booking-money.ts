@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 
@@ -69,6 +69,10 @@ export function netCents(p: {
 }): bigint {
   return BigInt(p.amountCents ?? 0) - BigInt(p.refundedCents ?? 0) - BigInt(p.chargebackCents ?? 0);
 }
+
+/** Currency codes stored before they were normalised may be in lower case: `sar` is `SAR`. */
+export const sameCurrency = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
+export const currencyIs = (currency: string) => ({ equals: currency, mode: 'insensitive' as const });
 
 /** Captured money that has not been fully returned. */
 const SETTLED_STATUSES = ['COMPLETED', 'PARTIALLY_REFUNDED'];
@@ -142,6 +146,18 @@ export const liveCustomerInvoiceWhere = (tenantId: string, bookingId: string): P
   status: { notIn: CLOSED_INVOICE_STATUSES as any },
 });
 
+/** A cancelled booking takes no new customer invoice: its deposit waits for a refund. */
+export async function assertBookingInvoiceable(
+  db: Pick<Prisma.TransactionClient, 'booking'>,
+  tenantId: string,
+  bookingId: string,
+) {
+  const booking = await db.booking.findFirst({ where: { id: bookingId, tenantId }, select: { status: true } });
+  if (booking && ['CANCELLED', 'REFUNDED'].includes(booking.status)) {
+    throw new BadRequestException(`A ${booking.status} booking cannot be invoiced`);
+  }
+}
+
 /**
  * Disputed money still counts as paid on the booking but not on an invoice, so a new invoice
  * would ask for it again, and winning the dispute would then mean paid twice.
@@ -185,11 +201,12 @@ export async function moveBookingMoneyOntoInvoice(
     actorId?: string;
   },
 ): Promise<bigint> {
-  const { tenantId, bookingId, currency, invoiceId } = args;
+  const { tenantId, bookingId, invoiceId } = args;
+  const currency = args.currency.toUpperCase();
   const settled = { in: SETTLED_STATUSES as any };
-  const replaced = { status: { in: CLOSED_INVOICE_STATUSES as any }, type: 'CUSTOMER', currency };
+  const replaced = { status: { in: CLOSED_INVOICE_STATUSES as any }, type: 'CUSTOMER', currency: currencyIs(currency) };
   const moving = await tx.payment.findMany({
-    where: { tenantId, bookingId, currency, status: settled, OR: [{ invoiceId: null }, { invoice: replaced }] },
+    where: { tenantId, bookingId, currency: currencyIs(currency), status: settled, OR: [{ invoiceId: null }, { invoice: replaced }] },
     select: { id: true, invoiceId: true, gateway: true, ...NET_SUM },
     orderBy: { createdAt: 'asc' },
   });
@@ -228,7 +245,7 @@ export async function moveBookingMoneyOntoInvoice(
     });
   }
   const backed = await tx.payment.aggregate({
-    where: { tenantId, bookingId, currency, status: settled },
+    where: { tenantId, bookingId, currency: currencyIs(currency), status: settled },
     _sum: NET_SUM,
   });
   const carried =
@@ -286,7 +303,7 @@ export async function bookingCreditedByInvoice(
     where: { id: inv.bookingId, tenantId: inv.tenantId },
     select: { currency: true },
   });
-  return booking?.currency.toUpperCase() === inv.currency.toUpperCase() ? inv.bookingId : null;
+  return booking && sameCurrency(booking.currency, inv.currency) ? inv.bookingId : null;
 }
 
 type BookingMoneyClient = Pick<Prisma.TransactionClient, 'booking'>;

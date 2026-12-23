@@ -152,9 +152,8 @@ export class RateVendorDto {
   @ApiPropertyOptional() @Transform(blankToUndefined) @IsOptional() @IsString() @MaxLength(2000)
   comment?: string;
 
-  @ApiPropertyOptional({ description: 'Informational; verification is derived server-side' })
-  @Transform(blankToUndefined) @IsOptional() @IsUUID()
-  bookingId?: string;
+  @ApiProperty({ description: 'My completed booking with this seller' }) @IsUUID()
+  bookingId: string;
 
   @ApiPropertyOptional({ description: 'Accepted for compatibility; not stored' })
   @IsOptional() @IsBoolean()

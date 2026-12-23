@@ -209,7 +209,9 @@ export function FinancePaymentsView() {
                             {isHeldForRefund(p) ? 'Refund required' : String(p.status).replace(/_/g, ' ')}
                             {isHeldForRefund(p) ? (
                               <span className="block font-normal text-orange-800">
-                                Paid after the booking or invoice was cancelled; not counted until refunded
+                                {p.gatewayStatus === 'AMOUNT_MISMATCH'
+                                  ? `The provider took ${formatAmount(p.capturedCents ?? p.amountCents, p.capturedCurrency ?? p.currency)}, not the amount asked for; not counted, refund it`
+                                  : 'Paid after the booking or invoice was cancelled; not counted until refunded'}
                               </span>
                             ) : (
                               gateway && (

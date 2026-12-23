@@ -8,6 +8,7 @@ import { useListing, useRequestListingBooking } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { workspaceKind } from '@/lib/pure/access';
+import { isDirectlyBookable, sellerScore } from '@/lib/pure/payments';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
 import { FormScreen, FormScroll } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
@@ -15,8 +16,6 @@ import { Text, TextInput } from '@/components/Type';
 const MODEL_LABEL: Record<string, string> = {
   PER_PERSON: 'per person', PER_GROUP: 'per group', PER_NIGHT: 'per night', PER_TRIP: 'per trip', FLAT: 'flat price',
 };
-/** Pricing models the API books directly; anything else needs a quote (inquiry) on the web. */
-const BOOKABLE = new Set(['PER_PERSON', 'FLAT', 'PER_GROUP', 'PER_TRIP']);
 
 export default function ListingRoute() {
   return <RequireModule module="marketplace"><ListingDetail /></RequireModule>;
@@ -40,7 +39,7 @@ function ListingDetail() {
 
   const l = listing.data;
   const isTraveler = !!profile && workspaceKind(profile) === 'traveler';
-  const bookable = !!l && BOOKABLE.has(l.pricingModel) && Number(l.priceCents) > 0 && !l.isOwner;
+  const bookable = !!l && isDirectlyBookable(l) && !l.isOwner;
 
   // A second tap before the first answer must not send a second request; a retry of the
   // same request reuses its key so the server answers it once.
@@ -89,7 +88,13 @@ function ListingDetail() {
           <>
             <Card>
               <Text style={s.title}>{l.name}</Text>
-              {l.vendor?.name ? <Text style={s.vendor}>{l.vendor.name}</Text> : null}
+              {l.vendor?.name ? <Text style={s.vendor}>Seller: {l.vendor.name}</Text> : null}
+              {l.vendor?.organizationName ? <Text style={s.vendor}>Organization: {l.vendor.organizationName}</Text> : null}
+              {sellerScore(l.vendor) !== null ? (
+                <Text style={s.vendor}>
+                  Rated {sellerScore(l.vendor)?.toFixed(1)} out of 5 from {l.vendor.ratingCount} completed {l.vendor.ratingCount === 1 ? 'booking' : 'bookings'}
+                </Text>
+              ) : null}
               <View style={{ flexDirection: 'row', gap: 6, marginTop: spacing.sm }}>
                 <StatusBadge label={String(l.type ?? '').replace(/_/g, ' ')} tone="brand" />
                 {l.attributes?.city || l.city ? <StatusBadge label={l.attributes?.city ?? l.city} tone="gray" /> : null}
@@ -119,7 +124,7 @@ function ListingDetail() {
                     ? 'This is your organization’s listing. Manage it on the web.'
                     : !isTraveler
                       ? 'Organizations request and quote services from the web workspace.'
-                      : 'This service is priced on request. Send an inquiry from the Umrah Connect website to get a quote.'}
+                      : 'This service cannot be booked directly. Send an inquiry from the Umrah Connect website to get a quote.'}
                 </Text>
               </Card>
             )}
