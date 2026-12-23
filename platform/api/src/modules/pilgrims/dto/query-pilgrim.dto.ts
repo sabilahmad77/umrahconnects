@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsEnum, IsArray, IsInt, Min, Max, MaxLength } from 'class-validator';
+import { IsOptional, IsString, IsEnum, IsIn, IsArray, IsInt, Min, Max, MaxLength } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 import { PilgrimStatus } from './create-pilgrim.dto';
 
@@ -29,6 +29,11 @@ export class QueryPilgrimDto {
   @IsOptional()
   @IsEnum(PilgrimStatus)
   status?: PilgrimStatus;
+
+  @ApiPropertyOptional({ description: 'true lists the archived records instead' })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  archived?: 'true' | 'false';
 
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()

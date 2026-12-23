@@ -638,6 +638,8 @@ model Pilgrim {
   createdBy  String?   @map("created_by") @db.Uuid
   updatedBy  String?   @map("updated_by") @db.Uuid
   deletedAt  DateTime? @map("deleted_at") @db.Timestamptz
+  /// Permanently erased: the row holds no personal data any more and cannot be restored.
+  erasedAt   DateTime? @map("erased_at") @db.Timestamptz
   rowVersion Int       @default(1) @map("row_version")
 
   documents    PilgrimDocument[]
