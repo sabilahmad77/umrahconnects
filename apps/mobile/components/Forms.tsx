@@ -32,8 +32,9 @@ export function ChipPicker({ label, options, value, onChange, format }: { label:
 }
 
 /** A full-sheet form. Stays open with the server's refusal; never closes while a request is running. */
-export function FormSheet({ title, cta, busy, error, onClose, onSubmit, children }: {
-  title: string; cta: string; busy?: boolean; error?: string | null; onClose: () => void; onSubmit: () => void; children: ReactNode;
+/** The error and `notice` stay above the scrolling fields, so an answer to Save is in view wherever the form was scrolled. */
+export function FormSheet({ title, cta, busy, error, notice, onClose, onSubmit, children }: {
+  title: string; cta: string; busy?: boolean; error?: string | null; notice?: ReactNode; onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
   return (
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={() => { if (!busy) onClose(); }}>
@@ -45,8 +46,9 @@ export function FormSheet({ title, cta, busy, error, onClose, onSubmit, children
             {busy ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.cta}>{cta}</Text>}
           </Pressable>
         </View>
+        {error ? <Text testID="sheet-error" style={[s.error, s.pinned]} accessibilityRole="alert">{error}</Text> : null}
+        {notice}
         <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
-          {error ? <Text testID="sheet-error" style={s.error} accessibilityRole="alert">{error}</Text> : null}
           {children}
         </FormScroll>
       </SheetBody>
@@ -109,4 +111,5 @@ const s = StyleSheet.create({
   title: { flex: 1, textAlign: 'center', fontSize: fontSize.base, fontWeight: '700', color: colors.gray900 },
   cta: { color: colors.brand600, fontWeight: '700', fontSize: fontSize.base },
   error: { backgroundColor: colors.red50, color: colors.red600, borderRadius: radius.lg, padding: spacing.md, fontSize: fontSize.sm, lineHeight: 20 },
+  pinned: { ...page, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
 });
