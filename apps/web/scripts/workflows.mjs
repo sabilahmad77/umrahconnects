@@ -871,8 +871,9 @@ SECTIONS.marketplace = async (section) => {
     await buyer.page.getByRole('link', { name: new RegExp(title) }).first().click();
     await buyer.page.waitForURL(new RegExp(id));
     await settle(buyer.page);
-    const shown = await buyer.page.evaluate(() => [...document.querySelectorAll('#workspace-main img')].some((i) => i.complete && i.naturalWidth > 0));
-    if (!shown) throw new Error('the listing photo does not load');
+    await buyer.page
+      .waitForFunction(() => [...document.querySelectorAll('#workspace-main img')].some((i) => i.complete && i.naturalWidth > 0), null, { timeout: 8_000 })
+      .catch(() => { throw new Error('the listing photo does not load'); });
   });
   await buyer.step('send an inquiry', async () => {
     await buyer.button('Send inquiry').click();
@@ -1212,6 +1213,13 @@ SECTIONS.onboarding = async (section) => {
     if (await reason.count()) await reason.fill(`The scan is unreadable ${stamp}`);
     await root.answer(method, url, () => root.dialog.getByRole('button').filter({ hasText: /send back|approve/i }).last().click());
   };
+  await founder.step('edit the organization details before the review', async () => {
+    await founder.open('/onboarding');
+    await founder.button('Edit these details').click();
+    await founder.page.locator('form').filter({ hasText: 'Save details' }).locator('input').nth(1).fill('سفر');
+    await founder.answer('PUT', /\/tenants\/me$/, () => founder.button('Save details').click());
+    await founder.sees('سفر');
+  });
   await founder.step('submit verification documents', () => submit('licence.pdf'));
   await root.step('open the document and send the organization back', async () => {
     await root.open('/admin-kyc');
@@ -1284,6 +1292,47 @@ SECTIONS.onboarding = async (section) => {
       if (await owner.page.locator('li').filter({ hasText: colleague }).count()) throw new Error('the colleague is still listed');
     });
   }
+  const renamed = `${org} Renamed`;
+  const requestChange = async () => {
+    await owner.open('/onboarding');
+    await owner.button('Change these details').click();
+    const form = owner.page.locator('form').filter({ hasText: 'Send for review' });
+    await form.locator('input').first().fill(renamed);
+    await form.locator('input[type=file]').setInputFiles(pdf('renamed.pdf'));
+    await form.getByText('renamed.pdf').first().waitFor();
+    await settle(owner.page);
+    await form.getByRole('button', { name: 'Send for review' }).click();
+    await owner.answer('POST', /\/tenants\/me\/changes$/, () => owner.button('Send for review', owner.dialog).click());
+    await owner.sees('A change is waiting for review');
+  };
+  await owner.step('save the contact details', async () => {
+    await owner.open('/onboarding');
+    await owner.fill({ Phone: '+966501112233' });
+    await owner.answer('PUT', /\/tenants\/me$/, () => owner.button('Save contact details').click());
+  });
+  await owner.step('ask to change a verified detail and withdraw it', async () => {
+    await requestChange();
+    await owner.button('Withdraw change').click();
+    await confirmed('DELETE', /\/tenants\/me\/changes\//, 'Withdraw change');
+  });
+  await owner.step('ask again, an administrator approves, the new name is in use', async () => {
+    await requestChange();
+    await decide('Approve', 'PUT', /\/approve$/);
+    await owner.open('/onboarding');
+    await owner.sees(renamed);
+  });
+  await owner.step('sign out everywhere ends another signed-in browser too', async () => {
+    const other = await Person.signIn(section, email, password);
+    await owner.open('/settings');
+    const start = owner.button('Sign out everywhere');
+    if (!(await start.count())) await owner.page.getByRole('tab', { name: /security/i }).click();
+    await start.click();
+    await owner.answer('POST', /\/auth\/logout-all$/, () => owner.button('Sign out everywhere', owner.dialog).click());
+    await owner.page.waitForURL(/\/login/);
+    await other.page.goto(`${BASE}/packages`);
+    await other.page.waitForURL(/\/login/, { timeout: 15_000 });
+    await other.close();
+  });
   await owner.close();
   await Promise.all([root.close(), founder.close()]);
 };
@@ -1595,6 +1644,14 @@ SECTIONS.accessExtras = async (section) => {
       await settle(finance.page);
     }
     throw new Error(`no status can be chosen (${answers.join(', ')}) ${(await finance.page.locator('[data-sonner-toast]').allInnerTexts()).join(' / ')}`);
+  });
+  await finance.step('refund part of a manual payment', async () => {
+    await finance.open('/finance-payments');
+    const row = finance.page.locator('tr').filter({ has: finance.page.getByLabel(/^Status of payment/) }).filter({ has: finance.page.getByRole('button', { name: 'Refund', exact: true }) }).first();
+    await row.getByRole('button', { name: 'Refund', exact: true }).click();
+    await finance.dialog.locator('input').first().fill('1');
+    await finance.dialog.locator('input').nth(1).fill('Workflow refund');
+    await finance.answer('POST', /\/finance\/payments\/[^/]+\/refund\?/, () => finance.button('Refund', finance.dialog).click());
   });
   await admin.step('assign a contracted room to a booking and release it', async () => {
     const hotels = await admin.api('GET', '/hotels');
