@@ -8,6 +8,8 @@
  * Pure (no React Native imports) so it can be unit tested with node.
  */
 
+import { momentFields } from './dates.ts';
+
 export interface Attempt { path: string; what: string; key: string }
 
 /** What is kept on the device, so that closing the app does not lose it: whose, and fingerprint, key and time of each. */
@@ -38,6 +40,12 @@ export const addsRecord = (path: string) => ADDS.some((rule) => rule.test(path))
 
 /** The one path that takes its key in the body: the server ties it to the payment itself. */
 export const keyGoesInBody = (path: string) => /^\/finance\/invoices\/[^/]+\/payments$/.test(path);
+
+/** What makes two saves the same. A payment received today carries the time it was sent, so its day counts, not its time. */
+const essence = (path: string, body: unknown): unknown =>
+  keyGoesInBody(path) && body && typeof body === 'object' && 'paidAt' in body
+    ? { ...body, paidAt: momentFields(String(body.paidAt)).day }
+    : body ?? null;
 
 /** Short things people see appear at once; they need no word about a repeat. */
 export const repeatNeedsNotice = (path: string) => !/^\/(social|groups\/)/.test(path) && !keyGoesInBody(path);
@@ -90,7 +98,7 @@ export function createAttempts(now: () => number = Date.now, makeKey: () => stri
     /** The key to send with: the one of the same unanswered attempt, else `own`, else a new one. */
     start(path: string, body: unknown, own?: string): Attempt {
       for (const [what, entry] of open) if (now() - entry.at > REMEMBER_MS) open.delete(what);
-      const what = fingerprint(`${path} ${JSON.stringify(body ?? null)}`);
+      const what = fingerprint(`${path} ${JSON.stringify(essence(path, body))}`);
       const key = open.get(what)?.key ?? own ?? makeKey();
       open.set(what, { key, at: now() });
       save();

@@ -118,7 +118,7 @@ export function ReportsView() {
             { label: 'Live bookings', value: o.confirmedBookings.toLocaleString(), note: 'confirmed to traveling' },
             { label: 'Open visa cases', value: o.openVisaCases.toLocaleString(), note: 'not yet decided' },
             o.financeIncluded
-              ? { label: 'Collected', value: sar(o.revenuePaidCents, o.currency), note: `${sar(o.revenueOutstandingCents, o.currency)} still owed on invoices` }
+              ? { label: 'Collected on invoices', value: sar(o.revenuePaidCents, o.currency), note: `${sar(o.revenueOutstandingCents, o.currency)} still owed on invoices` }
               : { label: 'Hotels · vehicles', value: `${o.hotelCount} · ${o.vehicleCount}`, note: 'in your organization' },
           ]} />
         )}
@@ -173,7 +173,7 @@ export function ReportsView() {
         <Section title="Invoices" icon={DollarSign} query={finance}>
           {finance.data && (
             <Tiles items={[
-              { label: 'Collected', value: sar(finance.data.collectedCents, finance.data.currency), note: 'payments recorded on invoices' },
+              { label: 'Collected on invoices', value: sar(finance.data.collectedCents, finance.data.currency), note: 'without deposits on bookings not invoiced yet' },
               { label: 'Paid invoices', value: sar(finance.data.paid.amountCents, finance.data.currency), note: `${finance.data.paid.count} invoice(s)` },
               { label: 'Still owed', value: sar(finance.data.outstanding.amountCents, finance.data.currency), note: `${finance.data.outstanding.count} open invoice(s)` },
               { label: 'Drafts', value: sar(finance.data.draft.amountCents, finance.data.currency), note: `${finance.data.draft.count} not yet issued` },

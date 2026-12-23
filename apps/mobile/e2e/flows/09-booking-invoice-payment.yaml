@@ -188,5 +188,5 @@ env:
       id: button-new-booking
     timeout: 30000
 - scrollUntilVisible:
-    element: "Paid.*500.*"
+    element: ".*Paid.*500.*"
     timeout: 30000

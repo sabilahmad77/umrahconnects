@@ -50,6 +50,9 @@ const PLAN_TRANSITIONS: Record<string, string[]> = {
   CANCELLED: [],
 };
 const PLAN_INITIAL_STATUSES = ['DRAFT', 'PROPOSED', 'ACCEPTED'];
+/** A percentage (two decimals at most) of an amount, in whole cents, half a cent rounded up. */
+const commissionOf = (totalCents: bigint, ratePercent: number) =>
+  (totalCents * BigInt(Math.round(ratePercent * 100)) + BigInt(5_000)) / BigInt(10_000);
 const LOCKED_TX = { maxWait: 10_000, timeout: 20_000 };
 
 type Tx = Prisma.TransactionClient;
@@ -1183,7 +1186,7 @@ export class FinanceService {
       dto.commission != null
         ? toCents(dto.commission)
         : commissionRate != null
-          ? BigInt(Math.round(Number(total) * (commissionRate / 100)))
+          ? commissionOf(total, commissionRate)
           : BigInt(0);
     const plan = await this.prisma.budgetPlan.create({
       data: {
@@ -1249,16 +1252,24 @@ export class FinanceService {
     if (dto.packageBudget !== undefined) data.packageBudgetCents = toCents(dto.packageBudget);
     if (dto.otherBudget !== undefined) data.otherBudgetCents = toCents(dto.otherBudget);
     if (dto.totalBudget !== undefined) data.totalBudgetCents = toCents(dto.totalBudget);
+    else {
+      // A total that was the sum of its parts follows them; one typed in by hand stays.
+      const parts = ['hotelBudgetCents', 'transportBudgetCents', 'visaBudgetCents', 'packageBudgetCents', 'otherBudgetCents'] as const;
+      const sum = (of: any) => parts.reduce((n, k) => n + BigInt(of[k] ?? 0), BigInt(0));
+      const changed = sum({ ...current, ...data });
+      if (BigInt(current.totalBudgetCents) === sum(current) && changed !== sum(current)) data.totalBudgetCents = changed;
+    }
     if (dto.commissionRate !== undefined)
       data.commissionRate = dto.commissionRate != null ? Number(dto.commissionRate) : null;
     if (dto.commission !== undefined) {
       data.commissionCents = toCents(dto.commission);
-    } else if (dto.commissionRate !== undefined || dto.totalBudget !== undefined) {
-      // Commission follows the rate: recompute it whenever the rate or the total changes.
+    } else if (dto.commissionRate !== undefined || data.totalBudgetCents !== undefined) {
+      // Commission follows the rate: recompute it whenever the rate or the total changes. One agreed
+      // as a fixed amount has no rate and stays when only the total changes.
       const rate = dto.commissionRate !== undefined ? dto.commissionRate : current.commissionRate;
       const total = data.totalBudgetCents ?? BigInt(current.totalBudgetCents);
-      data.commissionCents =
-        rate != null ? BigInt(Math.round(Number(total) * (Number(rate) / 100))) : BigInt(0);
+      if (rate != null) data.commissionCents = commissionOf(total, Number(rate));
+      else if (dto.commissionRate === null) data.commissionCents = BigInt(0);
     }
     const plan = await this.prisma.budgetPlan.update({ where: { id }, data });
     return this.normalizePlan(plan);

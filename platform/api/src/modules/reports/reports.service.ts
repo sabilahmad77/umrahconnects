@@ -188,7 +188,7 @@ export class ReportsService {
     for (const t of opts.includeFinance ? await invoiceTotals(this.prisma, { tenantId }) : []) {
       const money = (metric: string, cents: number) => rows.push(['Finance', metric, (cents / 100).toFixed(2), t.currency]);
       const count = (metric: string, value: number) => rows.push(['Finance', metric, String(value), t.currency]);
-      money('Collected', t.collectedCents);
+      money('Collected on invoices', t.collectedCents);
       money('Invoices paid in full', t.paidCents);
       count('Number of invoices paid in full', t.paidCount);
       money('Still owed', t.outstandingCents);

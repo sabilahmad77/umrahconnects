@@ -45,6 +45,17 @@ test('a payment form keeps its own key, and a reopened one takes over the open o
   assert.equal(attempts.start(path, { amountCents: 100 }, 'form-3').key, 'form-3', 'a spent key is never used for a later payment');
 });
 
+test('a payment received today is the same one a minute later, on any clock', () => {
+  const { attempts } = setUp();
+  const path = '/finance/invoices/i1/payments';
+  const at = (day: number, hour: number, minute: number) => ({ amountCents: 100, paidAt: new Date(2026, 11, day, hour, minute).toISOString() });
+  const first = attempts.start(path, at(23, 2, 59), 'form-1');
+  attempts.answered(first, undefined);
+  assert.equal(attempts.start(path, at(23, 3, 1), 'form-2').key, 'form-1');
+  assert.equal(attempts.start(path, at(23, 9, 30), 'form-3').key, 'form-1');
+  assert.equal(attempts.start(path, at(22, 12, 0), 'form-4').key, 'form-4', 'another day is another payment');
+});
+
 test('only an answer about the record itself closes an attempt', () => {
   for (const status of [undefined, 500, 502, 503, 504, 401, 403, 408, 429]) assert.equal(settles(status), false, String(status));
   for (const status of [200, 201, 400, 404, 409, 422]) assert.equal(settles(status), true, String(status));

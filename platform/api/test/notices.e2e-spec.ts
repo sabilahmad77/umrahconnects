@@ -121,6 +121,24 @@ describe('notices of what happened, in the app and by email', () => {
     expect(everything).not.toContain(listing.name ?? listing.title);
   });
 
+  it('steady work is announced again after an hour, also when a notice in between was not emailed', async () => {
+    const listing = await listingOf(w.hotelA);
+    await ctx.prisma.notification.updateMany({ where: { recipientId: w.hotelA.id }, data: { readAt: new Date() } });
+    // A different question each time: the same one again counts as a retry.
+    let asked = 0;
+    const ask = () => ok(w.travelerA, 'post', `/marketplace/listings/${listing.id}/inquiries`, { message: `Is it free in week ${++asked}?` });
+    const unread = () => ctx.prisma.notification.findMany({ where: { recipientId: w.hotelA.id, readAt: null }, orderBy: { createdAt: 'asc' } });
+    await ask();
+    await ask();
+    expect(subjects(w.hotelA)).toEqual(['New inquiry on your listing']);
+    const [first, second] = await unread();
+    const ago = (minutes: number) => ({ createdAt: new Date(Date.now() - minutes * 60_000) });
+    await ctx.prisma.notification.update({ where: { id: first.id }, data: ago(65) });
+    await ctx.prisma.notification.update({ where: { id: second.id }, data: ago(30) });
+    await ask();
+    expect(subjects(w.hotelA)).toEqual(['New inquiry on your listing', 'New inquiry on your listing']);
+  });
+
   it('an email is not sent to an unconfirmed address, for a switched-off category, or once the notice was read; it follows the language', async () => {
     const service = ctx.app.get(NotificationsService);
     const tell = () => service.notifyUser(w.travelerB.id, { type: 'BOOKING_STATUS', title: 'Test', link: '/my-bookings', email: 'booking-confirmed' });
