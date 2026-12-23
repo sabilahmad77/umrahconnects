@@ -63,7 +63,7 @@ function PilgrimsScreen() {
             <View style={s.searchWrap}>
               <Search color={colors.gray400} size={16} />
               <TextInput
-                value={search}
+                testID="search" value={search}
                 onChangeText={setSearch}
                 accessibilityLabel="Search pilgrims by name, passport or phone"
                 placeholder="Search by name, passport, phone…"
@@ -104,7 +104,7 @@ function PilgrimsScreen() {
       />
 
       {canCreate ? (
-        <Pressable style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Add pilgrim">
+        <Pressable testID="add" style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Add pilgrim">
           <Plus color={colors.white} size={24} />
         </Pressable>
       ) : null}

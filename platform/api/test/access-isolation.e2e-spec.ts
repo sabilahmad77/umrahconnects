@@ -312,15 +312,13 @@ describe('records of another organization or person', () => {
     const listing = await A('post', '/marketplace/listings', { title: `Listing ${uniq()}`, category: 'hotel_room', priceFrom: 250, pricingModel: 'PER_PERSON' });
     await ok(w.superAdmin, 'put', `/admin/listings/${listing.id}/approve`, {});
     await ok(w.travelerA, 'post', `/marketplace/listings/${listing.id}/inquiries`, { message: 'Is it free?' });
+    // The organization may have several seller profiles; the rating goes to the one that sells this listing.
+    const { vendorId: sellerId } = await ctx.prisma.listing.findUniqueOrThrow({ where: { id: listing.id } });
     const inquiry = (await ctx.prisma.listingInquiry.findFirstOrThrow({ where: { listingId: listing.id } }));
     const sale = await T('post', `/marketplace/listings/${listing.id}/bookings`, { partySize: 1, customerName: 'Buyer' });
     const checkoutSale = await T('post', `/marketplace/listings/${listing.id}/bookings`, { partySize: 1, customerName: 'Buyer' });
     await A('put', `/marketplace/bookings/${checkoutSale.id}`, { status: 'CONFIRMED' }).catch(() => undefined);
     const checkout = await T('post', '/payments/checkout', { listingBookingId: checkoutSale.id });
-    const paidSale = await T('post', `/marketplace/listings/${listing.id}/bookings`, { partySize: 1, customerName: 'Buyer' });
-    await ctx.prisma.payment.create({
-      data: { tenantId: w.opA.tenantId!, listingBookingId: paidSale.id, amountCents: 25_000n, currency: 'SAR', gateway: 'cash', idempotencyKey: uniq(), status: 'COMPLETED', paidAt: new Date() },
-    });
     const spareListing = await A('post', '/marketplace/listings', { title: `Spare ${uniq()}`, category: 'hotel_room', priceFrom: 250 });
     const quote = await ok(w.hotelA, 'post', '/marketplace/quotes', { listingId: listing.id, requestedPax: 2 });
     org({
@@ -345,10 +343,11 @@ describe('records of another organization or person', () => {
     const [r1, r2, r3] = [await wish(), await wish(), await wish()];
     person({
       'POST /marketplace/bookings/:id/cancel': [[sale.id], { reason: 'Plans changed' }],
-      'POST /marketplace/vendors/:id/ratings': [[vendor.id], { rating: 5, bookingId: sale.id }],
+      'POST /marketplace/vendors/:id/ratings': [[sellerId], { rating: 5, bookingId: sale.id }],
       'GET /payments/checkout/:id': [[checkout.id ?? checkout.paymentId]],
-      'GET /payments/receipts/:listingBookingId': [[paidSale.id]],
       'POST /payments/checkout/:id/sandbox-complete': [[checkout.id ?? checkout.paymentId], {}],
+      // After the payment above: there is no receipt before anything is paid.
+      'GET /payments/receipts/:listingBookingId': [[checkoutSale.id]],
       'GET /marketplace/requests/:id': [[r1.request.id]],
       'POST /marketplace/requests/:id/offers/:offerId/accept': [[r1.request.id, r1.offer.id], {}],
       'POST /marketplace/requests/:id/offers/:offerId/reject': [[r2.request.id, r2.offer.id], {}],

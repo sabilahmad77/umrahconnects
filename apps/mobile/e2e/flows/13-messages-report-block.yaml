@@ -1,0 +1,203 @@
+appId: com.umrahconnects.mobile
+name: Two travelers message, report and block
+tags:
+  - smoke
+  - safety
+env:
+  HELLO: "Salaam ${MAESTRO_RUN}"
+  ANSWER: "Answer ${MAESTRO_RUN}"
+  AFTER: "After ${MAESTRO_RUN}"
+---
+# People can be found only once they have opened the social part of the app, so Bilal does that first.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_B_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_B_PASSWORD}"
+- runFlow: ../steps/unblock-everyone.yaml
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-connections"
+- extendedWaitUntil:
+    visible:
+      id: search
+    timeout: 30000
+# Amina writes to Bilal.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- runFlow: ../steps/unblock-everyone.yaml
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-messages"
+- extendedWaitUntil:
+    visible:
+      id: new-message
+    timeout: 30000
+- tapOn:
+    id: new-message
+- extendedWaitUntil:
+    visible:
+      id: sheet-close
+    timeout: 30000
+- tapOn:
+    id: search
+- inputText: Bilal Hamid
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      text: ".*Bilal Hamid.*"
+      below:
+        id: search
+    timeout: 30000
+- tapOn:
+    text: ".*Bilal Hamid.*"
+    below:
+      id: search
+- extendedWaitUntil:
+    visible:
+      id: message-text
+    timeout: 30000
+- tapOn:
+    id: message-text
+- inputText: ${HELLO}
+- tapOn:
+    id: message-send
+- extendedWaitUntil:
+    visible: "${HELLO}"
+    timeout: 30000
+# Bilal answers, and reports the message.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_B_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_B_PASSWORD}"
+- runFlow: ../steps/unblock-everyone.yaml
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-messages"
+- extendedWaitUntil:
+    visible: ".*${HELLO}.*"
+    timeout: 30000
+- tapOn:
+    id: conversation-row
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: message-text
+    timeout: 30000
+- tapOn:
+    id: message-text
+- inputText: ${ANSWER}
+- tapOn:
+    id: message-send
+- extendedWaitUntil:
+    visible: "${ANSWER}"
+    timeout: 30000
+- tapOn:
+    id: message-report
+    below: "${HELLO}"
+- runFlow:
+    when:
+      visible:
+        id: moderation-report
+    commands:
+      - tapOn:
+          id: moderation-report
+- extendedWaitUntil:
+    visible:
+      id: reason-spam
+    timeout: 30000
+- tapOn:
+    id: reason-spam
+- tapOn:
+    id: report-send
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Our moderators will review it.*"
+      BUTTON: "OK"
+# Amina blocks Bilal and can no longer write to Bilal until the block is removed.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-messages"
+- extendedWaitUntil:
+    visible: ".*${ANSWER}.*"
+    timeout: 30000
+- tapOn:
+    id: conversation-row
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: conversation-options
+    timeout: 30000
+- tapOn:
+    id: conversation-options
+- extendedWaitUntil:
+    visible:
+      id: moderation-block
+    timeout: 30000
+- tapOn:
+    id: moderation-block
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "You will no longer see their posts.*"
+      BUTTON: "Block"
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: ".* is blocked.*"
+      BUTTON: "OK"
+- runFlow: ../steps/unblock-everyone.yaml
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-messages"
+- extendedWaitUntil:
+    visible:
+      id: new-message
+    timeout: 30000
+- tapOn:
+    id: new-message
+- extendedWaitUntil:
+    visible:
+      id: sheet-close
+    timeout: 30000
+- tapOn:
+    id: search
+- inputText: Bilal Hamid
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      text: ".*Bilal Hamid.*"
+      below:
+        id: search
+    timeout: 30000
+- tapOn:
+    text: ".*Bilal Hamid.*"
+    below:
+      id: search
+- extendedWaitUntil:
+    visible:
+      id: message-text
+    timeout: 30000
+- tapOn:
+    id: message-text
+- inputText: ${AFTER}
+- tapOn:
+    id: message-send
+- extendedWaitUntil:
+    visible: "${AFTER}"
+    timeout: 30000

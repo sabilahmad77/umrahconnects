@@ -14,6 +14,7 @@ import { isIsoDate } from '@/lib/pure/documents';
 import { countLabel } from '@/lib/pure/lists';
 import { showDay } from '@/lib/pure/dates';
 import { draftInvoiceBody, formatMoney, invoiceStatus, otherCurrencyLines, toCents } from '@/lib/pure/payments';
+import { testId } from '@/lib/pure/test-id';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { FormScroll, SheetBody } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
@@ -100,7 +101,7 @@ function FinanceScreen() {
             {canPayments ? (
               <View style={s.segment}>
                 {(['invoices', 'payments'] as const).map((k) => (
-                  <Pressable key={k} onPress={() => setTab(k)} style={[s.segBtn, tab === k && s.segBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
+                  <Pressable key={k} testID={testId('tab', k)} onPress={() => setTab(k)} style={[s.segBtn, tab === k && s.segBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
                     <Text style={[s.segText, tab === k && s.segTextActive]}>{k === 'invoices' ? 'Invoices' : 'Payments'}</Text>
                   </Pressable>
                 ))}
@@ -127,7 +128,7 @@ function FinanceScreen() {
       />
 
       {canCreate && tab === 'invoices' ? (
-        <Pressable style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="New draft invoice">
+        <Pressable testID="add" style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="New draft invoice">
           <Plus color={colors.white} size={24} />
         </Pressable>
       ) : null}
@@ -214,29 +215,29 @@ function AddInvoiceModal({ onClose }: { onClose: () => void }) {
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
       <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable testID="sheet-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>New invoice</Text>
-          <Pressable onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save invoice" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
+          <Pressable testID="sheet-submit" onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save invoice" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
         <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
           <View>
             <Text style={s.fLabel}>Client name *</Text>
-            <TextInput accessibilityLabel="Client name" value={clientName} onChangeText={setClientName} placeholder="Al-Haramain Tours" placeholderTextColor={colors.gray400} style={s.input} />
+            <TextInput testID="field-client-name" accessibilityLabel="Client name" value={clientName} onChangeText={setClientName} placeholder="Al-Haramain Tours" placeholderTextColor={colors.gray400} style={s.input} />
           </View>
           <View>
             <Text style={s.fLabel}>Description</Text>
-            <TextInput accessibilityLabel="Description" value={description} onChangeText={setDescription} placeholder="Service rendered" placeholderTextColor={colors.gray400} style={s.input} />
+            <TextInput testID="field-description" accessibilityLabel="Description" value={description} onChangeText={setDescription} placeholder="Service rendered" placeholderTextColor={colors.gray400} style={s.input} />
           </View>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <View style={{ flex: 1 }}>
               <Text style={s.fLabel}>Amount (SAR) *</Text>
-              <TextInput accessibilityLabel="Amount" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={s.input} />
+              <TextInput testID="field-amount" accessibilityLabel="Amount" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={s.input} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.fLabel}>Due date (YYYY-MM-DD)</Text>
-              <TextInput accessibilityLabel="Due date, year-month-day" value={dueDate} keyboardType="numbers-and-punctuation" onChangeText={setDueDate} placeholder="2026-08-01" placeholderTextColor={colors.gray400} style={s.input} />
+              <TextInput testID="field-due-date" accessibilityLabel="Due date, year-month-day" value={dueDate} keyboardType="numbers-and-punctuation" onChangeText={setDueDate} placeholder="2026-08-01" placeholderTextColor={colors.gray400} style={s.input} />
             </View>
           </View>
         </FormScroll>

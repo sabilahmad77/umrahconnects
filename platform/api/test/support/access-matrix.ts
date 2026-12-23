@@ -50,7 +50,7 @@ export const SIGNED_IN: Record<string, string> = {
   'GET /payments/providers': 'names of the enabled providers only',
   'POST /payments/checkout': 'own marketplace booking',
   'GET /payments/checkout/:id': 'own payment',
-  'GET /payments/receipts/:listingBookingId': 'own booking',
+  'GET /payments/receipts/:listingBookingId': 'own marketplace booking',
   'POST /payments/checkout/:id/sandbox-complete': 'own payment, test provider only',
   'GET /notifications': 'own notifications',
   'PATCH /notifications/read': 'own notifications',

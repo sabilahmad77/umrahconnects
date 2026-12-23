@@ -12,7 +12,7 @@ export function TermsCheckbox({ checked, onChange }: { checked: boolean; onChang
   const openPage = (url: string) => void WebBrowser.openBrowserAsync(url).catch(() => undefined);
   return (
     <View style={s.terms}>
-      <Pressable onPress={() => onChange(!checked)} hitSlop={8} style={[s.box, checked && s.boxOn]}
+      <Pressable testID="accept-terms" onPress={() => onChange(!checked)} hitSlop={8} style={[s.box, checked && s.boxOn]}
         accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityLabel="I accept the Terms of Service and Privacy Policy">
         {checked ? <Check color={colors.white} size={14} /> : null}
       </Pressable>

@@ -14,6 +14,7 @@ import { seatsLeft } from '@/lib/pure/operations';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { usePagedList, useTransportStats } from '@/hooks/use-api';
+import { testId } from '@/lib/pure/test-id';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
@@ -80,6 +81,7 @@ function TransportScreen() {
               {(['vehicles', 'drivers', 'routes'] as Tab[]).map(t => (
                 <Pressable
                   key={t}
+                  testID={testId('tab', t)}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: tab === t }}
                   onPress={() => setTab(t)}
@@ -110,7 +112,7 @@ function TransportScreen() {
       />
 
       {canManage ? (
-        <Pressable style={s.fab} onPress={() => setForm({})} accessibilityRole="button" accessibilityLabel={`Add ${FLEET_NOUN[tab]}`}>
+        <Pressable testID="add" style={s.fab} onPress={() => setForm({})} accessibilityRole="button" accessibilityLabel={`Add ${FLEET_NOUN[tab]}`}>
           <Plus color={colors.white} size={24} />
         </Pressable>
       ) : null}

@@ -49,6 +49,7 @@ Checked by type check, lint, 154 unit tests and release JavaScript bundles for b
 
 | Check | Result so far | Look for on a device |
 |---|---|---|
+| Repeatable device tests (`apps/mobile/e2e`, `npm run e2e -- android` or `ios`) | Browser stand-in only. NOT RUN on an emulator, simulator or phone | All 15 flows pass on both platforms; record the build and the date here |
 | Social "Following" and "Groups" | Browser: following feed, follow and unfollow, accept and decline an invitation, join. Leave NOT RUN | All of them, plus a full group |
 | Report in a conversation | Browser: a message and a person, both stored by the API | Same |
 | Sign-in refusals | Browser: a locked account shows its reason after the right password; a wrong password never does | Same |

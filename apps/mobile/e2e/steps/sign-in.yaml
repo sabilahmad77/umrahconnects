@@ -1,0 +1,22 @@
+# Signs in on a fresh start. EMAIL, PASSWORD
+appId: com.umrahconnects.mobile
+---
+- runFlow: open-app.yaml
+- tapOn:
+    id: login-email
+- inputText: ${EMAIL}
+- tapOn:
+    id: login-password
+- inputText: ${PASSWORD}
+# The keyboard's own Enter submits, so the keyboard never has to be hidden first.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: tab-profile
+    timeout: 60000
+# iPhone and some Android versions offer to save the password.
+- runFlow:
+    when:
+      visible: Not now|Never|No thanks
+    commands:
+      - tapOn: Not now|Never|No thanks

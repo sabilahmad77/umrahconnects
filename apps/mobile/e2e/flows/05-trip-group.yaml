@@ -1,0 +1,68 @@
+appId: com.umrahconnects.mobile
+name: Create and edit a trip group
+tags:
+  - records
+env:
+  NAME: "E2E group ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_ADMIN_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_ADMIN_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-trip-groups"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-group-name"
+      TEXT: "${NAME}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-departure"
+      TEXT: "${MAESTRO_START}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-return"
+      TEXT: "${MAESTRO_END}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-capacity"
+      TEXT: "25"
+      CLEAR: "yes"
+- tapOn:
+    id: sheet-submit
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Group created"
+      BUTTON: "OK"
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${NAME}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-edit"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-capacity"
+      TEXT: "32"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: "0 of 32|1 of 32"
+    timeout: 30000
