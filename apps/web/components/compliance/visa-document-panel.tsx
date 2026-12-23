@@ -12,17 +12,12 @@ import {
   useVisaDocumentVersions, useVisaDocuments,
 } from '@/hooks/use-visa';
 import { VISA_DOCUMENT_STATUS_META, VISA_DOCUMENT_TYPES, humanizeStatus } from '@/lib/statuses';
-import { openVisaDocument } from '@/lib/private-documents';
+import { DOCUMENT_ACCEPT, documentFileProblem, openVisaDocument } from '@/lib/private-documents';
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { dateTime } from '@/components/dashboard/workflow-ui';
 import { FormField } from '@/components/hotels/hotel-form';
 import { cn } from '@/lib/utils';
 import { calendarDate } from '@/lib/dates';
-
-/** What the server accepts (it re-checks the type from the file's bytes). */
-const MAX_BYTES = 15 * 1024 * 1024;
-const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.heic,.tif,.tiff';
-const ACCEPTED_EXT = /\.(pdf|jpe?g|png|webp|heic|tiff?)$/i;
 
 /**
  * The document workflow for one visa application: record what is required,
@@ -71,8 +66,8 @@ export function VisaDocumentPanel({ visaId, locked = false }: { visaId: string; 
 
   const onFile = async (doc: any, file?: File | null) => {
     if (!file) return;
-    if (file.size > MAX_BYTES) { toast.error(`${file.name} is larger than 15 MB.`); return; }
-    if (!ACCEPTED_EXT.test(file.name)) { toast.error('Upload a PDF or an image (JPEG, PNG, WebP, HEIC, TIFF).'); return; }
+    const problem = documentFileProblem(file);
+    if (problem) { toast.error(problem); return; }
     setProgress({ id: doc.id, percent: 0 });
     try {
       await run(
@@ -141,7 +136,7 @@ export function VisaDocumentPanel({ visaId, locked = false }: { visaId: string; 
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {canSubmit && (
                         <>
-                          <input ref={(el) => { fileInputs.current[d.id] = el; }} type="file" className="hidden" accept={ACCEPT} aria-label={`File for ${d.name}`} onChange={(e) => onFile(d, e.target.files?.[0])} />
+                          <input ref={(el) => { fileInputs.current[d.id] = el; }} type="file" className="hidden" accept={DOCUMENT_ACCEPT} aria-label={`File for ${d.name}`} onChange={(e) => onFile(d, e.target.files?.[0])} />
                           <Button variant="secondary" type="button" busy={busy && upload.isPending} disabled={busy} onClick={() => fileInputs.current[d.id]?.click()} className="text-xs px-2.5 py-1.5 min-h-0" aria-label={`${d.url ? 'Replace' : 'Upload'} file for ${d.name}`}>
                             <Upload className="h-3.5 w-3.5" /> {d.url ? 'Replace' : 'Upload'}
                           </Button>

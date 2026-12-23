@@ -41,7 +41,6 @@ Local path:      ~/Projects/umrah-connects
 Live web:        https://umrahconnect.io          (Vercel, auto-deploys from main)
 API target:      https://api.umrahconnect.io/api/v1  (Hostinger KVM 8, deployed with
                  infrastructure/kvm/scripts/deploy.sh; live only after the owner's cutover).
-                 Render is not used. Backend = Hostinger KVM 8.
 
 Monorepo: pnpm workspaces + Turborepo.
   apps/web        @umrah-connects/web     Next.js 14 App Router   port 3000
@@ -222,12 +221,6 @@ If anything fails, diagnose and fix the environment before reporting done.
 ────────────────────────────────────────────────────────
 KNOWN STATE — do not treat these as your bugs
 ────────────────────────────────────────────────────────
- - The legacy Render API (umrah-connect-api.onrender.com, RETIRED) has been DOWN since
-   2026-08-22, returning nothing. Proven not to be a code fault: the exact
-   production start path was replayed locally and came up healthy in 2s. It
-   is not used; the owner deletes the Render account (no dependency, no data)
-   (docs/control-tower/RENDER_RETIREMENT.md).
-   Local development does not depend on it.
  - www.umrahconnect.io has no DNS record; the apex umrahconnect.io works.
  - CI exists: .github/workflows/ (api-ci, infra-ci, uptime — uptime stays inactive until enabled).
  - Uploads default to local disk (STORAGE_DRIVER=local), which is ephemeral.

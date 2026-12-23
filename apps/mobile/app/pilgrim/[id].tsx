@@ -22,7 +22,7 @@ export default function PilgrimRoute() {
 
 /**
  * A traveler record (GET /pilgrims/:id): edited here. Files for a visa are managed on its
- * application; the traveler's own documents are listed below and added on the website.
+ * application; the traveler's own documents are listed below.
  */
 function PilgrimDetail() {
   const { id: rawId } = useLocalSearchParams<{ id: string }>();
@@ -93,7 +93,7 @@ function PilgrimDetail() {
               ))}
             </Card>
 
-            <TravelerDocuments documents={documents} />
+            <TravelerDocuments pilgrimId={p.id} documents={documents} canEdit={canEdit} onReload={async () => (await pilgrim.refetch()).data?.documents} />
           </>
         ) : null}
     </ScrollView>

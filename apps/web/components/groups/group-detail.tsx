@@ -516,7 +516,7 @@ function DocumentsTab({ groupId, canUpdate }: { groupId: string; canUpdate: bool
           <h2 className="mb-1 inline-flex items-center gap-2 text-sm font-bold text-gray-900">
             <Paperclip aria-hidden="true" className="h-4 w-4" /> Share a document link
           </h2>
-          <p className="mb-3 text-xs text-gray-600">Add a link (https://…) to an itinerary or guide stored elsewhere. Files are not uploaded here.</p>
+          <p className="mb-3 text-xs text-gray-600">Add a link (https://…) to an itinerary or guide stored elsewhere. Files are not uploaded here. Passports and other personal papers belong on the traveler’s own record.</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Input aria-label="Document name" value={name} maxLength={255} onChange={(e) => setName(e.target.value)} placeholder="Document name" className="text-sm" />
             <Input aria-label="Document link" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" className="text-sm" />

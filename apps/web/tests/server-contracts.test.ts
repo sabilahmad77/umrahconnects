@@ -51,7 +51,7 @@ describe('status vocabularies match the server enums', () => {
   it('pilgrim document types are all real DocumentType members', () => {
     const dto = readFileSync(join(API, 'src/modules/pilgrims/dto/add-document.dto.ts'), 'utf8');
     const real = [...dto.matchAll(/^\s*([A-Z_]+) = '/gm)].map((m) => m[1]);
-    const offered = webList('components/pilgrims/pilgrim-detail.tsx', 'DOC_TYPES');
+    const offered = webList('components/pilgrims/traveler-documents.tsx', 'DOC_TYPES');
     expect(real.length).toBeGreaterThan(0);
     expect(offered.filter((s) => !real.includes(s))).toEqual([]);
   });

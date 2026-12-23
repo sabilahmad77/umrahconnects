@@ -25,11 +25,46 @@ export async function downloadPilgrimsCsv(params: { search?: string; status?: st
   URL.revokeObjectURL(url);
 }
 
-export function useAddPilgrimDocument() {
+/** `linked`: an older entry that is only a web link. An uploaded file has no `fileUrl`. */
+export interface PilgrimDocument {
+  id: string;
+  type: string;
+  fileName: string;
+  fileUrl: string | null;
+  linked: boolean;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export function useUploadPilgrimDocument() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ pilgrimId, ...body }: { pilgrimId: string; type: string; fileUrl: string; fileName?: string; mimeType?: string; expiresAt?: string }) => {
-      const { data } = await apiClient.post(`/pilgrims/${pilgrimId}/documents`, body);
+    mutationFn: async ({ pilgrimId, file, type, expiresAt, replacesId, onProgress }: {
+      pilgrimId: string; file: File; type: string; expiresAt?: string; replacesId?: string; onProgress?: (percent: number) => void;
+    }) => {
+      const body = new FormData();
+      body.append('type', type);
+      if (expiresAt) body.append('expiresAt', expiresAt);
+      if (replacesId) body.append('replacesId', replacesId);
+      body.append('file', file);
+      const { data } = await apiClient.post(`/pilgrims/${pilgrimId}/documents`, body, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        // Held below 100 until the server has stored and checked the file.
+        onUploadProgress: (event) => {
+          if (event.total) onProgress?.(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+        },
+      });
+      return data.data;
+    },
+    onSuccess: (_, vars) => qc.invalidateQueries({ queryKey: ['pilgrims', vars.pilgrimId] }),
+  });
+}
+
+export function useRemovePilgrimDocument() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ pilgrimId, docId }: { pilgrimId: string; docId: string }) => {
+      const { data } = await apiClient.delete(`/pilgrims/${pilgrimId}/documents/${docId}`);
       return data.data;
     },
     onSuccess: (_, vars) => qc.invalidateQueries({ queryKey: ['pilgrims', vars.pilgrimId] }),

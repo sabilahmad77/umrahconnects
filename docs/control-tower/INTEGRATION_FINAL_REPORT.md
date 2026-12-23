@@ -202,8 +202,7 @@ Full detail in BLOCKERS.md.
 ## 20. Remaining P0
 
 **One, and it is not a code defect.** A GitHub personal access token and a
-Render API key are present in pushed git history in `.claude/settings.local.json`
-(commit `5074b81`, reachable from `origin/main` and `origin/develop`). The file
+Render API key are present in pushed git history. The file
 is now untracked and ignored, which stops it getting worse. **Only revoking both
 tokens at GitHub and Render closes the exposure, and that is the account owner's
 action.**

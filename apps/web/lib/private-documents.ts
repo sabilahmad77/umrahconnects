@@ -44,6 +44,17 @@ export function openBlankTab(win: Window): Window | null {
   return tab;
 }
 
+/** What the server accepts. It checks the type again from the file's bytes. */
+const DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
+export const DOCUMENT_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.heic,.tif,.tiff';
+
+/** Why a chosen file would be refused, or null when it can be sent. */
+export function documentFileProblem(file: { name: string; size: number }): string | null {
+  if (file.size > DOCUMENT_MAX_BYTES) return `${file.name} is larger than 15 MB.`;
+  if (!/\.(pdf|jpe?g|png|webp|heic|tiff?)$/i.test(file.name)) return 'Upload a PDF or an image (JPEG, PNG, WebP, HEIC, TIFF).';
+  return null;
+}
+
 async function openSigned(path: string, onError?: (message: string) => void) {
   const win = typeof window === 'undefined' ? null : window;
   const tab = win ? openBlankTab(win) : null;
@@ -71,6 +82,11 @@ async function openSigned(path: string, onError?: (message: string) => void) {
 export function openVisaDocument(docId: string, version?: number, onError?: (message: string) => void) {
   const query = version === undefined ? '' : `?version=${encodeURIComponent(String(version))}`;
   return openSigned(`/documents/visa/${docId}/url${query}`, onError);
+}
+
+/** Open an uploaded document of a traveler. */
+export function openTravelerDocument(docId: string, onError?: (message: string) => void) {
+  return openSigned(`/documents/traveler/${docId}/url`, onError);
 }
 
 /** Open one of an organization's KYC documents by its index in the submission. */
