@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { googleAvailability, googleButtonDisabled, googleNeedsTerms, googleStartUrl, parseMobileCallback } from '../lib/pure/google-callback.ts';
+import {
+  googleAvailability, googleButtonDisabled, googleErrorMessage, googleNeedsTerms, googleStartUrl, googleWasCancelled, parseMobileCallback,
+} from '../lib/pure/google-callback.ts';
 
 test('Continue with Google needs the terms box ticked and the server offering Google', () => {
   const available = { kind: 'available', stub: false } as const;
@@ -33,6 +35,16 @@ test('google_terms_required from the API asks for the terms box', () => {
   assert.equal(googleNeedsTerms(error), true);
   assert.equal(googleNeedsTerms(parseMobileCallback('umrahconnect://auth/google#error=google_cancelled').error), false);
   assert.equal(googleNeedsTerms(null), false);
+});
+
+test('the API failure redirect (?error=) is read: a cancel is silent, the rest are explained', () => {
+  const codeOf = (code: string) => parseMobileCallback(`umrahconnect://auth/google?error=${code}`).error;
+  assert.equal(googleWasCancelled(codeOf('google_cancelled')), true);
+  assert.equal(googleWasCancelled(codeOf('google_failed')), false);
+  assert.match(googleErrorMessage(codeOf('google_account_disabled')), /not active/);
+  const generic = googleErrorMessage(null);
+  assert.equal(googleErrorMessage(codeOf('google_failed')), generic);
+  assert.equal(googleErrorMessage('constructor'), generic);
 });
 
 test('parses the ticket and outcome from the app redirect', () => {

@@ -11,8 +11,10 @@ import { useBlocks, useUnblockUser } from '@/hooks/use-api';
 import { blockedUsers } from '@/lib/pure/moderation';
 import { apiClient, describeApiError } from '@/lib/api';
 import { API_URL, WEB_URL } from '@/lib/config';
-import { accountDeletionWebUrl, deletionBody, deletionOutcome } from '@/lib/pure/account';
-import { signInWithGoogle } from '@/lib/google';
+import {
+  accountDeletionWebUrl, deletionBody, deletionOutcome, GOOGLE_REAUTH_UNAVAILABLE_MESSAGE, PASSWORD_REQUIRED_MESSAGE, WRONG_GOOGLE_ACCOUNT_MESSAGE,
+} from '@/lib/pure/account';
+import { fetchGoogleAvailability, signInWithGoogle } from '@/lib/google';
 import { canOpen, DASHBOARD_LABEL, displayName as displayNameOf } from '@/lib/pure/access';
 import { ErrorState, useRefresh } from '@/components/States';
 import { useAuthStore } from '@/lib/auth-store';
@@ -149,13 +151,17 @@ function BlockedUsersCard() {
   );
 }
 
+/** Deletion also removes stored files and payment-provider records before it answers. */
+const DELETION_TIMEOUT_MS = 60_000;
+
 /**
  * Deletes the account (`DELETE /auth/me` with the password). Only the server's 2xx ends the
  * session here; the sign-out then clears SecureStore and returns to sign-in.
  */
 function DeleteAccountCard() {
   const signOut = useAuthStore((st) => st.signOut);
-  const establish = useAuthStore((st) => st.establish);
+  const reauthenticate = useAuthStore((st) => st.reauthenticate);
+  const refreshProfile = useAuthStore((st) => st.refreshProfile);
   // Google-only accounts have no password: they send `{}` and may be asked to sign in again.
   const hasPassword = useAuthStore((st) => st.profile?.hasPassword !== false);
   const [open, setOpen] = useState(false);
@@ -165,18 +171,31 @@ function DeleteAccountCard() {
   const [needsReauth, setNeedsReauth] = useState(false);
   const webPage = accountDeletionWebUrl(WEB_URL);
 
-  /** REAUTH_REQUIRED: a fresh Google sign-in replaces the session, then the deletion is retried. */
-  const reauthenticate = async () => {
+  /**
+   * REAUTH_REQUIRED: a fresh Google sign-in to this same account, then the deletion is retried.
+   * Google lets the person pick any account, so another one must never be the one deleted.
+   */
+  const confirmWithGoogle = async () => {
     setBusy(true);
     setMessage(null);
     try {
-      const result = await signInWithGoogle();
-      if (result.kind === 'session') {
-        await establish(result.tokens);
-        setNeedsReauth(false);
-        await submit();
+      const google = await fetchGoogleAvailability();
+      if (google.kind !== 'available') {
+        setMessage(google.kind === 'unknown' ? 'Could not reach the Umrah Connect server. Check your connection and try again.' : GOOGLE_REAUTH_UNAVAILABLE_MESSAGE);
+        setBusy(false);
         return;
       }
+      const result = await signInWithGoogle();
+      if (result.kind === 'session') {
+        if (await reauthenticate(result.tokens)) {
+          setNeedsReauth(false);
+          await submit();
+          return;
+        }
+        setMessage(WRONG_GOOGLE_ACCOUNT_MESSAGE);
+      }
+      // A Google account Umrah Connect does not know is not this one either.
+      if (result.kind === 'terms-required') setMessage(WRONG_GOOGLE_ACCOUNT_MESSAGE);
       if (result.kind === 'failed') setMessage(result.message);
     } catch (e) {
       setMessage(describeApiError(e).message);
@@ -186,14 +205,14 @@ function DeleteAccountCard() {
 
   const submit = async () => {
     const body = deletionBody(password, hasPassword);
-    if (!body) { setMessage('Enter your password to confirm.'); return; }
+    if (!body) { setMessage(PASSWORD_REQUIRED_MESSAGE); return; }
     setBusy(true);
     setMessage(null);
     let status: number | undefined;
     let code: string | undefined;
     let failure: unknown = null;
     try {
-      status = (await apiClient.delete('/auth/me', { data: body })).status;
+      status = (await apiClient.delete('/auth/me', { data: body, timeout: DELETION_TIMEOUT_MS })).status;
     } catch (e) {
       failure = e;
       const res = (e as AxiosError<{ error?: { code?: string } }>)?.response;
@@ -206,8 +225,10 @@ function DeleteAccountCard() {
       await signOut('Your account has been deleted.');
       return;
     }
+    // The profile was out of date: re-read it so the password box appears.
+    if (outcome.kind === 'password-required') await refreshProfile().catch(() => undefined);
     setBusy(false);
-    if (outcome.kind === 'reauth-required') setNeedsReauth(true);
+    setNeedsReauth(outcome.kind === 'reauth-required');
     setMessage(outcome.kind === 'failed' ? describeApiError(failure).message : outcome.message);
   };
 
@@ -240,7 +261,7 @@ function DeleteAccountCard() {
           )}
           {message ? <Text style={s.error} accessibilityRole="alert">{message}</Text> : null}
           {needsReauth ? (
-            <Pressable onPress={() => void reauthenticate()} disabled={busy} style={[s.dangerOutline, busy && { opacity: 0.6 }]} accessibilityRole="button">
+            <Pressable onPress={() => void confirmWithGoogle()} disabled={busy} style={[s.dangerOutline, busy && { opacity: 0.6 }]} accessibilityRole="button">
               {busy ? <ActivityIndicator color={colors.red600} /> : <Text style={s.dangerOutlineText}>Sign in with Google again and delete</Text>}
             </Pressable>
           ) : (

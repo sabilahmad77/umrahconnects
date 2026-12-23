@@ -107,10 +107,13 @@ export class MediaRegistryService {
    * public media; the orphan cleanup job additionally scans the whole database.
    */
   async referencesTo(url: string): Promise<string[]> {
+    return [...(await this.organizationReferencesTo(url)), ...(await this.personalReferencesTo(url))];
+  }
+
+  /** The person's own profile, posts and messages. */
+  private personalReferencesTo(url: string): Promise<string[]> {
     const has = { has: url };
-    const checks: [string, Promise<number>][] = [
-      ['a marketplace listing', this.prisma.listing.count({ where: { imageUrls: has } })],
-      ['a seller profile', this.prisma.vendor.count({ where: { OR: [{ logoUrl: url }, { images: has }] } })],
+    return this.shownIn([
       ['a user avatar', this.prisma.user.count({ where: { avatarUrl: url } })],
       [
         'a social profile',
@@ -119,6 +122,15 @@ export class MediaRegistryService {
       ['a post', this.prisma.post.count({ where: { OR: [{ mediaUrls: has }, { attachmentUrl: url }] } })],
       ['a message', this.prisma.message.count({ where: { mediaUrls: has } })],
       ['a group post', this.prisma.groupPost.count({ where: { mediaUrls: has } })],
+    ]);
+  }
+
+  /** Records an organization keeps whoever uploaded the image (account deletion must leave these). */
+  organizationReferencesTo(url: string): Promise<string[]> {
+    const has = { has: url };
+    return this.shownIn([
+      ['a marketplace listing', this.prisma.listing.count({ where: { imageUrls: has } })],
+      ['a seller profile', this.prisma.vendor.count({ where: { OR: [{ logoUrl: url }, { images: has }] } })],
       ['a group cover', this.prisma.tripGroup.count({ where: { coverUrl: url } })],
       ['a hotel', this.prisma.hotel.count({ where: { images: has } })],
       ['a room type', this.prisma.roomType.count({ where: { images: has } })],
@@ -132,7 +144,10 @@ export class MediaRegistryService {
         this.prisma.driver.count({ where: { OR: [{ photoUrl: url }, { documentUrls: has }] } }),
       ],
       ['a permit', this.prisma.tasreehPermit.count({ where: { documentUrl: url } })],
-    ];
+    ]);
+  }
+
+  private async shownIn(checks: [string, Promise<number>][]): Promise<string[]> {
     const counts = await Promise.all(checks.map(([, p]) => p));
     return checks.filter((_, i) => counts[i] > 0).map(([label]) => label);
   }

@@ -98,7 +98,7 @@ export function useSafetyActions() {
     if (blocking.current) return;
     const ok = await ask({
       title: `Block ${name}?`,
-      body: `You won’t see each other’s posts or comments, and ${name} won’t be able to message you. They are not told. You can unblock them in Settings.`,
+      body: `You won’t see their posts or comments, and neither of you can message the other. They can still see what you post. They are not told. You can unblock them in Settings.`,
       cta: 'Block',
     });
     if (!ok) return;

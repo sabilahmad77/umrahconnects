@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   accountDeletionWebUrl, DELETION_NOT_ALLOWED_MESSAGE, DELETION_RATE_LIMITED_MESSAGE, deletionBody, deletionOutcome, legalPages,
-  OWNER_MUST_TRANSFER_MESSAGE, PUBLIC_ACCOUNT_DELETE_URL, REAUTH_REQUIRED_MESSAGE, signupBody, WRONG_PASSWORD_MESSAGE,
+  DELETION_UNCONFIRMED_MESSAGE, OWNER_MUST_TRANSFER_MESSAGE, PASSWORD_REQUIRED_MESSAGE, PUBLIC_ACCOUNT_DELETE_URL, REAUTH_REQUIRED_MESSAGE, signupBody, WRONG_PASSWORD_MESSAGE,
 } from '../lib/pure/account.ts';
 
 test('the final DELETE /auth/me error codes each get their own answer', () => {
   assert.deepEqual(deletionOutcome(400, 'PASSWORD_INCORRECT'), { kind: 'wrong-password', message: WRONG_PASSWORD_MESSAGE });
-  assert.deepEqual(deletionOutcome(400, 'PASSWORD_REQUIRED'), { kind: 'wrong-password', message: WRONG_PASSWORD_MESSAGE });
+  assert.deepEqual(deletionOutcome(400, 'PASSWORD_REQUIRED'), { kind: 'password-required', message: PASSWORD_REQUIRED_MESSAGE });
   assert.deepEqual(deletionOutcome(403, 'REAUTH_REQUIRED'), { kind: 'reauth-required', message: REAUTH_REQUIRED_MESSAGE });
   assert.deepEqual(deletionOutcome(403, 'ACCOUNT_DELETION_NOT_ALLOWED'), { kind: 'not-allowed', message: DELETION_NOT_ALLOWED_MESSAGE });
   assert.deepEqual(deletionOutcome(429), { kind: 'rate-limited', message: DELETION_RATE_LIMITED_MESSAGE });
@@ -31,7 +31,8 @@ test('only a successful answer deletes the account on this device', () => {
   assert.deepEqual(deletionOutcome(401), { kind: 'failed' });
   assert.deepEqual(deletionOutcome(400), { kind: 'failed' });
   assert.deepEqual(deletionOutcome(500), { kind: 'failed' });
-  assert.deepEqual(deletionOutcome(undefined), { kind: 'failed' });
+  // No answer at all is not proof that nothing was deleted.
+  assert.deepEqual(deletionOutcome(undefined), { kind: 'unconfirmed', message: DELETION_UNCONFIRMED_MESSAGE });
 });
 
 test('an organization owner is told to transfer ownership first', () => {

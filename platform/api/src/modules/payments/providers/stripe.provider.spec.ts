@@ -125,6 +125,12 @@ describe('StripeProvider with a mocked client (no network)', () => {
     expect(res).toMatchObject({ providerRef: 'pi_mock', status: 'REQUIRES_CONFIRMATION', clientSecret: 'pi_mock_secret' });
   });
 
+  it.each(['KWD', 'bhd', 'OMR', 'JPY'])('createIntent refuses %s, whose minor unit is not a hundredth', async (currency) => {
+    const client = mockClient();
+    await expect(provider(client).createIntent({ amountCents: 25_000n, currency, reference: 'intent_abc' })).rejects.toThrow(/not supported yet/);
+    expect(client.paymentIntents.create).not.toHaveBeenCalled();
+  });
+
   it('confirm maps succeeded → CAPTURED with the received amount', async () => {
     const client = mockClient('succeeded');
     const res = await provider(client).confirm('pi_mock');

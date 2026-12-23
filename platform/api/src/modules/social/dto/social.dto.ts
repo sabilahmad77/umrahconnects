@@ -1,6 +1,6 @@
 import {
   ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID,
-  Matches, Max, MaxLength, Min, ValidateIf,
+  Matches, Max, MaxLength, Min, MinLength, ValidateIf,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { PostType, PostVisibility } from '@prisma/client';
@@ -147,6 +147,12 @@ export class ResolveReportDto {
   @IsIn(['actioned', 'dismissed']) status: 'actioned' | 'dismissed';
   /** Actioned only: hide the post or comment, delete the message, or suspend the user's social account. */
   @IsOptional() @IsBoolean() hideTarget?: boolean;
+}
+
+/** Undo of a removal or suspension; the reason goes to the audit log. */
+export class RestoreReportDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString() @MinLength(3) @MaxLength(500) reason: string;
 }
 
 export class BlockUserDto {

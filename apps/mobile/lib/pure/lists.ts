@@ -11,16 +11,28 @@ export function countLabel(count: unknown, singular: string, plural = `${singula
   return `${count.toLocaleString()} ${count === 1 ? singular : plural}`;
 }
 
+/** The shortest `search` limit among the list endpoints (marketplace and feed); a longer value is a 400. */
+export const SEARCH_MAX = 100;
+
 /** The trimmed search text, or `undefined` so a blank box sends no `search` parameter. */
 export function searchParam(text: string | null | undefined): string | undefined {
-  const t = (text ?? '').trim();
+  const t = (text ?? '').trim().slice(0, SEARCH_MAX).trim();
   return t ? t : undefined;
 }
 
-/** The social feed filters by one tag (the API's `tag`, at most 50 characters). "#Umrah 2026" → "umrah2026". */
-export function feedTagParam(text: string | null | undefined): string | undefined {
-  const t = (text ?? '').trim().replace(/^#+/, '').replace(/\s+/g, '').toLowerCase().slice(0, 50);
-  return t ? t : undefined;
+/**
+ * Rows of every loaded page, each id once. A row added on the server between two page loads
+ * shifts the rest down, so the next page repeats one that is already on screen.
+ */
+export function uniqueById<T>(rows: readonly T[]): T[] {
+  const seen = new Set<unknown>();
+  return rows.filter((row) => {
+    const id = (row as { id?: unknown } | null)?.id;
+    if (id === undefined || id === null) return true;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
 }
 
 export type MarketCategory = 'all' | 'hotels' | 'transport' | 'visa' | 'packages';

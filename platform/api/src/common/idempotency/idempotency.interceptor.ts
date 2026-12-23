@@ -46,13 +46,22 @@ export const IDEMPOTENCY_RETENTION_MS = 24 * 60 * 60 * 1000;
 /** How long a loser waits for the winner's answer before giving up with a 409. */
 const WAIT_FOR_WINNER_MS = 30_000;
 /**
- * Longer than any handler can run (the longest, a refund, holds its transaction for at most
- * 10 s wait + 45 s run). A claim this old with no answer belongs to a request that died, or
- * whose answer could not be stored, so a retry may take it over instead of being refused for
- * the rest of the 24-hour window (R12). Refunds are re-checked first: see claimStale.
+ * Longer than an ordinary create can run (its transaction holds at most 10 s wait + 20 s run).
+ * A claim this old with no answer belongs to a request that died, or whose answer could not be
+ * stored, so a retry may take it over instead of being refused for the rest of the 24-hour
+ * window (R12). Refunds are re-checked first: see claimStale.
  */
 export const STALE_CLAIM_MS = 60_000;
+/**
+ * A gateway refund calls the provider outside its transactions (up to three calls, each with
+ * two retries of a 20 s timeout) and takes the payment's locks twice: about five minutes at
+ * worst. Taking its claim over sooner could send the refund twice.
+ */
+export const STALE_REFUND_CLAIM_MS = 10 * 60_000;
+/** Allowed difference between the database's clock (claims) and this process's (refunds). */
+const CLOCK_SKEW_MS = 5_000;
 const REFUND_PATH = /^(?:\/finance)?\/payments\/([^/]+)\/refund$/;
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const POLL_INTERVAL_MS = 40;
 /** Sweep the caller's own expired keys on roughly one claim in fifty. */
 const SWEEP_PROBABILITY = 0.02;
@@ -103,6 +112,8 @@ function asStoredJson(payload: unknown): Prisma.InputJsonValue {
   return JSON.parse(JSON.stringify(payload ?? null));
 }
 
+const staleAfterMs = (path: string) => (REFUND_PATH.test(path) ? STALE_REFUND_CLAIM_MS : STALE_CLAIM_MS);
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 @Injectable()
@@ -128,6 +139,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
         return next.handle().pipe(
           // The create failed, so nothing was created: release the key so the
           // caller can correct the request and send it again.
+          // (A refund whose outcome is unknown is recognised by PaymentsService.refund, by this key.)
           catchError((err) =>
             from(this.release(claim.id).catch(() => undefined)).pipe(switchMap(() => throwError(() => err))),
           ),
@@ -213,8 +225,8 @@ export class IdempotencyInterceptor implements NestInterceptor {
         });
       }
       if (existing.completedAt) return { id: existing.id, replayed: true, response: existing.response };
-      if (Date.now() - existing.createdAt.getTime() > STALE_CLAIM_MS) {
-        if (await this.claimStale(existing.id, existing.createdAt, path)) return { id: existing.id, replayed: false };
+      if (Date.now() - existing.createdAt.getTime() > staleAfterMs(path)) {
+        if (await this.claimStale(existing.id, existing.createdAt, path, userId, key)) return { id: existing.id, replayed: false };
         continue;
       }
       if (Date.now() >= deadline) {
@@ -235,26 +247,51 @@ export class IdempotencyInterceptor implements NestInterceptor {
    *
    * A refund is the one write where "the answer was lost" and "nothing happened" must not be
    * confused: the first attempt may have refunded and then failed to store its answer. If the
-   * payment has been refunded at all since the claim was made, the takeover is refused and the
-   * caller must reload the payment and decide again.
+   * payment has been refunded since the claim was made, or a refund was sent to the provider
+   * that is not known to have failed, the takeover is refused and the caller must reload the
+   * payment and decide again. If that cannot be read, the error stands: never a takeover.
+   *
+   * The exception is a refund the ledger already ties to this caller and this key: that is the
+   * lost request itself. PaymentsService.refund recognises it (refundAttemptWithKey) and settles
+   * or returns it instead of sending another, so the retry must reach it.
    */
-  private async claimStale(id: string, claimedAt: Date, path: string): Promise<boolean> {
+  private async claimStale(id: string, claimedAt: Date, path: string, userId: string, key: string): Promise<boolean> {
     const refund = REFUND_PATH.exec(path);
-    if (refund) {
-      const payment = await this.prisma.payment.findUnique({ where: { id: refund[1] }, select: { refundedAt: true } }).catch(() => null);
-      if (payment?.refundedAt && payment.refundedAt.getTime() >= claimedAt.getTime()) {
+    // An id that is not a UUID names no payment; the handler answers it.
+    if (refund && UUID.test(refund[1]) && !(await this.isOwnRefundAttempt(refund[1], userId, key))) {
+      const since = new Date(claimedAt.getTime() - CLOCK_SKEW_MS);
+      const payment = await this.prisma.payment.findUnique({ where: { id: refund[1] }, select: { refundedAt: true } });
+      const sent = await this.prisma.paymentTransaction.count({
+        where: { paymentId: refund[1], type: 'REFUND_ATTEMPT', status: { not: 'FAILED' }, createdAt: { gte: since } },
+      });
+      if (sent > 0 || (payment?.refundedAt && payment.refundedAt >= since)) {
         throw new ConflictException({
           code: 'REFUND_BALANCE_CHANGED',
-          message: 'This payment was refunded after the first attempt started. Reload it before refunding again.',
+          message: 'A refund of this payment was made or sent after the first attempt started. Reload it before refunding again.',
         });
       }
     }
     const { count } = await this.prisma.idempotencyKey.updateMany({
-      where: { id, completedAt: null, createdAt: { lt: new Date(Date.now() - STALE_CLAIM_MS) } },
+      where: { id, completedAt: null, createdAt: { lt: new Date(Date.now() - staleAfterMs(path)) } },
       data: { createdAt: new Date() },
     });
     if (count === 1) this.logger.warn(`Took over a stale idempotency claim on ${path}`);
     return count === 1;
+  }
+
+  /** Same match as PaymentsService.refundAttemptWithKey; the two must change together. */
+  private async isOwnRefundAttempt(paymentId: string, userId: string, key: string): Promise<boolean> {
+    const own = await this.prisma.paymentTransaction.count({
+      where: {
+        paymentId,
+        type: 'REFUND_ATTEMPT',
+        status: { in: ['PENDING', 'SENT'] },
+        actorId: userId,
+        createdAt: { gt: new Date(Date.now() - IDEMPOTENCY_RETENTION_MS) },
+        payload: { path: ['idempotencyKey'], equals: key },
+      },
+    });
+    return own > 0;
   }
 
   private async complete(id: string, statusCode: number, payload: unknown) {

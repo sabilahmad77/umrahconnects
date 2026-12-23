@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { ConfigService } from '@nestjs/config';
 import { Prisma, SocialAccountType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { requireId } from '../../common/tenant-scope';
 import { PUBLIC_GROUP_SELECT } from '../groups/group-public.select';
@@ -54,6 +55,23 @@ const OPEN_KEY = 'open';
 const blockedError = () =>
   new ForbiddenException({ code: 'BLOCKED', message: 'Messages to this person are not available' });
 
+/** A moderator suspended this account (an actioned user report): it can read, but not reach other people. */
+const assertNotSuspended = (account: { isSuspended: boolean }) => {
+  if (account.isSuspended) {
+    throw new ForbiddenException({ code: 'ACCOUNT_SUSPENDED', message: 'Your community account is suspended' });
+  }
+};
+
+/** Marks a moderator alert in a notification's `data`, and where it opens. */
+const REPORT_ALERT_KIND = 'content_report';
+const REPORT_QUEUE_LINK = '/admin-reports';
+
+/** The moderator acting on a report, for the audit log. */
+interface Moderator {
+  sub: string;
+  email?: string | null;
+}
+
 interface Page {
   page?: number;
   limit?: number;
@@ -67,7 +85,8 @@ interface Page {
  *   ROLE_SET      viewers holding one of post.targetRoles
  *   CUSTOM_SET    author only (no audience list is modelled)
  * The author always sees their own posts. Soft-deleted posts are never shown, and
- * REJECTED / SHADOW_BANNED / HELD_FOR_REVIEW posts are shown only to the author.
+ * REJECTED / SHADOW_BANNED / HELD_FOR_REVIEW posts are shown only to the author, as is
+ * everything written by a suspended account.
  *
  * Comments: one reply level. A reply to a reply is attached to the top-level
  * comment it belongs to. Only a comment's author may edit or delete it; deleting a
@@ -94,6 +113,7 @@ export class SocialService {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly config: ConfigService,
+    private readonly audit: AuditService,
   ) {}
 
   // ── Accounts ──────────────────────────────────────────────────────────────────
@@ -170,7 +190,10 @@ export class SocialService {
 
   /** Prisma filter for posts `viewer` may see (followed = accounts the viewer follows). */
   private visiblePostsWhere(viewer: Viewer, followed: string[], opts: { publicOnly?: boolean } = {}): Prisma.PostWhereInput {
-    const notHidden: Prisma.PostWhereInput = { moderationStatus: { notIn: [...HIDDEN_MODERATION] } };
+    const notHidden: Prisma.PostWhereInput = {
+      moderationStatus: { notIn: [...HIDDEN_MODERATION] },
+      author: { isSuspended: false },
+    };
     const or: Prisma.PostWhereInput[] = [{ visibility: 'PUBLIC', ...notHidden }];
     if (!opts.publicOnly) {
       if (viewer.accountId) or.push({ authorId: viewer.accountId });
@@ -190,7 +213,7 @@ export class SocialService {
     return {
       deletedAt: null,
       OR: [
-        { moderationStatus: { notIn: [...HIDDEN_COMMENT_MODERATION] } },
+        { moderationStatus: { notIn: [...HIDDEN_COMMENT_MODERATION] }, author: { isSuspended: false } },
         ...(viewer.accountId ? [{ authorId: viewer.accountId }] : []),
       ],
       ...(viewer.blockedAccountIds.length ? { authorId: { notIn: viewer.blockedAccountIds } } : {}),
@@ -401,6 +424,7 @@ export class SocialService {
       throw new BadRequestException('targetRoles is required for ROLE_SET visibility');
     }
     const account = await this.getOrCreateSocialAccount(userId, tenantId);
+    assertNotSuspended(account);
 
     const post = await this.prisma.post.create({
       data: {
@@ -541,6 +565,7 @@ export class SocialService {
     const text = String(dto.content ?? dto.body ?? '').trim();
     if (!text) throw new BadRequestException('Comment content is required');
     const account = await this.getOrCreateSocialAccount(userId, tenantId);
+    assertNotSuspended(account);
     const viewer: Viewer = {
       userId, accountId: account.id, isVerified: account.isVerified, roles, blockedAccountIds: await this.blockedAccountIdsOf(userId),
     };
@@ -651,6 +676,7 @@ export class SocialService {
       }
       toggled = false;
     } else {
+      assertNotSuspended(account);
       // A double click may race this request; skipDuplicates leaves the reaction in place,
       // which is the requested state, and only the insert that happened moves the counter.
       const created = await this.prisma.reaction.createMany({
@@ -716,6 +742,7 @@ export class SocialService {
       }
       following = false;
     } else {
+      assertNotSuspended(followerAccount);
       const created = await this.prisma.follow.createMany({
         data: [{ followerId: followerAccount.id, followedId: target.id }],
         skipDuplicates: true,
@@ -798,7 +825,10 @@ export class SocialService {
       saved = false;
     } else {
       // Saving requires the post to exist and be visible.
-      await this.findVisiblePost({ userId, accountId: account.id, isVerified: account.isVerified, roles }, postId);
+      const viewer: Viewer = {
+        userId, accountId: account.id, isVerified: account.isVerified, roles, blockedAccountIds: await this.blockedAccountIdsOf(userId),
+      };
+      await this.findVisiblePost(viewer, postId);
       const created = await this.prisma.savedPost.createMany({ data: [{ accountId: account.id, postId }], skipDuplicates: true });
       if (created.count) await this.prisma.post.update({ where: { id: postId }, data: { saveCount: { increment: 1 } } });
       saved = true;
@@ -1003,6 +1033,7 @@ export class SocialService {
     // A legacy BLOCKED connection keeps its neutral 404.
     if (await this.blockedBetween(userId, [recipient.id])) throw new NotFoundException('Recipient not found');
     const me = await this.getOrCreateSocialAccount(userId, tenantId);
+    assertNotSuspended(me);
     const other = await this.getOrCreateSocialAccount(recipient.id);
     if (other.isSuspended) throw new NotFoundException('Recipient not found');
 
@@ -1066,6 +1097,7 @@ export class SocialService {
     const text = String(body ?? '').trim();
     if (!text) throw new BadRequestException('Message body is required');
     const { account, conv, participants } = await this.participantConversation(userId, conversationId);
+    assertNotSuspended(account);
 
     const otherAccountIds = participants.filter((id) => id !== account.id);
     const others = otherAccountIds.length
@@ -1120,7 +1152,7 @@ export class SocialService {
     return { userId: id, blocked: false };
   }
 
-  /** The caller's own block list, most recent first. */
+  /** The caller's own block list, most recent first: a plain array, as the web and mobile clients read it. */
   async listBlocks(userId: string) {
     const rows = await this.prisma.userBlock.findMany({
       where: { blockerUserId: userId },
@@ -1133,11 +1165,10 @@ export class SocialService {
           select: { userId: true, displayName: true, avatarUrl: true },
         })
       : [];
-    const items = rows.map((r) => {
+    return rows.map((r) => {
       const a = accounts.find((x) => x.userId === r.blockedUserId);
-      return { userId: r.blockedUserId, displayName: a?.displayName ?? null, avatarUrl: a?.avatarUrl ?? null, blockedAt: r.createdAt };
+      return { userId: r.blockedUserId, displayName: a?.displayName ?? 'Member', avatarUrl: a?.avatarUrl ?? null, blockedAt: r.createdAt };
     });
-    return { items, total: items.length };
   }
 
   // ── Safety: reports ────────────────────────────────────────────────────────
@@ -1225,6 +1256,7 @@ export class SocialService {
       const created = await this.prisma.contentReport.create({
         data: { ...key, targetUserId, reason: dto.reason, note: dto.note?.trim() || null },
       });
+      await this.alertModerators(created.id);
       return this.presentReport(created);
     } catch (e) {
       // Two identical reports raced: the unique index kept one; return it.
@@ -1233,6 +1265,51 @@ export class SocialService {
         if (winner) return this.presentReport(winner);
       }
       throw e;
+    }
+  }
+
+  /**
+   * Tells every platform administrator that a report is waiting. One unread alert each,
+   * however many reports arrive, so filing reports cannot flood them; once it is read, the
+   * next report raises a new one. It names neither the reporter nor the content.
+   * Best-effort: the report is already stored.
+   */
+  private async alertModerators(reportId: string) {
+    try {
+      const moderators = await this.prisma.user.findMany({
+        where: {
+          deletedAt: null,
+          status: 'ACTIVE',
+          tenant: { type: 'PLATFORM' },
+          userRoles: {
+            some: {
+              role: { name: 'SUPER_ADMIN', tenantId: null },
+              OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+            },
+          },
+        },
+        select: { id: true },
+      });
+      const alerted = await this.prisma.notification.findMany({
+        where: {
+          recipientId: { in: moderators.map((m) => m.id) },
+          type: 'SYSTEM',
+          readAt: null,
+          data: { path: ['kind'], equals: REPORT_ALERT_KIND },
+        },
+        select: { recipientId: true },
+      });
+      const waiting = new Set(alerted.map((n) => n.recipientId));
+      for (const m of moderators) {
+        if (waiting.has(m.id)) continue;
+        await this.notify({
+          recipientUserId: m.id, type: 'SYSTEM', title: 'New content report',
+          body: 'Someone reported content or a person. Open the report queue to review it.',
+          link: REPORT_QUEUE_LINK, data: { kind: REPORT_ALERT_KIND, reportId },
+        });
+      }
+    } catch (e) {
+      this.logger.warn(`moderator alert for report ${reportId} failed: ${(e as Error).message}`);
     }
   }
 
@@ -1290,11 +1367,13 @@ export class SocialService {
   /**
    * Resolves an open report as actioned or dismissed. `hideTarget` (actioned only)
    * removes the target from everyone: post or comment REJECTED, message deleted,
-   * user's social account suspended. Hiding also settles every other open report
+   * user's social account suspended (their posts and comments disappear for others and
+   * they can no longer post, comment, react, follow, connect or message). Hiding also settles every other open report
    * of the same target.
    */
-  async resolveReport(adminUserId: string, reportId: string, dto: { status: 'actioned' | 'dismissed'; hideTarget?: boolean }) {
+  async resolveReport(moderator: Moderator, reportId: string, dto: { status: 'actioned' | 'dismissed'; hideTarget?: boolean }) {
     const id = requireId(reportId, 'Report');
+    const adminUserId = moderator.sub;
     if (dto.hideTarget && dto.status !== 'actioned') throw new BadRequestException('Only an actioned report can hide its target');
     const report = await this.prisma.contentReport.findUnique({ where: { id } });
     if (!report) throw new NotFoundException('Report not found');
@@ -1334,6 +1413,78 @@ export class SocialService {
         data: { status: 'actioned', openKey: null, resolvedAt: now, resolvedBy: adminUserId, targetHidden: true },
       });
     });
+    await this.auditReport(moderator, report, { status: 'open', targetHidden: false }, { status: dto.status, targetHidden: hide }, {
+      decision: hide ? 'hide_target' : dto.status,
+    });
     return this.presentReport(await this.prisma.contentReport.findUniqueOrThrow({ where: { id } }));
+  }
+
+  /**
+   * Undoes a removal or suspension made through a report: the post or comment is visible
+   * again, the message is back, or the account is no longer suspended. The reports stay
+   * actioned; `targetHidden` turns false on every report of that target. Content its
+   * author deleted meanwhile stays deleted.
+   */
+  async restoreReport(moderator: Moderator, reportId: string, reason: string) {
+    const id = requireId(reportId, 'Report');
+    const report = await this.prisma.contentReport.findUnique({ where: { id } });
+    if (!report) throw new NotFoundException('Report not found');
+    const target = { targetType: report.targetType, targetId: report.targetId };
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      // Claims the undo: of two moderators restoring at once, the second finds nothing hidden.
+      const claimed = report.targetHidden
+        ? await tx.contentReport.updateMany({ where: { ...target, targetHidden: true }, data: { targetHidden: false } })
+        : { count: 0 };
+      if (!claimed.count) {
+        throw new ConflictException({ code: 'NOTHING_TO_RESTORE', message: 'This report has no removal or suspension to undo' });
+      }
+      switch (report.targetType) {
+        case 'post':
+          await tx.post.updateMany({
+            where: { id: report.targetId, moderationStatus: 'REJECTED' },
+            data: { moderationStatus: 'APPROVED', moderatedAt: now, moderatedBy: moderator.sub, moderationNotes: `Restored (report ${report.id})` },
+          });
+          break;
+        case 'comment':
+          await tx.comment.updateMany({
+            where: { id: report.targetId, moderationStatus: 'REJECTED' },
+            data: { moderationStatus: 'APPROVED' },
+          });
+          break;
+        case 'message':
+          // People cannot delete messages, so a deleted reported message was removed by moderation.
+          await tx.message.updateMany({ where: { id: report.targetId }, data: { deletedAt: null } });
+          break;
+        case 'user':
+          await tx.socialAccount.updateMany({ where: { userId: report.targetId }, data: { isSuspended: false } });
+          break;
+      }
+    });
+    await this.auditReport(moderator, report, { status: report.status, targetHidden: true }, { status: report.status, targetHidden: false }, {
+      decision: 'restore_target', reason,
+    });
+    return this.presentReport(await this.prisma.contentReport.findUniqueOrThrow({ where: { id } }));
+  }
+
+  /** Who decided what about a report. The reported content itself is never copied into the log. */
+  private auditReport(
+    moderator: Moderator,
+    report: { id: string; targetType: string; targetId: string; targetUserId: string | null },
+    beforeState: Record<string, unknown>,
+    afterState: Record<string, unknown>,
+    metadata: Record<string, unknown>,
+  ) {
+    return this.audit.log({
+      actorId: moderator.sub,
+      actorEmail: moderator.email ?? undefined,
+      action: 'UPDATE',
+      namespace: 'social',
+      resource: 'content_report',
+      resourceId: report.id,
+      beforeState,
+      afterState,
+      metadata: { ...metadata, targetType: report.targetType, targetId: report.targetId, targetUserId: report.targetUserId },
+    });
   }
 }

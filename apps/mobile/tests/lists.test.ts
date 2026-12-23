@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  countLabel, feedTagParam, marketCategoryOf, marketFiltersLocally, marketListingParams, searchParam,
+  countLabel, marketCategoryOf, marketFiltersLocally, marketListingParams, SEARCH_MAX, searchParam, uniqueById,
 } from '../lib/pure/lists.ts';
 
 test('a count of one takes the singular noun', () => {
@@ -31,12 +31,17 @@ test('a blank search box sends no search parameter', () => {
   assert.equal(searchParam('  Hilton '), 'Hilton');
 });
 
-test('the feed tag drops the hash, spaces and case, within the API limit', () => {
-  assert.equal(feedTagParam('#Umrah'), 'umrah');
-  assert.equal(feedTagParam('##umrah 2026'), 'umrah2026');
-  assert.equal(feedTagParam(' # '), undefined);
-  assert.equal(feedTagParam(''), undefined);
-  assert.equal(feedTagParam('x'.repeat(80))?.length, 50);
+test('a long search is cut to what every list endpoint accepts', () => {
+  assert.equal(SEARCH_MAX, 100);
+  assert.equal(searchParam('x'.repeat(300))?.length, 100);
+  assert.equal(searchParam(`${'x'.repeat(99)} tail`), 'x'.repeat(99));
+  assert.equal(marketListingParams('all', 'x'.repeat(300)).search?.length, 100);
+});
+
+test('a row repeated by a shifted page is shown once', () => {
+  assert.deepEqual(uniqueById([{ id: 'a', n: 1 }, { id: 'b' }, { id: 'a', n: 2 }]), [{ id: 'a', n: 1 }, { id: 'b' }]);
+  assert.deepEqual(uniqueById([{}, {}, null]), [{}, {}, null]);
+  assert.deepEqual(uniqueById([]), []);
 });
 
 test('listing types map to the four tiles', () => {

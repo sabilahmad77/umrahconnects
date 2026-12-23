@@ -21,7 +21,8 @@ export type GoogleErrorCode =
   | 'google_account_ambiguous'
   | 'google_privileged_account'
   | 'google_account_disabled'
-  | 'google_already_linked';
+  | 'google_already_linked'
+  | 'google_terms_required';
 
 export interface GoogleMessage {
   title: string;
@@ -76,6 +77,11 @@ const MESSAGES: Record<GoogleErrorCode, GoogleMessage> = {
     title: 'That Google account is already in use',
     body: 'This Google account is already linked to a different Umrah Connect account. Sign in to that account, or choose another Google account.',
   },
+  google_terms_required: {
+    tone: 'info',
+    title: 'Create your account first',
+    body: 'No Umrah Connect account uses this Google account yet. Go to the sign-up page, agree to the Terms and Privacy Policy, then sign up with Google.',
+  },
 };
 
 const LINK_MESSAGES: Partial<Record<GoogleErrorCode, GoogleMessage>> = {
@@ -93,10 +99,15 @@ export function googleErrorMessage(code: string | null | undefined, flow: 'sign-
   return (flow === 'link' ? LINK_MESSAGES[code] : undefined) ?? MESSAGES[code];
 }
 
-/** Where the "Continue with Google" button navigates. Only same-site paths survive as returnTo. */
-export function googleStartUrl(returnTo?: string | null): string {
+/**
+ * Where the "Continue with Google" button navigates. Only same-site paths survive as returnTo.
+ * `acceptTerms` is sent only once the person has ticked the terms box: without it the API creates
+ * no new account and returns `google_terms_required`. Existing accounts sign in either way.
+ */
+export function googleStartUrl(returnTo?: string | null, { acceptTerms = false }: { acceptTerms?: boolean } = {}): string {
   const safe = safeReturnPath(returnTo ?? null);
-  return `/proxy-api/auth/google/start${safe ? `?returnTo=${encodeURIComponent(safe)}` : ''}`;
+  const query = [...(safe ? [`returnTo=${encodeURIComponent(safe)}`] : []), ...(acceptTerms ? ['acceptTerms=true'] : [])];
+  return `/proxy-api/auth/google/start${query.length ? `?${query.join('&')}` : ''}`;
 }
 
 /** Where account settings navigates after `POST /auth/google/link-intent`. */

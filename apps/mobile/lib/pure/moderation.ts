@@ -64,6 +64,13 @@ export function moderationActions(item: unknown, viewerUserId: string | null | u
   return { report: true, block: target && target !== viewerUserId ? target : null };
 }
 
+/** A conversation's title: its own name, or the other person's (a direct message has no name). */
+export function conversationName(conv: unknown): string {
+  const c = conv as { name?: unknown; other?: { displayName?: unknown } | null } | null | undefined;
+  const found = [c?.name, c?.other?.displayName].find((v) => typeof v === 'string' && v.trim());
+  return (found as string | undefined) ?? 'Conversation';
+}
+
 /** `403 BLOCKED` on sending a direct message: one of you has blocked the other. */
 export function isBlockedError(status: number | undefined, code: string | null | undefined): boolean {
   return status === 403 && code === 'BLOCKED';

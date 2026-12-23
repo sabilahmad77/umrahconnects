@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'crypto';
 import { api, createTestApp, TestContext } from './app';
 import { Actor, bearer, buildWorld, World } from './fixtures';
-import { bodyFingerprint, STALE_CLAIM_MS } from '../src/common/idempotency/idempotency.interceptor';
+import { bodyFingerprint, STALE_CLAIM_MS, STALE_REFUND_CLAIM_MS } from '../src/common/idempotency/idempotency.interceptor';
 
 /**
  * N-FORM-1 / A12-1 — duplicate submission is prevented by the SERVER.
@@ -215,7 +215,7 @@ describe('N-FORM-1: identical creates happen once', () => {
       const payment = await refundable();
       const path = `/finance/payments/${payment.id}/refund`;
       const key = randomUUID();
-      await abandonedClaim(w.financeA, path, { amount: 100 }, key);
+      await abandonedClaim(w.financeA, path, { amount: 100 }, key, STALE_REFUND_CLAIM_MS + 60_000);
       expect((await post(w.financeA, path, { amount: 100 }, key)).status).toBe(201);
       const after = await ctx.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
       expect(Number(after.refundedCents)).toBe(10_000);
@@ -226,7 +226,7 @@ describe('N-FORM-1: identical creates happen once', () => {
       const path = `/finance/payments/${payment.id}/refund`;
       const key = randomUUID();
       // The first attempt claimed the key, refunded, then lost its answer.
-      await abandonedClaim(w.financeA, path, { amount: 100 }, key);
+      await abandonedClaim(w.financeA, path, { amount: 100 }, key, STALE_REFUND_CLAIM_MS + 60_000);
       expect((await post(w.financeA, path, { amount: 100 }, randomUUID())).status).toBe(201);
 
       const retry = await post(w.financeA, path, { amount: 100 }, key);
@@ -234,6 +234,20 @@ describe('N-FORM-1: identical creates happen once', () => {
       expect(retry.body.error.code).toBe('REFUND_BALANCE_CHANGED');
       const after = await ctx.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
       expect(Number(after.refundedCents)).toBe(10_000);
+    });
+
+    it.each(['PENDING', 'SENT'])('a stale refund claim is NOT taken over while a refund sent after it is %s', async (status) => {
+      const payment = await refundable();
+      const path = `/finance/payments/${payment.id}/refund`;
+      const key = randomUUID();
+      await abandonedClaim(w.financeA, path, { amount: 100 }, key, STALE_REFUND_CLAIM_MS + 60_000);
+      await ctx.prisma.paymentTransaction.create({
+        data: { tenantId: payment.tenantId, paymentId: payment.id, provider: 'stripe', type: 'REFUND_ATTEMPT', amountCents: 10_000, status },
+      });
+      const retry = await post(w.financeA, path, { amount: 100 }, key);
+      expect(retry.status).toBe(409);
+      expect(retry.body.error.code).toBe('REFUND_BALANCE_CHANGED');
+      expect(Number((await ctx.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).refundedCents)).toBe(0);
     });
   });
 });

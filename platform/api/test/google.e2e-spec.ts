@@ -230,6 +230,45 @@ describe('Google Sign-In (provider token exchange stubbed)', () => {
     expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: reg.body.data.refreshToken })).status).toBe(401);
   });
 
+  it('the real owner taking over an unverified account also ends every sign-in method and link flow prepared before (anti pre-hijack)', async () => {
+    const email = `prelinked.${uniq()}@gmail.test`;
+    const other = { sub: `sub-${uniq()}`, email: `other.${uniq()}@gmail.test`, emailVerified: true };
+    const reg = await ctx.http().post(api('/auth/register')).send({ email, password: 'Attacker-Pass-1', firstName: 'Evil', lastName: 'Twin', acceptTerms: true });
+    const token = `Bearer ${reg.body.data.accessToken}`;
+    const user = await ctx.prisma.user.findFirstOrThrow({ where: { email } });
+    const intent = async () => (await ctx.http().post(api('/auth/google/link-intent')).set('Authorization', token)).body.data.intent as string;
+
+    const linked = await signIn(other, { intent: await intent() });
+    expect(linked.callback!.href).toBe('http://web.test/settings?linked=google');
+    // A second link flow is started, and a third intent issued, before the owner arrives.
+    const started = await ctx.http().get(api(`/auth/google/start?intent=${await intent()}`));
+    const state = new URL(started.headers.location).searchParams.get('state')!;
+    const cookie = String(started.headers['set-cookie']).split(';')[0];
+    const unused = await intent();
+    await new Promise((r) => setTimeout(r, 1100));
+
+    const ownerSub = `sub-${uniq()}`;
+    const owner = await signIn({ sub: ownerSub, email, emailVerified: true });
+    expect((await exchange(owner.callback!)).status).toBe(200);
+
+    const subs = async () => (await ctx.prisma.userIdentity.findMany({ where: { userId: user.id } })).map((i) => i.providerSubject);
+    expect(await subs()).toEqual([ownerSub]);
+    nextProfile = { ...other, sub: `sub-${uniq()}` };
+    const late = await ctx.http().get(api(`/auth/google/callback?code=auth-code&state=${encodeURIComponent(state)}`)).set('Cookie', cookie);
+    expect(late.headers.location).toBe('http://web.test/settings?linkError=google_state');
+    const lateIntent = await ctx.http().get(api(`/auth/google/start?intent=${unused}`));
+    expect(lateIntent.headers.location).toBe('http://web.test/settings?linkError=google_state');
+    expect(await subs()).toEqual([ownerSub]);
+  });
+
+  it('a verified account keeps its other linked Google identities when a second one is linked by email', async () => {
+    const email = `keeps.${uniq()}@gmail.test`;
+    const user = await ctx.prisma.user.create({ data: { tenantId: w.tenants.community, email, firstName: 'K', lastName: 'P', status: 'ACTIVE', emailVerifiedAt: new Date() } });
+    await ctx.prisma.userIdentity.create({ data: { userId: user.id, provider: 'google', providerSubject: `sub-${uniq()}`, email: `second.${email}`, emailVerified: true } });
+    await signIn({ sub: `sub-${uniq()}`, email, emailVerified: true });
+    expect(await ctx.prisma.userIdentity.count({ where: { userId: user.id } })).toBe(2);
+  });
+
   it('refuses unverified Google emails, ambiguous accounts, platform accounts and disabled accounts', async () => {
     const unverified = await signIn({ sub: `sub-${uniq()}`, email: `u.${uniq()}@gmail.test`, emailVerified: false });
     expect(unverified.callback!.href).toBe('http://web.test/login?error=google_email_unverified');

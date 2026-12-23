@@ -94,9 +94,22 @@ describe('block requests (C15)', () => {
   });
 
   it('lists blocks from GET /social/blocks', async () => {
-    api.get.mockResolvedValue({ data: { success: true, data: [{ userId: 'u2', displayName: 'Bilal', blockedAt: '2026-12-22T09:00:00.000Z' }] } });
-    await expect(listBlocks()).resolves.toHaveLength(1);
+    api.get.mockResolvedValue({ data: { success: true, data: { items: [{ userId: 'u2', displayName: 'Bilal', avatarUrl: null, blockedAt: '2026-12-22T09:00:00.000Z' }], total: 1 } } });
+    const list = await listBlocks();
+    expect(list.map((b) => b.userId)).toEqual(['u2']);
     expect(api.get).toHaveBeenCalledWith('/social/blocks');
+  });
+
+  it('reads the list when the API sends a plain array', async () => {
+    api.get.mockResolvedValue({ data: { success: true, data: [{ userId: 'u3', displayName: 'Member', avatarUrl: null, blockedAt: '2026-12-22T09:00:00.000Z' }] } });
+    expect((await listBlocks()).map((b) => b.userId)).toEqual(['u3']);
+  });
+
+  it('an empty list is an empty array in either shape', async () => {
+    for (const data of [{ items: [], total: 0 }, []]) {
+      api.get.mockResolvedValue({ data: { success: true, data } });
+      await expect(listBlocks()).resolves.toEqual([]);
+    }
   });
 });
 
@@ -122,6 +135,16 @@ describe('Blocked accounts in Settings (C15)', () => {
     expect(html).toContain('Blocked accounts');
     expect(html).toContain('Bilal Rahman');
     expect(html).toMatch(/<button[^>]*>Unblock<span class="sr-only"> Bilal Rahman<\/span><\/button>/);
+  });
+
+  it('a blocked person without a profile can still be unblocked', () => {
+    blocks.data = [{ userId: 'u3', displayName: null, avatarUrl: null, blockedAt: '2026-12-22T09:00:00.000Z' }];
+    expect(renderToStaticMarkup(<BlockedAccountsSection />)).toMatch(/Unblock<span class="sr-only"> Community member<\/span>/);
+  });
+
+  it('says what a block does, and no more: it hides their posts from you, not yours from them', () => {
+    expect(renderToStaticMarkup(<BlockedAccountsSection />)).toContain('neither of you can message the other');
+    for (const file of ['components/settings/blocked-accounts.tsx', 'components/social/safety-actions.tsx']) expect(read(file)).not.toMatch(/each other’s/);
   });
 
   it('says when nobody is blocked', () => {

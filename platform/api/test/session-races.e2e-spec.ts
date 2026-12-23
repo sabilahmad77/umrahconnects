@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { api, createTestApp, TestContext } from './app';
+import { api, createTestApp, TestContext, tokenFromMail } from './app';
 import { buildWorld, PASSWORD, World } from './fixtures';
 import { AuthService } from '../src/modules/auth/auth.service';
 
@@ -79,6 +79,41 @@ describe('sign-in vs revocation races', () => {
       expect(me.status).toBe(200);
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  it('signing out everywhere also ends a Google ticket that was not exchanged yet', async () => {
+    const ticket = await auth.issueOAuthTicket(w.travelerA.id);
+    await auth.revokeAllSessions(w.travelerA.id);
+    expect((await ctx.http().post(api('/auth/google/exchange')).send({ ticket })).status).toBe(401);
+  });
+
+  it('a password reset on an unverified account removes identities for other addresses; a verified account keeps them', async () => {
+    const make = async (emailVerifiedAt: Date | null) => {
+      const tag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+      const email = `reset.${tag}@people.test`;
+      const user = await ctx.prisma.user.create({
+        data: { tenantId: w.travelerA.tenantId, email, firstName: 'R', lastName: 'S', status: 'ACTIVE', emailVerifiedAt },
+      });
+      await ctx.prisma.userIdentity.create({ data: { userId: user.id, provider: 'google', providerSubject: `sub-own-${tag}`, email, emailVerified: true } });
+      await ctx.prisma.userIdentity.create({ data: { userId: user.id, provider: 'google', providerSubject: `sub-other-${tag}`, email: `x.${email}`, emailVerified: true } });
+      ctx.mails.length = 0;
+      expect((await ctx.http().post(api('/auth/forgot-password')).send({ email })).status).toBe(200);
+      await auth.resetPassword(tokenFromMail(ctx.mails.find((m) => m.to === email)!.text), 'Owner-Reset-2026');
+      return (await ctx.prisma.userIdentity.findMany({ where: { userId: user.id } })).map((i) => i.providerSubject.split('-')[1]).sort();
+    };
+    expect(await make(null)).toEqual(['own']);
+    expect(await make(new Date())).toEqual(['other', 'own']);
+  });
+
+  it('password guesses by someone else do not end a session that is already signed in', async () => {
+    const login = await ctx.http().post(api('/auth/login')).send({ email: w.travelerB.email, password: PASSWORD });
+    await ctx.prisma.user.update({ where: { id: w.travelerB.id }, data: { lockedUntil: new Date(Date.now() + 60_000) } });
+    try {
+      expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: login.body.data.refreshToken })).status).toBe(200);
+      expect((await ctx.http().post(api('/auth/login')).send({ email: w.travelerB.email, password: PASSWORD })).status).toBe(401);
+    } finally {
+      await ctx.prisma.user.update({ where: { id: w.travelerB.id }, data: { lockedUntil: null } });
     }
   });
 });

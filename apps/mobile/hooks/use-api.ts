@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tansta
 import { apiClient } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { documentUploadPart, type PickedFile, uploadPercent } from '@/lib/pure/documents';
+import { uniqueById } from '@/lib/pure/lists';
 import { nextPageOf } from '@/lib/pure/workflow';
 import type { ReportBody } from '@/lib/pure/moderation';
 import { tokensFromResponse } from '@/lib/session';
@@ -711,7 +712,7 @@ export function usePagedList<T = any>(key: readonly unknown[], path: string, par
       (await apiClient.get(path, { params: { ...params, page: pageParam, limit } })).data?.data,
     getNextPageParam: (_last, pages) => nextPageOf(pages),
   });
-  const items = useMemo(() => (query.data?.pages ?? []).flatMap((p) => p.items ?? []), [query.data]);
+  const items = useMemo(() => uniqueById((query.data?.pages ?? []).flatMap((p) => p.items ?? [])), [query.data]);
   const pages = query.data?.pages;
   return { ...query, items, total: pages?.[pages.length - 1]?.total };
 }

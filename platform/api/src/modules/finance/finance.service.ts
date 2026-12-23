@@ -1,6 +1,6 @@
 import { assertRefundBalanceUnchanged, assertRefundProtected } from '../payments/refund-balance';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Invoice, Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -11,6 +11,7 @@ import { assertOwnedIfPresent, requireId } from '../../common/tenant-scope';
 import {
   adjustBookingPaid,
   assertNoOpenDispute,
+  bookingCreditedByInvoice,
   liveCustomerInvoiceWhere,
   inPaymentLocks,
   lockBookingMoney,
@@ -89,6 +90,9 @@ export class FinanceService {
       },
       {
         verify: async (tx) => {
+          // Manual payments move under the row lock, not the attempts' lock: without it one
+          // could settle the invoice between this check and the write that closes it.
+          await this.lockInvoice(tx, current.id);
           const fresh = await tx.invoice.findFirst({
             where: { id: current.id, tenantId },
             select: { status: true },
@@ -100,6 +104,28 @@ export class FinanceService {
         apply: (tx) => tx.invoice.update({ where: { id: current.id }, data }),
       },
     );
+  }
+
+  /**
+   * Write an invoice that must still be as it was read: money or another person may have
+   * moved it since, and an unconditional write would put its old status back over that.
+   */
+  private async updateUnchanged(
+    db: Pick<Tx, 'invoice'>,
+    current: { id: string; tenantId: string; status: string; paidCents: number | bigint },
+    data: Prisma.InvoiceUncheckedUpdateManyInput,
+  ) {
+    const { count } = await db.invoice.updateMany({
+      where: {
+        id: current.id,
+        tenantId: current.tenantId,
+        status: current.status as any,
+        paidCents: BigInt(current.paidCents),
+      },
+      data,
+    });
+    if (!count) throw new ConflictException('This invoice changed meanwhile. Refresh and try again.');
+    return db.invoice.findUniqueOrThrow({ where: { id: current.id } });
   }
 
   private static closes(status: unknown) {
@@ -293,26 +319,80 @@ export class FinanceService {
           select: { id: true },
         });
         if (live) throw FinanceService.liveInvoiceConflict(live.id);
-        const booking = await tx.booking.findFirst({
-          where: { id: bookingId, tenantId },
-          select: { bookingRef: true, paidAmountCents: true, currency: true },
-        });
         const created = await tx.invoice.create({ data });
-        if (!booking || booking.currency !== currency) return created;
-        await assertNoOpenDispute(tx, tenantId, bookingId);
-        const paid = await moveBookingMoneyOntoInvoice(tx, {
-          tenantId,
-          bookingId,
-          bookingRef: booking.bookingRef,
-          paidAmountCents: BigInt(booking.paidAmountCents ?? 0),
-          currency,
-          invoiceId: created.id,
-          actorId: createdBy,
-        });
-        if (paid === BigInt(0)) return created;
-        return tx.invoice.update({ where: { id: created.id }, data: { paidCents: paid } });
+        return this.takeBookingMoney(tx, created, bookingId, createdBy);
       }, LOCKED_TX),
     );
+  }
+
+  /**
+   * Put the money already received for a booking onto its customer invoice, under the booking's
+   * lock. An invoice in another currency than the booking takes none of it.
+   */
+  private async takeBookingMoney(tx: Tx, inv: Invoice, bookingId: string, actorId?: string): Promise<Invoice> {
+    const { tenantId, currency } = inv;
+    const booking = await tx.booking.findFirst({
+      where: { id: bookingId, tenantId },
+      select: { bookingRef: true, paidAmountCents: true, currency: true },
+    });
+    if (!booking || booking.currency !== currency) return inv;
+    await assertNoOpenDispute(tx, tenantId, bookingId);
+    const paid = await moveBookingMoneyOntoInvoice(tx, {
+      tenantId,
+      bookingId,
+      bookingRef: booking.bookingRef,
+      paidAmountCents: BigInt(booking.paidAmountCents ?? 0),
+      currency,
+      invoiceId: inv.id,
+      actorId,
+    });
+    if (paid === BigInt(0)) return inv;
+    // A draft keeps its status until it is issued; an issued invoice shows what it now carries.
+    const status = inv.status === 'DRAFT' ? inv.status : invoiceStatusFor(inv.status, paid, BigInt(inv.totalCents));
+    return tx.invoice.update({
+      where: { id: inv.id },
+      data: { paidCents: paid, status: status as any, ...(status === 'PAID' ? { paidAt: new Date() } : {}) },
+    });
+  }
+
+  /**
+   * Write an edit that changes which booking an invoice bills, or how (its type or currency).
+   * The same rules as making the invoice for that booking apply (B6, B11): one live customer
+   * invoice per booking, and it takes the money the booking already received. An invoice with
+   * payments cannot be re-pointed, because they were counted towards the booking it had.
+   */
+  private async relinkInvoice(
+    tenantId: string,
+    current: { id: string; tenantId: string; status: string; paidCents: number | bigint; bookingId: string | null },
+    data: Prisma.InvoiceUncheckedUpdateManyInput,
+    next: { bookingId: string | null; type: string },
+    actor?: PayActor,
+  ) {
+    const bills = next.type === 'CUSTOMER' && !FinanceService.closes(current.status) ? next.bookingId : null;
+    return this.prisma.$transaction(async (tx) => {
+      const bookings = [current.bookingId, next.bookingId].filter((b): b is string => !!b);
+      for (const b of [...new Set(bookings)].sort()) await lockBookingMoney(tx, b);
+      // The lock card attempts on the invoice are opened and settled under.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`pay:invoice:${current.id}`}, 0))`;
+      await this.lockInvoice(tx, current.id);
+      const payments = await tx.payment.count({
+        where: { tenantId, invoiceId: current.id, status: { not: 'FAILED' as any } },
+      });
+      if (payments) {
+        throw new BadRequestException(
+          'The booking, type and currency of an invoice with payments cannot change. Void it and issue a new one.',
+        );
+      }
+      if (bills) {
+        const live = await tx.invoice.findFirst({
+          where: { AND: [liveCustomerInvoiceWhere(tenantId, bills), { id: { not: current.id } }] },
+          select: { id: true },
+        });
+        if (live) throw FinanceService.liveInvoiceConflict(live.id);
+      }
+      const updated = await this.updateUnchanged(tx, current, data);
+      return bills ? this.takeBookingMoney(tx, updated, bills, actor?.sub) : updated;
+    }, LOCKED_TX);
   }
 
   private static liveInvoiceConflict(invoiceId: string) {
@@ -335,13 +415,10 @@ export class FinanceService {
       BigInt(current.totalCents),
     );
     return this.normalizeInvoice(
-      await this.prisma.invoice.update({
-        where: { id },
-        data: {
-          status: status as any,
-          issuedAt: new Date(),
-          ...(status === 'PAID' ? { paidAt: new Date() } : {}),
-        },
+      await this.updateUnchanged(this.prisma, current, {
+        status: status as any,
+        issuedAt: new Date(),
+        ...(status === 'PAID' ? { paidAt: new Date() } : {}),
       }),
     );
   }
@@ -394,6 +471,10 @@ export class FinanceService {
         }
       }
       const inv = await tx.invoice.findFirstOrThrow({ where: { id: invoiceId, tenantId } });
+      if (inv.bookingId !== (owner?.bookingId ?? null)) {
+        throw new ConflictException('This invoice changed meanwhile. Refresh and try again.');
+      }
+      const creditedBookingId = await bookingCreditedByInvoice(tx, inv);
       if (inv.status === 'DRAFT') {
         throw new BadRequestException('Issue the invoice before recording a payment');
       }
@@ -420,7 +501,7 @@ export class FinanceService {
         data: {
           tenantId,
           invoiceId,
-          bookingId: inv.bookingId,
+          bookingId: creditedBookingId,
           pilgrimId: inv.pilgrimId,
           amountCents,
           currency,
@@ -443,7 +524,7 @@ export class FinanceService {
           paidAt: status === 'PAID' ? new Date() : null,
         },
       });
-      if (inv.bookingId) await adjustBookingPaid(tx, inv.bookingId, amountCents);
+      if (creditedBookingId) await adjustBookingPaid(tx, creditedBookingId, amountCents);
       return { payment, replay: false, inv };
     }, LOCKED_TX);
 
@@ -631,7 +712,19 @@ export class FinanceService {
     if (FinanceService.closes(data.status)) {
       return this.normalizeInvoice(await this.closeInvoice(tenantId, current, data, actor));
     }
-    return this.normalizeInvoice(await this.prisma.invoice.update({ where: { id }, data }));
+    const next = {
+      bookingId: data.bookingId !== undefined ? data.bookingId : current.bookingId,
+      type: data.type ?? current.type,
+    };
+    const relinked =
+      next.bookingId !== current.bookingId ||
+      (!!next.bookingId &&
+        (next.type !== current.type || (data.currency ?? current.currency) !== current.currency));
+    return this.normalizeInvoice(
+      relinked
+        ? await this.relinkInvoice(tenantId, current, data, next, actor)
+        : await this.updateUnchanged(this.prisma, current, data),
+    );
   }
 
   /**
@@ -680,7 +773,7 @@ export class FinanceService {
     if (FinanceService.closes(status)) {
       return this.normalizeInvoice(await this.closeInvoice(tenantId, current, patch, actor));
     }
-    return this.normalizeInvoice(await this.prisma.invoice.update({ where: { id }, data: patch }));
+    return this.normalizeInvoice(await this.updateUnchanged(this.prisma, current, patch));
   }
 
   /**

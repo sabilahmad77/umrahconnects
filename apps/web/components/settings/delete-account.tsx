@@ -56,8 +56,8 @@ export function DeleteAccountSection({ hasPassword, isPlatform = false }: { hasP
       ) : (
         <>
           <p className="text-sm text-gray-700">
-            Deletes your Umrah Connect account and signs you out on every device. This cannot be undone. If you own an
-            organization, make another member its owner first. Records an organization keeps about your trips belong to that
+            Deletes your Umrah Connect account and signs you out on every device. This cannot be undone. If you are the
+            only administrator of an organization with other members, make another member an administrator first. Records an organization keeps about your trips belong to that
             organization. <Link href="/account/delete" className="font-medium text-brand-600 underline">What deletion means</Link>
           </p>
           {!hasPassword && (

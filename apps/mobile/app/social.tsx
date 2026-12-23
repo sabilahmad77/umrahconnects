@@ -15,7 +15,7 @@ import {
 } from '@/hooks/use-api';
 import { ListState, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
-import { feedTagParam } from '@/lib/pure/lists';
+import { searchParam } from '@/lib/pure/lists';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { describeApiError } from '@/lib/api';
@@ -39,9 +39,9 @@ function SocialScreen() {
   const [modTarget, setModTarget] = useState<ModerationTarget | null>(null);
 
   const [search, setSearch] = useState('');
-  // The feed API filters by one hashtag (`tag`); it has no free-text post search.
-  const tag = feedTagParam(useDebounced(search));
-  const feed = usePagedList(['social', 'feed'], '/social/feed', { tag }, { limit: 20 });
+  // The server matches post text and hashtags (with or without the leading #).
+  const query = searchParam(useDebounced(search));
+  const feed = usePagedList(['social', 'feed'], '/social/feed', { search: query }, { limit: 20 });
   const items: any[] = feed.items;
   const { refreshing, onRefresh } = useRefresh(feed);
   const react = useReactToPost();
@@ -69,7 +69,7 @@ function SocialScreen() {
         data={items}
         keyExtractor={(it, i) => String(it?.id ?? i)}
         keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={<SearchField value={search} onChangeText={setSearch} placeholder="Search by hashtag, e.g. #umrah" />}
+        ListHeaderComponent={<SearchField value={search} onChangeText={setSearch} placeholder="Search posts or #hashtags" />}
         ListFooterComponent={
           <PagedFooter loaded={items.length} total={feed.total} hasMore={!!feed.hasNextPage} loading={feed.isFetchingNextPage} failed={feed.isFetchNextPageError} onMore={() => void feed.fetchNextPage()} />
         }
@@ -122,7 +122,7 @@ function SocialScreen() {
         }}
         ListEmptyComponent={
           <ListState query={feed} skeletonHeight={200}
-            empty={{ icon: <Newspaper color={colors.gray300} size={40} />, title: tag ? `No posts tagged #${tag}` : 'No posts yet', subtitle: !tag && canPost ? 'Tap + to share your journey.' : undefined }} />
+            empty={{ icon: <Newspaper color={colors.gray300} size={40} />, title: query ? 'No posts match your search' : 'No posts yet', subtitle: !query && canPost ? 'Tap + to share your journey.' : undefined }} />
         }
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />

@@ -88,9 +88,15 @@ export async function saveCachedProfile(profile: Profile): Promise<void> {
 
 let generation = 0;
 
-/** Changes whenever the session is cleared: a refresh started before that must not save its tokens. */
+/** Changes whenever the session is cleared or replaced: a refresh started before that must not save its tokens. */
 export function sessionGeneration(): number {
   return generation;
+}
+
+/** Swaps in a newer session for the same account; a refresh of the old one still in the air must not overwrite it. */
+export async function replaceTokens(tokens: Tokens): Promise<void> {
+  generation += 1;
+  await saveTokens(tokens);
 }
 
 /** Deletes every secret and cached profile. Safe to call repeatedly. */

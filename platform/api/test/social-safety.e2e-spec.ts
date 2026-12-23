@@ -270,6 +270,141 @@ describe('social safety: reports, blocks, moderation queue and feed search', () 
       expect((await call(w.travelerB, 'post', '/social/conversations/open', { recipientUserId: w.hotelA.id })).status).toBe(404);
       await ctx.prisma.socialAccount.updateMany({ where: { userId: w.hotelA.id }, data: { isSuspended: false } });
     });
+
+    it('a suspended user\'s content disappears for others, and they can no longer reach anyone', async () => {
+      const [bad, reader] = [w.hotelA, w.travelerB];
+      await unblockAll(reader);
+      const badPost = await post(bad, { content: `suspended author ${uniq()}` });
+      const host = await post(reader, { content: `host ${uniq()}` });
+      const badComment = await ok(bad, 'post', `/social/posts/${host.id}/comments`, { content: 'from the suspended user' });
+      const { conv } = await dm(bad, reader, `before ${uniq()}`);
+      const requests = () => ctx.prisma.connection.count({ where: { requesterId: bad.id, recipientId: w.travelerA.id } });
+      const [messagesBefore, requestsBefore] = [await ctx.prisma.message.count({ where: { conversationId: conv.id } }), await requests()];
+
+      const filed = (await report(reader, { targetType: 'user', targetId: bad.id, reason: 'abuse' })).body.data;
+      await ok(w.superAdmin, 'patch', `/social/reports/${filed.id}`, { status: 'actioned', hideTarget: true });
+      try {
+        expect(await feedIds(reader)).not.toContain(badPost.id);
+        expect((await call(reader, 'get', `/social/posts/${badPost.id}`)).status).toBe(404);
+        const comments = await ok(reader, 'get', `/social/posts/${host.id}/comments`);
+        expect(comments.items.map((x: any) => x.id)).not.toContain(badComment.id);
+        // The author still sees their own post.
+        expect(await feedIds(bad)).toContain(badPost.id);
+
+        const attempts: [string, Record<string, unknown>][] = [
+          ['/social/posts', { type: 'UPDATE', content: 'again' }],
+          [`/social/posts/${host.id}/comments`, { content: 'again' }],
+          [`/social/posts/${host.id}/react`, { type: 'LIKE', active: true }],
+          [`/social/conversations/${conv.id}/messages`, { body: 'again' }],
+          ['/social/conversations/open', { recipientUserId: w.travelerA.id }],
+          ['/connections/request', { recipientId: w.travelerA.id, message: 'again' }],
+        ];
+        for (const [path, body] of attempts) {
+          const res = await call(bad, 'post', path, body);
+          expect([res.status, res.body.error?.code], path).toEqual([403, 'ACCOUNT_SUSPENDED']);
+        }
+        expect(await ctx.prisma.message.count({ where: { conversationId: conv.id } })).toBe(messagesBefore);
+        expect(await requests()).toBe(requestsBefore);
+      } finally {
+        await ctx.prisma.socialAccount.updateMany({ where: { userId: bad.id }, data: { isSuspended: false } });
+      }
+      expect(await feedIds(reader)).toContain(badPost.id);
+    });
+  });
+
+  describe('moderator alerts and undo', () => {
+    const alertsOf = (a: Actor) =>
+      ctx.prisma.notification.findMany({
+        where: { recipientId: a.id, type: 'SYSTEM', data: { path: ['kind'], equals: 'content_report' } },
+        orderBy: { createdAt: 'desc' },
+      });
+    const auditOf = (reportId: string) =>
+      ctx.prisma.auditLog.findMany({ where: { resource: 'content_report', resourceId: reportId }, orderBy: { occurredAt: 'asc' } });
+    const removeVia = async (targetType: string, targetId: string) => {
+      const filed = (await report(w.travelerB, { targetType, targetId, reason: 'abuse' })).body.data;
+      await ok(w.superAdmin, 'patch', `/social/reports/${filed.id}`, { status: 'actioned', hideTarget: true });
+      return filed.id as string;
+    };
+    const restore = (a: Actor, id: string, reason = 'removed by mistake') => call(a, 'post', `/social/reports/${id}/restore`, { reason });
+
+    it('a new report alerts platform administrators once until the alert is read, and never names the reporter', async () => {
+      await ctx.prisma.notification.deleteMany({ where: { recipientId: w.superAdmin.id, type: 'SYSTEM' } });
+      const [p1, p2, p3] = [await post(w.travelerA, { content: `a1 ${uniq()}` }), await post(w.travelerA, { content: `a2 ${uniq()}` }), await post(w.travelerA, { content: `a3 ${uniq()}` })];
+      expect((await report(w.travelerB, { targetType: 'post', targetId: p1.id, reason: 'spam' })).status).toBe(201);
+      const [first, ...others] = await alertsOf(w.superAdmin);
+      expect(others).toEqual([]);
+      expect(first).toMatchObject({ link: '/admin-reports', actorId: null, readAt: null });
+      expect(JSON.stringify(first)).not.toContain(w.travelerB.id);
+
+      await report(w.travelerB, { targetType: 'post', targetId: p2.id, reason: 'spam' });
+      expect(await alertsOf(w.superAdmin)).toHaveLength(1);
+
+      await ctx.prisma.notification.update({ where: { id: first.id }, data: { readAt: new Date() } });
+      // A repeat of an open report is not news; a new one is.
+      await report(w.travelerB, { targetType: 'post', targetId: p2.id, reason: 'spam' });
+      expect(await alertsOf(w.superAdmin)).toHaveLength(1);
+      await report(w.travelerB, { targetType: 'post', targetId: p3.id, reason: 'spam' });
+      expect(await alertsOf(w.superAdmin)).toHaveLength(2);
+      for (const a of [w.travelerA, w.opA]) expect(await alertsOf(a), a.email).toEqual([]);
+    });
+
+    it('restores a removed post, comment and message and lifts a suspension, each with an audit record', async () => {
+      const p = await post(w.travelerA, { content: `restore me ${uniq()}` });
+      const host = await post(w.travelerB, { content: `host ${uniq()}` });
+      const c = await ok(w.travelerA, 'post', `/social/posts/${host.id}/comments`, { content: 'fine after all' });
+      const { conv, msg } = await dm(w.travelerA, w.travelerB, `fine ${uniq()}`);
+      const comments = async () => (await ok(w.travelerB, 'get', `/social/posts/${host.id}/comments`)).items.map((x: any) => x.id);
+      const messages = async () => (await ok(w.travelerB, 'get', `/social/conversations/${conv.id}/messages`)).items.map((x: any) => x.id);
+      const suspended = async () => (await ctx.prisma.socialAccount.findFirstOrThrow({ where: { userId: w.hotelA.id } })).isSuspended;
+
+      const cases: [string, string, () => Promise<boolean>][] = [
+        ['post', p.id, async () => (await feedIds(w.travelerB)).includes(p.id)],
+        ['comment', c.id, async () => (await comments()).includes(c.id)],
+        ['message', msg.id, async () => (await messages()).includes(msg.id)],
+        ['user', w.hotelA.id, async () => !(await suspended())],
+      ];
+      try {
+        for (const [type, targetId, visible] of cases) {
+          const id = await removeVia(type, targetId);
+          expect(await visible(), `${type} hidden`).toBe(false);
+          const res = await restore(w.superAdmin, id);
+          expect(res.status, type).toBe(201);
+          expect(await visible(), `${type} restored`).toBe(true);
+          expect(await ctx.prisma.contentReport.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'actioned', targetHidden: false });
+
+          const trail = await auditOf(id);
+          expect(trail.map((r) => (r.metadata as any).decision), type).toEqual(['hide_target', 'restore_target']);
+          expect(trail[1]).toMatchObject({
+            actorId: w.superAdmin.id, beforeState: { targetHidden: true }, afterState: { targetHidden: false },
+            metadata: { reason: 'removed by mistake', targetType: type, targetId },
+          });
+          const again = await restore(w.superAdmin, id);
+          expect([again.status, again.body.error.code], type).toEqual([409, 'NOTHING_TO_RESTORE']);
+          expect(await auditOf(id)).toHaveLength(2);
+        }
+      } finally {
+        await ctx.prisma.socialAccount.updateMany({ where: { userId: w.hotelA.id }, data: { isSuspended: false } });
+      }
+    });
+
+    it('only platform administrators restore, with a reason, and only what a report removed', async () => {
+      const p = await post(w.travelerA, { content: `stay hidden ${uniq()}` });
+      const id = await removeVia('post', p.id);
+      for (const a of [w.travelerA, w.travelerB, w.opA, w.hotelA]) expect((await restore(a, id)).status, a.email).toBe(403);
+      expect((await restore(w.superAdmin, id, '  ')).status).toBe(400);
+      expect((await restore(w.superAdmin, id, 'x'.repeat(501))).status).toBe(400);
+      expect((await restore(w.superAdmin, randomUUID())).status).toBe(404);
+      expect(await feedIds(w.travelerB)).not.toContain(p.id);
+
+      const kept = await post(w.travelerA, { content: `never hidden ${uniq()}` });
+      const open = (await report(w.travelerB, { targetType: 'post', targetId: kept.id, reason: 'other' })).body.data;
+      expect((await restore(w.superAdmin, open.id)).status).toBe(409);
+
+      // The author's own deletion is not undone.
+      await ok(w.travelerA, 'delete', `/social/posts/${p.id}`);
+      expect((await restore(w.superAdmin, id)).status).toBe(201);
+      expect((await call(w.travelerB, 'get', `/social/posts/${p.id}`)).status).toBe(404);
+    });
   });
 
   describe('blocks', () => {
@@ -288,9 +423,9 @@ describe('social safety: reports, blocks, moderation queue and feed search', () 
       // Idempotent: one row, first date kept.
       expect((await call(b, 'post', '/social/blocks', { userId: a.id })).status).toBe(201);
       expect((await blocksOf(b)).map((r) => r.blockedUserId)).toEqual([a.id]);
-      expect((await ok(b, 'get', '/social/blocks')).items.map((x: any) => x.userId)).toEqual([a.id]);
+      expect((await ok(b, 'get', '/social/blocks')).map((x: any) => x.userId)).toEqual([a.id]);
       // A block list is private to its owner.
-      expect((await ok(a, 'get', '/social/blocks')).items).toEqual([]);
+      expect(await ok(a, 'get', '/social/blocks')).toEqual([]);
 
       // Content is hidden from the blocker.
       expect(await feedIds(b)).not.toContain(aPost.id);
@@ -346,6 +481,43 @@ describe('social safety: reports, blocks, moderation queue and feed search', () 
       expect((await call(b, 'post', '/social/blocks', { userId: outsiderId })).status).toBe(404);
       expect((await call(b, 'delete', '/social/blocks/nope')).status).toBe(400);
       expect(await blocksOf(b)).toEqual([]);
+    });
+
+    it('saving still works with a block in place, and a blocked user\'s post cannot be saved', async () => {
+      const [a, b] = [w.travelerA, w.travelerB];
+      await unblockAll(b);
+      const blockedPost = await post(a, { content: `to save ${uniq()}` });
+      const otherPost = await post(w.opA, { content: `also to save ${uniq()}` });
+      await ok(b, 'post', '/social/blocks', { userId: a.id });
+      expect((await call(b, 'post', `/social/posts/${blockedPost.id}/save`, { saved: true })).status).toBe(404);
+      expect(await ok(b, 'post', `/social/posts/${otherPost.id}/save`, { saved: true })).toEqual({ saved: true, saveCount: 1 });
+      await ok(b, 'delete', `/social/blocks/${a.id}`);
+      expect(await ok(b, 'post', `/social/posts/${blockedPost.id}/save`, { saved: true })).toEqual({ saved: true, saveCount: 1 });
+    });
+
+    it('a block stops connection requests in both directions and hides a pending one from the blocker', async () => {
+      const [from, blocker] = [w.transportB, w.visaB];
+      const pair = { OR: [{ requesterId: from.id, recipientId: blocker.id }, { requesterId: blocker.id, recipientId: from.id }] };
+      for (const x of [from, blocker]) await ok(x, 'get', '/social/accounts/me');
+      await ctx.prisma.connection.deleteMany({ where: pair });
+      await unblockAll(blocker);
+      const pendingIds = async () => ((await ok(blocker, 'get', '/connections/pending')).items as any[]).map((r) => r.requesterId);
+      try {
+        await ok(from, 'post', '/connections/request', { recipientId: blocker.id, message: 'hello' });
+        expect(await pendingIds()).toContain(from.id);
+        await ok(blocker, 'post', '/social/blocks', { userId: from.id });
+        expect(await pendingIds()).not.toContain(from.id);
+
+        await ctx.prisma.connection.deleteMany({ where: pair });
+        const heardBefore = await ctx.prisma.notification.count({ where: { recipientId: blocker.id, actorId: from.id } });
+        expect((await call(from, 'post', '/connections/request', { recipientId: blocker.id, message: 'again' })).status).toBe(409);
+        expect((await call(blocker, 'post', '/connections/request', { recipientId: from.id })).status).toBe(409);
+        expect(await ctx.prisma.connection.count({ where: pair })).toBe(0);
+        expect(await ctx.prisma.notification.count({ where: { recipientId: blocker.id, actorId: from.id } })).toBe(heardBefore);
+      } finally {
+        await unblockAll(blocker);
+        await ctx.prisma.connection.deleteMany({ where: pair });
+      }
     });
 
     it('a block across organizations works the same: a hotel manager blocks an operator admin', async () => {

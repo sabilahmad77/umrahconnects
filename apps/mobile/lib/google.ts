@@ -2,7 +2,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { apiClient } from './api';
 import { API_URL } from './config';
 import {
-  googleAvailability, googleNeedsTerms, googleStartUrl, MOBILE_REDIRECT_URI, parseMobileCallback, type GoogleAvailability, type GoogleOutcome,
+  googleAvailability, googleErrorMessage, googleNeedsTerms, googleStartUrl, googleWasCancelled, MOBILE_REDIRECT_URI, parseMobileCallback, type GoogleAvailability, type GoogleOutcome,
 } from './pure/google-callback';
 import { tokensFromResponse, type Tokens } from './session';
 
@@ -35,7 +35,8 @@ export async function signInWithGoogle(acceptTerms = false): Promise<GoogleResul
   if (result.type !== 'success') return { kind: 'cancelled' };
   const { ticket, outcome, error } = parseMobileCallback(result.url);
   if (googleNeedsTerms(error)) return { kind: 'terms-required' };
-  if (!ticket) return { kind: 'failed', message: 'Google sign-in did not return a valid sign-in code. Please try again.' };
+  if (googleWasCancelled(error)) return { kind: 'cancelled' };
+  if (error || !ticket) return { kind: 'failed', message: googleErrorMessage(error) };
   const res = await apiClient.post('/auth/google/exchange', { ticket });
   const tokens = tokensFromResponse(res.data);
   if (!tokens) return { kind: 'failed', message: 'The sign-in response was incomplete. Please try again.' };

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  blockedUsers, blockTargetUserId, isBlockedError, moderationActions, REPORT_NOTE_MAX, REPORT_REASONS, reportBody, reportTitle,
+  blockedUsers, blockTargetUserId, conversationName, isBlockedError, moderationActions, REPORT_NOTE_MAX, REPORT_REASONS, reportBody, reportTitle,
 } from '../lib/pure/moderation.ts';
 
 test('a report carries the target, a known reason and an optional note', () => {
@@ -13,6 +13,13 @@ test('a report carries the target, a known reason and an optional note', () => {
   assert.equal(REPORT_NOTE_MAX, 1000);
   assert.equal(reportBody('post', 'p1', 'spam', 'n'.repeat(1000))?.note?.length, 1000);
   assert.equal(reportBody('post', 'p1', 'spam', 'n'.repeat(1500))?.note?.length, 1000);
+});
+
+test('a direct message is titled with the other person, a named conversation with its name', () => {
+  assert.equal(conversationName({ name: null, other: { displayName: 'Aisha' } }), 'Aisha');
+  assert.equal(conversationName({ name: 'Group A', other: { displayName: 'Aisha' } }), 'Group A');
+  assert.equal(conversationName({ name: null, other: null }), 'Conversation');
+  assert.equal(conversationName(undefined), 'Conversation');
 });
 
 test('the reasons are exactly the server enum, all lowercase', () => {

@@ -133,6 +133,9 @@ export function RefundDialog({
         toast.info(refundProblem(e));
         onDone();
         onClose();
+      } else if (held) {
+        // The unanswered attempt is settled now: show what the payment says.
+        onDone();
       }
     } finally {
       inFlight.current = false;

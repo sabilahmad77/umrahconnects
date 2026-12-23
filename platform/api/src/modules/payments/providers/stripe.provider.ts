@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import Stripe from 'stripe';
 import {
   CancelResult,
@@ -9,6 +10,16 @@ import {
   RefundResult,
   WebhookVerification,
 } from './payment-provider';
+
+/**
+ * Currencies whose Stripe minor unit is not a hundredth (docs.stripe.com/currencies). Every
+ * amount here is stored in hundredths, so sending one as it stands would charge a tenth of a
+ * three-decimal price and a hundred times a zero-decimal one.
+ */
+const NOT_TWO_DECIMAL = new Set([
+  'BHD', 'JOD', 'KWD', 'OMR', 'TND',
+  'BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
+]);
 
 /**
  * Stripe adapter (official SDK, PaymentIntents).
@@ -130,6 +141,11 @@ export class StripeProvider implements PaymentProvider {
   }
 
   async createIntent(input: CreateIntentInput): Promise<IntentResult> {
+    if (NOT_TWO_DECIMAL.has(input.currency.toUpperCase())) {
+      throw new BadRequestException(
+        `Card payments in ${input.currency.toUpperCase()} are not supported yet. Record the payment manually or bill in another currency.`,
+      );
+    }
     const meta = input.metadata ?? {};
     const pi = await this.stripe().paymentIntents.create(
       {

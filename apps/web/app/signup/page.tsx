@@ -66,6 +66,12 @@ export default function SignupPage() {
   const fieldErr = (k: string) => (touched[k] ? fieldErrors[k] : '');
   const roleMeta = ROLES.find((r) => r.id === role);
 
+  /** Google sign-up needs the same agreement: without it, take the person to the box. */
+  const askForTerms = () => {
+    touch('terms');
+    document.getElementById('signup-terms')?.focus();
+  };
+
   const submit = async () => {
     setErr('');
     setTouched({ firstName: true, email: true, password: true, terms: true });
@@ -177,8 +183,8 @@ export default function SignupPage() {
                 {google.data?.enabled && (
                   <div className="mb-1">
                     {/* Google always creates a Traveler account, like the form below. */}
-                    <GoogleButton href={googleStartUrl(null)} label="Sign up with Google" />
-                    <p className="mt-2 text-[11px] text-gray-600 text-center">Signing up with Google means you agree to our <Link href="/terms" className="text-brand-600 underline">Terms</Link> and <Link href="/privacy" className="text-brand-600 underline">Privacy Policy</Link>.</p>
+                    <GoogleButton href={acceptTerms ? googleStartUrl(null, { acceptTerms: true }) : undefined} onClick={askForTerms} label="Sign up with Google" />
+                    <p className="mt-2 text-[11px] text-gray-600 text-center">To sign up with Google, first agree to the Terms and Privacy Policy below.</p>
                     {google.data.mode === 'local-stub' && <StubGoogleNotice />}
                     <OrDivider />
                   </div>

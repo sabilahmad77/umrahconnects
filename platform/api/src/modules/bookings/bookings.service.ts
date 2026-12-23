@@ -164,7 +164,7 @@ export class BookingsService {
           packageId: pkg ? pkg.id : null,
           createdBy: safeCreatedBy,
           status: status as any,
-          currency: dto.currency ?? 'SAR',
+          currency: String(dto.currency ?? 'SAR').toUpperCase(),
           totalAmountCents,
           paidAmountCents,
           discountCents: BigInt(0),
@@ -246,10 +246,14 @@ export class BookingsService {
     if (!allowed.includes(status)) {
       throw new BadRequestException(`A ${current.status} booking cannot move to ${status}`);
     }
-    const booking = await this.prisma.booking.update({
-      where: { id },
-      data: { status: status as any, cancelledAt: status === 'CANCELLED' ? new Date() : undefined },
+    // Conditional: a cancellation or a payment that landed since the read above wins, so a
+    // stale move can neither revive a cancelled booking nor overwrite a derived paid status.
+    const moved = await this.prisma.booking.updateMany({
+      where: { id, tenantId, status: current.status },
+      data: { status: status as any },
     });
+    if (!moved.count) throw new ConflictException('This booking changed meanwhile. Refresh and try again.');
+    const booking = await this.prisma.booking.findUniqueOrThrow({ where: { id } });
     // Notification engine: status-change event for the booking creator
     if (booking.createdBy) {
       this.notifications.fire({

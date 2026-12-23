@@ -1,11 +1,14 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { StorageService, StorageDriver } from '../storage/storage.service';
+import { StorageService, Visibility } from '../storage/storage.service';
+import { MediaRegistryService } from '../storage/media-registry.service';
 import { PaymentsService } from '../payments/payments.service';
 import { COMMUNITY_TENANT_SLUG, ORG_ADMIN_ROLE_BY_TENANT_TYPE } from '../rbac/catalog';
 import { AuthService } from './auth.service';
+import { assertNothingOpen, takeOffSale } from './organization-closure';
 import { lockUserSessions } from './session-lock';
 import type { Principal } from './principal';
 
@@ -26,7 +29,8 @@ export const deletedEmail = (userId: string) => `deleted+${userId}@invalid`;
  *
  * Left unchanged on purpose (the provider organization holds them as controller):
  * operator pilgrim records (passport, date of birth), pilgrim account links, hotel bookings
- * entered by a hotel, group memberships and posts, social posts. See auth-fix.md.
+ * entered by a hotel, group memberships and posts, social posts, and content reports the
+ * person filed (kept for moderation). See auth-fix.md.
  */
 @Injectable()
 export class AccountDeletionService {
@@ -35,6 +39,7 @@ export class AccountDeletionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly media: MediaRegistryService,
     private readonly audit: AuditService,
     private readonly payments: PaymentsService,
   ) {}
@@ -54,10 +59,19 @@ export class AccountDeletionService {
     }
 
     await this.assertOwner(user.passwordHash, user.lastLoginAt, password);
-    const soleMember = await this.assertOrganizationCanContinue(user);
+    const inOrganization = user.tenant.slug !== COMMUNITY_TENANT_SLUG;
 
     const now = new Date();
-    await this.prisma.$transaction(async (tx) => {
+    const { soleMember, offSale } = await this.prisma.$transaction(async (tx) => {
+      // Decided under a lock per organization: two administrators leaving at the same moment
+      // must not each count the other as the one who stays.
+      if (inOrganization) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`org-members:${user.tenantId}`}, 0))`;
+      }
+      const alone = inOrganization && (await this.assertOrganizationCanContinue(tx, user));
+      // Off sale first, then counted, in one transaction: a refusal puts everything back on sale.
+      const taken = alone ? await takeOffSale(tx, user.tenantId, now) : { listings: 0, offers: 0 };
+      if (alone) await assertNothingOpen(tx, user.tenantId);
       // Under the lock every sign-in and refresh takes, so no session can be issued after this.
       await lockUserSessions(tx, userId);
       await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
@@ -84,6 +98,16 @@ export class AccountDeletionService {
       await tx.otpCode.deleteMany({ where: { userId } });
       await tx.userPreference.deleteMany({ where: { userId } });
       await tx.idempotencyKey.deleteMany({ where: { userId } });
+      await tx.notification.deleteMany({ where: { recipientId: userId } });
+      // The person's own block list. Blocks other people placed on them stay: their posts stay
+      // too, and must not reappear to someone who blocked them.
+      await tx.userBlock.deleteMany({ where: { blockerUserId: userId } });
+      // Group invitations sent to this address. Only a verified address is known to be theirs.
+      if (user.email && user.emailVerifiedAt) {
+        const invited = { inviteeEmail: { equals: user.email, mode: 'insensitive' as const } };
+        await tx.groupInvite.updateMany({ where: { ...invited, status: 'PENDING' }, data: { status: 'REVOKED', respondedAt: now } });
+        await tx.groupInvite.updateMany({ where: invited, data: { inviteeEmail: null } });
+      }
       await tx.socialAccount.updateMany({
         where: { userId },
         data: {
@@ -100,11 +124,17 @@ export class AccountDeletionService {
         where: { fromUserId: userId },
         data: { fromName: DELETED_NAME, fromEmail: null, fromPhone: null },
       });
+      return { soleMember: alone, offSale: taken };
     });
 
     // Stored files go after the account is closed: a storage outage must not keep it open.
-    const media = await this.removeOwnMedia(userId, now);
-    const kyc = soleMember ? await this.removeOrganizationKyc(user.tenantId) : { removed: 0 };
+    // The account is gone from here on, so a step that fails is counted and the rest still run.
+    const media = await this.afterClose(userId, 'uploads', () => this.removeOwnMedia(userId, inOrganization, now), {
+      removed: 0, kept: 0, failed: 1,
+    });
+    const kyc = soleMember
+      ? await this.afterClose(userId, 'KYC documents', () => this.removeOrganizationKyc(user.tenantId), { removed: 0, failed: 1 })
+      : { removed: 0, failed: 0 };
     // B29: the payment provider's copy of the person's details, after the commit (it calls
     // the provider, which a rollback cannot undo). Runs in the person's own request scope.
     // Never throws; counts only.
@@ -122,8 +152,12 @@ export class AccountDeletionService {
       metadata: {
         outcome: 'deleted',
         mediaRemoved: media.removed,
+        mediaKeptByOrganization: media.kept,
         mediaFailed: media.failed,
+        listingsTakenDown: offSale.listings,
+        offersWithdrawn: offSale.offers,
         kycDocumentsRemoved: kyc.removed,
+        kycDocumentsFailed: kyc.failed,
         paymentCustomersRedacted: customers.redacted,
         paymentCustomersFailed: customers.failed,
         paymentCustomersSkipped: customers.skipped,
@@ -155,20 +189,26 @@ export class AccountDeletionService {
    * The sole administrator of an organization that has other members must hand it over first.
    * Returns whether the user is the organization's only member (its KYC documents then go too).
    */
-  private async assertOrganizationCanContinue(user: {
-    id: string;
-    tenantId: string;
-    tenant: { type: string; slug: string };
-    userRoles: { role: { name: string } }[];
-  }): Promise<boolean> {
-    if (user.tenant.slug === COMMUNITY_TENANT_SLUG) return false;
+  private async assertOrganizationCanContinue(
+    db: Pick<Prisma.TransactionClient, 'user'>,
+    user: {
+      id: string;
+      tenantId: string;
+      tenant: { type: string };
+      userRoles: { role: { name: string } }[];
+    },
+  ): Promise<boolean> {
     const adminRole = ORG_ADMIN_ROLE_BY_TENANT_TYPE[user.tenant.type];
-    const others = await this.prisma.user.findMany({
+    const others = await db.user.findMany({
       where: { tenantId: user.tenantId, id: { not: user.id }, deletedAt: null, status: { not: 'INACTIVE' } },
-      select: { userRoles: { select: { role: { select: { name: true } } } } },
+      select: { status: true, userRoles: { select: { expiresAt: true, role: { select: { name: true } } } } },
     });
     const isAdmin = !!adminRole && user.userRoles.some((r) => r.role.name === adminRole);
-    const anotherAdmin = others.some((o) => o.userRoles.some((r) => r.role.name === adminRole));
+    // Someone who can act as administrator now: not locked, and the role has not expired.
+    const now = new Date();
+    const anotherAdmin = others.some(
+      (o) => o.status !== 'LOCKED' && o.userRoles.some((r) => r.role.name === adminRole && (!r.expiresAt || r.expiresAt > now)),
+    );
     if (isAdmin && others.length > 0 && !anotherAdmin) {
       throw new ConflictException({
         code: 'ORG_OWNER_MUST_TRANSFER',
@@ -178,45 +218,78 @@ export class AccountDeletionService {
     return others.length === 0;
   }
 
-  /** The user's uploads (avatars, post images, documents). Failures are counted, not fatal. */
-  private async removeOwnMedia(userId: string, now: Date): Promise<{ removed: number; failed: number }> {
+  /** Runs one clean-up step after the account is closed. Its failure is logged and reported, never thrown. */
+  private async afterClose<T>(userId: string, step: string, run: () => Promise<T>, onFailure: T): Promise<T> {
+    try {
+      return await run();
+    } catch (err) {
+      this.logger.error(`Account deletion for user ${userId}: ${step} not cleaned up: ${(err as Error).message}`);
+      return onFailure;
+    }
+  }
+
+  /** Deletes one stored file, or throws: "removed" is only counted when the file is gone. */
+  private async erase(o: { storageKey: string; driver: string; visibility: Visibility }) {
+    if (o.driver !== this.storage.driver) throw new Error(`stored with the inactive driver "${o.driver}"`);
+    await this.storage.deleteObject(o);
+  }
+
+  /**
+   * The user's uploads (avatars, post images). An image an organization still shows on its own
+   * listings, hotels, rooms, vehicles or groups belongs to the organization and stays. A file
+   * that could not be deleted is unregistered all the same; the orphan clean-up job retries it.
+   */
+  private async removeOwnMedia(
+    userId: string,
+    inOrganization: boolean,
+    now: Date,
+  ): Promise<{ removed: number; kept: number; failed: number }> {
     const objects = await this.prisma.mediaObject.findMany({
       where: { ownerUserId: userId, deletedAt: null },
-      select: { id: true, storageKey: true, driver: true, visibility: true },
+      select: { id: true, storageKey: true, driver: true, visibility: true, url: true },
     });
-    let removed = 0;
-    let failed = 0;
+    const out = { removed: 0, kept: 0, failed: 0 };
+    const unregister: string[] = [];
     for (const o of objects) {
       try {
-        if (o.visibility === 'public') await this.storage.removePublicMedia(o.storageKey);
-        else await this.storage.remove(o.storageKey, o.driver as StorageDriver);
-        removed++;
+        if (inOrganization && (await this.media.organizationReferencesTo(o.url)).length) {
+          out.kept++;
+          continue;
+        }
+        unregister.push(o.id);
+        await this.erase({ ...o, visibility: o.visibility as Visibility });
+        out.removed++;
       } catch (err) {
-        failed++;
+        out.failed++;
         this.logger.warn(`Account deletion: media ${o.id} not removed: ${(err as Error).message}`);
       }
     }
-    if (objects.length) {
-      await this.prisma.mediaObject.updateMany({ where: { ownerUserId: userId, deletedAt: null }, data: { deletedAt: now } });
+    if (unregister.length) {
+      await this.prisma.mediaObject.updateMany({ where: { id: { in: unregister } }, data: { deletedAt: now } });
     }
-    return { removed, failed };
+    return out;
   }
 
   /** The organization's KYC files, when the departing user was its only member. */
-  private async removeOrganizationKyc(tenantId: string): Promise<{ removed: number }> {
+  private async removeOrganizationKyc(tenantId: string): Promise<{ removed: number; failed: number }> {
     const records = await this.prisma.tenantKyc.findMany({ where: { tenantId }, select: { id: true, documents: true } });
-    let removed = 0;
+    const out = { removed: 0, failed: 0 };
     for (const kyc of records) {
       const docs = Array.isArray(kyc.documents) ? (kyc.documents as Array<Record<string, unknown>>) : [];
       for (const d of docs) {
         const key = typeof d.storageKey === 'string' ? d.storageKey : undefined;
         // Only keys inside this organization's own folder (kyc/<tenantId>/<file>).
         if (!key || !key.startsWith(`kyc/${tenantId}/`) || key.includes('..')) continue;
-        await this.storage.remove(key, (typeof d.driver === 'string' ? d.driver : 'local') as StorageDriver);
-        removed++;
+        try {
+          await this.erase({ storageKey: key, driver: typeof d.driver === 'string' ? d.driver : 'local', visibility: 'private' });
+          out.removed++;
+        } catch (err) {
+          out.failed++;
+          this.logger.warn(`Account deletion: a KYC document of organization ${tenantId} was not removed: ${(err as Error).message}`);
+        }
       }
       if (docs.length) await this.prisma.tenantKyc.update({ where: { id: kyc.id }, data: { documents: [] } });
     }
-    return { removed };
+    return out;
   }
 }

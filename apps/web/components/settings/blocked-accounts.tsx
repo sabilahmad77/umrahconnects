@@ -16,7 +16,7 @@ export function BlockedAccountsSection() {
       <h2 id="blocked-accounts-title" className="text-lg font-semibold">
         Blocked accounts
       </h2>
-      <p className="mt-1 text-sm text-gray-600">People you block can’t message you, and you won’t see each other’s posts or comments.</p>
+      <p className="mt-1 text-sm text-gray-600">You won’t see posts or comments from people you block, and neither of you can message the other.</p>
       <div className="mt-4">
         {blocks.error ? (
           <QueryFailure error={blocks.error} onRetry={() => blocks.refetch()} />
@@ -26,19 +26,22 @@ export function BlockedAccountsSection() {
           <p className="text-sm text-gray-600">You haven’t blocked anyone.</p>
         ) : (
           <ul className="divide-y divide-gray-100">
-            {blocks.data.map((b) => (
-              <li key={b.userId} className="flex items-center justify-between gap-3 py-3">
-                <span className="flex min-w-0 items-center gap-3">
-                  <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-600">
-                    {initialsOf(b.displayName)}
+            {blocks.data.map((b) => {
+              const name = b.displayName ?? 'Community member';
+              return (
+                <li key={b.userId} className="flex items-center justify-between gap-3 py-3">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-600">
+                      {initialsOf(name)}
+                    </span>
+                    <span className="truncate text-sm font-medium text-gray-900">{name}</span>
                   </span>
-                  <span className="truncate text-sm font-medium text-gray-900">{b.displayName}</span>
-                </span>
-                <Button variant="secondary" disabled={safety.unblocking} onClick={() => safety.unblock(b.userId, b.displayName)}>
-                  Unblock<span className="sr-only"> {b.displayName}</span>
-                </Button>
-              </li>
-            ))}
+                  <Button variant="secondary" disabled={safety.unblocking} onClick={() => safety.unblock(b.userId, name)}>
+                    Unblock<span className="sr-only"> {name}</span>
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

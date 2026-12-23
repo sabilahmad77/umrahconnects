@@ -97,6 +97,12 @@ apiClient.interceptors.response.use(
   },
 );
 
+/** `GET /auth/me` for a session that is not (yet) the one this device uses. */
+export async function readProfileOf(accessToken: string): Promise<unknown> {
+  const res = await authClient.get('/auth/me', { headers: { Authorization: `Bearer ${accessToken}` } });
+  return res.data?.data;
+}
+
 /**
  * `POST /auth/logout` with the refresh token this device holds. Best effort:
  * local sign-out happens regardless.

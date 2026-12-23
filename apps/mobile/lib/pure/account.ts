@@ -18,15 +18,26 @@ export type DeletionOutcome =
   | { kind: 'deleted' }
   | { kind: 'transfer-ownership'; message: string }
   | { kind: 'wrong-password'; message: string }
+  /** The server holds a password this app did not know about (its profile was out of date). */
+  | { kind: 'password-required'; message: string }
   /** A Google-only account whose last sign-in is older than 10 minutes: sign in with Google again, then retry. */
   | { kind: 'reauth-required'; message: string }
   | { kind: 'not-allowed'; message: string }
   | { kind: 'rate-limited'; message: string }
+  /** No answer arrived: the server may or may not have deleted the account. */
+  | { kind: 'unconfirmed'; message: string }
   | { kind: 'failed' };
 
 export const OWNER_MUST_TRANSFER_MESSAGE =
-  'You own an organization on Umrah Connect. Transfer ownership to another member on the website first, then delete your account.';
+  'You are the only administrator of your organization. Make another member an administrator on the website first, then delete your account.';
 export const WRONG_PASSWORD_MESSAGE = 'That password is incorrect. Check it and try again.';
+export const PASSWORD_REQUIRED_MESSAGE = 'Enter your password to confirm.';
+export const DELETION_UNCONFIRMED_MESSAGE =
+  'We could not confirm whether your account was deleted. Check your connection and try again. If it was already deleted, you will be signed out.';
+export const WRONG_GOOGLE_ACCOUNT_MESSAGE =
+  'That Google account is not the one linked to this Umrah Connect account, so nothing was deleted. Try again with the Google account you use here.';
+export const GOOGLE_REAUTH_UNAVAILABLE_MESSAGE =
+  "Google sign-in isn't available in the app, so we can't confirm it's you here. Nothing was deleted. Use the website link below.";
 export const REAUTH_REQUIRED_MESSAGE = 'For your security, sign in with Google again, then delete your account.';
 export const DELETION_NOT_ALLOWED_MESSAGE =
   'This is a platform administrator account, so it cannot be deleted in the app. Contact Umrah Connect support.';
@@ -40,7 +51,9 @@ export const DELETION_RATE_LIMITED_MESSAGE = 'Too many attempts. Wait 15 minutes
 export function deletionOutcome(status: number | undefined, code?: string | null): DeletionOutcome {
   if (typeof status === 'number' && status >= 200 && status < 300) return { kind: 'deleted' };
   if (status === 409 && code === 'ORG_OWNER_MUST_TRANSFER') return { kind: 'transfer-ownership', message: OWNER_MUST_TRANSFER_MESSAGE };
-  if (status === 400 && (code === 'PASSWORD_INCORRECT' || code === 'PASSWORD_REQUIRED')) return { kind: 'wrong-password', message: WRONG_PASSWORD_MESSAGE };
+  if (status === undefined) return { kind: 'unconfirmed', message: DELETION_UNCONFIRMED_MESSAGE };
+  if (status === 400 && code === 'PASSWORD_REQUIRED') return { kind: 'password-required', message: PASSWORD_REQUIRED_MESSAGE };
+  if (status === 400 && code === 'PASSWORD_INCORRECT') return { kind: 'wrong-password', message: WRONG_PASSWORD_MESSAGE };
   if (status === 403 && code === 'REAUTH_REQUIRED') return { kind: 'reauth-required', message: REAUTH_REQUIRED_MESSAGE };
   if (status === 403 && code === 'ACCOUNT_DELETION_NOT_ALLOWED') return { kind: 'not-allowed', message: DELETION_NOT_ALLOWED_MESSAGE };
   if (status === 429) return { kind: 'rate-limited', message: DELETION_RATE_LIMITED_MESSAGE };

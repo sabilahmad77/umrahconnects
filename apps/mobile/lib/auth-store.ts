@@ -1,8 +1,8 @@
 import { create } from 'zustand';
-import { apiClient, describeApiError, revokeRefreshToken, setSessionExpiredHandler } from './api';
+import { apiClient, describeApiError, readProfileOf, revokeRefreshToken, setSessionExpiredHandler } from './api';
 import { dashboardFor, parseProfile, type DashboardType, type Profile } from './pure/access';
 import {
-  clearSession, loadCachedProfile, loadTokens, purgeLegacyStorage, saveCachedProfile, saveTokens, type Tokens,
+  clearSession, loadCachedProfile, loadTokens, purgeLegacyStorage, replaceTokens, saveCachedProfile, saveTokens, type Tokens,
 } from './session';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
@@ -17,6 +17,11 @@ type AuthState = {
   hydrate: () => Promise<void>;
   /** Stores new tokens, loads the server profile and signs in; throws (and stores nothing) if the profile cannot be read. */
   establish: (tokens: Tokens) => Promise<Profile>;
+  /**
+   * Takes a fresh sign-in as proof that the signed-in person is present. False when it belongs
+   * to another account: that session is ended and the current one is left as it was.
+   */
+  reauthenticate: (tokens: Tokens) => Promise<boolean>;
   refreshProfile: () => Promise<void>;
   signOut: (notice?: string | null) => Promise<void>;
   clearNotice: () => void;
@@ -79,6 +84,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       await clearSession();
       throw err;
     }
+  },
+
+  reauthenticate: async (tokens) => {
+    const currentId = get().profile?.id;
+    let sameAccount = false;
+    try {
+      const fresh = parseProfile(await readProfileOf(tokens.accessToken));
+      sameAccount = !!currentId && fresh?.id === currentId && get().profile?.id === currentId;
+    } finally {
+      if (!sameAccount) await revokeRefreshToken(tokens.refreshToken);
+    }
+    if (!sameAccount) return false;
+    const previous = await loadTokens();
+    await replaceTokens(tokens);
+    if (previous) void revokeRefreshToken(previous.refreshToken);
+    return true;
   },
 
   refreshProfile: async () => {

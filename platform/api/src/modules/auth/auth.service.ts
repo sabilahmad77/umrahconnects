@@ -12,7 +12,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { OtpCode, Prisma } from '@prisma/client';
-import { lockUserSessions } from './session-lock';
+import { lockUserSessions, OAUTH_PURPOSE, retireOAuthCodes } from './session-lock';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes, createHash, randomInt } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -63,8 +63,8 @@ const timingHash = () => (dummyHash ??= bcrypt.hashSync(randomBytes(16).toString
 export const PURPOSE = {
   RESET: 'password_reset',
   VERIFY_EMAIL: 'email_verify',
-  OAUTH_TICKET: 'oauth_ticket',
-  OAUTH_LINK: 'oauth_link_intent',
+  OAUTH_TICKET: OAUTH_PURPOSE.TICKET,
+  OAUTH_LINK: OAUTH_PURPOSE.LINK,
   OTP_LOGIN: 'login',
 } as const;
 
@@ -421,7 +421,9 @@ export class AuthService {
 
     const user = await this.loadUser({ id: stored.userId });
     if (!user || user.deletedAt) throw refused();
-    this.assertCanSignIn(user);
+    // The temporary lock stops password guessing. A session that already exists is not a guess,
+    // and refusing it here would let anyone who knows an email sign its owner out.
+    this.assertCanSignIn({ ...user, lockedUntil: null });
 
     // In one transaction, so a duplicate waits for the successor instead of finding the
     // family empty, and a sign-out either ends the successor too or happens first.
@@ -475,7 +477,24 @@ export class AuthService {
       await lockUserSessions(tx, userId);
       await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
       await tx.user.update({ where: { id: userId }, data: { sessionsRevokedAt: AuthService.revocationInstant() } });
+      await retireOAuthCodes(tx, userId);
     });
+  }
+
+  /**
+   * The sign-in identities of an account that do not prove its own email address. While an
+   * account's email is unverified, whoever registered it may have linked one of these; they
+   * go when the owner of the address takes the account over.
+   */
+  static unprovenIdentities(userId: string, email: string | null): Prisma.UserIdentityWhereInput {
+    return {
+      userId,
+      OR: [
+        { email: null },
+        { emailVerified: false },
+        { NOT: { email: { equals: email ?? '', mode: 'insensitive' } } },
+      ],
+    };
   }
 
   async profile(principal: Principal) {
@@ -657,13 +676,16 @@ export class AuthService {
 
   async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
     const { userId } = await this.redeemLink('RESET', PURPOSE.RESET, token);
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        passwordHash: await bcrypt.hash(newPassword, this.BCRYPT_ROUNDS),
-        failedLoginCount: 0,
-        lockedUntil: null,
-      },
+    const passwordHash = await bcrypt.hash(newPassword, this.BCRYPT_ROUNDS);
+    const user = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash, failedLoginCount: 0, lockedUntil: null },
+      });
+      if (!updated.emailVerifiedAt) {
+        await tx.userIdentity.deleteMany({ where: AuthService.unprovenIdentities(updated.id, updated.email) });
+      }
+      return updated;
     });
     await this.revokeAllSessions(userId);
     await this.audit.log({

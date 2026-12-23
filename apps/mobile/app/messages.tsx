@@ -12,7 +12,7 @@ import {
   useConversations, useDiscoverPeople, useMessages, useOpenConversation, useSendMessage,
 } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
-import { BLOCKED_MESSAGE, isBlockedError } from '@/lib/pure/moderation';
+import { BLOCKED_MESSAGE, conversationName, isBlockedError } from '@/lib/pure/moderation';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 
 const initial = (n?: string) => (n ?? 'C').trim().slice(0, 2).toUpperCase();
@@ -31,7 +31,7 @@ function MessagesScreen() {
 
   if (activeId) {
     const conv = items.find((c) => c.id === activeId);
-    return <Thread conversationId={activeId} title={conv?.name ?? 'Conversation'} onBack={() => setActiveId(null)} />;
+    return <Thread conversationId={activeId} title={conversationName(conv)} onBack={() => setActiveId(null)} />;
   }
 
   return (
@@ -47,11 +47,11 @@ function MessagesScreen() {
         keyExtractor={(c) => c.id}
         renderItem={({ item }) => (
           <Pressable style={s.row} onPress={() => setActiveId(item.id)}>
-            <View style={s.avatar}><Text style={s.avatarTxt}>{initial(item.name ?? item.title)}</Text></View>
+            <View style={s.avatar}><Text style={s.avatarTxt}>{initial(conversationName(item))}</Text></View>
             <View style={{ flex: 1 }}>
-              <Text style={s.name} numberOfLines={1}>{item.name ?? item.title ?? 'Conversation'}</Text>
+              <Text style={s.name} numberOfLines={1}>{conversationName(item)}</Text>
               <Text style={s.meta} numberOfLines={1}>
-                {item.lastMessage?.body ?? (item.lastMessageAt ? new Date(item.lastMessageAt).toLocaleString() : 'No messages yet')}
+                {item.latest?.body ?? (item.lastMessageAt ? new Date(item.lastMessageAt).toLocaleString() : 'No messages yet')}
               </Text>
             </View>
             {item.unreadCount > 0 && <View style={s.unread}><Text style={s.unreadTxt}>{item.unreadCount}</Text></View>}

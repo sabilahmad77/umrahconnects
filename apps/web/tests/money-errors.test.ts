@@ -26,6 +26,7 @@ import {
   refundProblem,
 } from '../lib/money-errors';
 import { useRefundPayment as useManualRefund } from '../hooks/use-finance';
+import { useRefundPayment as useGatewayRefund } from '../hooks/use-payments';
 
 const refused = (status: number, code?: string, message?: string) => ({ response: { status, data: { success: false, error: { ...(code ? { code } : {}), ...(message ? { message } : {}) } } } });
 const source = (file: string) => readFileSync(join(__dirname, '..', file), 'utf8');
@@ -52,6 +53,9 @@ describe('refund outcome (C18)', () => {
     expect(refundProblem(e)).toBe(REFUND_BALANCE_CHANGED_MESSAGE);
     expect(REFUND_BALANCE_CHANGED_MESSAGE).toMatch(/balance changed/i);
     expect(REFUND_BALANCE_CHANGED_MESSAGE).toMatch(/Reload/);
+    // After an unanswered attempt, that attempt can be what moved the balance: never invite a second refund.
+    expect(REFUND_BALANCE_CHANGED_MESSAGE).toMatch(/earlier attempt may already have gone through/);
+    expect(REFUND_BALANCE_CHANGED_MESSAGE).not.toMatch(/nothing was refunded|then try again/i);
     expect(refundNeedsReload(e)).toBe(true);
   });
 
@@ -81,6 +85,18 @@ describe('refund requests always carry both protections (C18)', () => {
     );
   });
 
+  it('a card refund sends both, and reports a replayed answer as a replay', async () => {
+    api.post.mockResolvedValue({ status: 201, headers: { 'idempotent-replay': 'true' }, data: { success: true, data: { id: 'p2' } } });
+    const mutation: any = useGatewayRefund();
+    const result = await mutation.mutationFn({ id: 'p2', amount: 10, reason: 'Duplicate charge', expectedRefundedCents: 500, idempotencyKey: 'key-2' });
+    expect(api.post).toHaveBeenCalledWith(
+      '/payments/p2/refund',
+      { amount: 10, reason: 'Duplicate charge' },
+      { params: { expectedRefundedCents: 500 }, headers: { 'Idempotency-Key': 'key-2' } },
+    );
+    expect(result.replayed).toBe(true);
+  });
+
   it('both refund hooks require them by type, and the gateway hook sends them the same way', () => {
     for (const file of ['hooks/use-finance.ts', 'hooks/use-payments.ts']) {
       const src = source(file);
@@ -96,9 +112,21 @@ describe('invoice create and edit conflicts (C18)', () => {
     expect(invoiceWriteProblem(refused(409, 'BOOKING_HAS_LIVE_INVOICE', 'raw'), 'x')).toBe(LIVE_INVOICE_MESSAGE);
   });
 
-  it('409 CONFLICT (or a bare 409) says the invoice changed elsewhere', () => {
+  it('a 409 without an explanation says the invoice changed elsewhere', () => {
     expect(invoiceWriteProblem(refused(409, 'CONFLICT'), 'x')).toBe(INVOICE_CONFLICT_MESSAGE);
     expect(invoiceWriteProblem(refused(409), 'x')).toBe(INVOICE_CONFLICT_MESSAGE);
+  });
+
+  it('CONFLICT is every other conflict too, so the reason the server gives is kept', () => {
+    // The API's own texts: booking-money.ts, finance.service.ts and http-exception.filter.ts.
+    for (const reason of [
+      'A payment on this booking is under dispute. Resolve the dispute before invoicing it.',
+      'This invoice changed meanwhile. Refresh and try again.',
+      'A record with these values already exists',
+    ]) {
+      expect(invoiceWriteProblem(refused(409, 'CONFLICT', reason), 'x')).toBe(reason);
+    }
+    expect(invoiceWriteProblem(refused(409, 'IDEMPOTENT_REQUEST_IN_PROGRESS', 'An identical request is still being processed. Try again in a moment.'), 'x')).toMatch(/still being processed/);
   });
 
   it('anything else keeps the server message or the fallback', () => {

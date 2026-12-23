@@ -27,6 +27,23 @@ export const GOOGLE_TERMS_REQUIRED = 'google_terms_required';
 export function googleNeedsTerms(error: string | null | undefined): boolean {
   return error === GOOGLE_TERMS_REQUIRED;
 }
+/** The person closed or cancelled Google's own screen: not an error to show. */
+export function googleWasCancelled(error: string | null | undefined): boolean {
+  return error === 'google_cancelled';
+}
+
+/** What to say for the API's other codes (GoogleErrorCode in auth/google.service.ts). */
+const GOOGLE_ERROR_MESSAGE: ReadonlyMap<string, string> = new Map(Object.entries({
+  google_unavailable: "Google sign-in isn't available right now. Use your email and password.",
+  google_state: 'This Google sign-in expired. Please try again.',
+  google_email_unverified: 'Google has not verified the email on that account. Verify it with Google, or use your email and password.',
+  google_account_ambiguous: 'More than one account uses this email. Sign in with your email and password.',
+  google_privileged_account: 'Platform accounts cannot sign in with Google. Use your email and password.',
+  google_account_disabled: 'This account is not active. Contact support.',
+}));
+export function googleErrorMessage(error: string | null | undefined): string {
+  return GOOGLE_ERROR_MESSAGE.get(error ?? '') ?? 'Google sign-in could not be completed. Please try again.';
+}
 export const GOOGLE_TERMS_MESSAGE = 'To create an account with Google, accept the Terms of Service and Privacy Policy, then continue with Google again.';
 
 /** "Continue with Google" works only when the server offers it and the terms box is ticked. */

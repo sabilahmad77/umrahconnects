@@ -122,6 +122,19 @@ describe('Google error codes', () => {
     expect(googleErrorMessage(null)).toBeNull();
   });
 
+  it('sends a person without an account to sign-up, where they agree to the terms', () => {
+    const message = googleErrorMessage('google_terms_required')!;
+    expect(message.tone).toBe('info');
+    expect(message.body).toMatch(/sign-up page/);
+    expect(message.body).toMatch(/Terms and Privacy Policy/);
+  });
+
+  it('says the terms were accepted only when asked to', () => {
+    expect(googleStartUrl(null, { acceptTerms: true })).toBe('/proxy-api/auth/google/start?acceptTerms=true');
+    expect(googleStartUrl('/settings', { acceptTerms: true })).toBe('/proxy-api/auth/google/start?returnTo=%2Fsettings&acceptTerms=true');
+    expect(googleStartUrl('/settings', { acceptTerms: false })).toBe('/proxy-api/auth/google/start?returnTo=%2Fsettings');
+  });
+
   it('starts Google sign-in with only a same-site return path', () => {
     expect(googleStartUrl('/marketplace?x=1')).toBe('/proxy-api/auth/google/start?returnTo=%2Fmarketplace%3Fx%3D1');
     expect(googleStartUrl('https://evil.test')).toBe('/proxy-api/auth/google/start');

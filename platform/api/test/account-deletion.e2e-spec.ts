@@ -3,6 +3,8 @@ import { api, createTestApp, TestContext, tokenFromMail } from './app';
 import { bearer, buildWorld, PASSWORD, World } from './fixtures';
 import { AuthService } from '../src/modules/auth/auth.service';
 import { deletedEmail } from '../src/modules/auth/account-deletion.service';
+import { StorageService } from '../src/modules/storage/storage.service';
+import { ORG_ADMIN_ROLE_BY_TENANT_TYPE } from '../src/modules/rbac/catalog';
 import { PaymentsService } from '../src/modules/payments/payments.service';
 import { currentDbContext } from '../src/prisma/db-context';
 
@@ -172,6 +174,19 @@ describe('account deletion', () => {
     expect(after.inquiry).toEqual({ ...before.inquiry, fromName: 'Deleted user', fromEmail: null, fromPhone: null });
   });
 
+  it('removes the blocks the person made and keeps the blocks others placed on them', async () => {
+    const t = await traveler();
+    await ctx.prisma.userBlock.createMany({
+      data: [
+        { blockerUserId: t.id, blockedUserId: w.travelerB.id },
+        { blockerUserId: w.travelerB.id, blockedUserId: t.id },
+      ],
+    });
+    expect((await del(t.accessToken, { password: 'Delete-Me-2026' })).status).toBe(204);
+    expect(await ctx.prisma.userBlock.count({ where: { blockerUserId: t.id } })).toBe(0);
+    expect(await ctx.prisma.userBlock.count({ where: { blockerUserId: w.travelerB.id, blockedUserId: t.id } })).toBe(1);
+  });
+
   it('a Google-only account deletes within 10 minutes of signing in, not later', async () => {
     const email = `google.only.${uniq()}@gmail.test`;
     const created = await ctx.prisma.user.create({
@@ -200,6 +215,158 @@ describe('account deletion', () => {
     expect(admin.deletedAt).toBeNull();
     expect(admin.email).toBe(w.opA.email);
     expect((await ctx.http().get(api('/auth/me')).set(bearer(w.opA))).status).toBe(200);
+  });
+
+  /** A fresh organization with `admins` administrators, and an access token for each. */
+  async function organization(admins: number) {
+    const tag = uniq();
+    const org = await ctx.prisma.tenant.create({
+      data: { slug: `leaving-${tag}`, name: `Leaving ${tag}`, type: 'OPERATOR', status: 'ACTIVE', email: `org.${tag}@people.test`, country: 'SA' },
+    });
+    const role = await ctx.prisma.role.findFirstOrThrow({ where: { name: ORG_ADMIN_ROLE_BY_TENANT_TYPE.OPERATOR, tenantId: null } });
+    const auth = ctx.app.get(AuthService);
+    const people = [];
+    for (let i = 0; i < admins; i++) {
+      const { id } = await ctx.prisma.user.create({
+        data: {
+          tenantId: org.id, email: `admin${i}.${tag}@people.test`, firstName: 'Org', lastName: `Admin${i}`, status: 'ACTIVE',
+          emailVerifiedAt: new Date(), lastLoginAt: new Date(), userRoles: { create: { roleId: role.id } },
+        },
+      });
+      const user = await ctx.prisma.user.findUniqueOrThrow({ where: { id }, include: { userRoles: { include: { role: true } }, tenant: true } });
+      people.push({ id, token: (await auth.generateTokens(user)).accessToken });
+    }
+    return { org, people };
+  }
+  const media = (ownerUserId: string, tenantId: string) => {
+    const name = `${Date.now()}-${Array.from({ length: 24 }, () => Math.floor(Math.random() * 16).toString(16)).join('')}.png`;
+    return ctx.prisma.mediaObject.create({
+      data: {
+        ownerUserId, tenantId, storageKey: `media/${name}`, url: `/uploads/${name}`, driver: ctx.app.get(StorageService).driver,
+        mimeType: 'image/png', sizeBytes: 1, checksum: 'x',
+      },
+    });
+  };
+
+  it('two administrators leaving at the same moment: one goes, the other must stay while members remain', async () => {
+    const { org, people } = await organization(2);
+    await ctx.prisma.user.create({ data: { tenantId: org.id, email: `staff.${uniq()}@people.test`, firstName: 'S', lastName: 'T', status: 'ACTIVE' } });
+    const statuses = (await Promise.all(people.map((p) => del(p.token)))).map((r) => r.status).sort();
+    expect(statuses).toEqual([204, 409]);
+  });
+
+  describe('the only member of an organization', () => {
+    async function shop() {
+      const { org, people } = await organization(1);
+      const vendor = await ctx.prisma.vendor.create({
+        data: { tenantId: org.id, type: 'OPERATOR', status: 'VERIFIED', name: org.name, email: org.email, country: 'SA' },
+      });
+      const listing = await ctx.prisma.listing.create({
+        data: { vendorId: vendor.id, type: 'other', name: 'Guided visit', priceCents: BigInt(5_000), attributes: {}, imageUrls: [] },
+      });
+      return { org, owner: people[0], listing };
+    }
+    type Shop = Awaited<ReturnType<typeof shop>>;
+    const invoiceRef = () => `INV-${uniq()}`;
+
+    it.each<[string, (s: Shop) => Promise<unknown>, (s: Shop) => Promise<unknown>]>([
+      [
+        'bookings (1)',
+        ({ org }) => ctx.prisma.booking.create({ data: { tenantId: org.id, bookingRef: `UC-${uniq()}`, status: 'CONFIRMED', totalAmountCents: BigInt(1) } }),
+        ({ org }) => ctx.prisma.booking.updateMany({ where: { tenantId: org.id }, data: { status: 'CANCELLED' } }),
+      ],
+      [
+        'marketplace bookings (1)',
+        ({ listing }) => ctx.prisma.listingBooking.create({ data: { listingId: listing.id, customerName: 'Waiting', status: 'PENDING' } }),
+        ({ listing }) => ctx.prisma.listingBooking.updateMany({ where: { listingId: listing.id }, data: { status: 'COMPLETED' } }),
+      ],
+      [
+        'unpaid customer invoices (1)',
+        ({ org }) => ctx.prisma.invoice.create({ data: { tenantId: org.id, invoiceRef: invoiceRef(), status: 'SENT', issuedToName: 'C', subtotalCents: BigInt(1), totalCents: BigInt(1) } }),
+        ({ org }) => ctx.prisma.invoice.updateMany({ where: { tenantId: org.id }, data: { status: 'VOID' } }),
+      ],
+      [
+        'payments in progress, on hold or in dispute (1)',
+        ({ org }) => ctx.prisma.payment.create({ data: { tenantId: org.id, amountCents: BigInt(1), currency: 'SAR', gateway: 'stripe', idempotencyKey: uniq(), status: 'DISPUTED', gatewayStatus: 'DISPUTE_OPEN' } }),
+        ({ org }) => ctx.prisma.payment.updateMany({ where: { tenantId: org.id }, data: { gatewayStatus: 'DISPUTE_LOST' } }),
+      ],
+      [
+        // A refund that was sent and never answered.
+        'payments in progress, on hold or in dispute (1)',
+        async ({ org }) => {
+          const p = await ctx.prisma.payment.create({ data: { tenantId: org.id, amountCents: BigInt(2), currency: 'SAR', gateway: 'stripe', idempotencyKey: uniq(), status: 'COMPLETED' } });
+          return ctx.prisma.paymentTransaction.create({ data: { tenantId: org.id, paymentId: p.id, provider: 'stripe', type: 'REFUND_ATTEMPT', amountCents: BigInt(1), status: 'PENDING' } });
+        },
+        ({ org }) => ctx.prisma.paymentTransaction.updateMany({ where: { tenantId: org.id, type: 'REFUND_ATTEMPT' }, data: { status: 'FAILED' } }),
+      ],
+    ])('cannot leave with open %s; can once it is closed', async (named, open, close) => {
+      const s = await shop();
+      await open(s);
+      const refused = await del(s.owner.token);
+      expect([refused.status, refused.body.error.code]).toEqual([409, 'ORG_HAS_OPEN_WORK']);
+      expect(refused.body.error.message).toContain(named);
+      expect((await ctx.prisma.user.findUniqueOrThrow({ where: { id: s.owner.id } })).deletedAt).toBeNull();
+      expect((await ctx.prisma.listing.findUniqueOrThrow({ where: { id: s.listing.id } })).status).toBe('PUBLISHED');
+      await close(s);
+      expect((await del(s.owner.token)).status).toBe(204);
+    });
+
+    it('leaves nothing on sale: listings are archived and offers that could become a booking are withdrawn', async () => {
+      const { org, owner, listing } = await shop();
+      const request = (status: 'OPEN' | 'FULFILLED', requirements: object = {}) =>
+        ctx.prisma.marketplaceRequest.create({
+          data: { tenantId: w.travelerB.tenantId, travelerId: w.travelerB.id, serviceType: 'OTHER', title: 'Need a guide', status, requirements },
+        });
+      const offer = async (req: { id: string }, status: 'PENDING' | 'ACCEPTED') => {
+        const o = await ctx.prisma.requestOffer.create({ data: { requestId: req.id, providerId: owner.id, title: 'Offer', priceCents: BigInt(1), status } });
+        if (status === 'ACCEPTED') await ctx.prisma.marketplaceRequest.update({ where: { id: req.id }, data: { acceptedOfferId: o.id } });
+        return o;
+      };
+      const accepted = await request('FULFILLED');
+      const converted = await request('FULFILLED', { _conversion: { kind: 'LISTING_BOOKING' } });
+      const offers = [await offer(await request('OPEN'), 'PENDING'), await offer(accepted, 'ACCEPTED'), await offer(converted, 'ACCEPTED')];
+
+      expect((await del(owner.token)).status).toBe(204);
+      expect(await ctx.prisma.listing.findUniqueOrThrow({ where: { id: listing.id } })).toMatchObject({ status: 'ARCHIVED', isActive: false });
+      expect((await ctx.http().post(api(`/marketplace/listings/${listing.id}/bookings`)).set(bearer(w.travelerB)).send({ partySize: 1 })).status).toBe(404);
+      const after = await Promise.all(offers.map((o) => ctx.prisma.requestOffer.findUniqueOrThrow({ where: { id: o.id } })));
+      expect(after.map((o) => o.status)).toEqual(['WITHDRAWN', 'WITHDRAWN', 'ACCEPTED']);
+      expect(await ctx.prisma.marketplaceRequest.findUniqueOrThrow({ where: { id: accepted.id } })).toMatchObject({ status: 'OPEN', acceptedOfferId: null });
+      const row = await ctx.prisma.auditLog.findFirstOrThrow({ where: { resourceId: owner.id, action: 'SOFT_DELETE' } });
+      expect(row.metadata).toMatchObject({ listingsTakenDown: 1, offersWithdrawn: 2 });
+      expect(row.tenantId).toBe(org.id);
+    });
+
+    it('a member who is not alone may leave while the organization has open bookings', async () => {
+      const { org, people } = await organization(2);
+      await ctx.prisma.booking.create({ data: { tenantId: org.id, bookingRef: `UC-${uniq()}`, status: 'CONFIRMED', totalAmountCents: BigInt(1) } });
+      expect((await del(people[0].token)).status).toBe(204);
+    });
+  });
+
+  it('images the organization still shows stay; the person\'s own images go', async () => {
+    const { org, people } = await organization(2);
+    const [leaving] = people;
+    const shown = await media(leaving.id, org.id);
+    const own = await media(leaving.id, org.id);
+    await ctx.prisma.tripGroup.create({ data: { tenantId: org.id, name: 'Kept cover', capacity: 10, coverUrl: shown.url } });
+    expect((await del(leaving.token)).status).toBe(204);
+    expect((await ctx.prisma.mediaObject.findUniqueOrThrow({ where: { id: shown.id } })).deletedAt).toBeNull();
+    expect((await ctx.prisma.mediaObject.findUniqueOrThrow({ where: { id: own.id } })).deletedAt).toBeInstanceOf(Date);
+  });
+
+  it('a storage failure is counted, and the payment provider clean-up and the audit row still happen', async () => {
+    const t = await traveler();
+    await media(t.id, w.travelerA.tenantId);
+    const broken = vi.spyOn(ctx.app.get(StorageService), 'deleteObject').mockRejectedValue(new Error('storage is down'));
+    try {
+      expect((await del(t.accessToken, { password: 'Delete-Me-2026' })).status).toBe(204);
+    } finally {
+      broken.mockRestore();
+    }
+    expect(redact).toHaveBeenCalledTimes(1);
+    const row = await ctx.prisma.auditLog.findFirstOrThrow({ where: { resourceId: t.id, action: 'SOFT_DELETE' } });
+    expect(row.metadata).toMatchObject({ mediaRemoved: 0, mediaFailed: 1 });
   });
 
   it('platform accounts cannot delete themselves here', async () => {

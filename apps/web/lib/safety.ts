@@ -9,7 +9,7 @@ import { apiErrorMessage } from '@/lib/api-error';
  *          same thing again is idempotent: the open report comes back, also 2xx.
  *   POST   /social/blocks { userId }      → { userId, displayName, avatarUrl, blockedAt }
  *   DELETE /social/blocks/:userId         → { userId, blocked: false }
- *   GET    /social/blocks                 → [{ userId, displayName, avatarUrl, blockedAt }]
+ *   GET    /social/blocks                 → [{ userId, displayName, avatarUrl, blockedAt }], or the same inside { items, total }
  *   A direct message to someone who blocked the sender is refused with 403 BLOCKED.
  */
 export const REPORTS_PATH = '/social/reports';
@@ -31,7 +31,8 @@ export const TARGET_NOUN: Record<ReportTargetType, string> = { post: 'post', com
 
 export interface BlockedAccount {
   userId: string;
-  displayName: string;
+  /** Null when the person no longer has a community profile. */
+  displayName: string | null;
   avatarUrl?: string | null;
   blockedAt: string;
 }
@@ -58,7 +59,11 @@ export async function sendReport(input: ReportInput): Promise<void> {
   await apiClient.post(REPORTS_PATH, built.body);
 }
 
-export const listBlocks = async () => (await apiClient.get(BLOCKS_PATH)).data?.data as BlockedAccount[];
+/** Reads the list both as a plain array and as `{ items, total }`: the API has returned each, and a mismatch would look like an empty list. */
+export async function listBlocks(): Promise<BlockedAccount[]> {
+  const data = (await apiClient.get(BLOCKS_PATH)).data?.data;
+  return (Array.isArray(data) ? data : data?.items) ?? [];
+}
 export const blockUser = async (userId: string) => (await apiClient.post(BLOCKS_PATH, { userId })).data?.data as BlockedAccount;
 export const unblockUser = async (userId: string) => (await apiClient.delete(`${BLOCKS_PATH}/${encodeURIComponent(userId)}`)).data?.data as { userId: string; blocked: false };
 

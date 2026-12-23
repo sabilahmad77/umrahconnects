@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard, Users, BookOpen, Hotel, FileCheck2, Bus, DollarSign, Users2, Store, Rss, BarChart3,
   Settings, ChevronLeft, ChevronRight, Globe, LogOut, Map, Shield, ClipboardList, FolderOpen, Inbox,
-  Building2, Zap, User, Package, BadgeCheck, MessageSquare, Clock, Bell, type LucideIcon,
+  Building2, Zap, User, Package, BadgeCheck, MessageSquare, Clock, Bell, Flag, type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/system';
 import { cn } from '@/lib/utils';
@@ -23,7 +23,7 @@ import {
 
 /** Icon of each menu entry. Which entries appear is decided in lib/workspace-access.ts. */
 const ICONS: Record<NavKey, LucideIcon> = {
-  overview: LayoutDashboard, tenants: Globe, users: Users, listings: Store, kyc: Shield, inquiries: Inbox,
+  overview: LayoutDashboard, tenants: Globe, users: Users, listings: Store, kyc: Shield, contentReports: Flag, inquiries: Inbox,
   roles: ClipboardList, logs: BarChart3, support: FileCheck2, platformSettings: Shield,
   dashboard: LayoutDashboard, pilgrims: Users, bookings: BookOpen, packages: Package, groups: Users2,
   hotels: Hotel, transport: Bus, visa: FileCheck2, finance: DollarSign, reports: BarChart3,

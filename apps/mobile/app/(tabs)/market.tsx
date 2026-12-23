@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
 } from 'react-native';
@@ -65,6 +65,13 @@ function MarketScreen() {
     return localFilter ? mapped.filter((s) => s.cat === cat) : mapped;
   }, [items, cat, localFilter]);
 
+  // "Packages" is filtered here, so a page can hold none: keep loading until one shows or the list ends.
+  const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = listings;
+  const seeking = localFilter && services.length === 0 && !!hasNextPage && !isFetchNextPageError;
+  useEffect(() => {
+    if (seeking && !isFetching) void fetchNextPage();
+  }, [seeking, isFetching, fetchNextPage]);
+
   // Only the id travels in the route; the detail screen reads the listing (and its price) from the server.
   const openService = (svc: any) => {
     router.push({ pathname: '/listing/[id]', params: { id: svc.id } } as any);
@@ -94,7 +101,7 @@ function MarketScreen() {
               <CategoryTile label="Visa"      tone="navy"    active={cat === 'visa'}      onPress={() => setCat(cat === 'visa' ? 'all' : 'visa')}           icon={catIcon('visa', colors.navy, 26)} />
               <CategoryTile label="Packages"  tone="gold"    active={cat === 'packages'}  onPress={() => setCat(cat === 'packages' ? 'all' : 'packages')}   icon={catIcon('packages', colors.gold600, 26)} />
             </View>
-            <SectionHeader title={cat === 'all' ? 'Featured Services' : cat[0].toUpperCase() + cat.slice(1)} action={`${localFilter || typeof listings.total !== 'number' ? services.length : listings.total}`} />
+            <SectionHeader title={cat === 'all' ? 'Featured Services' : cat[0].toUpperCase() + cat.slice(1)} action={localFilter || typeof listings.total !== 'number' ? `${services.length}${hasNextPage ? '+' : ''}` : `${listings.total}`} />
           </View>
         }
         renderItem={({ item }) => (
@@ -127,7 +134,7 @@ function MarketScreen() {
         }
         ListEmptyComponent={
           <View style={{ paddingHorizontal: spacing.lg }}>
-            <ListState query={listings} empty={{ icon: <ShoppingBag color={colors.gray300} size={40} />, title: q || cat !== 'all' ? 'No matching services' : 'No services listed yet' }} />
+            <ListState query={seeking ? { ...listings, isLoading: true } : listings} empty={{ icon: <ShoppingBag color={colors.gray300} size={40} />, title: q || cat !== 'all' ? 'No matching services' : 'No services listed yet' }} />
           </View>
         }
       />

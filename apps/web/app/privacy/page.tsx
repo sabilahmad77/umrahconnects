@@ -63,7 +63,7 @@ const SECTIONS: Section[] = [
   {
     h: '7. Deleting your account',
     p: [
-      'You can delete your account yourself: sign in, open Settings, choose “Delete account”, and confirm with your password. Deleting signs you out on every device. If you own an organization, transfer ownership to another member first.',
+      'You can delete your account yourself: sign in, open Settings, choose “Delete account”, and confirm with your password, or with a recent Google sign-in if your account has no password. Deleting signs you out on every device. If you are the only administrator of an organization with other members, make another member an administrator first. If you are its only member, close its open bookings and payments first; its listings are then taken down with your account.',
     ],
     after: (
       <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">

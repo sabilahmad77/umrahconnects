@@ -22,17 +22,23 @@ export default function AccountDeletionPage() {
         <ol className="mt-2 list-decimal space-y-1.5 ps-5 text-[14.5px] text-gray-600 leading-relaxed">
           <li><Link href="/login" className="font-medium text-brand-600 underline">Sign in</Link> with the account you want to delete.</li>
           <li>Open <Link href="/settings" className="font-medium text-brand-600 underline">Settings</Link> and go to “Delete account”.</li>
-          <li>Choose “Delete account”, enter your password and confirm.</li>
+          <li>Choose “Delete account” and confirm. If your account has a password, you enter it to confirm.</li>
         </ol>
         <p className="text-[14.5px] text-gray-600 mt-3 leading-relaxed">
           Your account is deleted and you are signed out on every device. This cannot be undone.
-          If your account signs in only with Google, set a password in Settings first; you confirm deletion with it.
+          If your account signs in only with Google and your last sign-in was more than 10 minutes ago, you are asked to sign
+          in with Google again first.
         </p>
 
-        <h2 className="font-heading font-bold text-lg text-gray-900 mt-8">If you own an organization</h2>
+        <h2 className="font-heading font-bold text-lg text-gray-900 mt-8">If you manage an organization</h2>
         <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
-          An organization cannot be left without an owner. Make another member the owner of the organization first, then
-          delete your account.
+          An organization with other members cannot be left without an administrator. If you are its only administrator, make
+          another member an administrator first, or <Link href="/contact" className="font-medium text-brand-600 underline">contact us</Link> if
+          you cannot, then delete your account.
+        </p>
+        <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
+          If you are its only member, complete, cancel or refund its open bookings, invoices and payments first. When your
+          account is then deleted, the organization’s listings are taken down.
         </p>
 
         <h2 className="font-heading font-bold text-lg text-gray-900 mt-8">What is deleted and what is kept</h2>

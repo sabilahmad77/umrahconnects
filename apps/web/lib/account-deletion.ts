@@ -1,5 +1,5 @@
 import { apiClient } from '@/lib/api';
-import { apiErrorMessage } from '@/lib/api-error';
+import { apiErrorMessage, writeOutcomeUnknown } from '@/lib/api-error';
 
 /**
  * Self-service account deletion (C14, Google Play account deletion requirement).
@@ -10,7 +10,11 @@ import { apiErrorMessage } from '@/lib/api-error';
  *   403 REAUTH_REQUIRED — a Google-only account whose last sign-in is older than 10 minutes.
  *   403 ACCOUNT_DELETION_NOT_ALLOWED — a platform (Super Admin) account.
  *   409 ORG_OWNER_MUST_TRANSFER — the only administrator of an organization with other active members.
+ *   409 ORG_HAS_OPEN_WORK — the only member of an organization with open bookings or payments; the
+ *         message names them, so it is shown as it is.
  *   429 — more than 5 attempts in 15 minutes.
+ *   No answer or a 5xx — unknown: the account is closed first and its files are removed after, so
+ *         a slow or failed clean-up can follow a deletion that did happen.
  * A Google-only account has no password: it sends `{}` (password is optional in the DTO).
  */
 export const DELETE_ACCOUNT_PATH = '/auth/me';
@@ -29,12 +33,12 @@ export async function deleteAccount(password?: string): Promise<void> {
 }
 
 export type DeletionProblem = {
-  kind: 'transfer' | 'password' | 'reauth' | 'not-allowed' | 'rate-limited' | 'other';
+  kind: 'transfer' | 'password' | 'reauth' | 'not-allowed' | 'rate-limited' | 'unknown' | 'other';
   title: string;
   body: string;
 };
 
-/** What to tell the person when deletion was refused. Nothing was deleted in any of these cases. */
+/** What to tell the person when deletion did not succeed. Only `unknown` may have deleted the account. */
 export function deletionProblem(error: unknown): DeletionProblem {
   const status = (error as any)?.response?.status as number | undefined;
   switch (apiErrorCode(error)) {
@@ -42,7 +46,7 @@ export function deletionProblem(error: unknown): DeletionProblem {
       return {
         kind: 'transfer',
         title: 'Transfer your organization first',
-        body: 'You are the only administrator of an organization that has other members, so your account cannot be deleted yet. Make another member the owner of the organization, then delete your account. Nothing was deleted.',
+        body: 'You are the only administrator of an organization that has other members, so your account cannot be deleted yet. Make another member an administrator first, or contact support if you cannot, then delete your account. Nothing was deleted.',
       };
     case 'PASSWORD_REQUIRED':
     case 'PASSWORD_INCORRECT':
@@ -58,6 +62,13 @@ export function deletionProblem(error: unknown): DeletionProblem {
   }
   if (status === 429) {
     return { kind: 'rate-limited', title: 'Too many attempts', body: 'Wait 15 minutes, then try again. Nothing was deleted.' };
+  }
+  if (writeOutcomeUnknown(error)) {
+    return {
+      kind: 'unknown',
+      title: 'We could not confirm the deletion',
+      body: 'No clear answer came back, so your account may or may not have been deleted. Try again. If you are signed out and can no longer sign in, it was deleted.',
+    };
   }
   return { kind: 'other', title: 'Account not deleted', body: apiErrorMessage(error, 'Your account could not be deleted. Try again.') };
 }

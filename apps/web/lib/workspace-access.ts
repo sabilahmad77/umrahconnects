@@ -82,6 +82,7 @@ export const ROUTE_RULES: Readonly<Record<string, RouteRule>> = {
   '/admin-users': { platform: true, all: ['platform:user:read'] },
   '/admin-kyc': { platform: true, all: ['platform:kyc:review'] },
   '/admin-listings': { platform: true, all: ['platform:marketplace:moderate'] },
+  '/admin-reports': { platform: true, all: ['platform:user:manage'] },
   '/admin-inquiries': { platform: true, all: ['platform:inquiry:manage'] },
   '/admin-logs': { platform: true, all: ['platform:audit:read'] },
   '/admin-roles': { platform: true, all: ['platform:role:manage'] },
@@ -193,7 +194,7 @@ export function canOpenRoute(user: AccessSubject | null | undefined, pathname: s
 // ─── Navigation ───────────────────────────────────────────────────────────────
 
 export type NavKey =
-  | 'overview' | 'tenants' | 'users' | 'listings' | 'kyc' | 'inquiries' | 'roles' | 'logs' | 'support' | 'platformSettings'
+  | 'overview' | 'tenants' | 'users' | 'listings' | 'contentReports' | 'kyc' | 'inquiries' | 'roles' | 'logs' | 'support' | 'platformSettings'
   | 'dashboard' | 'pilgrims' | 'bookings' | 'packages' | 'groups' | 'hotels' | 'transport' | 'visa' | 'finance' | 'reports'
   | 'hotelDashboard' | 'hotelBookings'
   | 'transportDashboard' | 'vehicles' | 'drivers' | 'routes' | 'assignments' | 'transportBookings'
@@ -272,6 +273,7 @@ const LAYOUTS: Record<DashboardType, NavSection[]> = {
       section: 'Governance',
       items: [
         item('kyc', 'KYC Verification', '/admin-kyc'),
+        item('contentReports', 'Content Reports', '/admin-reports'),
         item('inquiries', 'Website Inquiries', '/admin-inquiries'),
         item('roles', 'Roles & Permissions', '/admin-roles'),
         item('logs', 'System Logs', '/admin-logs'),

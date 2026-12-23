@@ -22,6 +22,7 @@ import {
   CreateReportDto,
   QueryReportsDto,
   ResolveReportDto,
+  RestoreReportDto,
   BlockUserDto,
 } from './dto/social.dto';
 
@@ -216,7 +217,14 @@ export class SocialController {
   @Patch('reports/:id')
   @RequirePermissions('platform:user:manage')
   async resolveReport(@CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ResolveReportDto) {
-    return { success: true, data: await this.service.resolveReport(user.sub, id, dto) };
+    return { success: true, data: await this.service.resolveReport(user, id, dto) };
+  }
+
+  /** Undoes a removal or suspension made through a report. The reason is kept in the audit log. */
+  @Post('reports/:id/restore')
+  @RequirePermissions('platform:user:manage')
+  async restoreReport(@CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RestoreReportDto) {
+    return { success: true, data: await this.service.restoreReport(user, id, dto.reason) };
   }
 
   // ─── Safety: blocks ────────────────────────────────────────────────────

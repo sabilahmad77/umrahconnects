@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { requireId } from '../../common/tenant-scope';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -69,6 +69,25 @@ export class ConnectionsService {
       select: { id: true },
     });
     if (!recipient) throw new NotFoundException('User not found');
+    const requester = await this.prisma.socialAccount.findFirst({
+      where: { userId: requesterUserId },
+      select: { isSuspended: true },
+    });
+    if (requester?.isSuspended) {
+      throw new ForbiddenException({ code: 'ACCOUNT_SUSPENDED', message: 'Your community account is suspended' });
+    }
+    // A request carries a free-text message and a notification, so a user block
+    // (POST /social/blocks) stops it in both directions, like a direct message.
+    const block = await this.prisma.userBlock.findFirst({
+      where: {
+        OR: [
+          { blockerUserId: requesterUserId, blockedUserId: recipientUserId },
+          { blockerUserId: recipientUserId, blockedUserId: requesterUserId },
+        ],
+      },
+      select: { createdAt: true },
+    });
+    if (block) throw new ConflictException('A connection request cannot be sent to this user');
     // Look for either-direction existing record
     const existing = await this.prisma.connection.findFirst({
       where: {
@@ -195,10 +214,11 @@ export class ConnectionsService {
     };
   }
 
-  /** Pending requests where current user is the recipient. */
+  /** Pending requests where current user is the recipient; requests from people they blocked are left out. */
   async listPending(userId: string) {
+    const blocked = await this.prisma.userBlock.findMany({ where: { blockerUserId: userId }, select: { blockedUserId: true } });
     const rows = await this.prisma.connection.findMany({
-      where: { recipientId: userId, status: 'PENDING' },
+      where: { recipientId: userId, status: 'PENDING', requesterId: { notIn: blocked.map((b) => b.blockedUserId) } },
       orderBy: { createdAt: 'desc' },
     });
     const users = await this.profiles(rows.map((r) => r.requesterId));

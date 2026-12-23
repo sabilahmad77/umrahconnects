@@ -42,21 +42,28 @@ describe('account deletion in Settings (C14)', () => {
     expect(html).toContain('href="/account/delete"');
   });
 
-  it('says an organization owner must transfer ownership first', () => {
-    expect(renderToStaticMarkup(<DeleteAccountSection hasPassword />)).toMatch(/If you own an\s+organization, make another member its owner first/);
+  it('says an only administrator must add another one first', () => {
+    expect(renderToStaticMarkup(<DeleteAccountSection hasPassword />)).toMatch(/only administrator of an organization with other members, make another member an administrator first/);
   });
 
-  it('a Google-only account is told to set a password instead of being offered a button that must fail', () => {
+  it('a Google-only account can delete, and is told about signing in with Google again', () => {
     const html = renderToStaticMarkup(<DeleteAccountSection hasPassword={false} />);
+    expect(html).toMatch(/<button[^>]*>Delete account<\/button>/);
+    expect(html).toMatch(/more than 10 minutes ago/);
+    expect(renderToStaticMarkup(<DeleteAccountSection hasPassword />)).not.toMatch(/more than 10 minutes ago/);
+  });
+
+  it('a platform administrator is told why, with no button that must fail', () => {
+    const html = renderToStaticMarkup(<DeleteAccountSection hasPassword isPlatform />);
     expect(html).not.toMatch(/<button[^>]*>Delete account<\/button>/);
-    expect(html).toContain('Set a password above first');
+    expect(html).toContain('can’t be deleted from Settings');
   });
 
   it('a 204 ends this browser’s session with the account-deleted notice, and only a success does', () => {
     const source = read('components/settings/delete-account.tsx');
-    expect(source).toMatch(/await deleteAccount\(password\);\s*endLocalSession\('account-deleted'\);/);
+    expect(source).toMatch(/await deleteAccount\(hasPassword \? password : undefined\);\s*endLocalSession\('account-deleted'\);/);
     expect(source).toMatch(/catch \(e\) \{\s*setProblem\(deletionProblem\(e\)\);/);
-    expect(source).toMatch(/if \(inFlight\.current \|\| !password\) return;/);
+    expect(source).toMatch(/if \(inFlight\.current \|\| \(hasPassword && !password\)\) return;/);
   });
 });
 
@@ -67,7 +74,11 @@ describe('public account deletion page (C14, Play web link)', () => {
     expect(html).toContain('VentraM Tech');
     expect(html).toContain('href="/settings"');
     expect(html).toContain('href="/privacy"');
-    expect(html).toMatch(/Make another member the owner/);
+    expect(html).toMatch(/another member an administrator first/);
+    expect(html).toContain('href="/contact"');
+    // Google-only accounts confirm with a recent Google sign-in; they need no password.
+    expect(html).toMatch(/sign\s+in with Google again/);
+    expect(html).not.toMatch(/set a password/i);
   });
 
   it('is a public path, and the footer links to it', () => {
@@ -105,6 +116,10 @@ describe('signup requires agreeing to the terms (C14)', () => {
     expect(signup).toMatch(/getElementById\('signup-terms'\)\?\.focus\(\)/);
     expect(signup).toMatch(/<Checkbox id="signup-terms"[\s\S]*?aria-invalid=\{!!fieldErr\('terms'\)\}/);
     expect(signup).toMatch(/<label htmlFor="signup-terms"/);
+  });
+  it('Google sign-up starts only after the box is ticked, and otherwise leads to it', () => {
+    expect(signup).toMatch(/<GoogleButton href=\{acceptTerms \? googleStartUrl\(null, \{ acceptTerms: true \}\) : undefined\} onClick=\{askForTerms\}/);
+    expect(signup).toMatch(/const askForTerms = \(\) => \{\s*touch\('terms'\);\s*document\.getElementById\('signup-terms'\)\?\.focus\(\);/);
   });
 });
 

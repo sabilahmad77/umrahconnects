@@ -259,6 +259,24 @@ export async function moveBookingMoneyOntoInvoice(
   return paid < BigInt(0) ? BigInt(0) : paid;
 }
 
+/**
+ * The booking whose paid amount money on this invoice moves, or null. Only a customer invoice
+ * in the booking's own currency does: paying a supplier's invoice is money going out, and
+ * cents of another currency cannot be added to the booking's total. A payment opened on any
+ * other invoice carries no `bookingId`, so nothing that later happens to it touches the booking.
+ */
+export async function bookingCreditedByInvoice(
+  db: Pick<Prisma.TransactionClient, 'booking'>,
+  inv: { tenantId: string; bookingId: string | null; type: string; currency: string },
+): Promise<string | null> {
+  if (!inv.bookingId || inv.type !== 'CUSTOMER') return null;
+  const booking = await db.booking.findFirst({
+    where: { id: inv.bookingId, tenantId: inv.tenantId },
+    select: { currency: true },
+  });
+  return booking?.currency.toUpperCase() === inv.currency.toUpperCase() ? inv.bookingId : null;
+}
+
 type BookingMoneyClient = Pick<Prisma.TransactionClient, 'booking'>;
 
 /**

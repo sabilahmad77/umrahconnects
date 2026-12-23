@@ -15,10 +15,12 @@ import { currentDbContext, SystemScoped } from '../../prisma/db-context';
 import { AuditService } from '../audit/audit.service';
 import {
   adjustBookingPaid,
+  bookingCreditedByInvoice,
   inPaymentLocks,
   liveCustomerInvoiceWhere,
   lockBookingMoney,
 } from '../bookings/booking-money';
+import { IDEMPOTENCY_RETENTION_MS } from '../../common/idempotency/idempotency.interceptor';
 import { requireId } from '../../common/tenant-scope';
 import {
   CancelResult,
@@ -101,6 +103,16 @@ export function isCapturedAfterCancel(p: {
   return (
     p.status === PaymentStatus.DISPUTED && p.gatewayStatus === CAPTURED_AFTER_CANCEL && !!p.paidAt
   );
+}
+
+/**
+ * Whether this captured payment is part of the paid total of what it pays for. An open dispute
+ * still counts; a lost one was taken off when it closed; an uncounted hold never went on, and
+ * keeps its marker after it is refunded.
+ */
+function countsTowardsTarget(p: Pick<Payment, 'status' | 'gatewayStatus' | 'paidAt'>): boolean {
+  if (UNCOUNTED_HOLDS.includes(p.gatewayStatus ?? '')) return false;
+  return p.status !== PaymentStatus.DISPUTED || (p.gatewayStatus === 'DISPUTE_OPEN' && !!p.paidAt);
 }
 
 /** Raised inside a serialised section when a provider refuses to cancel an open attempt. */
@@ -352,18 +364,21 @@ export class PaymentsService {
       if (lb && CLOSED_BOOKING.includes(lb.status))
         return `the booking was ${lb.status.toLowerCase()}`;
     }
+    let bookingId = p.bookingId;
     if (p.invoiceId) {
       const inv = await db.invoice.findUnique({
         where: { id: p.invoiceId },
-        select: { status: true },
+        select: { status: true, bookingId: true },
       });
+      // A payment that does not count towards the invoice's booking still closes with it.
+      bookingId ??= inv?.bookingId ?? null;
       if (inv && CLOSED_INVOICE.includes(String(inv.status))) {
         return inv.status === 'VOID' ? 'the invoice was voided' : 'the invoice was cancelled';
       }
     }
-    if (p.bookingId) {
+    if (bookingId) {
       const b = await db.booking.findUnique({
-        where: { id: p.bookingId },
+        where: { id: bookingId },
         select: { status: true },
       });
       if (b && CLOSED_BOOKING.includes(String(b.status))) {
@@ -618,7 +633,7 @@ export class PaymentsService {
         }
         outstanding = BigInt(inv.totalCents) - BigInt(inv.paidCents);
         currency = inv.currency;
-        bookingId = inv.bookingId ?? undefined;
+        bookingId = (await bookingCreditedByInvoice(tx, inv)) ?? undefined;
         pilgrimId = inv.pilgrimId ?? undefined;
       } else {
         const booking = await tx.booking.findFirst({ where: { id: target.id, tenantId } });
@@ -1281,7 +1296,9 @@ export class PaymentsService {
    * ever made on the payment. A reference is never sent for two different refunds, even if
    * the refunded total goes down again after a failed refund (B12).
    *
-   * B8: the caller must send an Idempotency-Key or the refunded total it saw.
+   * B8: the caller must send an Idempotency-Key or the refunded total it saw. The key is kept
+   * with the attempt: a failed answer releases it in the request layer, so a retry reaches
+   * this method again and must find the refund it already made instead of making another.
    */
   async refund(
     tenantId: string,
@@ -1297,7 +1314,10 @@ export class PaymentsService {
     assertRefundProtected(idempotencyKey, expectedRefundedCents);
     await this.settleRefundAttempts(provider, payment0);
 
+    const key = idempotencyKey?.trim() || undefined;
     const attempt = await this.inMoneyLocks(id, async (tx, payment) => {
+      const earlier = key ? await this.refundAttemptWithKey(tx, id, key, amount, actor) : null;
+      if (earlier) return null;
       // Money captured after its booking was cancelled is held until exactly this happens.
       const heldAfterCancel = isCapturedAfterCancel(payment);
       if (!SETTLED.includes(payment.status) && !heldAfterCancel)
@@ -1336,11 +1356,16 @@ export class PaymentsService {
           status: 'PENDING',
           message: reason?.slice(0, 400),
           actorId: actor?.sub,
-          payload: { reference },
+          payload: { reference, ...(key ? { idempotencyKey: key } : {}) },
         },
       });
       return { id: row.id, reference, requested, already };
     });
+
+    // The same request again: its refund is already recorded.
+    if (!attempt) {
+      return this.serialize(await this.prisma.payment.findUniqueOrThrow({ where: { id } }));
+    }
 
     let res: RefundResult;
     try {
@@ -1359,11 +1384,7 @@ export class PaymentsService {
         throw new ServiceUnavailableException('The payment provider could not process the refund');
       } else {
         // No answer either way: the attempt stays open and is settled before the next refund.
-        throw new ServiceUnavailableException({
-          code: 'REFUND_OUTCOME_UNKNOWN',
-          message:
-            'The payment provider did not answer. The refund is checked with the provider before any other refund of this payment; look at the payment again shortly.',
-        });
+        throw this.refundOutcomeUnknown();
       }
     }
     const { updated, recorded } = await this.recordRefundAttempt(provider.name, id, attempt.id, res);
@@ -1381,6 +1402,45 @@ export class PaymentsService {
       metadata: { reason, refundedCents: Number(recorded), reference: attempt.reference },
     });
     return this.serialize(updated);
+  }
+
+  private refundOutcomeUnknown() {
+    return new ServiceUnavailableException({
+      code: 'REFUND_OUTCOME_UNKNOWN',
+      message:
+        'The payment provider did not answer. The refund is checked with the provider before any other refund of this payment; look at the payment again shortly.',
+    });
+  }
+
+  /**
+   * The refund this caller already made on the payment with the same Idempotency-Key, or null
+   * when a new one may be made: none was, or the one that was did not go through.
+   */
+  private async refundAttemptWithKey(tx: Tx, paymentId: string, key: string, amount?: number, actor?: PayActor) {
+    const made = await tx.paymentTransaction.findFirst({
+      where: {
+        paymentId,
+        type: 'REFUND_ATTEMPT',
+        status: { in: ['PENDING', 'SENT'] },
+        actorId: actor?.sub ?? null,
+        createdAt: { gt: new Date(Date.now() - IDEMPOTENCY_RETENTION_MS) },
+        payload: { path: ['idempotencyKey'], equals: key },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!made) return null;
+    if (amount != null && BigInt(Math.round(Number(amount) * 100)) !== BigInt(made.amountCents)) {
+      throw new ConflictException({
+        code: 'IDEMPOTENCY_KEY_REUSED',
+        message: 'This Idempotency-Key was already used for a different refund. Use a new key.',
+      });
+    }
+    if (made.status === 'PENDING') throw this.refundOutcomeUnknown();
+    // Sent, but the provider failed it later: the money came back, so the retry is a new refund.
+    const reversed = await tx.paymentTransaction.count({
+      where: { paymentId, type: 'REFUND_FAILED', providerRef: made.providerRef },
+    });
+    return reversed ? null : made;
   }
 
   /** A refund the provider created and then reported as failed (Stripe returns it as failed or canceled). */
@@ -1488,7 +1548,7 @@ export class PaymentsService {
         },
       });
       // Held money never counted towards the booking or invoice, so returning it changes neither.
-      if (!heldAfterCancel) await this.reconcileTargets(tx, payment, -refunded);
+      if (countsTowardsTarget(payment)) await this.reconcileTargets(tx, payment, -refunded);
       await this.record(tx, payment.tenantId, id, providerName, 'REFUNDED', {
         amountCents: refunded,
         currency: payment.currency,
@@ -2111,6 +2171,9 @@ export class PaymentsService {
             ...(resolved ? { status: PaymentStatus.REFUNDED } : {}),
           },
         });
+        // Under an open dispute the money still counts, so what was returned comes off now;
+        // losing the dispute later takes off only the rest.
+        if (countsTowardsTarget(p)) await this.reconcileTargets(tx, p, -delta);
         await this.record(tx, p.tenantId, p.id, providerName, 'REFUND_SYNCED', {
           amountCents: delta,
           currency: p.currency,
@@ -2146,65 +2209,83 @@ export class PaymentsService {
   }
 
   private async openDispute(providerName: string, payment: Payment, ev: WebhookVerification) {
-    const moved = await this.prisma.payment.updateMany({
-      where: { id: payment.id, status: { not: PaymentStatus.DISPUTED } },
-      data: { status: PaymentStatus.DISPUTED, gatewayStatus: 'DISPUTE_OPEN' },
+    // Under the money locks: an invoice being made for the booking either sees the dispute and
+    // is refused, or has already taken the payment.
+    const before = await this.inMoneyLocks(payment.id, async (tx, p) => {
+      if (p.status === PaymentStatus.DISPUTED) return null;
+      await tx.payment.update({
+        where: { id: p.id },
+        data: { status: PaymentStatus.DISPUTED, gatewayStatus: 'DISPUTE_OPEN' },
+      });
+      await this.record(tx, p.tenantId, p.id, providerName, 'DISPUTE_OPENED', {
+        amountCents: BigInt(p.amountCents),
+        currency: p.currency,
+        providerRef: ev.providerRef,
+        status: 'DISPUTED',
+        message: 'the payer opened a dispute; the payment is on hold',
+      });
+      return p;
     });
-    if (!moved.count) return 'ignored: already on hold';
-    await this.record(this.prisma, payment.tenantId, payment.id, providerName, 'DISPUTE_OPENED', {
-      amountCents: BigInt(payment.amountCents),
-      currency: payment.currency,
-      providerRef: ev.providerRef,
-      status: 'DISPUTED',
-      message: 'the payer opened a dispute; the payment is on hold',
-    });
+    if (!before) return 'ignored: already on hold';
     await this.audit.log({
       tenantId: payment.tenantId,
       action: 'UPDATE',
       namespace: 'finance',
       resource: 'payment',
       resourceId: payment.id,
-      beforeState: { status: payment.status },
+      beforeState: { status: before.status },
       afterState: { status: PaymentStatus.DISPUTED },
       metadata: { eventId: ev.eventId },
     });
-    return payment.paidAt ? 'disputed' : 'disputed (capture not recorded)';
+    return before.paidAt ? 'disputed' : 'disputed (capture not recorded)';
   }
 
+  /**
+   * Only `lost` takes the money. `warning_closed` (an inquiry that never became a chargeback)
+   * and `prevented` leave it with the merchant, as `won` returns it.
+   */
   private async closeDispute(providerName: string, payment: Payment, ev: WebhookVerification) {
     if (payment.status !== PaymentStatus.DISPUTED || payment.gatewayStatus !== 'DISPUTE_OPEN')
       return 'ignored';
-    const won = ev.disputeStatus === 'won';
+    const lost = ev.disputeStatus === 'lost';
+    if (!lost && !['won', 'warning_closed', 'prevented'].includes(ev.disputeStatus ?? '')) {
+      this.logger.warn(`Dispute event ${ev.eventId} closed with unknown status "${ev.disputeStatus}"; payment ${payment.id} stays on hold`);
+      return 'ignored: unknown dispute outcome';
+    }
+    const outcome = lost ? 'DISPUTE_LOST' : ev.disputeStatus === 'won' ? 'DISPUTE_WON' : 'DISPUTE_CLOSED';
     return this.inMoneyLocks(payment.id, async (tx, p) => {
       if (p.status !== PaymentStatus.DISPUTED || p.gatewayStatus !== 'DISPUTE_OPEN')
         return 'ignored';
-      if (won && p.paidAt) {
+      if (!lost && p.paidAt) {
+        const refunded = BigInt(p.refundedCents);
         await tx.payment.update({
           where: { id: p.id },
           data: {
             status:
-              BigInt(p.refundedCents) > BigInt(0)
-                ? PaymentStatus.PARTIALLY_REFUNDED
-                : PaymentStatus.COMPLETED,
-            gatewayStatus: 'DISPUTE_WON',
+              refunded >= BigInt(p.amountCents)
+                ? PaymentStatus.REFUNDED
+                : refunded > BigInt(0)
+                  ? PaymentStatus.PARTIALLY_REFUNDED
+                  : PaymentStatus.COMPLETED,
+            gatewayStatus: outcome,
           },
         });
       } else {
         await tx.payment.update({
           where: { id: p.id },
-          data: { gatewayStatus: won ? 'DISPUTE_WON' : 'DISPUTE_LOST' },
+          data: { gatewayStatus: outcome },
         });
         // A lost chargeback: the money is gone, so it stops counting towards what it paid for.
-        if (!won && p.paidAt)
+        if (lost && p.paidAt)
           await this.reconcileTargets(tx, p, -(BigInt(p.amountCents) - BigInt(p.refundedCents)));
       }
-      await this.record(tx, p.tenantId, p.id, providerName, won ? 'DISPUTE_WON' : 'DISPUTE_LOST', {
+      await this.record(tx, p.tenantId, p.id, providerName, outcome, {
         amountCents: BigInt(p.amountCents),
         currency: p.currency,
         providerRef: ev.providerRef,
         status: ev.disputeStatus,
       });
-      return won ? 'dispute won' : 'dispute lost';
+      return lost ? 'dispute lost' : ev.disputeStatus === 'won' ? 'dispute won' : 'dispute closed without a chargeback';
     });
   }
 
@@ -2214,25 +2295,54 @@ export class PaymentsService {
    * paid again. The refund's own ledger row stays; one REFUND_FAILED row records the reversal,
    * so a repeated event changes nothing. The next refund's reference never repeats an earlier
    * one (R5): it counts attempts, not the refunded total.
+   *
+   * A refund made at the provider directly (its dashboard) has no row of ours. Its failure is
+   * applied by comparing our refunded total with the refunds the provider still holds.
    */
   private async reverseFailedRefund(providerName: string, payment: Payment, ev: WebhookVerification) {
     const refundRef = ev.refundRef;
     if (!refundRef) return 'ignored: no refund id';
+    const provider = this.providers.get(providerName);
+    // An attempt whose answer was lost is settled first (R4), so its failure is recognised.
+    if (provider) await this.settleRefundAttempts(provider, payment);
+    const ours = { paymentId: payment.id, type: 'REFUNDED', providerRef: refundRef };
+    let elsewhere: { refundedCents: bigint; live: bigint } | undefined;
+    if (provider && !(await this.prisma.paymentTransaction.count({ where: ours }))) {
+      const { refundedCents } = await this.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      // A provider that cannot be asked fails the event, so it is delivered again.
+      const live = (await provider.listRefunds(payment.gatewayRef ?? ''))
+        .filter((r) => r.status !== 'failed' && r.status !== 'canceled')
+        .reduce((sum, r) => sum + r.amountCents, BigInt(0));
+      elsewhere = { refundedCents: BigInt(refundedCents), live };
+    }
     const outcome = await this.inMoneyLocks(payment.id, async (tx, p) => {
-      const made = await tx.paymentTransaction.findFirst({
-        where: { paymentId: p.id, type: 'REFUNDED', providerRef: refundRef },
-      });
-      if (!made) return 'ignored: refund not recorded here';
+      const made = await tx.paymentTransaction.findFirst({ where: ours });
+      let recorded = BigInt(made?.amountCents ?? 0);
+      if (!made) {
+        const inFlight = await tx.paymentTransaction.count({
+          where: { paymentId: p.id, type: 'REFUND_ATTEMPT', status: 'PENDING' },
+        });
+        // This may be the refund being recorded right now, or the total moved since the
+        // provider was asked: have the event delivered again rather than guess.
+        if (inFlight || (elsewhere && BigInt(p.refundedCents) !== elsewhere.refundedCents)) {
+          throw new ServiceUnavailableException('A refund of this payment is still being recorded');
+        }
+        const excess = elsewhere ? elsewhere.refundedCents - elsewhere.live : BigInt(0);
+        const failed = ev.amountCents ?? BigInt(0);
+        recorded = excess < failed ? excess : failed;
+        if (recorded <= BigInt(0)) return 'ignored: refund not recorded here';
+      }
       const reversed = await tx.paymentTransaction.count({
         where: { paymentId: p.id, type: 'REFUND_FAILED', providerRef: refundRef },
       });
       if (reversed) return 'ignored: already reversed';
       const before = BigInt(p.refundedCents);
-      const recorded = BigInt(made.amountCents ?? 0);
       const back = recorded > before ? before : recorded;
       const after = before - back;
-      // Held money (a dispute, or a capture after cancellation) stays held and uncounted.
-      const held = p.status === PaymentStatus.DISPUTED || isCapturedAfterCancel(p);
+      // Held money (a dispute, or a capture after cancellation) stays held.
+      // A hold that was refunded in full reads REFUNDED; its marker says it was never counted.
+      const held =
+        p.status === PaymentStatus.DISPUTED || UNCOUNTED_HOLDS.includes(p.gatewayStatus ?? '');
       const row = await tx.payment.update({
         where: { id: p.id },
         data: {
@@ -2244,7 +2354,7 @@ export class PaymentsService {
               : PaymentStatus.PARTIALLY_REFUNDED,
         },
       });
-      if (!held) await this.reconcileTargets(tx, p, back);
+      if (countsTowardsTarget(p)) await this.reconcileTargets(tx, p, back);
       await this.record(tx, p.tenantId, p.id, providerName, 'REFUND_FAILED', {
         amountCents: back,
         currency: p.currency,

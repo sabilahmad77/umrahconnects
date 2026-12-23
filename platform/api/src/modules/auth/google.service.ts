@@ -70,6 +70,8 @@ interface StatePayload {
   linkUserId?: string;
   /** The person ticked "I accept the Terms" before starting (google/start?acceptTerms=true). */
   acceptTerms?: boolean;
+  /** Set by the signer: when the flow started (seconds). */
+  iat?: number;
 }
 
 export interface GoogleProfile {
@@ -307,7 +309,7 @@ export class GoogleAuthService {
 
     if (saved.linkUserId) {
       try {
-        await this.linkToUser(saved.linkUserId, profile);
+        await this.linkToUser(saved.linkUserId, profile, saved.iat);
       } catch (err) {
         if (err instanceof GoogleSignInError) throw new GoogleSignInError(err.code, err.message, 'link');
         throw err;
@@ -372,8 +374,9 @@ export class GoogleAuthService {
    * Account resolution:
    *  1. an existing Google identity → that account;
    *  2. otherwise a verified Google email matching exactly one account → link it
-   *     (if that account never verified its email, its password is removed and its
-   *     sessions revoked, so a pre-registered impostor cannot keep access);
+   *     (if that account never verified its email, its password and any identity that
+   *     does not prove the address are removed and its sessions revoked, so a
+   *     pre-registered impostor cannot keep access);
    *  3. otherwise → a new Traveler in the community organization.
    * Platform (Super Admin) accounts can never sign in with Google. Google never
    * grants a role beyond Traveler.
@@ -405,7 +408,10 @@ export class GoogleAuthService {
       this.assertUsable(user);
       const neverVerified = !user.emailVerifiedAt;
       const passwordCleared = neverVerified && !!user.passwordHash;
-      await this.prisma.$transaction(async (tx) => {
+      const identitiesRemoved = await this.prisma.$transaction(async (tx) => {
+        const { count } = neverVerified
+          ? await tx.userIdentity.deleteMany({ where: AuthService.unprovenIdentities(user.id, user.email) })
+          : { count: 0 };
         await tx.userIdentity.create({
           data: { userId: user.id, provider: 'google', providerSubject: profile.sub, email: profile.email, emailVerified: true, lastUsedAt: new Date() },
         });
@@ -417,12 +423,13 @@ export class GoogleAuthService {
             ...(neverVerified ? { passwordHash: null } : {}),
           },
         });
+        return count;
       });
       if (neverVerified) await this.auth.revokeAllSessions(user.id);
       await this.audit.log({
         tenantId: user.tenantId, actorId: user.id, actorEmail: profile.email, action: 'PERMISSION_CHANGE',
         namespace: 'core', resource: 'user_identity', resourceId: user.id,
-        metadata: { provider: 'google', linked: 'by-verified-email', passwordCleared },
+        metadata: { provider: 'google', linked: 'by-verified-email', passwordCleared, identitiesRemoved },
       });
       return { userId: user.id, outcome: passwordCleared ? 'linked_password_removed' : 'linked' };
     }
@@ -456,10 +463,14 @@ export class GoogleAuthService {
     return { userId: user.id, outcome: 'created' };
   }
 
-  async linkToUser(userId: string, profile: GoogleProfile) {
+  /** `startedAt` (seconds): when the link flow began. A flow older than the account's last revocation is refused. */
+  async linkToUser(userId: string, profile: GoogleProfile, startedAt?: number) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, include: { tenant: true } });
     if (!user) throw new GoogleSignInError('google_state');
     this.assertUsable(user);
+    if (startedAt !== undefined && user.sessionsRevokedAt && startedAt * 1000 < user.sessionsRevokedAt.getTime()) {
+      throw new GoogleSignInError('google_state', 'sessions were revoked after this link flow started');
+    }
     const existing = await this.prisma.userIdentity.findUnique({
       where: { provider_providerSubject: { provider: 'google', providerSubject: profile.sub } },
     });
