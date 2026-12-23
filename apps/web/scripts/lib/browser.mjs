@@ -60,10 +60,17 @@ const apiInFlight = new WeakMap();
 export async function newSession(browser, opts = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...opts });
   const session = { context, bearer: null, traffic: [] };
-  apiInFlight.set(context, 0);
+  const inFlight = new Set();
+  apiInFlight.set(context, inFlight);
   const isApi = (r) => r.url().includes('/proxy-api/');
-  context.on('request', (r) => { if (isApi(r)) apiInFlight.set(context, apiInFlight.get(context) + 1); });
-  const finished = (r) => { if (isApi(r)) apiInFlight.set(context, apiInFlight.get(context) - 1); };
+  context.on('request', (r) => { if (isApi(r)) inFlight.add(r); });
+  const finished = (r) => inFlight.delete(r);
+  // A tab that closed, or that got another document, never reports how its earlier requests ended.
+  const forget = (p) => { for (const r of inFlight) if (r.frame().page() === p) inFlight.delete(r); };
+  context.on('page', (p) => p.on('close', () => forget(p)));
+  context.on('response', (r) => {
+    if (r.request().isNavigationRequest() && r.status() < 300 && r.frame() === r.frame().page().mainFrame()) forget(r.frame().page());
+  });
   context.on('requestfinished', finished);
   context.on('requestfailed', finished);
   context.on('request', (r) => {
@@ -89,7 +96,7 @@ export async function settle(page, ms = 12_000) {
   const quietBy = Date.now() + 20_000;
   let quietSince = 0;
   while (Date.now() < quietBy) {
-    if (apiInFlight.get(context) > 0) quietSince = 0;
+    if (apiInFlight.get(context).size > 0) quietSince = 0;
     else if (!quietSince) quietSince = Date.now();
     else if (Date.now() - quietSince >= 500) break;
     await page.waitForTimeout(50);

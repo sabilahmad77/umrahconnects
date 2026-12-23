@@ -27,12 +27,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { BASE, api, launch, newSession, settle, signIn } from './lib/browser.mjs';
+import { LISTS, canOpenRoute, demoAccounts, pagePatterns } from './lib/workspace.mjs';
 
-const WEB_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SEED_FILE = path.resolve(WEB_DIR, '../../platform/api/prisma/scripts/seed-demo-roles.ts');
 const OUT_DIR = process.env.REACH_OUT ?? path.join(os.tmpdir(), 'uc-click-reach');
 const WIDTHS = (process.env.REACH_WIDTHS ?? '1280,390').split(',').map(Number).filter(Boolean);
 const ROLES = process.env.REACH_ROLES?.split(',').map((s) => s.trim()).filter(Boolean);
@@ -41,21 +38,6 @@ const CONCURRENCY = Math.max(1, Number(process.env.REACH_CONCURRENCY ?? 3));
 /** Pages that open from an email or from another site, never from a menu. */
 const FROM_OUTSIDE = new Set(['/auth/callback', '/verify-email', '/reset-password', '/join-organization', '/travel-plan/link']);
 
-/** The lists that hold the records of a record page that not every account has. */
-const LISTS = {
-  '/pilgrims/[id]': ['/pilgrims'],
-  '/groups/[id]': ['/groups'],
-  '/bookings/[id]': ['/bookings'],
-  '/compliance/[id]': ['/compliance/visas'],
-  '/hotels/[id]': ['/hotels'],
-  '/transport/vehicles/[id]': ['/transport/vehicles'],
-  '/transport/drivers/[id]': ['/transport/drivers'],
-  '/transport/routes/[id]': ['/transport/routes'],
-  '/finance/invoices/[id]': ['/finance/invoices'],
-  '/requests/[id]': ['/marketplace/requests/mine', '/marketplace/requests/open'],
-  '/visa-requests/[id]': ['/visa-requests'],
-  '/social/groups/[id]': ['/groups/mine'],
-};
 async function holdsRecords(page, session, url) {
   const { status, body } = await api(page, session, 'GET', url);
   if (status === 403) return false;
@@ -75,48 +57,11 @@ const NOT_OFFERED = {
 };
 
 // ─── What exists and who may open it ──────────────────────────────────────────
-function pagePatterns() {
-  const found = [];
-  const walk = (dir, segments, workspace) => {
-    const file = path.join(dir, 'page.tsx');
-    // A page that only forwards to another one is reached by its address in a menu and never stays on screen.
-    if (fs.existsSync(file) && !/^\s*redirect\(/m.test(fs.readFileSync(file, 'utf8'))) found.push({ pattern: `/${segments.join('/')}`, workspace });
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const group = /^\(.*\)$/.test(entry.name);
-      walk(path.join(dir, entry.name), group ? segments : [...segments, entry.name], workspace || entry.name === '(dashboard)');
-    }
-  };
-  walk(path.join(WEB_DIR, 'app'), [], false);
-  return found;
-}
 const PAGES = pagePatterns();
 const MATCHERS = [...PAGES]
   .sort((a, b) => a.pattern.split('[').length - b.pattern.split('[').length)
   .map((p) => ({ ...p, re: new RegExp(`^${p.pattern.replace(/\[[^/]+\]/g, '[^/]+')}/?$`) }));
 const pageOf = (pathname) => MATCHERS.find((m) => m.re.test(pathname));
-
-/** The app's own access rules, loaded from their source so that this script cannot drift from them. */
-function loadAccessRules() {
-  const require = createRequire(import.meta.url);
-  const ts = require('typescript');
-  const load = (file) => {
-    const source = fs.readFileSync(path.join(WEB_DIR, 'lib', `${file}.ts`), 'utf8');
-    const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
-    const module = { exports: {} };
-    new Function('module', 'exports', 'require', outputText)(module, module.exports, (name) => load(name.replace('./', '')));
-    return module.exports;
-  };
-  return load('workspace-access');
-}
-const { canOpenRoute } = loadAccessRules();
-
-function demoAccounts() {
-  const source = fs.readFileSync(SEED_FILE, 'utf8');
-  const rows = [...source.matchAll(/\{\s*email:\s*'([^']+)',\s*org:\s*([^,]+),\s*role:\s*'([A-Z_]+)'/g)]
-    .map(([, email, org, role]) => ({ email, org: org.trim().replace(/'/g, ''), role }));
-  return rows.map((r) => ({ ...r, label: rows.filter((o) => o.role === r.role).length > 1 ? `${r.role}@${r.org}` : r.role }));
-}
 
 // ─── Reading a page ───────────────────────────────────────────────────────────
 /** Everything on screen that leads somewhere, numbered so that it can be clicked. */
