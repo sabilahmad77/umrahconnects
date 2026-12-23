@@ -226,22 +226,17 @@ export class PilgrimsService {
       'CANCELLED',
     ];
 
-    const counts = await Promise.all(
-      statuses.map((status) =>
-        this.prisma.pilgrim.count({
-          where: { tenantId, status: status as any, deletedAt: null },
-        }),
-      ),
-    );
-
-    const result: Record<string, number> = {};
-    statuses.forEach((status, index) => {
-      result[status] = counts[index];
-    });
-
-    const total = await this.prisma.pilgrim.count({
+    const counts = await this.prisma.pilgrim.groupBy({
+      by: ['status'],
       where: { tenantId, deletedAt: null },
+      _count: { _all: true },
     });
+    const result: Record<string, number> = Object.fromEntries(statuses.map((status) => [status, 0]));
+    let total = 0;
+    for (const row of counts) {
+      total += row._count._all;
+      if (row.status in result) result[row.status] = row._count._all;
+    }
 
     return { byStatus: result, total };
   }
