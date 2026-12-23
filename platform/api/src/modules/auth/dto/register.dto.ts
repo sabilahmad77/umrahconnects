@@ -16,6 +16,9 @@ export const PASSWORD_MESSAGE = 'Password must be 8–128 characters and include
 export const normalizeEmail = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
+/** The value before type conversion, which turns any text, "false" included, into true. */
+export const asSent = ({ obj, key }: { obj: Record<string, unknown>; key: string }) => obj[key];
+
 export class RegisterDto {
   @ApiPropertyOptional({ enum: PUBLIC_SIGNUP_ROLES })
   @IsOptional()
@@ -57,6 +60,7 @@ export class RegisterDto {
    */
   @ApiProperty({ example: true, description: 'Must be true; otherwise 400 TERMS_REQUIRED' })
   @IsOptional()
+  @Transform(asSent)
   @IsBoolean()
   acceptTerms?: boolean;
 }

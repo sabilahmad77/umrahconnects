@@ -9,7 +9,7 @@ import { DOCUMENT_TONE } from '@/components/VisaDocuments';
 import { useAllVisaDocuments, useVisaDocumentStats } from '@/hooks/use-api';
 import { openVisaDocument } from '@/lib/documents';
 import { documentMatches, humanize, VISA_DOCUMENT_STATUSES } from '@/lib/pure/documents';
-import { colors, fontSize, spacing } from '@/lib/theme';
+import { colors, fontSize, page, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 export default function VisaDocumentsRoute() {
@@ -37,7 +37,7 @@ function DocumentRegister() {
   return (
     <FlatList
       style={{ backgroundColor: colors.gray50 }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] }}
+      contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] }}
       data={items}
       keyExtractor={(d) => d.id}
       keyboardShouldPersistTaps="handled"

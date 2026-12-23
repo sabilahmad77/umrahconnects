@@ -12,7 +12,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { humanize } from '@/lib/pure/documents';
 import { TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES } from '@/lib/pure/workflow';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 
 import { VISA_STATUS_TONE as STATUS_TONE } from './visa/[id]';
 import { REQUEST_TONE } from './visa-request/[id]';
@@ -48,7 +48,7 @@ function ComplianceScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: 120 }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: 120 }}
         data={items}
         keyExtractor={(it) => it.id}
         keyboardShouldPersistTaps="handled"
@@ -211,7 +211,7 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
           <View>
             <Text style={s.fieldLabel}>Pilgrim *</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>

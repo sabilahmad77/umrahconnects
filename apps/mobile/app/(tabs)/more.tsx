@@ -4,13 +4,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import {
   BookOpen, Bus, Building2, CalendarCheck2, ChevronRight, DollarSign, FileCheck2, FolderOpen, Inbox,
-  LogOut, MapPin, MessageCircle, Newspaper, Plane, Settings as SettingsIcon,
-  TrendingUp, Users, UsersRound, Wallet,
+  LogOut, MapPin, MessageCircle, Newspaper, Package, Plane, Settings as SettingsIcon,
+  Store, TrendingUp, UserPlus, Users, UsersRound, Wallet,
 } from 'lucide-react-native';
 import { useSignOut } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, DASHBOARD_LABEL, displayName, type ModuleKey } from '@/lib/pure/access';
-import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 type Row = { label: string; Icon: any; href: string; module: ModuleKey };
@@ -19,6 +19,7 @@ type Row = { label: string; Icon: any; href: string; module: ModuleKey };
 const ACCOUNT_ROWS: Row[] = [
   { label: 'Profile & settings', Icon: SettingsIcon, href: '/settings', module: 'settings' },
   { label: 'Messages', Icon: MessageCircle, href: '/messages', module: 'messages' },
+  { label: 'Connections', Icon: UserPlus, href: '/connections', module: 'social' },
   { label: 'My bookings', Icon: Wallet, href: '/my-bookings', module: 'myBookings' },
   { label: 'My trips', Icon: Plane, href: '/my-trips', module: 'myTrips' },
   { label: 'Requests', Icon: Inbox, href: '/requests', module: 'requests' },
@@ -28,12 +29,14 @@ const ACCOUNT_ROWS: Row[] = [
 const WORKSPACE_ROWS: Row[] = [
   { label: 'Pilgrims & CRM', Icon: Users, href: '/(tabs)/pilgrims', module: 'pilgrims' },
   { label: 'Bookings', Icon: BookOpen, href: '/(tabs)/bookings', module: 'bookings' },
+  { label: 'Packages', Icon: Package, href: '/packages', module: 'packages' },
   { label: 'Trip Groups', Icon: UsersRound, href: '/groups', module: 'groups' },
   { label: 'Hotels', Icon: Building2, href: '/hotels', module: 'hotels' },
   { label: 'Transport', Icon: Bus, href: '/transport', module: 'transport' },
   { label: 'Visa & Compliance', Icon: FileCheck2, href: '/compliance', module: 'compliance' },
   { label: 'Documents', Icon: FolderOpen, href: '/visa-documents', module: 'compliance' },
   { label: 'Finance', Icon: DollarSign, href: '/(tabs)/finance', module: 'finance' },
+  { label: 'My listings and quotes', Icon: Store, href: '/my-listings', module: 'myListings' },
   { label: 'Bookings received', Icon: CalendarCheck2, href: '/received-bookings', module: 'receivedBookings' },
   { label: 'Reports', Icon: TrendingUp, href: '/reports', module: 'reports' },
 ];
@@ -85,7 +88,7 @@ export default function ProfileScreen() {
           </View>
         </SafeAreaView>
 
-        <View style={{ padding: spacing.lg, gap: spacing.lg, marginTop: -spacing.sm }}>
+        <View style={{ ...page, padding: spacing.lg, gap: spacing.lg, marginTop: -spacing.sm }}>
           {renderRows(account, false)}
 
           {modules.length > 0 ? (

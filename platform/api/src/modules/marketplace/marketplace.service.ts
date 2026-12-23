@@ -20,6 +20,7 @@ import {
   CreateListingInquiryDto,
   MAX_PARTY_SIZE,
   PRICING_MODELS,
+  RateVendorDto,
   UpdateListingBookingDto,
 } from './dto/marketplace.dto';
 import { CreateListingDto } from './dto/create-listing.dto';
@@ -50,6 +51,7 @@ function refuseNull<T extends object>(dto: T, fields: (keyof T & string)[]) {
 /** Vendor fields that are safe to expose on public routes (never KYC documents or contact details). */
 const PUBLIC_VENDOR_SELECT = {
   id: true,
+  tenantId: true, // names the organization (withOrganizations); toPublicVendor drops it
   name: true,
   nameAr: true,
   type: true,
@@ -86,11 +88,11 @@ const BOOKING_TRANSITIONS: Record<string, string[]> = {
   REFUNDED: [],
 };
 
-/** Booking states that prove the customer actually transacted with the vendor. */
-const VERIFYING_BOOKING_STATUSES = ['CONFIRMED', 'PAID', 'COMPLETED'];
+/** The ratings a seller's score is made of: each is for one completed booking. */
+const COUNTED_RATING: Prisma.VendorRatingWhereInput = { bookingId: { not: null } };
 
 const toPublicVendor = <T extends { verifiedAt?: Date | null; status?: string }>(v: T) => {
-  const { verifiedAt, ...rest } = v as any;
+  const { verifiedAt, tenantId: _tenantId, ...rest } = v as any;
   return { ...rest, verified: !!verifiedAt || v.status === 'VERIFIED' };
 };
 
@@ -179,6 +181,28 @@ export class MarketplaceService {
     return (await this.createVendorFromTenant(tenantId, type)).id;
   }
 
+  /**
+   * A seller chooses its own marketplace name, so beside it goes the name of the organization the
+   * platform approved. Null while the organization is not approved, or is suspended or closed.
+   */
+  private async withOrganizations<V extends { tenantId?: string | null }>(vendors: V[]) {
+    const ids = [...new Set(vendors.flatMap((v) => (v.tenantId ? [v.tenantId] : [])))];
+    const approved = ids.length
+      ? await this.prisma.tenant.findMany({
+          where: { id: { in: ids }, status: 'ACTIVE', deletedAt: null },
+          select: { id: true, name: true },
+        })
+      : [];
+    const names = new Map(approved.map((t) => [t.id, t.name]));
+    return vendors.map((v) => ({ ...v, organizationName: (v.tenantId && names.get(v.tenantId)) || null }));
+  }
+
+  /** The same for rows that carry their seller as `vendor` (listings, quotes). */
+  private async withSellers<R extends { vendor: { tenantId?: string | null } }>(rows: R[]) {
+    const vendors = await this.withOrganizations(rows.map((row) => row.vendor));
+    return rows.map((row, i) => ({ ...row, vendor: vendors[i] }));
+  }
+
   private async createVendorFromTenant(tenantId: string, type?: string) {
     const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
     if (!tenant) throw new NotFoundException('Organization not found');
@@ -246,7 +270,7 @@ export class MarketplaceService {
       this.prisma.listing.count({ where }),
     ]);
     return {
-      items: rows.map(toPublicListing),
+      items: (await this.withSellers(rows)).map(toPublicListing),
       total,
       page,
       limit,
@@ -260,7 +284,7 @@ export class MarketplaceService {
       include: { vendor: { select: PUBLIC_VENDOR_SELECT } },
     });
     if (!listing) throw new NotFoundException('Listing not found');
-    return toPublicListing(listing);
+    return toPublicListing((await this.withSellers([listing]))[0]);
   }
 
   /**
@@ -285,7 +309,7 @@ export class MarketplaceService {
           _count: { select: { inquiries: true, bookings: true, quotes: true } },
         },
       });
-      if (owned) return { ...toOwnerListing(owned), isOwner: true };
+      if (owned) return { ...toOwnerListing((await this.withSellers([owned]))[0]), isOwner: true };
     }
     return { ...(await this.findPublicListing(listingId)), isOwner: false };
   }
@@ -311,7 +335,7 @@ export class MarketplaceService {
       this.prisma.listing.count({ where }),
     ]);
     return {
-      items: rows.map(toOwnerListing),
+      items: (await this.withSellers(rows)).map(toOwnerListing),
       total,
       page,
       limit,
@@ -328,7 +352,7 @@ export class MarketplaceService {
         _count: { select: { inquiries: true, bookings: true, quotes: true } },
       },
     });
-    return toOwnerListing(listing);
+    return toOwnerListing((await this.withSellers([listing]))[0]);
   }
 
   async createListing(tenantId: string, dto: CreateListingDto) {
@@ -358,7 +382,7 @@ export class MarketplaceService {
       },
       include: { vendor: { select: PUBLIC_VENDOR_SELECT } },
     });
-    return toOwnerListing(listing);
+    return toOwnerListing((await this.withSellers([listing]))[0]);
   }
 
   async updateListing(tenantId: string, id: string, dto: UpdateListingDto) {
@@ -417,7 +441,7 @@ export class MarketplaceService {
         _count: { select: { inquiries: true, bookings: true, quotes: true } },
       },
     });
-    return toOwnerListing(listing);
+    return toOwnerListing((await this.withSellers([listing]))[0]);
   }
 
   /** Soft delete: the listing leaves the catalogue; its inquiries, quotes and bookings stay. */
@@ -579,11 +603,10 @@ export class MarketplaceService {
     return { ...booking, totalAmountCents: Number((booking as any).totalAmountCents) };
   }
 
-  /** Bookings on one listing, of every listing of an organization, or placed by a user. */
-  async listBookings(filter: { listingId?: string; tenantId?: string; userId?: string }) {
+  /** Bookings on one listing, or on every listing of an organization. */
+  async listBookings(filter: { listingId?: string; tenantId?: string }) {
     const where: Prisma.ListingBookingWhereInput = {};
     if (filter.listingId) where.listingId = filter.listingId;
-    if (filter.userId) where.customerUserId = filter.userId;
     if (filter.tenantId) where.listing = { vendor: { tenantId: filter.tenantId } };
     const items = await this.prisma.listingBooking.findMany({
       where,
@@ -592,6 +615,31 @@ export class MarketplaceService {
     });
     const money = await this.payments.listingBookingMoney(items.map((b) => b.id));
     return items.map((b: any) => ({ ...b, totalAmountCents: Number(b.totalAmountCents), ...money.get(b.id) }));
+  }
+
+  /** The bookings a customer placed, each with its seller and the customer's own rating of it. */
+  async listOwnBookings(userId: string) {
+    const items = await this.prisma.listingBooking.findMany({
+      where: { customerUserId: userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        listing: {
+          select: { id: true, name: true, type: true, vendorId: true, vendor: { select: { name: true, tenantId: true } } },
+        },
+        rating: { select: { score: true } },
+      },
+    });
+    const listings = await this.withSellers(items.map((b) => b.listing));
+    const money = await this.payments.listingBookingMoney(items.map((b) => b.id));
+    return items.map((b, i) => {
+      const { vendor, ...listing } = listings[i];
+      return {
+        ...b,
+        totalAmountCents: Number(b.totalAmountCents),
+        ...money.get(b.id),
+        listing: { ...listing, vendor: { name: vendor.name, organizationName: vendor.organizationName } },
+      };
+    });
   }
 
   async updateBooking(tenantId: string, id: string, dto: UpdateListingBookingDto, actor?: Principal) {
@@ -789,10 +837,10 @@ export class MarketplaceService {
       orderBy: { createdAt: 'desc' },
       select: {
         ...PUBLIC_VENDOR_SELECT,
-        _count: { select: { listings: { where: { isActive: true, status: 'PUBLISHED', ...NOT_TAKEN_DOWN } }, ratings: true } },
+        _count: { select: { listings: { where: { isActive: true, status: 'PUBLISHED', ...NOT_TAKEN_DOWN } }, ratings: { where: COUNTED_RATING } } },
       },
     });
-    return items.map(toPublicVendor);
+    return (await this.withOrganizations(items)).map(toPublicVendor);
   }
 
   async findOneVendor(id: string) {
@@ -801,11 +849,11 @@ export class MarketplaceService {
       select: {
         ...PUBLIC_VENDOR_SELECT,
         listings: { where: { isActive: true, status: 'PUBLISHED', ...NOT_TAKEN_DOWN }, orderBy: { createdAt: 'desc' } },
-        _count: { select: { ratings: true } },
+        _count: { select: { ratings: { where: COUNTED_RATING } } },
       },
     });
     if (!vendor) throw new NotFoundException(`Vendor ${id} not found`);
-    const { listings, ...rest } = vendor as any;
+    const { listings, ...rest } = (await this.withOrganizations([vendor]))[0] as any;
     return { ...toPublicVendor(rest), listings: listings.map(toPublicListing) };
   }
 
@@ -816,7 +864,7 @@ export class MarketplaceService {
       orderBy: { createdAt: 'asc' },
       select: { ...OWN_VENDOR_SELECT, _count: { select: { listings: true } } },
     });
-    return items.map(toPublicVendor);
+    return (await this.withOrganizations(items)).map(toPublicVendor);
   }
 
   /** The organization's primary seller profile, or null when it has not created one yet. */
@@ -850,7 +898,7 @@ export class MarketplaceService {
       },
       select: OWN_VENDOR_SELECT,
     });
-    return toPublicVendor(vendor);
+    return toPublicVendor((await this.withOrganizations([vendor]))[0]);
   }
 
   async updateVendor(tenantId: string, id: string, dto: UpdateVendorDto) {
@@ -867,44 +915,50 @@ export class MarketplaceService {
       if (dto[key] !== undefined) (data as any)[key] = dto[key];
     }
     const updated = await this.prisma.vendor.update({ where: { id: vendor.id }, data, select: OWN_VENDOR_SELECT });
-    return toPublicVendor(updated);
+    return toPublicVendor((await this.withOrganizations([updated]))[0]);
   }
 
   /**
-   * One rating per user per vendor (a repeat submission updates the existing rating).
-   * `isVerified` is derived from the caller's own confirmed/completed bookings with the vendor.
-   * VendorRating has no user column, so the user is keyed through `bookingRef` (unique with vendor+tenant).
+   * The customer rates the seller of a booking of theirs that was completed: one rating per
+   * booking, and rating it again replaces the score. The seller's score is the average of these.
    */
-  async rateVendor(tenantId: string, vendorId: string, userId: string, score: number, review?: string) {
-    const vendor = await this.prisma.vendor.findUnique({
-      where: { id: requireId(vendorId, 'Vendor') },
-      select: { id: true, tenantId: true },
+  async rateVendor(user: Principal, vendorId: string, dto: RateVendorDto) {
+    const booking = await this.prisma.listingBooking.findFirst({
+      where: {
+        id: requireId(dto.bookingId, 'Booking'),
+        customerUserId: user.sub,
+        listing: { vendorId: requireId(vendorId, 'Vendor') },
+      },
+      select: { id: true, status: true, listing: { select: { vendor: { select: { tenantId: true } } } } },
     });
-    if (!vendor) throw new NotFoundException('Vendor not found');
-    if (vendor.tenantId && vendor.tenantId === tenantId) {
+    if (!booking) throw new NotFoundException('Booking not found');
+    const sellerTenantId = booking.listing.vendor.tenantId;
+    if (sellerTenantId && sellerTenantId === user.tenantId) {
       throw new ForbiddenException('You cannot rate your own organization');
     }
-    const verifiedBooking = await this.prisma.listingBooking.findFirst({
-      where: { customerUserId: userId, listing: { vendorId }, status: { in: VERIFYING_BOOKING_STATUSES } },
-      select: { id: true },
+    if (booking.status !== 'COMPLETED') {
+      throw new ConflictException('You can rate the seller once this booking is completed');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      // One at a time per seller, so that the stored score always includes every rating.
+      await tx.$queryRaw`SELECT id FROM marketplace.vendors WHERE id = ${vendorId}::uuid FOR UPDATE`;
+      const given = { score: dto.rating, review: dto.comment ?? null };
+      const rating = await tx.vendorRating.upsert({
+        where: { bookingId: booking.id },
+        create: {
+          ...given, vendorId, tenantId: user.tenantId, bookingId: booking.id, bookingRef: `booking:${booking.id}`, isVerified: true,
+        },
+        update: given,
+        select: { id: true, vendorId: true, bookingId: true, score: true, review: true, createdAt: true },
+      });
+      const { _avg, _count } = await tx.vendorRating.aggregate({
+        where: { ...COUNTED_RATING, vendorId },
+        _avg: { score: true },
+        _count: true,
+      });
+      await tx.vendor.update({ where: { id: vendorId }, data: { rating: _avg.score, ratingCount: _count } });
+      return rating;
     });
-    const isVerified = !!verifiedBooking;
-    const bookingRef = `user:${userId}`;
-
-    const existing = await this.prisma.vendorRating.findFirst({ where: { vendorId, tenantId, bookingRef } });
-    const rating = existing
-      ? await this.prisma.vendorRating.update({
-          where: { id: existing.id },
-          data: { score, review: review ?? null, isVerified },
-        })
-      : await this.prisma.vendorRating.create({ data: { vendorId, tenantId, score, review, bookingRef, isVerified } });
-
-    const agg = await this.prisma.vendorRating.aggregate({ where: { vendorId }, _avg: { score: true }, _count: true });
-    await this.prisma.vendor.update({
-      where: { id: vendorId },
-      data: { rating: agg._avg?.score ?? 0, ratingCount: agg._count },
-    });
-    return rating;
   }
 
   // ── Quotes (an organization asks a seller for a price) ────────────────────────
@@ -956,11 +1010,14 @@ export class MarketplaceService {
       where: { tenantId },
       orderBy: { requestedAt: 'desc' },
       include: {
-        vendor: { select: { id: true, name: true, city: true } },
+        vendor: { select: { id: true, name: true, city: true, tenantId: true } },
         listing: { select: { id: true, name: true, type: true } },
       },
     });
-    return items.map((q) => this.normalizeQuote(q));
+    return (await this.withSellers(items)).map((q) => {
+      const { tenantId: _tenantId, ...vendor } = q.vendor;
+      return this.normalizeQuote({ ...q, vendor });
+    });
   }
 
   /** Quotes other organizations have asked the caller's seller profiles for. */

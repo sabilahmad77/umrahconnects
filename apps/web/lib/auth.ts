@@ -1,5 +1,6 @@
 // Auth utilities — JWT decode, role detection, dashboard routing
 
+import { forgetInvitation } from './pending-invitation';
 import { clearIdempotencyKeys } from './idempotency-key';
 import { clearSessionData } from './session-data';
 import { publishSession } from './session-channel';
@@ -42,6 +43,8 @@ export interface StoredUser {
   emailVerified?: boolean;
   tenantStatus?: string;
   hasPassword?: boolean;
+  /** Joined without being asked for the terms: the workspace asks first. */
+  termsRequired?: boolean;
 }
 
 export type DashboardType =
@@ -150,6 +153,7 @@ export function clearAuth({ announce = true }: { announce?: boolean } = {}) {
   // Nothing the ended session fetched or submitted may outlive it on this device.
   clearSessionData();
   clearIdempotencyKeys();
+  forgetInvitation();
   // Other tabs hold their own copy of the access token and would stay signed in until it expired.
   if (announce) publishSession({ type: 'signed-out' });
 }
