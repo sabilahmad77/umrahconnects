@@ -558,7 +558,8 @@ SECTIONS.bookings = async (section) => {
   });
   await admin.step('assign the booking to a trip group', async () => {
     await admin.tab('Assignments');
-    await admin.page.locator('select[aria-label="Group"]').or(admin.page.getByRole('combobox', { name: 'Group' })).first().selectOption({ index: 1 });
+    const groups = admin.page.getByRole('combobox', { name: 'Group' }).first();
+    await groups.selectOption(await groups.locator('option').filter({ hasText: '(PLANNING)' }).first().getAttribute('value')); // a trip still open to join
     await admin.answer('PUT', /\/assign-group$/, () => admin.button('Save').click());
   });
   await admin.step('save booking notes and dates', async () => {
