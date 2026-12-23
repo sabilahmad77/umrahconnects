@@ -56,8 +56,9 @@ export default function SettingsScreen() {
     mutationFn: async () =>
       (await apiClient.put('/social/accounts/me', {
         displayName: displayName.trim() || undefined,
-        headline: headline.trim() || undefined,
-        bio: bio.trim() || undefined,
+        // Sent even when blank, so a headline or bio can be removed.
+        headline: headline.trim(),
+        bio: bio.trim(),
       })).data?.data,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['social'] });

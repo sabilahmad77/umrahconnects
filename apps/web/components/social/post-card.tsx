@@ -107,6 +107,7 @@ export function PostCard({ post, commentsOpen = false }: { post: SocialPost; com
               <p className="truncate text-sm font-semibold text-gray-900">{name}</p>
               {post.author?.isVerified && <BadgeCheck aria-label="Verified account" className="h-3.5 w-3.5 shrink-0 text-brand-500" />}
             </div>
+            {post.author?.headline && <p className="truncate text-xs text-gray-700">{post.author.headline}</p>}
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-600">
               <span>{formatTimeAgo(post.createdAt)}</span>
               {post.editedAt && <span>· Edited</span>}
