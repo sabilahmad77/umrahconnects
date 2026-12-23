@@ -147,26 +147,24 @@ export function PilgrimList() {
       </div>
 
       {/* Stats */}
-      {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
-            <p className="text-2xl font-bold text-gray-900">{(stats.total ?? 0).toLocaleString()}</p>
-            <p className="text-xs font-medium text-gray-600 mt-1">👥 Total Pilgrims</p>
-          </div>
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
-            <p className="text-2xl font-bold text-gray-900">{(stats.byStatus?.IN_KINGDOM ?? 0).toLocaleString()}</p>
-            <p className="text-xs font-medium text-saudi-600 mt-1">🕋 In Kingdom</p>
-          </div>
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
-            <p className="text-2xl font-bold text-gray-900">{(stats.byStatus?.VISA_PENDING ?? 0).toLocaleString()}</p>
-            <p className="text-xs font-medium text-blue-600 mt-1">📋 Visa Pending</p>
-          </div>
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
-            <p className="text-2xl font-bold text-gray-900">{(stats.byStatus?.DOCUMENTS_PENDING ?? 0).toLocaleString()}</p>
-            <p className="text-xs font-medium text-yellow-800 mt-1">📄 Docs Pending</p>
-          </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <p className="text-2xl font-bold text-gray-900">{stats ? (stats.total ?? 0).toLocaleString() : '–'}</p>
+          <p className="text-xs font-medium text-gray-600 mt-1">👥 Total Pilgrims</p>
         </div>
-      )}
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <p className="text-2xl font-bold text-gray-900">{stats ? (stats.byStatus?.IN_KINGDOM ?? 0).toLocaleString() : '–'}</p>
+          <p className="text-xs font-medium text-saudi-600 mt-1">🕋 In Kingdom</p>
+        </div>
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <p className="text-2xl font-bold text-gray-900">{stats ? (stats.byStatus?.VISA_PENDING ?? 0).toLocaleString() : '–'}</p>
+          <p className="text-xs font-medium text-blue-600 mt-1">📋 Visa Pending</p>
+        </div>
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <p className="text-2xl font-bold text-gray-900">{stats ? (stats.byStatus?.DOCUMENTS_PENDING ?? 0).toLocaleString() : '–'}</p>
+          <p className="text-xs font-medium text-yellow-800 mt-1">📄 Docs Pending</p>
+        </div>
+      </div>
 
       {/* Search + Filters */}
       <div className="flex flex-col sm:flex-row gap-3">

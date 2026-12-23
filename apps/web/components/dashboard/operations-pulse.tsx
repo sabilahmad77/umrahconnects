@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { Users, Plane, Hotel, FileCheck2, DollarSign, Bus, RefreshCw, Wallet, AlertCircle, CheckCircle2, Users2, Calendar, Store, BarChart3, ArrowUpRight } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, QueryFailure } from '@/components/ui/system';
 import { useAuthContext } from '@/components/providers/auth-provider';
+import { TrendChart } from '@/components/charts';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useBookings, useGroupStats, usePilgrims } from '@/hooks/use-api';
 import { useBookingReport, useOverviewReport, useVisaReport } from '@/components/reports/report-queries';
@@ -189,23 +189,16 @@ function RecentPilgrims() {
 function BookingTrend() {
   const { data, error, refetch, isLoading } = useBookingReport();
   const trend = (data?.monthlyTrend ?? []).map((t) => ({
-    month: new Date(`${t.month}-01T00:00:00Z`).toLocaleDateString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' }), bookings: t.count,
+    name: new Date(`${t.month}-01T00:00:00Z`).toLocaleDateString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' }), value: t.count,
   }));
   return (
     <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200 p-5">
       <h2 className="font-semibold text-gray-900">Booking trend</h2>
       <p className="text-xs text-gray-600 mt-0.5 mb-4">New bookings per month, last 6 months</p>
-      {error ? <QueryFailure error={error} onRetry={() => refetch()} /> : isLoading ? <div className="h-48 bg-gray-50 rounded-xl animate-pulse" /> : trend.every((t) => t.bookings === 0) ? (
+      {error ? <QueryFailure error={error} onRetry={() => refetch()} /> : isLoading ? <div className="h-48 bg-gray-50 rounded-xl animate-pulse" /> : trend.every((t) => t.value === 0) ? (
         <div className="h-48 flex flex-col items-center justify-center text-gray-600"><AlertCircle className="h-8 w-8 mb-2 opacity-40" /><p className="text-sm">No new bookings in the last 6 months</p></div>
       ) : (
-        <ResponsiveContainer width="100%" height={192}>
-          <AreaChart data={trend} margin={{ top: 4, right: 4, bottom: 0, left: -10 }}>
-            <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#4b5563' }} axisLine={false} tickLine={false} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#4b5563' }} axisLine={false} tickLine={false} width={32} />
-            <Tooltip contentStyle={{ fontSize: 12, borderRadius: 10, border: '1px solid #e5e7eb' }} formatter={(v: any) => [v, 'Bookings']} />
-            <Area type="monotone" dataKey="bookings" stroke="#0F3D37" strokeWidth={2.5} fill="#0F3D37" fillOpacity={0.12} dot={false} />
-          </AreaChart>
-        </ResponsiveContainer>
+        <TrendChart data={trend} unit="Bookings" height={192} />
       )}
     </div>
   );
