@@ -139,6 +139,7 @@ function ReportDetails({ report: r }: { report: ContentReport }) {
         <h2 className="text-sm font-semibold text-gray-900">{REASON[r.reason] ?? r.reason}</h2>
         <Badge>Reported {NOUN[r.targetType]}</Badge>
         {r.target?.hidden && <Badge tone="danger">{r.targetType === 'user' ? 'Suspended' : 'Removed'}</Badge>}
+        {r.target?.editedAfterReport && <Badge>Edited after the report</Badge>}
       </div>
       <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-800">
         {r.target ? r.target.excerpt || '(No text)' : 'This content no longer exists.'}

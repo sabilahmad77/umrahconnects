@@ -109,3 +109,24 @@ test('paging: another page only while the server has more', () => {
   assert.equal(nextPageOf([{ items: [1] }]), undefined);
   assert.equal(nextPageOf([]), undefined);
 });
+
+test('an expired offer can no longer be answered', () => {
+  const now = Date.parse('2026-12-23T12:00:00Z');
+  const can = requestActions({ status: 'OPEN', serviceType: 'HOTEL', travelerId: 'u1', tenantId: 't1' }, { id: 'u1', tenantId: 't1', canManageListings: false }, now);
+  const past = { status: 'PENDING', validUntil: '2026-12-22T00:00:00Z' };
+  assert.equal(can.offerExpired(past), true);
+  assert.equal(can.decideOffer(past), false);
+  assert.equal(can.decideOffer({ status: 'PENDING', validUntil: '2026-12-24T00:00:00Z' }), true);
+  assert.equal(can.offerExpired({ ...past, status: 'ACCEPTED' }), false);
+});
+
+test('only the provider who won a transport request schedules it, once', () => {
+  const r = { status: 'FULFILLED', serviceType: 'TRANSPORT', travelerId: 'u1', tenantId: 't1' };
+  const won = { status: 'ACCEPTED', providerId: 'p1' };
+  const viewer = { id: 'p1', tenantId: 't2', canManageListings: true, canScheduleTrips: true };
+  assert.equal(requestActions(r, viewer).scheduleOffer(won), true);
+  assert.equal(requestActions(r, { ...viewer, canScheduleTrips: false }).scheduleOffer(won), false);
+  assert.equal(requestActions(r, { ...viewer, id: 'u1' }).scheduleOffer(won), false);
+  assert.equal(requestActions({ ...r, serviceType: 'HOTEL' }, viewer).scheduleOffer(won), false);
+  assert.equal(requestActions({ ...r, requirements: { _conversion: {} } }, viewer).scheduleOffer(won), false);
+});

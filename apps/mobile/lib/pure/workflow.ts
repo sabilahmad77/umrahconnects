@@ -70,18 +70,24 @@ export interface MarketplaceRequestLike {
 }
 
 /** A marketplace request, as seen by the signed-in user. */
-export function requestActions(r: MarketplaceRequestLike, viewer: { id?: string | null; tenantId?: string | null; canManageListings: boolean }) {
+export function requestActions(r: MarketplaceRequestLike, viewer: { id?: string | null; tenantId?: string | null; canManageListings: boolean; canScheduleTrips?: boolean }, now = Date.now()) {
   const accepting = ACCEPTING_OFFERS.includes(String(r.status));
   const isOwner = !!viewer.id && r.travelerId === viewer.id;
   const converted = !!r.requirements?._conversion;
+  /** The server refuses both answers to an offer past its date. */
+  const offerExpired = (offer: { status?: string; validUntil?: string | null }) =>
+    offer.status === 'PENDING' && !!offer.validUntil && new Date(offer.validUntil).getTime() < now;
   return {
     isOwner,
     accepting,
+    offerExpired,
     close: isOwner && accepting,
     makeOffer: viewer.canManageListings && accepting && !isOwner && r.tenantId !== viewer.tenantId,
-    decideOffer: (offer: { status?: string }) => isOwner && accepting && offer.status === 'PENDING',
-    // A transport offer is scheduled by the provider, who picks a vehicle (on the web).
+    decideOffer: (offer: { status?: string; validUntil?: string | null }) => isOwner && accepting && offer.status === 'PENDING' && !offerExpired(offer),
     convertOffer: (offer: { status?: string }) => isOwner && !converted && r.serviceType !== 'TRANSPORT' && offer.status === 'ACCEPTED',
+    // A transport offer is scheduled by the provider who made it, because only they know their vehicles.
+    scheduleOffer: (offer: { status?: string; providerId?: string | null }) =>
+      !!viewer.canScheduleTrips && !converted && r.serviceType === 'TRANSPORT' && offer.status === 'ACCEPTED' && !!viewer.id && offer.providerId === viewer.id,
   };
 }
 

@@ -9,7 +9,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { humanize } from '@/lib/pure/documents';
 import { showDay } from '@/lib/pure/dates';
-import { canPayInvoice, formatMoney, invoiceStatus, lineTotalCents, outstandingCents, webPages } from '@/lib/pure/payments';
+import { canPayInvoice, formatMoney, invoiceBalanceCents, invoiceStatus, lineTotalCents, webPages } from '@/lib/pure/payments';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { INVOICE_STATUS_TONE, PAYMENT_STATUS_TONE } from '../(tabs)/finance';
 import { Text } from '@/components/Type';
@@ -32,12 +32,13 @@ function InvoiceDetail() {
   const { refreshing, onRefresh } = useRefresh(invoice);
   const inv = invoice.data;
   const canCollect = hasCapability(profile, 'finance:payment:process');
-  const balance = inv ? outstandingCents(inv.totalCents, inv.paidCents) : null;
+  const balance = inv ? invoiceBalanceCents(inv) : null;
   const payments: any[] = Array.isArray(inv?.payments) ? inv.payments : [];
   const lines: any[] = Array.isArray(inv?.lineItems) ? inv.lineItems : [];
 
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: colors.gray50 }}
       contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}

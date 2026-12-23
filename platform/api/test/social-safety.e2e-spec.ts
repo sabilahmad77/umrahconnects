@@ -237,6 +237,24 @@ describe('social safety: reports, blocks, moderation queue and feed search', () 
       expect((await call(w.superAdmin, 'patch', `/social/reports/${randomUUID()}`, { status: 'dismissed' })).status).toBe(404);
     });
 
+    it('tells the moderator when a post or comment was edited after the report, not before it', async () => {
+      const queued = async (id: string) =>
+        (await ok(w.superAdmin, 'get', '/social/reports?status=open&limit=100')).items.find((r: any) => r.id === id).target;
+      const p = await post(w.travelerA, { content: `first ${uniq()}` });
+      await ok(w.travelerA, 'put', `/social/posts/${p.id}`, { content: `before the report ${uniq()}` });
+      const c = await ok(w.travelerA, 'post', `/social/posts/${p.id}/comments`, { body: `comment ${uniq()}` });
+      const onPost = (await report(w.travelerB, { targetType: 'post', targetId: p.id, reason: 'abuse' })).body.data;
+      const onComment = (await report(w.travelerB, { targetType: 'comment', targetId: c.id, reason: 'abuse' })).body.data;
+      expect((await queued(onPost.id)).editedAfterReport).toBe(false);
+      expect((await queued(onComment.id)).editedAfterReport).toBe(false);
+
+      const text = `after the report ${uniq()}`;
+      await ok(w.travelerA, 'put', `/social/posts/${p.id}`, { content: text });
+      await ok(w.travelerA, 'put', `/social/posts/${p.id}/comments/${c.id}`, { body: text });
+      expect(await queued(onPost.id)).toMatchObject({ excerpt: text, editedAfterReport: true });
+      expect(await queued(onComment.id)).toMatchObject({ excerpt: text, editedAfterReport: true });
+    });
+
     it('actioned with hideTarget hides a post, comment or message, or suspends a user, and settles every open report of it', async () => {
       // Post: reported by two people, hidden once.
       const p = await post(w.travelerA, { content: `remove me ${uniq()}` });

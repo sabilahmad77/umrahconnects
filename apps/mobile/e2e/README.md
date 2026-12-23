@@ -19,6 +19,8 @@ npm run e2e:check                  # checks the files only, no device needed
 
 The report (`report.txt`) goes to `.project/local/e2e/<platform>-<run>/`, which git ignores. For each failure there is a screenshot and a text file with the steps taken and everything on the screen. Maestro writes `report.xml` (JUnit) instead.
 
+A flow fails with "The app closed by itself" when the app stops, or stops and comes back, without the flow having restarted it. The player checks this whenever it reads the screen and once more at the end; Maestro does not.
+
 ## Before the first run
 
 1. **Prepare the device tools.** Android: start one emulator; `adb` is found through `ANDROID_HOME` or in the usual SDK folder. iPhone: start one simulator and build the driver as in `tools/mobile-device-runner/README.md`, again after every change to `Driver.swift`. The command starts the driver by itself.

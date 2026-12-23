@@ -96,7 +96,7 @@ function Dashboard() {
       { label: 'Vehicles', value: num(t?.vehicles?.total), icon: <Bus />, tint: 'purple' },
       { label: 'Available now', value: num(t?.vehicles?.available), icon: <Bus />, tint: 'green' },
       { label: 'Drivers', value: num(t?.drivers?.total), icon: <Users />, tint: 'blue' },
-      { label: 'Scheduled trips', value: num(t?.assignments?.scheduled), icon: <BookOpen />, tint: 'yellow' },
+      { label: 'Trips ahead', value: num(t?.assignments ? (t.assignments.scheduled ?? 0) + (t.assignments.confirmed ?? 0) : undefined), icon: <BookOpen />, tint: 'yellow' },
     ];
   } else if (dashboard === 'compliance') {
     const v = visas.data;
@@ -135,6 +135,7 @@ function Dashboard() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.gray50 }} edges={['top']}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={s.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand500} />}
       >
