@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Alert, BackHandler, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { MessageSquare, MoreHorizontal, Plus, Send, X } from 'lucide-react-native';
 import { GreenHeader } from '@/components/brand';
@@ -10,8 +10,10 @@ import {
 } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { BLOCKED_MESSAGE, conversationName, isBlockedError } from '@/lib/pure/moderation';
-import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { ChatScreen, useBarInset } from '@/components/Keyboard';
+import { SearchField, useDebounced } from '@/components/ListControls';
+import { searchParam } from '@/lib/pure/lists';
 import { Text, TextInput } from '@/components/Type';
 
 const initial = (n?: string) => (n ?? 'C').trim().slice(0, 2).toUpperCase();
@@ -24,13 +26,16 @@ function MessagesScreen() {
   const router = useRouter();
   const convs = useConversations();
   const { refreshing, onRefresh } = useRefresh(convs);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  // Each conversation is a pushed screen, so the Android back button and the iOS swipe return to the list.
+  const { c } = useLocalSearchParams<{ c?: string }>();
+  const activeId = typeof c === 'string' && c ? c : null;
+  const openConversation = (id: string) => router.push({ pathname: '/messages', params: { c: id } });
   const [composeOpen, setComposeOpen] = useState(false);
   const items: any[] = convs.data?.items ?? [];
 
   if (activeId) {
     const conv = items.find((c) => c.id === activeId);
-    return <Thread conversationId={activeId} title={conversationName(conv)} other={conv?.other} onBack={() => setActiveId(null)} />;
+    return <Thread conversationId={activeId} title={conversationName(conv)} other={conv?.other} onBack={() => (router.canGoBack() ? router.back() : router.replace('/messages'))} />;
   }
 
   return (
@@ -41,11 +46,11 @@ function MessagesScreen() {
         right={<Pressable onPress={() => setComposeOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="New message"><Plus color={colors.white} size={22} /></Pressable>}
       />
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: 120 }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: 120 }}
         data={items}
         keyExtractor={(c) => c.id}
         renderItem={({ item }) => (
-          <Pressable style={s.row} onPress={() => setActiveId(item.id)} accessibilityRole="button" accessibilityLabel={`Conversation with ${conversationName(item)}${item.unreadCount > 0 ? `, ${item.unreadCount} unread` : ''}${item.latest?.body ? `. ${item.latest.body}` : ''}`}>
+          <Pressable style={s.row} onPress={() => openConversation(item.id)} accessibilityRole="button" accessibilityLabel={`Conversation with ${conversationName(item)}${item.unreadCount > 0 ? `, ${item.unreadCount} unread` : ''}${item.latest?.body ? `. ${item.latest.body}` : ''}`}>
             <View style={s.avatar}><Text style={s.avatarTxt}>{initial(conversationName(item))}</Text></View>
             <View style={{ flex: 1 }}>
               <Text style={s.name} numberOfLines={1}>{conversationName(item)}</Text>
@@ -63,7 +68,7 @@ function MessagesScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       />
       {composeOpen && (
-        <NewMessage onClose={() => setComposeOpen(false)} onOpened={(id) => { setComposeOpen(false); setActiveId(id); }} />
+        <NewMessage onClose={() => setComposeOpen(false)} onOpened={(id) => { setComposeOpen(false); openConversation(id); }} />
       )}
     </View>
   );
@@ -114,7 +119,7 @@ function Thread({ conversationId, title, other, onBack }: {
         ref={listRef}
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm }}
         data={items}
         keyExtractor={(m, i) => String(m.id ?? i)}
         renderItem={({ item }) => {
@@ -156,7 +161,8 @@ function Thread({ conversationId, title, other, onBack }: {
 }
 
 function NewMessage({ onClose, onOpened }: { onClose: () => void; onOpened: (id: string) => void }) {
-  const people = useDiscoverPeople();
+  const [search, setSearch] = useState('');
+  const people = useDiscoverPeople({ search: searchParam(useDebounced(search)), limit: 30 });
   const open = useOpenConversation();
   const [modTarget, setModTarget] = useState<ModerationTarget | null>(null);
   const items: any[] = people.data?.items ?? people.data ?? [];
@@ -178,10 +184,11 @@ function NewMessage({ onClose, onOpened }: { onClose: () => void; onOpened: (id:
             <Text style={s.modalTitle}>New message</Text>
             <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X color={colors.gray500} size={20} /></Pressable>
           </View>
+          <View style={{ marginBottom: spacing.md }}><SearchField value={search} onChangeText={setSearch} placeholder="Search by name or city" /></View>
           {people.isLoading ? <ActivityIndicator color={colors.brand500} accessibilityLabel="Loading people" /> :
             people.isError ? <ErrorState error={people.error} onRetry={() => void people.refetch()} compact /> :
-            items.length === 0 ? <Text style={{ color: colors.gray400, fontFamily: font.body }}>No one to message yet.</Text> :
-            <ScrollView>{items.map((p: any) => (
+            items.length === 0 ? <Text style={{ color: colors.gray500, fontFamily: font.body }}>{search.trim() ? 'No one matches your search.' : 'No one to message yet.'}</Text> :
+            <ScrollView keyboardShouldPersistTaps="handled">{items.map((p: any) => (
               <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Pressable accessibilityRole="button" style={[s.personRow, { flex: 1 }]} onPress={() => start(p)} disabled={open.isPending}>
                   <View style={s.avatar}><Text style={s.avatarTxt}>{initial(p.displayName ?? p.name)}</Text></View>

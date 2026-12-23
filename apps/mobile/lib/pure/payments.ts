@@ -27,11 +27,6 @@ export function mayRateSeller(b: ListingBookingLike & { listing?: { vendorId?: s
   return b.status === 'COMPLETED' && !!b.listing?.vendorId;
 }
 
-/** A price the API books directly; every other pricing model needs a quote. */
-export function isDirectlyBookable(l: { priceCents?: number | string | null; pricingModel?: string | null }): boolean {
-  return Number(l.priceCents ?? 0) > 0 && ['PER_PERSON', 'PER_GROUP'].includes(String(l.pricingModel ?? '').toUpperCase());
-}
-
 export interface SellerLike {
   name?: string | null;
   /** The name the platform approved; the seller chooses `name` itself. */

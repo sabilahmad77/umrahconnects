@@ -18,6 +18,7 @@ import { apiConfig } from '@/lib/config';
 import { colors, font, fontSize, spacing } from '@/lib/theme';
 import { statusBarStyle } from '@/lib/pure/status-bar';
 import { AcceptTerms } from '@/components/AcceptTerms';
+import { StaleNotice } from '@/components/StaleNotice';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Text } from '@/components/Type';
 
@@ -116,8 +117,15 @@ function RootNavigator() {
           <Stack.Screen name="messages" options={{ headerShown: false }} />
           {/* Screens using the default green stack header */}
           <Stack.Screen name="hotels" options={{ title: 'Hotels' }} />
+          <Stack.Screen name="hotel/[id]" options={{ title: 'Hotel' }} />
+          <Stack.Screen name="hotel-bookings" options={{ title: 'Hotel bookings' }} />
           <Stack.Screen name="transport" options={{ title: 'Transport' }} />
+          <Stack.Screen name="trips" options={{ title: 'Transport trips' }} />
+          <Stack.Screen name="packages" options={{ title: 'Packages' }} />
           <Stack.Screen name="groups" options={{ title: 'Trip Groups' }} />
+          <Stack.Screen name="group/[id]" options={{ title: 'Group' }} />
+          <Stack.Screen name="connections" options={{ title: 'Connections' }} />
+          <Stack.Screen name="my-listings" options={{ title: 'My listings and quotes' }} />
           <Stack.Screen name="compliance" options={{ title: 'Visa & Compliance' }} />
           <Stack.Screen name="reports" options={{ title: 'Reports & Analytics' }} />
           <Stack.Screen name="settings" options={{ title: 'Profile & Settings' }} />
@@ -135,6 +143,7 @@ function RootNavigator() {
           <Stack.Screen name="request/[id]" options={{ title: 'Request' }} />
         </Stack.Protected>
       </Stack>
+      <StaleNotice />
     </>
   );
 }

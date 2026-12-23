@@ -32,7 +32,7 @@ export function joinProblem(code: string | undefined, message: string | undefine
     case 'EMAIL_NOT_VERIFIED':
       return {
         title: 'Verify your email address first',
-        body: 'Confirm your email from the message we sent you, then open the invitation link again.',
+        body: 'Confirm your email from the message we sent you. Your invitation is kept here until then.',
         action: 'verify-email',
       };
     case 'INVITATION_EMAIL_MISMATCH':
