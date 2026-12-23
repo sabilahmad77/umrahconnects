@@ -118,8 +118,9 @@ export class MailService implements OnModuleDestroy {
       return { delivered: false, driver };
     }
     if (driver === 'log') {
-      // Development transport: the body may contain one-time links, which is acceptable only outside production.
-      this.logger.log(`[dev-mail] to=${message.to} subject="${message.subject}"\n${message.text}`);
+      // Development transport, never used in production. Written past the logger, which hides the one-time
+      // links that somebody testing locally has to open.
+      process.stdout.write(`[dev-mail] to=${message.to} subject="${message.subject}"\n${message.text}\n`);
       return { delivered: true, driver };
     }
     if (!this.transporter) {
