@@ -143,11 +143,12 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         </Drawer>
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <Header />
+          {/* relative: hidden inputs that controls place absolutely must scroll in here, or they stretch the page below the screen. */}
           <main
             id="workspace-main"
             ref={setMainElement}
             tabIndex={-1}
-            className="workspace-main flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-7"
+            className="workspace-main relative flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-7"
           >
             {content}
           </main>
