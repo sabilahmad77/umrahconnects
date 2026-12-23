@@ -8,12 +8,13 @@ import { CreatePilgrimDto } from './dto/create-pilgrim.dto';
 import { UpdatePilgrimDto } from './dto/update-pilgrim.dto';
 import { QueryPilgrimDto } from './dto/query-pilgrim.dto';
 import { AddDocumentDto } from './dto/add-document.dto';
-import { assertOwnedIfPresent, requireId } from '../../common/tenant-scope';
-import { assertBookingOpen } from '../groups/group-enrolment';
+import { assertOwnedIfPresent } from '../../common/tenant-scope';
+import { addBookingTraveler } from '../bookings/booking-changes';
+import { calendarDay, saudiToday } from '../../common/dates';
+import { atVersion, changedMeanwhile, NEXT_VERSION } from '../../common/edit-version';
 
-/** Compared with the latest calendar day anywhere, so a day that has begun for the user is never refused. */
 function assertBorn(dateOfBirth?: string | null) {
-  if (dateOfBirth && new Date(dateOfBirth).getTime() > Date.now() + 14 * 3_600_000) {
+  if (dateOfBirth && calendarDay(dateOfBirth) > saudiToday()) {
     throw new BadRequestException('The date of birth cannot be in the future');
   }
 }
@@ -118,9 +119,9 @@ export class PilgrimsService {
         phone: dto.phone,
         email: dto.email,
         passportNumber: dto.passportNumber,
-        passportExpiry: dto.passportExpiry ? new Date(dto.passportExpiry) : undefined,
+        passportExpiry: dto.passportExpiry ? calendarDay(dto.passportExpiry) : undefined,
         nationality: dto.nationality,
-        dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : undefined,
+        dateOfBirth: dto.dateOfBirth ? calendarDay(dto.dateOfBirth) : undefined,
         mahramId: dto.mahramId,
         address: dto.address,
         familyGroupId: dto.familyGroupId,
@@ -133,15 +134,15 @@ export class PilgrimsService {
   async update(tenantId: string, id: string, dto: UpdatePilgrimDto) {
     const current = await this.findOne(tenantId, id);
     assertBorn(dto.dateOfBirth);
-    const data: any = {};
+    const data: any = { ...NEXT_VERSION };
     if ((dto as any).firstName !== undefined) data.firstNameEn = (dto as any).firstName;
     if ((dto as any).lastName !== undefined) data.lastNameEn = (dto as any).lastName;
     if (dto.firstNameAr !== undefined) data.firstNameAr = dto.firstNameAr;
     if (dto.lastNameAr !== undefined) data.lastNameAr = dto.lastNameAr;
     if (dto.passportNumber !== undefined) data.passportNumber = dto.passportNumber;
     // Null clears a value.
-    if (dto.passportExpiry !== undefined) data.passportExpiry = dto.passportExpiry ? new Date(dto.passportExpiry) : null;
-    if (dto.dateOfBirth !== undefined) data.dateOfBirth = dto.dateOfBirth ? new Date(dto.dateOfBirth) : null;
+    if (dto.passportExpiry !== undefined) data.passportExpiry = dto.passportExpiry ? calendarDay(dto.passportExpiry) : null;
+    if (dto.dateOfBirth !== undefined) data.dateOfBirth = dto.dateOfBirth ? calendarDay(dto.dateOfBirth) : null;
     if (dto.nationality !== undefined) data.nationality = dto.nationality || null;
     if (dto.gender !== undefined) data.gender = dto.gender;
     if (dto.address !== undefined) data.address = dto.address;
@@ -161,7 +162,11 @@ export class PilgrimsService {
     }
     // Records that already share a number stay editable; only a new number is checked.
     const newNumber = dto.passportNumber !== current.passportNumber ? dto.passportNumber : null;
-    return this.withPassport(tenantId, newNumber, id, (tx) => tx.pilgrim.update({ where: { id }, data }));
+    return this.withPassport(tenantId, newNumber, id, async (tx) => {
+      const saved = await tx.pilgrim.updateMany({ where: { id, tenantId, ...atVersion(dto.rowVersion) }, data });
+      if (!saved.count) throw changedMeanwhile('traveler');
+      return tx.pilgrim.findUniqueOrThrow({ where: { id } });
+    });
   }
 
   /**
@@ -205,14 +210,7 @@ export class PilgrimsService {
    * Returns the booking + bookingPilgrim record.
    */
   async assignToBooking(tenantId: string, pilgrimId: string, bookingId: string) {
-    await this.findOne(tenantId, pilgrimId);
-    requireId(bookingId, 'Booking');
-    const booking = await this.prisma.booking.findFirst({ where: { id: bookingId, tenantId } });
-    if (!booking) throw new NotFoundException('Booking not found');
-    const existing = await this.prisma.bookingPilgrim.findFirst({ where: { bookingId, pilgrimId } });
-    if (existing) return existing;
-    assertBookingOpen(booking.status);
-    return this.prisma.bookingPilgrim.create({ data: { tenantId, bookingId, pilgrimId } });
+    return addBookingTraveler(this.prisma, tenantId, bookingId, pilgrimId);
   }
 
   async remove(tenantId: string, id: string) {

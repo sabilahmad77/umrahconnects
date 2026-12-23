@@ -9,6 +9,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useCreateGroup, useGroups, useGroupStats } from '@/hooks/use-groups';
+import { calendarDate } from '@/lib/dates';
 
 /** The server's group statuses (GROUP_STATUS_VALUES) with display colours. */
 export const GROUP_STATUS: Record<string, { label: string; color: string; dot: string }> = {
@@ -216,8 +217,8 @@ export function GroupsList() {
                 </div>
                 {(g.departureDate || g.returnDate) && (
                   <div className="mt-3 flex items-center gap-3 border-t border-gray-50 pt-3 text-xs text-gray-600">
-                    {g.departureDate && <span>Depart: {new Date(g.departureDate).toLocaleDateString()}</span>}
-                    {g.returnDate && <span>Return: {new Date(g.returnDate).toLocaleDateString()}</span>}
+                    {g.departureDate && <span>Depart: {calendarDate(g.departureDate)}</span>}
+                    {g.returnDate && <span>Return: {calendarDate(g.returnDate)}</span>}
                   </div>
                 )}
               </Link>

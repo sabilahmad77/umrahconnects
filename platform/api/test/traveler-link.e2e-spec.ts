@@ -48,6 +48,8 @@ describe('traveler ↔ pilgrim link (P06 / D-022)', () => {
   beforeAll(async () => {
     ctx = await createTestApp();
     w = await buildWorld(ctx);
+    // Other files link these travelers too, and the lists below are compared whole.
+    await ctx.prisma.pilgrimAccountLink.deleteMany({ where: { userId: { in: [w.travelerA.id, w.travelerB.id] } } });
 
     // A traveler who signed up but never confirmed their email.
     const email = `unverified-${uniq()}@people.test`;

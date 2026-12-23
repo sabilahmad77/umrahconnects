@@ -1,7 +1,10 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, Room } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertAllOwned, findOwned, requireId } from '../../common/tenant-scope';
+import { calendarDay, saudiToday } from '../../common/dates';
+import { assertVersion, atVersion, changedMeanwhile, NEXT_VERSION } from '../../common/edit-version';
+import { lockRows } from '../../common/row-lock';
 import {
   CreateAllotmentDto, CreateHotelBookingDto, CreateHotelDto, CreateRoomAssignmentDto, CreateRoomDto,
   CreateRoomTypeDto, QueryAvailabilityDto, QueryRoomAvailabilityDto, UpdateAllotmentDto, UpdateHotelBookingDto,
@@ -28,11 +31,6 @@ function assertStayDates(checkIn: Date, checkOut: Date) {
 }
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
-const startOfToday = () => {
-  const d = new Date();
-  d.setUTCHours(0, 0, 0, 0);
-  return d;
-};
 const sameText = (a?: string | null, b?: string | null) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
 
 const serializeRoomType = (rt: any) => ({
@@ -160,15 +158,15 @@ export class HotelsService {
   }
 
   /** Recomputes the hotel's room counter from the rooms that actually exist. */
-  private async syncHotelRoomCount(tenantId: string, hotelId: string) {
-    const count = await this.prisma.room.count({ where: { hotelId, tenantId, status: { not: 'INACTIVE' } } });
-    await this.prisma.hotel.updateMany({ where: { id: hotelId, tenantId }, data: { totalRooms: count } });
+  private async syncHotelRoomCount(tx: Tx, tenantId: string, hotelId: string) {
+    const count = await tx.room.count({ where: { hotelId, tenantId, status: { not: 'INACTIVE' } } });
+    await tx.hotel.updateMany({ where: { id: hotelId, tenantId }, data: { totalRooms: count } });
   }
 
   /** Bookings that still hold a room from today on (they block archiving). */
-  private upcomingHolds(tenantId: string, where: Prisma.HotelBookingWhereInput) {
-    return this.prisma.hotelBooking.count({
-      where: { ...where, tenantId, status: { in: ROOM_HOLDING_STATUSES }, checkOut: { gt: startOfToday() } },
+  private upcomingHolds(tx: Tx, tenantId: string, where: Prisma.HotelBookingWhereInput) {
+    return tx.hotelBooking.count({
+      where: { ...where, tenantId, status: { in: ROOM_HOLDING_STATUSES }, checkOut: { gt: saudiToday() } },
     });
   }
 
@@ -230,7 +228,7 @@ export class HotelsService {
 
   async update(tenantId: string, id: string, dto: UpdateHotelDto) {
     const hotel = await this.ownedHotel(tenantId, id);
-    const data: any = {};
+    const data: any = { ...NEXT_VERSION };
     for (const k of ['nameAr', 'area', 'address', 'postalCode', 'amenities', 'images', 'description', 'contactPerson', 'phone', 'email', 'checkInTime', 'checkOutTime', 'cancellationPolicy', 'notes'] as const) {
       if (dto[k] !== undefined) data[k] = dto[k];
     }
@@ -238,19 +236,22 @@ export class HotelsService {
     for (const k of ['name', 'city', 'country'] as const) {
       if (dto[k] !== undefined) data[k] = dto[k];
     }
-    if (dto.status !== undefined && dto.status !== hotel.status) {
-      if (dto.status === 'INACTIVE') await this.assertNoUpcomingStays(tenantId, hotel.id);
-      data.status = dto.status;
-    }
+    if (dto.status !== undefined) data.status = dto.status;
     if (dto.imageUrls !== undefined) data.images = dto.imageUrls;
     if (dto.starRating !== undefined) data.starRating = dto.starRating || null;
     if (dto.distanceToHaram !== undefined) data.distanceToHaram = dto.distanceToHaram != null ? Math.round(dto.distanceToHaram) : null;
     // totalRooms is server-owned (derived from rooms) and is ignored if sent.
-    return this.prisma.hotel.update({ where: { id: hotel.id }, data });
+    return this.prisma.$transaction(async (tx) => {
+      await lockRows(tx, 'hotel', [hotel.id]);
+      const current = await tx.hotel.findUniqueOrThrow({ where: { id: hotel.id }, select: { status: true, rowVersion: true } });
+      assertVersion(current, dto.rowVersion, 'hotel');
+      if (dto.status === 'INACTIVE' && current.status !== 'INACTIVE') await this.assertNoUpcomingStays(tx, tenantId, hotel.id);
+      return tx.hotel.update({ where: { id: hotel.id }, data });
+    });
   }
 
-  private async assertNoUpcomingStays(tenantId: string, hotelId: string) {
-    const holds = await this.upcomingHolds(tenantId, { hotelId });
+  private async assertNoUpcomingStays(tx: Tx, tenantId: string, hotelId: string) {
+    const holds = await this.upcomingHolds(tx, tenantId, { hotelId });
     if (holds > 0) {
       throw new ConflictException(`This hotel has ${holds} upcoming booking(s); cancel or complete them before archiving it`);
     }
@@ -259,8 +260,12 @@ export class HotelsService {
   /** Archive: hides the hotel from active inventory. Its history stays readable. */
   async remove(tenantId: string, id: string) {
     const hotel = await this.ownedHotel(tenantId, id);
-    await this.assertNoUpcomingStays(tenantId, hotel.id);
-    return this.prisma.hotel.update({ where: { id: hotel.id }, data: { status: 'INACTIVE' } });
+    return this.prisma.$transaction(async (tx) => {
+      // A stay being booked now holds the hotel row, so it is either counted here or refused there.
+      await lockRows(tx, 'hotel', [hotel.id]);
+      await this.assertNoUpcomingStays(tx, tenantId, hotel.id);
+      return tx.hotel.update({ where: { id: hotel.id }, data: { status: 'INACTIVE', ...NEXT_VERSION } });
+    });
   }
 
   // ── Room types ─────────────────────────────────────────────────────────
@@ -276,8 +281,8 @@ export class HotelsService {
     return items.map((rt) => ({ ...serializeRoomType(rt), roomCount: counts.get(rt.id) ?? 0 }));
   }
 
-  private async assertRoomTypeNameFree(hotelId: string, name: string, exceptId?: string) {
-    const clash = await this.prisma.roomType.findFirst({
+  private async assertRoomTypeNameFree(tx: Tx, hotelId: string, name: string, exceptId?: string) {
+    const clash = await tx.roomType.findFirst({
       where: { hotelId, name: { equals: name.trim(), mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) },
       select: { id: true },
     });
@@ -286,7 +291,6 @@ export class HotelsService {
 
   async addRoomType(tenantId: string, hotelId: string, dto: CreateRoomTypeDto) {
     const hotel = await this.ownedHotel(tenantId, hotelId);
-    await this.assertRoomTypeNameFree(hotel.id, dto.name);
     const occupancyMap: Record<string, number> = { SINGLE: 1, DOUBLE: 2, TWIN: 2, TRIPLE: 3, QUAD: 4, QUINTUPLE: 5, SUITE: 2 };
     const capacityNum = dto.capacity != null && dto.capacity !== '' && !isNaN(Number(dto.capacity)) ? Number(dto.capacity) : undefined;
     // An explicit number of guests wins over the default implied by the bed layout
@@ -298,28 +302,31 @@ export class HotelsService {
     if (!Number.isInteger(occupancy) || occupancy < 1 || occupancy > 20) {
       throw new BadRequestException('Room type occupancy must be an integer between 1 and 20');
     }
-    const rt = await this.prisma.roomType.create({
-      data: {
-        hotelId: hotel.id,
-        name: dto.name,
-        occupancy,
-        bedConfig: dto.bedConfig ?? dto.bedConfiguration,
-        description: dto.description,
-        basePriceCents: toCents(dto.basePrice, dto.basePriceCents) ?? BigInt(0),
-        pricePerPersonCents: toCents(dto.pricePerPerson, dto.pricePerPersonCents) ?? undefined,
-        totalCount: dto.totalCount ?? 0,
-        status: dto.status ?? 'ACTIVE',
-        amenities: dto.amenities ?? [],
-        images: dto.images ?? [],
-      },
+    const rt = await this.prisma.$transaction(async (tx) => {
+      await lockRows(tx, 'hotel', [hotel.id]);
+      await this.assertRoomTypeNameFree(tx, hotel.id, dto.name);
+      return tx.roomType.create({
+        data: {
+          hotelId: hotel.id,
+          name: dto.name,
+          occupancy,
+          bedConfig: dto.bedConfig ?? dto.bedConfiguration,
+          description: dto.description,
+          basePriceCents: toCents(dto.basePrice, dto.basePriceCents) ?? BigInt(0),
+          pricePerPersonCents: toCents(dto.pricePerPerson, dto.pricePerPersonCents) ?? undefined,
+          totalCount: dto.totalCount ?? 0,
+          status: dto.status ?? 'ACTIVE',
+          amenities: dto.amenities ?? [],
+          images: dto.images ?? [],
+        },
+      });
     });
     return { ...serializeRoomType(rt), roomCount: 0 };
   }
 
   async updateRoomType(tenantId: string, roomTypeId: string, dto: UpdateRoomTypeDto) {
     const existing = await this.ownedRoomType(tenantId, roomTypeId);
-    if (dto.name !== undefined) await this.assertRoomTypeNameFree(existing.hotelId, dto.name, existing.id);
-    const data: any = {};
+    const data: any = { ...NEXT_VERSION };
     for (const k of ['name', 'bedConfig', 'description', 'amenities', 'images', 'occupancy', 'totalCount', 'status'] as const) {
       if (dto[k] !== undefined) data[k] = dto[k];
     }
@@ -329,7 +336,13 @@ export class HotelsService {
     if (dto.pricePerPersonCents !== undefined || dto.pricePerPerson !== undefined) {
       data.pricePerPersonCents = toCents(dto.pricePerPerson, dto.pricePerPersonCents);
     }
-    const rt = await this.prisma.roomType.update({ where: { id: existing.id }, data });
+    const rt = await this.prisma.$transaction(async (tx) => {
+      await lockRows(tx, 'hotel', [existing.hotelId]);
+      if (dto.name !== undefined) await this.assertRoomTypeNameFree(tx, existing.hotelId, dto.name, existing.id);
+      const saved = await tx.roomType.updateMany({ where: { id: existing.id, ...atVersion(dto.rowVersion) }, data });
+      if (!saved.count) throw changedMeanwhile('room type');
+      return tx.roomType.findUniqueOrThrow({ where: { id: existing.id } });
+    });
     return serializeRoomType(rt);
   }
 
@@ -344,8 +357,8 @@ export class HotelsService {
     return items.map(serializeRoom);
   }
 
-  private async assertRoomNumberFree(tenantId: string, hotelId: string, roomNumber: string, exceptId?: string) {
-    const clash = await this.prisma.room.findFirst({
+  private async assertRoomNumberFree(tx: Tx, tenantId: string, hotelId: string, roomNumber: string, exceptId?: string) {
+    const clash = await tx.room.findFirst({
       where: {
         tenantId, hotelId, roomNumber: { equals: roomNumber.trim(), mode: 'insensitive' },
         ...(exceptId ? { id: { not: exceptId } } : {}),
@@ -369,103 +382,133 @@ export class HotelsService {
     if (!roomNumber) throw new BadRequestException('roomNumber is required');
     this.assertManualRoomStatus(dto.status);
     await this.assertRoomTypeInHotel(dto.roomTypeId, hotel.id);
-    await this.assertRoomNumberFree(tenantId, hotel.id, roomNumber);
     const bedCount = dto.bedCount ?? 1;
     const availableBeds = dto.availableBeds ?? bedCount;
     if (availableBeds > bedCount) throw new BadRequestException('availableBeds cannot exceed bedCount');
-    const room = await this.prisma.room.create({
-      data: {
-        tenantId,
-        hotelId: hotel.id,
-        roomTypeId: dto.roomTypeId || undefined,
-        roomNumber,
-        floor: dto.floor != null && dto.floor !== '' ? String(dto.floor) : undefined,
-        capacity: dto.capacity ?? 2,
-        bedType: dto.bedType,
-        bedCount,
-        availableBeds,
-        pricePerNightCents: toCents(dto.pricePerNight, dto.pricePerNightCents) ?? BigInt(0),
-        pricePerPersonCents: toCents(dto.pricePerPerson, dto.pricePerPersonCents) ?? undefined,
-        seasonalPricing: (dto.seasonalPricing ?? []) as any,
-        images: dto.images ?? [],
-        facilities: dto.facilities ?? [],
-        description: dto.description,
-        status: dto.status ?? 'AVAILABLE',
-        notes: dto.notes,
-      },
+    const room = await this.prisma.$transaction(async (tx) => {
+      await lockRows(tx, 'hotel', [hotel.id]);
+      await this.assertRoomNumberFree(tx, tenantId, hotel.id, roomNumber);
+      const created = await tx.room.create({
+        data: {
+          tenantId,
+          hotelId: hotel.id,
+          roomTypeId: dto.roomTypeId || undefined,
+          roomNumber,
+          floor: dto.floor != null && dto.floor !== '' ? String(dto.floor) : undefined,
+          capacity: dto.capacity ?? 2,
+          bedType: dto.bedType,
+          bedCount,
+          availableBeds,
+          pricePerNightCents: toCents(dto.pricePerNight, dto.pricePerNightCents) ?? BigInt(0),
+          pricePerPersonCents: toCents(dto.pricePerPerson, dto.pricePerPersonCents) ?? undefined,
+          seasonalPricing: (dto.seasonalPricing ?? []) as any,
+          images: dto.images ?? [],
+          facilities: dto.facilities ?? [],
+          description: dto.description,
+          status: dto.status ?? 'AVAILABLE',
+          notes: dto.notes,
+        },
+      });
+      await this.syncHotelRoomCount(tx, tenantId, hotel.id);
+      return created;
     });
-    await this.syncHotelRoomCount(tenantId, hotel.id);
     return serializeRoom(room);
   }
 
   /** Guards a manual status change: never over a checked-in guest, never archive a room with stays ahead. */
-  private async assertRoomStatusChange(tenantId: string, room: { id: string; status: string; roomNumber: string }, next: string) {
+  private async assertRoomStatusChange(tx: Tx, tenantId: string, room: { id: string; status: string; roomNumber: string }, next: string) {
     if (next === room.status) return;
-    const inHouse = await this.prisma.hotelBooking.count({ where: { tenantId, roomId: room.id, status: 'CHECKED_IN' } });
+    const inHouse = await tx.hotelBooking.count({ where: { tenantId, roomId: room.id, status: 'CHECKED_IN' } });
     if (inHouse > 0) {
       throw new ConflictException(`A guest is checked in to room ${room.roomNumber}; check them out first`);
     }
     if (next === 'INACTIVE') {
-      const holds = await this.upcomingHolds(tenantId, { roomId: room.id });
+      const holds = await this.upcomingHolds(tx, tenantId, { roomId: room.id });
       if (holds > 0) {
         throw new ConflictException(`Room ${room.roomNumber} has ${holds} upcoming booking(s); move or cancel them before archiving it`);
       }
     }
   }
 
-  async updateRoom(tenantId: string, roomId: string, dto: UpdateRoomDto) {
-    const existing = await findOwned<{ id: string; hotelId: string; bedCount: number; availableBeds: number; status: string; roomNumber: string }>(
-      this.prisma.room, roomId, tenantId, 'Room',
-    );
-    this.assertManualRoomStatus(dto.status);
-    const data: any = {};
-    for (const k of ['bedType', 'images', 'facilities', 'description', 'notes', 'capacity', 'bedCount', 'availableBeds'] as const) {
-      if (dto[k] !== undefined) data[k] = dto[k];
+  /** Fewer beds than a stay that is already booked needs are refused. */
+  private async assertRoomSleepsBooked(tx: Tx, tenantId: string, roomId: string, capacity: number) {
+    const { _max } = await tx.hotelBooking.aggregate({
+      where: { tenantId, roomId, status: { in: ROOM_HOLDING_STATUSES }, checkOut: { gt: saudiToday() } },
+      _max: { guests: true },
+    });
+    if (_max.guests != null && _max.guests > capacity) {
+      throw new ConflictException(`This room is booked for ${_max.guests} guests, so it cannot be set to sleep ${capacity}`);
     }
-    if (dto.status !== undefined && dto.status !== existing.status) {
-      await this.assertRoomStatusChange(tenantId, existing, dto.status);
-      data.status = dto.status;
-    }
-    if (dto.seasonalPricing !== undefined) data.seasonalPricing = dto.seasonalPricing ?? [];
-    if (dto.roomTypeId !== undefined) {
-      await this.assertRoomTypeInHotel(dto.roomTypeId, existing.hotelId);
-      data.roomTypeId = dto.roomTypeId || null;
-    }
-    if (dto.roomNumber !== undefined && dto.roomNumber !== null && !sameText(dto.roomNumber, existing.roomNumber)) {
-      await this.assertRoomNumberFree(tenantId, existing.hotelId, dto.roomNumber, existing.id);
-      data.roomNumber = String(dto.roomNumber).trim();
-    }
-    if (dto.floor !== undefined) data.floor = dto.floor != null && dto.floor !== '' ? String(dto.floor) : null;
-    const bedCount = data.bedCount ?? existing.bedCount;
-    const availableBeds = data.availableBeds ?? existing.availableBeds;
-    if ((data.bedCount !== undefined || data.availableBeds !== undefined) && availableBeds > bedCount) {
-      throw new BadRequestException('availableBeds cannot exceed bedCount');
-    }
-    if (dto.pricePerNightCents !== undefined || dto.pricePerNight !== undefined) {
-      data.pricePerNightCents = toCents(dto.pricePerNight, dto.pricePerNightCents) ?? BigInt(0);
-    }
-    if (dto.pricePerPersonCents !== undefined || dto.pricePerPerson !== undefined) {
-      data.pricePerPersonCents = toCents(dto.pricePerPerson, dto.pricePerPersonCents);
-    }
-    const room = await this.prisma.room.update({ where: { id: existing.id }, data });
-    if (data.status !== undefined) await this.syncHotelRoomCount(tenantId, existing.hotelId);
+  }
+
+  /** Changes a room on its locked, current state. Bookings of the room wait for it, and it for them. */
+  private async changeRoom(tenantId: string, roomId: string, change: (tx: Tx, current: Room) => Promise<Prisma.RoomUncheckedUpdateInput>) {
+    const { hotelId } = await findOwned<{ hotelId: string }>(this.prisma.room, roomId, tenantId, 'Room', {}, { hotelId: true });
+    const room = await this.prisma.$transaction(async (tx) => {
+      await lockRows(tx, 'hotel', [hotelId]);
+      await lockRows(tx, 'room', [roomId]);
+      const current = await tx.room.findUniqueOrThrow({ where: { id: roomId } });
+      const data = await change(tx, current);
+      const saved = await tx.room.update({ where: { id: roomId }, data: { ...data, ...NEXT_VERSION } });
+      if (data.status !== undefined) await this.syncHotelRoomCount(tx, tenantId, hotelId);
+      return saved;
+    });
     return serializeRoom(room);
+  }
+
+  async updateRoom(tenantId: string, roomId: string, dto: UpdateRoomDto) {
+    this.assertManualRoomStatus(dto.status);
+    return this.changeRoom(tenantId, roomId, async (tx, existing) => {
+      assertVersion(existing, dto.rowVersion, 'room');
+      const data: any = {};
+      for (const k of ['bedType', 'images', 'facilities', 'description', 'notes', 'capacity', 'bedCount', 'availableBeds'] as const) {
+        if (dto[k] !== undefined) data[k] = dto[k];
+      }
+      if (dto.capacity != null && dto.capacity < existing.capacity) {
+        await this.assertRoomSleepsBooked(tx, tenantId, existing.id, dto.capacity);
+      }
+      if (dto.status !== undefined && dto.status !== existing.status) {
+        await this.assertRoomStatusChange(tx, tenantId, existing, dto.status);
+        data.status = dto.status;
+      }
+      if (dto.seasonalPricing !== undefined) data.seasonalPricing = dto.seasonalPricing ?? [];
+      if (dto.roomTypeId !== undefined) {
+        await this.assertRoomTypeInHotel(dto.roomTypeId, existing.hotelId);
+        data.roomTypeId = dto.roomTypeId || null;
+      }
+      if (dto.roomNumber !== undefined && dto.roomNumber !== null && !sameText(dto.roomNumber, existing.roomNumber)) {
+        await this.assertRoomNumberFree(tx, tenantId, existing.hotelId, dto.roomNumber, existing.id);
+        data.roomNumber = String(dto.roomNumber).trim();
+      }
+      if (dto.floor !== undefined) data.floor = dto.floor != null && dto.floor !== '' ? String(dto.floor) : null;
+      const bedCount = data.bedCount ?? existing.bedCount;
+      const availableBeds = data.availableBeds ?? existing.availableBeds;
+      if ((data.bedCount !== undefined || data.availableBeds !== undefined) && availableBeds > bedCount) {
+        throw new BadRequestException('availableBeds cannot exceed bedCount');
+      }
+      if (dto.pricePerNightCents !== undefined || dto.pricePerNight !== undefined) {
+        data.pricePerNightCents = toCents(dto.pricePerNight, dto.pricePerNightCents) ?? BigInt(0);
+      }
+      if (dto.pricePerPersonCents !== undefined || dto.pricePerPerson !== undefined) {
+        data.pricePerPersonCents = toCents(dto.pricePerPerson, dto.pricePerPersonCents);
+      }
+      return data;
+    });
   }
 
   /** Archive a room (it keeps its booking history). */
   async deleteRoom(tenantId: string, roomId: string) {
-    const existing = await findOwned<{ id: string; hotelId: string; status: string; roomNumber: string }>(this.prisma.room, roomId, tenantId, 'Room');
-    await this.assertRoomStatusChange(tenantId, existing, 'INACTIVE');
-    const room = await this.prisma.room.update({ where: { id: existing.id }, data: { status: 'INACTIVE' } });
-    await this.syncHotelRoomCount(tenantId, existing.hotelId);
-    return serializeRoom(room);
+    return this.changeRoom(tenantId, roomId, async (tx, existing) => {
+      await this.assertRoomStatusChange(tx, tenantId, existing, 'INACTIVE');
+      return { status: 'INACTIVE' };
+    });
   }
 
   /** Which of the hotel's rooms can take a stay: not archived, not held by an overlapping booking. */
   async roomAvailability(tenantId: string, hotelId: string, q: QueryRoomAvailabilityDto) {
     const hotel = await this.readableHotel(tenantId, hotelId);
-    const checkIn = new Date(q.checkIn);
-    const checkOut = new Date(q.checkOut);
+    const checkIn = calendarDay(q.checkIn);
+    const checkOut = calendarDay(q.checkOut);
     assertStayDates(checkIn, checkOut);
     const [rooms, clashes] = await Promise.all([
       this.prisma.room.findMany({
@@ -561,7 +604,7 @@ export class HotelsService {
     tx: Tx, tenantId: string, hotelId: string, roomId: string,
     stay: { checkIn: Date; checkOut: Date; guests?: number }, opts: { excludeBookingId?: string; checkingIn?: boolean } = {},
   ) {
-    await tx.$queryRaw`SELECT id FROM plugin_hotel.rooms WHERE id = ${roomId}::uuid FOR UPDATE`;
+    await lockRows(tx, 'room', [roomId]);
     const room = await tx.room.findFirst({
       where: { id: roomId, tenantId, hotelId },
       select: { id: true, roomNumber: true, status: true, capacity: true, roomTypeId: true },
@@ -582,6 +625,13 @@ export class HotelsService {
     });
     if (clash) {
       throw new ConflictException(`Room ${room.roomNumber} is already booked from ${day(clash.checkIn)} to ${day(clash.checkOut)}`);
+    }
+    if (opts.checkingIn) {
+      // The dates may not overlap, but a guest who has not left yet still has the key.
+      const inHouse = await tx.hotelBooking.count({
+        where: { tenantId, roomId, status: 'CHECKED_IN', ...(opts.excludeBookingId ? { id: { not: opts.excludeBookingId } } : {}) },
+      });
+      if (inHouse) throw new ConflictException(`A guest is still checked in to room ${room.roomNumber}; check them out first`);
     }
     return room;
   }
@@ -608,15 +658,18 @@ export class HotelsService {
     }
     // Direct bookings may only be recorded against the caller's own, active hotels.
     const hotel = await this.ownedHotel(tenantId, dto.hotelId);
-    if (hotel.status === 'INACTIVE') throw new ConflictException('This hotel is archived and cannot take bookings');
     const roomType = await this.assertRoomTypeInHotel(dto.roomTypeId, hotel.id);
     if (dto.customerUserId) await findOwned(this.prisma.user, dto.customerUserId, tenantId, 'Customer', {}, { id: true });
-    const checkIn = new Date(dto.checkIn);
-    const checkOut = new Date(dto.checkOut);
+    const checkIn = calendarDay(dto.checkIn);
+    const checkOut = calendarDay(dto.checkOut);
     assertStayDates(checkIn, checkOut);
     const guests = dto.guests ?? 1;
 
     const booking = await this.prisma.$transaction(async (tx) => {
+      // Holds off archiving until this stay is written; the archive then finds it.
+      await lockRows(tx, 'hotel', [hotel.id], 'SHARE');
+      const { status: hotelStatus } = await tx.hotel.findUniqueOrThrow({ where: { id: hotel.id }, select: { status: true } });
+      if (hotelStatus === 'INACTIVE') throw new ConflictException('This hotel is archived and cannot take bookings');
       if (dto.roomId) {
         requireId(dto.roomId, 'Room');
         const room = await this.claimRoom(tx, tenantId, hotel.id, dto.roomId, { checkIn, checkOut, guests });
@@ -651,9 +704,10 @@ export class HotelsService {
 
   async updateHotelBooking(tenantId: string, id: string, dto: UpdateHotelBookingDto) {
     const existing: any = await this.findHotelBooking(tenantId, id);
+    assertVersion(existing, dto.rowVersion, 'booking');
 
     if (HOTEL_BOOKING_TERMINAL_STATUSES.includes(existing.status)) {
-      const changed = Object.entries(dto).filter(([k, v]) => v !== undefined && k !== 'notes').map(([k]) => k);
+      const changed = Object.entries(dto).filter(([k, v]) => v !== undefined && !['notes', 'rowVersion'].includes(k)).map(([k]) => k);
       if (changed.length) {
         throw new ConflictException(`This booking is ${existing.status}; only its notes can still change`);
       }
@@ -661,7 +715,7 @@ export class HotelsService {
     const nextStatus: string = dto.status ?? existing.status;
     if (dto.status !== undefined) assertHotelBookingTransition(existing.status, dto.status);
 
-    const data: any = {};
+    const data: any = { ...NEXT_VERSION };
     for (const k of ['guestName', 'guestPhone', 'guestNationality', 'notes', 'guests', 'source'] as const) {
       if (dto[k] !== undefined) data[k] = dto[k];
     }
@@ -671,8 +725,8 @@ export class HotelsService {
       await this.assertRoomTypeInHotel(dto.roomTypeId, existing.hotelId);
       data.roomTypeId = dto.roomTypeId || null;
     }
-    if (dto.checkIn !== undefined) data.checkIn = new Date(dto.checkIn);
-    if (dto.checkOut !== undefined) data.checkOut = new Date(dto.checkOut);
+    if (dto.checkIn !== undefined) data.checkIn = calendarDay(dto.checkIn);
+    if (dto.checkOut !== undefined) data.checkOut = calendarDay(dto.checkOut);
     const checkIn: Date = data.checkIn ?? new Date(existing.checkIn);
     const checkOut: Date = data.checkOut ?? new Date(existing.checkOut);
     if (data.checkIn || data.checkOut) assertStayDates(checkIn, checkOut);
@@ -700,17 +754,19 @@ export class HotelsService {
     const checkingIn = nextStatus === 'CHECKED_IN' && existing.status !== 'CHECKED_IN';
 
     await this.prisma.$transaction(async (tx) => {
+      // Both rooms in one order, so two bookings changing rooms cannot wait for each other.
+      await lockRows(tx, 'room', [previousRoomId, roomId]);
       if (roomId && holdsRoom && (roomChanged || stayChanged || checkingIn)) {
         await this.claimRoom(tx, tenantId, existing.hotelId, roomId,
           { checkIn, checkOut, guests: data.guests ?? existing.guests },
           { excludeBookingId: existing.id, checkingIn: nextStatus === 'CHECKED_IN' });
       }
-      // Conditional on the status and room the checks above were made for.
+      // Conditional on the very booking the checks above were made for: its room, dates, guests and status.
       const saved = await tx.hotelBooking.updateMany({
-        where: { id: existing.id, tenantId, status: existing.status, roomId: previousRoomId },
+        where: { id: existing.id, tenantId, rowVersion: existing.rowVersion },
         data,
       });
-      if (!saved.count) throw new ConflictException('This booking changed meanwhile. Refresh and try again.');
+      if (!saved.count) throw changedMeanwhile('booking');
       // Room status follows the booking — only rooms of the caller's tenant are ever touched.
       await this.syncRoomOccupancy(tx, tenantId, roomId);
       if (roomChanged) await this.syncRoomOccupancy(tx, tenantId, previousRoomId);
@@ -736,8 +792,8 @@ export class HotelsService {
     const hotel = await this.readableHotel(tenantId, hotelId);
     if (hotel.status === 'INACTIVE') throw new ConflictException('This hotel is archived and cannot take new contracts');
     await this.assertRoomTypeInHotel(dto.roomTypeId, hotel.id);
-    const checkIn = new Date(dto.checkIn);
-    const checkOut = new Date(dto.checkOut);
+    const checkIn = calendarDay(dto.checkIn);
+    const checkOut = calendarDay(dto.checkOut);
     assertStayDates(checkIn, checkOut);
     const allotment = await this.prisma.allotment.create({
       data: {
@@ -760,29 +816,25 @@ export class HotelsService {
   }
 
   async updateAllotment(tenantId: string, allotmentId: string, dto: UpdateAllotmentDto) {
-    const existing = await findOwned<{ id: string; hotelId: string; totalRooms: number; bookedRooms: number; overbookBuffer: number }>(
-      this.prisma.allotment, allotmentId, tenantId, 'Allotment',
-    );
-    const totalRooms = dto.totalRooms ?? existing.totalRooms;
-    const buffer = dto.overbookBuffer ?? existing.overbookBuffer;
-    if (totalRooms + buffer < existing.bookedRooms) {
-      throw new ConflictException(`${existing.bookedRooms} room(s) are already assigned from this allotment; release assignments before reducing it`);
-    }
-    const data: any = {};
+    const { hotelId } = await findOwned<{ hotelId: string }>(this.prisma.allotment, allotmentId, tenantId, 'Allotment', {}, { hotelId: true });
+    const data: any = { ...NEXT_VERSION };
     for (const k of ['contractType', 'totalRooms', 'overbookBuffer', 'currency', 'notes'] as const) {
       if (dto[k] !== undefined) data[k] = dto[k];
     }
     if (dto.contractPrice !== undefined || dto.rateCents !== undefined) {
       data.rateCents = toCents(dto.contractPrice, dto.rateCents) ?? BigInt(0);
     }
-    // Optimistic guard: the counter must not have moved past the new ceiling meanwhile.
-    const updated = await this.prisma.allotment.updateMany({
-      where: { id: existing.id, tenantId, bookedRooms: { lte: totalRooms + buffer } },
-      data,
+    const row = await this.prisma.$transaction(async (tx) => {
+      await lockRows(tx, 'allotment', [allotmentId]);
+      const current = await tx.allotment.findFirstOrThrow({ where: { id: allotmentId, tenantId } });
+      assertVersion(current, dto.rowVersion, 'contract');
+      const ceiling = (dto.totalRooms ?? current.totalRooms) + (dto.overbookBuffer ?? current.overbookBuffer);
+      if (ceiling < current.bookedRooms) {
+        throw new ConflictException(`${current.bookedRooms} room(s) are already assigned from this allotment; release assignments before reducing it`);
+      }
+      return tx.allotment.update({ where: { id: allotmentId }, data });
     });
-    if (updated.count !== 1) throw new ConflictException('The allotment changed while you were editing it; reload and try again');
-    const row = await this.prisma.allotment.findFirstOrThrow({ where: { id: existing.id, tenantId } });
-    return serializeAllotment(row, await this.roomTypeNames([existing.hotelId]));
+    return serializeAllotment(row, await this.roomTypeNames([hotelId]));
   }
 
   // ── Room assignments (operator bookings placed into an allotment) ──────
@@ -804,17 +856,21 @@ export class HotelsService {
     }));
   }
 
+  private assertTakesRooms(bookingRef: string, status: string) {
+    if (['CANCELLED', 'REFUNDED'].includes(status)) {
+      throw new ConflictException(`Booking ${bookingRef} is ${status}; rooms cannot be assigned to it`);
+    }
+  }
+
   async createAssignment(tenantId: string, hotelId: string, dto: CreateRoomAssignmentDto) {
     const safeHotelId = requireId(hotelId, 'Hotel');
-    const allotment = await findOwned<{ id: string; totalRooms: number; bookedRooms: number; overbookBuffer: number; checkIn: Date; checkOut: Date; roomTypeId: string | null }>(
+    const allotment = await findOwned<{ id: string; checkIn: Date; checkOut: Date; roomTypeId: string | null }>(
       this.prisma.allotment, dto.allotmentId, tenantId, 'Allotment', { hotelId: safeHotelId },
     );
     const booking = await findOwned<{ id: string; status: string; bookingRef: string }>(
       this.prisma.booking, dto.bookingId, tenantId, 'Booking', {}, { id: true, status: true, bookingRef: true },
     );
-    if (['CANCELLED', 'REFUNDED'].includes(booking.status)) {
-      throw new ConflictException(`Booking ${booking.bookingRef} is ${booking.status}; rooms cannot be assigned to it`);
-    }
+    this.assertTakesRooms(booking.bookingRef, booking.status);
     const pilgrims = [...new Set(dto.pilgrims ?? [])];
     await assertAllOwned(this.prisma.pilgrim, pilgrims, tenantId, 'Pilgrim');
     if (pilgrims.length) {
@@ -829,22 +885,22 @@ export class HotelsService {
         }
       }
     }
-    const checkIn = new Date(dto.checkIn);
-    const checkOut = new Date(dto.checkOut);
+    const checkIn = calendarDay(dto.checkIn);
+    const checkOut = calendarDay(dto.checkOut);
     assertStayDates(checkIn, checkOut);
     if (checkIn < allotment.checkIn || checkOut > allotment.checkOut) {
       throw new BadRequestException('Assignment dates must fall within the allotment period');
     }
 
     return this.prisma.$transaction(async (tx) => {
-      // Optimistic, tenant-scoped capacity claim: fails if another request took the room first.
-      const capacity = allotment.totalRooms + (allotment.overbookBuffer ?? 0);
-      if (allotment.bookedRooms >= capacity) throw new ConflictException('Allotment is fully booked');
-      const claimed = await tx.allotment.updateMany({
-        where: { id: allotment.id, tenantId, bookedRooms: allotment.bookedRooms },
-        data: { bookedRooms: { increment: 1 } },
-      });
-      if (claimed.count !== 1) throw new ConflictException('Allotment changed concurrently, please retry');
+      // The booking may be cancelled, and the contract filled or cut, while this room is being placed.
+      await lockRows(tx, 'booking', [booking.id]);
+      const { status } = await tx.booking.findUniqueOrThrow({ where: { id: booking.id }, select: { status: true } });
+      this.assertTakesRooms(booking.bookingRef, status);
+      await lockRows(tx, 'allotment', [allotment.id]);
+      const current = await tx.allotment.findFirstOrThrow({ where: { id: allotment.id, tenantId } });
+      if (current.bookedRooms >= current.totalRooms + current.overbookBuffer) throw new ConflictException('Allotment is fully booked');
+      await tx.allotment.update({ where: { id: allotment.id }, data: { bookedRooms: { increment: 1 } } });
       return tx.roomAssignment.create({
         data: {
           tenantId,
@@ -881,9 +937,9 @@ export class HotelsService {
     const where: Prisma.AllotmentWhereInput = { tenantId };
     if (query.hotelId) where.hotelId = query.hotelId;
     if (query.city) where.hotel = { city: { contains: query.city, mode: 'insensitive' } };
-    if (query.checkIn) where.checkIn = { lte: new Date(query.checkIn) };
-    if (query.checkOut) where.checkOut = { gte: new Date(query.checkOut) };
-    if (query.checkIn && query.checkOut) assertStayDates(new Date(query.checkIn), new Date(query.checkOut));
+    if (query.checkIn) where.checkIn = { lte: calendarDay(query.checkIn) };
+    if (query.checkOut) where.checkOut = { gte: calendarDay(query.checkOut) };
+    if (query.checkIn && query.checkOut) assertStayDates(calendarDay(query.checkIn), calendarDay(query.checkOut));
     const allotments = await this.prisma.allotment.findMany({
       where,
       orderBy: { checkIn: 'asc' },
@@ -895,7 +951,7 @@ export class HotelsService {
 
   // ── Hotel Owner dashboard stats ────────────────────────────────────────
   async getStats(tenantId: string) {
-    const today = startOfToday();
+    const today = saudiToday();
     const in7days = new Date(today);
     in7days.setUTCDate(in7days.getUTCDate() + 7);
 

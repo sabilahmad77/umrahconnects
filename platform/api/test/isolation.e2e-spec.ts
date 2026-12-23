@@ -625,6 +625,8 @@ describe('red team: tenant isolation, vertical access and mass assignment', () =
 
     it('conversations: a non-participant can neither read nor write', async () => {
       const conv = await ok(w.travelerA, 'post', '/social/conversations/open', { recipientUserId: w.hotelA.id });
+      // These two may have talked in an earlier file.
+      await ctx.prisma.message.deleteMany({ where: { conversationId: conv.id } });
       await ok(w.travelerA, 'post', `/social/conversations/${conv.id}/messages`, { body: 'private hello' });
       await refused(w.travelerB, [
         ['get', `/social/conversations/${conv.id}/messages`],

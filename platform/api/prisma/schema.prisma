@@ -386,6 +386,7 @@ model User {
   userRoles      UserRole[]
   refreshTokens  RefreshToken[]
   otpCodes       OtpCode[]
+  waitingEmails  WaitingEmail[]
   identities     UserIdentity[]
   socialAccount  SocialAccount?
   pilgrimLinks   PilgrimAccountLink[] // eng100-a07
@@ -457,6 +458,27 @@ model OtpCode {
   @@index([phone])
   @@index([email])
   @@map("otp_codes")
+  @@schema("core")
+}
+
+/// An account email that has not been sent yet: who and what, never the text, address or link.
+model WaitingEmail {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind          String    @db.VarChar(40) // VERIFY_EMAIL, PASSWORD_RESET
+  requestedAt   DateTime  @default(now()) @map("requested_at") @db.Timestamptz
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz
+  /// Set while a process is sending it. If that process dies, another one takes over after this time.
+  lockedUntil   DateTime? @map("locked_until") @db.Timestamptz
+  lastError     String?   @map("last_error") @db.VarChar(200)
+  /// Given up. Kept for 30 days so that somebody can see it.
+  failedAt      DateTime? @map("failed_at") @db.Timestamptz
+
+  @@unique([userId, kind])
+  @@index([nextAttemptAt])
+  @@map("waiting_emails")
   @@schema("core")
 }
 
@@ -585,10 +607,10 @@ model Pilgrim {
   status   PilgrimStatus @default(LEAD)
 
   // Personal
-  firstNameEn String   @map("first_name_en") @db.VarChar(100)
-  lastNameEn  String   @map("last_name_en") @db.VarChar(100)
-  firstNameAr String?  @map("first_name_ar") @db.VarChar(100)
-  lastNameAr  String?  @map("last_name_ar") @db.VarChar(100)
+  firstNameEn String    @map("first_name_en") @db.VarChar(100)
+  lastNameEn  String    @map("last_name_en") @db.VarChar(100)
+  firstNameAr String?   @map("first_name_ar") @db.VarChar(100)
+  lastNameAr  String?   @map("last_name_ar") @db.VarChar(100)
   // Empty until somebody gives them: never a made-up value.
   gender      Gender?
   dateOfBirth DateTime? @map("date_of_birth") @db.Date
@@ -795,6 +817,7 @@ model Package {
   isPublished Boolean   @default(false) @map("is_published")
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion  Int       @default(1) @map("row_version")
   createdBy   String?   @map("created_by") @db.Uuid
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz
 
@@ -825,6 +848,8 @@ model Booking {
   taxCents         BigInt @default(0) @map("tax_cents")
 
   // Travel
+  /// People the booking was made for, named or not; at least the travelers listed on it.
+  travelerCount Int?      @map("traveler_count")
   groupId       String?   @map("group_id") @db.Uuid
   departureDate DateTime? @map("departure_date") @db.Date
   returnDate    DateTime? @map("return_date") @db.Date
@@ -912,8 +937,9 @@ model Hotel {
   notes              String?
   isVerified         Boolean @default(false) @map("is_verified")
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion Int      @default(1) @map("row_version")
 
   roomTypes     RoomType[]
   allotments    Allotment[]
@@ -941,6 +967,7 @@ model RoomType {
   status              String   @default("ACTIVE") @db.VarChar(20)
   amenities           String[]
   images              String[]
+  rowVersion          Int      @default(1) @map("row_version")
 
   rooms Room[]
 
@@ -971,8 +998,9 @@ model Room {
   status              String    @default("AVAILABLE") @db.VarChar(20) // AVAILABLE / OCCUPIED / MAINTENANCE / INACTIVE
   notes               String?
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion Int      @default(1) @map("row_version")
 
   @@index([hotelId])
   @@index([hotelId, status])
@@ -1006,8 +1034,9 @@ model HotelBooking {
   paymentStatus    String   @default("UNPAID") @map("payment_status") @db.VarChar(20) // UNPAID / PARTIAL / PAID / REFUNDED
   notes            String?
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion Int      @default(1) @map("row_version")
 
   @@index([tenantId])
   @@index([hotelId, status])
@@ -1036,9 +1065,10 @@ model Allotment {
   currency           String @default("SAR") @db.Char(3)
   cancellationPolicy Json   @default("{}") @map("cancellation_policy") @db.JsonB
 
-  notes     String?
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  notes      String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion Int      @default(1) @map("row_version")
 
   roomAssignments RoomAssignment[]
 
@@ -1376,8 +1406,9 @@ model Vehicle {
   isActive           Boolean       @default(true) @map("is_active")
   notes              String?
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion Int      @default(1) @map("row_version")
 
   drivers        VehicleDriver[]
   assignments    TransportAssignment[]
@@ -1410,7 +1441,8 @@ model Driver {
   isActive      Boolean   @default(true) @map("is_active")
   notes         String?
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  rowVersion Int      @default(1) @map("row_version")
 
   vehicles    VehicleDriver[]
   routes      TransportRoute[]
@@ -1460,8 +1492,9 @@ model TransportRoute {
   status               String       @default("ACTIVE") @db.VarChar(20) // DRAFT / ACTIVE / FULLY_BOOKED / COMPLETED / CANCELLED / INACTIVE
   notes                String?
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion Int      @default(1) @map("row_version")
 
   assignments TransportAssignment[]
 
@@ -1503,8 +1536,9 @@ model TransportAssignment {
   status        String  @default("SCHEDULED") @db.VarChar(20) // DRAFT / SCHEDULED / CONFIRMED / IN_PROGRESS / COMPLETED / CANCELLED
   notes         String?
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion Int      @default(1) @map("row_version")
 
   @@index([tenantId])
   @@index([tenantId, status])
@@ -1744,9 +1778,10 @@ model TripGroup {
   briefingNotes    String? @map("briefing_notes")
   emergencyContact Json?   @map("emergency_contact") @db.JsonB
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
-  createdBy String?  @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion Int      @default(1) @map("row_version")
+  createdBy  String?  @map("created_by") @db.Uuid
 
   incidents Incident[]
   members   GroupMember[]

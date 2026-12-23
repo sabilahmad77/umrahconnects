@@ -56,11 +56,6 @@ export function endOfDay(day: string): string {
 /** Today on this phone, as YYYY-MM-DD. */
 export const todayLocal = (now = new Date()): string => momentFields(now.toISOString()).day;
 
-/** Server messages name moments in UTC; the rest of the app shows the phone's own time. */
-export function withLocalTimes(message: string): string {
-  return message.replace(/(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC/g, (_all, day: string, time: string) => showMoment(`${day}T${time}:00Z`));
-}
-
 /** The local day and time of an API moment, for form fields. */
 export function momentFields(iso?: string | null): { day: string; time: string } {
   const date = new Date(iso ?? '');

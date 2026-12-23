@@ -20,6 +20,7 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { centsToMajor, formatAmount, parseMajorToCents } from '@/components/finance/money';
 import { plural } from '@/components/social/social-utils';
 import { downloadCsv } from '@/components/dashboard/csv';
+import { calendarDate } from '@/lib/dates';
 
 // The real BookingStatus enum (prisma/schema.prisma). There is no PENDING state —
 // filtering on it returned 400 and the "Pending" tile always read 0.
@@ -37,7 +38,7 @@ const STATUS: Record<string, { label: string; color: string; dot: string }> = {
 
 const FILTERS = ['ALL', 'DRAFT', 'CONFIRMED', 'PARTIALLY_PAID', 'FULLY_PAID', 'VISA_PROCESSING', 'TRAVELING', 'COMPLETED', 'CANCELLED', 'REFUNDED'];
 
-function StatCard({ label, value, color, Icon }: { label: string; value: number; color: string; Icon?: any }) {
+function StatCard({ label, value, color, Icon }: { label: string; value: number | string; color: string; Icon?: any }) {
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4">
       <p className="text-2xl font-bold text-gray-900">{value.toLocaleString()}</p>
@@ -119,18 +120,16 @@ export function BookingList() {
       </div>
 
       {/* Stats */}
-      {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <StatCard label="Confirmed" Icon={CheckCircle2} value={stats.byStatus?.CONFIRMED ?? 0} color="text-green-800" />
-          <StatCard label="Partially paid" Icon={Clock}   value={stats.byStatus?.PARTIALLY_PAID ?? 0} color="text-yellow-800" />
-          <StatCard label="Draft"     Icon={FileEdit}     value={stats.byStatus?.DRAFT ?? 0}     color="text-gray-600" />
-          <StatCard label="Cancelled" Icon={XCircle}      value={stats.byStatus?.CANCELLED ?? 0} color="text-red-700" />
-        </div>
-      )}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <StatCard label="Confirmed" Icon={CheckCircle2} value={stats ? stats.byStatus?.CONFIRMED ?? 0 : '–'} color="text-green-800" />
+        <StatCard label="Partially paid" Icon={Clock}   value={stats ? stats.byStatus?.PARTIALLY_PAID ?? 0 : '–'} color="text-yellow-800" />
+        <StatCard label="Draft"     Icon={FileEdit}     value={stats ? stats.byStatus?.DRAFT ?? 0 : '–'}     color="text-gray-600" />
+        <StatCard label="Cancelled" Icon={XCircle}      value={stats ? stats.byStatus?.CANCELLED ?? 0 : '–'} color="text-red-700" />
+      </div>
 
       {/* Search + Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="flex items-center gap-2 bg-white border border-gray-500 rounded-xl px-3 py-2.5 w-full sm:w-72 focus-within:border-brand-300 transition-colors">
+        <div className="flex items-center gap-2 bg-white border border-gray-500 rounded-xl px-3 py-2.5 w-full sm:w-72 sm:self-start focus-within:border-brand-300 transition-colors">
           <Search className="h-4 w-4 text-gray-600 shrink-0" />
           <Input aria-label="Search"
             value={search}
@@ -297,8 +296,8 @@ function BookingDetailModal({ booking, onClose }: { booking: any; onClose: () =>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Status</p><p className="text-gray-800 mt-0.5">{booking.status?.replace(/_/g, ' ') ?? '—'}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Total</p><p className="text-brand-700 font-bold mt-0.5">{fmt(booking.totalAmountCents)}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Paid</p><p className="text-gray-800 mt-0.5">{fmt(booking.paidAmountCents)}</p></div>
-          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Departure</p><p className="text-gray-800 mt-0.5">{booking.departureDate ? new Date(booking.departureDate).toLocaleDateString() : '—'}</p></div>
-          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Return</p><p className="text-gray-800 mt-0.5">{booking.returnDate ? new Date(booking.returnDate).toLocaleDateString() : '—'}</p></div>
+          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Departure</p><p className="text-gray-800 mt-0.5">{booking.departureDate ? calendarDate(booking.departureDate) : '—'}</p></div>
+          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Return</p><p className="text-gray-800 mt-0.5">{booking.returnDate ? calendarDate(booking.returnDate) : '—'}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Created</p><p className="text-gray-800 mt-0.5">{booking.createdAt ? new Date(booking.createdAt).toLocaleDateString() : '—'}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Pilgrims</p><p className="text-gray-800 mt-0.5">{booking.pilgrims?.length ?? 0} assigned</p></div>
           {booking.notes && (

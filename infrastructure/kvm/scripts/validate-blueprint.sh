@@ -111,6 +111,17 @@ else
   printf 'SKIP caddy validate (no Docker)\n'
 fi
 
+step "set-keys.sh (made-up answers, on a copy)"
+keys="$WORK/keys"
+mkdir -p "$keys/scripts"
+cp scripts/set-keys.sh scripts/lib.sh "$keys/scripts/"
+cp .env.production.example "$keys/.env.production"
+out="$(printf '%s\n' smtp.example.com 'not an address' me@example.com 'a$b #c"d' | "$keys/scripts/set-keys.sh" email 2>&1)"
+grep -qxF "SMTP_PASS='a\$b #c\"d'" "$keys/.env.production" && grep -qx 'SMTP_USER=me@example.com' "$keys/.env.production"
+result $? "stores right answers and refuses wrong ones"
+! grep -qF 'a$b' <<< "$out"
+result $? "does not show a secret"
+
 step "systemd units"
 if command -v systemd-analyze > /dev/null 2>&1; then
   mkdir -p "$WORK/units"
@@ -118,7 +129,7 @@ if command -v systemd-analyze > /dev/null 2>&1; then
   # Template instances need a concrete name to be verified.
   cp "$WORK/units/umrah-alert@.service" "$WORK/units/umrah-alert@umrah-backup.service.service"
   (cd "$WORK/units" && SYSTEMD_LOG_LEVEL=warning systemd-analyze verify ./*.timer ./umrah-backup.service ./umrah-healthcheck.service \
-    ./umrah-orphan-cleanup.service ./umrah-retention-cleanup.service ./umrah-restore-check.service ./umrah-alert@umrah-backup.service.service)
+    ./umrah-orphan-cleanup.service ./umrah-restore-check.service ./umrah-retention-cleanup.service ./umrah-alert@umrah-backup.service.service)
   result $? "systemd-analyze verify"
 else
   printf 'SKIP systemd-analyze (not available)\n'

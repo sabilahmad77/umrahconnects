@@ -13,6 +13,7 @@ const arabic = IBM_Plex_Sans_Arabic({
   subsets: ['arabic'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-arabic',
+  preload: false, // four files; fetched only on a page that shows text in this font
   display: 'swap',
 });
 

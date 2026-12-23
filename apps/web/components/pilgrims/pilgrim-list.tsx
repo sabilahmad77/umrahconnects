@@ -20,6 +20,7 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { PILGRIM_STATUSES } from '@/lib/statuses';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { plural } from '@/components/social/social-utils';
+import { calendarDate } from '@/lib/dates';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; dot: string; icon: any }> = {
   LEAD:                { label: 'Lead',          color: 'bg-gray-100 text-gray-600',    dot: 'bg-gray-400',   icon: Clock },
@@ -146,26 +147,24 @@ export function PilgrimList() {
       </div>
 
       {/* Stats */}
-      {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
-            <p className="text-2xl font-bold text-gray-900">{(stats.total ?? 0).toLocaleString()}</p>
-            <p className="text-xs font-medium text-gray-600 mt-1">👥 Total Pilgrims</p>
-          </div>
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
-            <p className="text-2xl font-bold text-gray-900">{(stats.byStatus?.IN_KINGDOM ?? 0).toLocaleString()}</p>
-            <p className="text-xs font-medium text-saudi-600 mt-1">🕋 In Kingdom</p>
-          </div>
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
-            <p className="text-2xl font-bold text-gray-900">{(stats.byStatus?.VISA_PENDING ?? 0).toLocaleString()}</p>
-            <p className="text-xs font-medium text-blue-600 mt-1">📋 Visa Pending</p>
-          </div>
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
-            <p className="text-2xl font-bold text-gray-900">{(stats.byStatus?.DOCUMENTS_PENDING ?? 0).toLocaleString()}</p>
-            <p className="text-xs font-medium text-yellow-800 mt-1">📄 Docs Pending</p>
-          </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <p className="text-2xl font-bold text-gray-900">{stats ? (stats.total ?? 0).toLocaleString() : '–'}</p>
+          <p className="text-xs font-medium text-gray-600 mt-1">👥 Total Pilgrims</p>
         </div>
-      )}
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <p className="text-2xl font-bold text-gray-900">{stats ? (stats.byStatus?.IN_KINGDOM ?? 0).toLocaleString() : '–'}</p>
+          <p className="text-xs font-medium text-saudi-600 mt-1">🕋 In Kingdom</p>
+        </div>
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <p className="text-2xl font-bold text-gray-900">{stats ? (stats.byStatus?.VISA_PENDING ?? 0).toLocaleString() : '–'}</p>
+          <p className="text-xs font-medium text-blue-600 mt-1">📋 Visa Pending</p>
+        </div>
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <p className="text-2xl font-bold text-gray-900">{stats ? (stats.byStatus?.DOCUMENTS_PENDING ?? 0).toLocaleString() : '–'}</p>
+          <p className="text-xs font-medium text-yellow-800 mt-1">📄 Docs Pending</p>
+        </div>
+      </div>
 
       {/* Search + Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
@@ -273,7 +272,7 @@ export function PilgrimList() {
                       <td className="px-5 py-3.5 hidden md:table-cell">
                         <p className="text-sm font-mono text-gray-700">{pilgrim.passportNumber ?? '—'}</p>
                         {pilgrim.passportExpiry && (
-                          <p className="text-xs text-gray-600">Exp: {new Date(pilgrim.passportExpiry).toLocaleDateString()}</p>
+                          <p className="text-xs text-gray-600">Exp: {calendarDate(pilgrim.passportExpiry)}</p>
                         )}
                       </td>
                       <td className="px-5 py-3.5 hidden lg:table-cell">
@@ -371,11 +370,12 @@ export function PilgrimList() {
           onClose={() => setEditPilgrim(null)}
           onSubmit={async (dto) => {
             try {
-              await updatePilgrim.mutateAsync({ id: editPilgrim.id, ...dto });
+              await updatePilgrim.mutateAsync({ id: editPilgrim.id, rowVersion: editPilgrim.rowVersion, ...dto });
               toast.success('Pilgrim updated');
               setEditPilgrim(null);
               refetch();
             } catch (e: any) {
+              refetch();
               toast.error(apiErrorMessage(e, 'The changes could not be saved. Try again.'));
             }
           }}
@@ -544,8 +544,8 @@ function PilgrimDetailModal({ pilgrim, onClose, onEdit }: { pilgrim: any; onClos
           <Detail label="Email" value={pilgrim.email} />
           <Detail label="Phone" value={pilgrim.phone} />
           <Detail label="Passport" value={pilgrim.passportNumber} mono />
-          <Detail label="Passport expiry" value={pilgrim.passportExpiry ? new Date(pilgrim.passportExpiry).toLocaleDateString() : null} />
-          <Detail label="Date of birth" value={pilgrim.dateOfBirth ? new Date(pilgrim.dateOfBirth).toLocaleDateString() : null} />
+          <Detail label="Passport expiry" value={pilgrim.passportExpiry ? calendarDate(pilgrim.passportExpiry) : null} />
+          <Detail label="Date of birth" value={pilgrim.dateOfBirth ? calendarDate(pilgrim.dateOfBirth) : null} />
           <Detail label="Gender" value={pilgrim.gender} />
           <Detail label="Family group" value={pilgrim.familyGroup?.name} />
           <Detail label="Created" value={pilgrim.createdAt ? new Date(pilgrim.createdAt).toLocaleDateString() : null} />

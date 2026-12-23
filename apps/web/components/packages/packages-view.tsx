@@ -30,7 +30,7 @@ export function PackagesView() {
   if (packagesError) return <QueryFailure error={packagesError} onRetry={() => { refetch(); }} />;
   return (
     <div className="space-y-5 pb-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-heading font-bold text-gray-900">Packages</h1>
           <p className="text-sm text-gray-600 mt-0.5">Umrah/Hajj packages your agency offers — selectable when creating bookings.</p>
@@ -85,8 +85,8 @@ export function PackagesView() {
         catch (e: any) { toast.error(apiErrorMessage(e, 'Could not create package')); }
       }} pending={create.isPending} />}
       {editing && canManage && <PackageModal key={editing.id} initial={editing} onClose={() => setEditing(null)} onSave={async (dto) => {
-        try { await update.mutateAsync({ id: editing.id, ...dto }); toast.success('Package saved'); setEditing(null); }
-        catch (e: any) { toast.error(apiErrorMessage(e, 'Could not save the package')); }
+        try { await update.mutateAsync({ id: editing.id, rowVersion: editing.rowVersion, ...dto }); toast.success('Package saved'); setEditing(null); }
+        catch (e: any) { void refetch(); toast.error(apiErrorMessage(e, 'Could not save the package')); }
       }} pending={update.isPending} />}
     </div>
   );

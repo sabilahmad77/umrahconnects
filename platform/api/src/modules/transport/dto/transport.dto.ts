@@ -5,6 +5,8 @@ import {
 } from 'class-validator';
 import { IsSafeLink } from '../../../common/validators/safe-link';
 import { MovementType, TransportType } from '@prisma/client';
+import { EditVersion } from '../../../common/edit-version';
+import { MAX_TRIP_MINUTES } from '../transport-workflow';
 
 /*
  * Request contracts for /transport. Every field the web client and the audit scripts send is
@@ -57,6 +59,7 @@ export class CreateVehicleDto extends VehicleFieldsDto {
 }
 
 export class UpdateVehicleDto extends VehicleFieldsDto {
+  @EditVersion() rowVersion?: number;
   @IsOptional() @IsString() @MaxLength(30) type?: string;
   @IsOptional() @IsString() @MaxLength(30) plateNumber?: string;
   @IsOptional() @IsInt() @Min(1) @Max(100) capacity?: number;
@@ -89,6 +92,7 @@ export class CreateDriverDto extends DriverFieldsDto {
 }
 
 export class UpdateDriverDto extends DriverFieldsDto {
+  @EditVersion() rowVersion?: number;
   /** Required on the record: an empty value is refused rather than silently ignored. */
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) firstName?: string;
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) lastName?: string;
@@ -104,7 +108,7 @@ class RouteFieldsDto {
   @IsOptional() @IsString() @MaxLength(255) pickupPoint?: string;
   @IsOptional() @IsString() @MaxLength(255) dropoffPoint?: string;
   @IsOptional() @IsInt() @Min(0) @Max(10_000) distanceKm?: number | null;
-  @IsOptional() @IsInt() @Min(0) @Max(10_000) durationMins?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(MAX_TRIP_MINUTES) durationMins?: number | null;
   /** ISO date-time or a datetime-local value ('YYYY-MM-DDTHH:mm'); '' clears it. */
   @IsOptional() @Transform(emptyToNull) @Matches(DATE_ONLY_OR_ISO, { message: 'departureAt must be a date-time' }) departureAt?: string | null;
   @IsOptional() @Transform(emptyToNull) @Matches(DATE_ONLY_OR_ISO, { message: 'arrivalAt must be a date-time' }) arrivalAt?: string | null;
@@ -128,12 +132,13 @@ export class CreateRouteDto extends RouteFieldsDto {
   @IsOptional() @IsString() @MaxLength(100) origin?: string;
   @IsOptional() @IsString() @MaxLength(100) destination?: string;
   /** Alias of durationMins. */
-  @IsOptional() @IsInt() @Min(0) @Max(10_000) estimatedDuration?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(MAX_TRIP_MINUTES) estimatedDuration?: number;
   /** Alias of pricePerSeat (major units). */
   @IsOptional() @IsNumber() @Min(0) @Max(MAX_MONEY_MAJOR) pricePerPax?: number;
 }
 
 export class UpdateRouteDto extends RouteFieldsDto {
+  @EditVersion() rowVersion?: number;
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(200) name?: string;
   /** Sent by the edit form; accepted but IGNORED — seat counters are maintained by assignments. */
   @IsOptional() @IsInt() @Min(0) bookedSeats?: number;
@@ -171,6 +176,7 @@ export class CreateAssignmentDto extends AssignmentFieldsDto {
 }
 
 export class UpdateAssignmentDto extends AssignmentFieldsDto {
+  @EditVersion() rowVersion?: number;
   @IsOptional() @IsUUID() vehicleId?: string;
   @IsOptional() @IsDateString() scheduledAt?: string;
   @IsOptional() @Transform(emptyToNull) @IsDateString() departedAt?: string | null;

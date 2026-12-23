@@ -1,6 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { API_URL } from './config';
-import { withLocalTimes } from './pure/dates';
 import { readRefreshAnswer } from './pure/refresh';
 import { singleFlight } from './pure/single-flight';
 import { currentAccessToken, loadTokens, saveTokens, sessionGeneration } from './session';
@@ -137,8 +136,7 @@ export function describeApiError(error: unknown): ApiErrorInfo {
     return { kind: 'unknown', message: 'Something went wrong. Please try again.' };
   }
   const body = response.data?.error;
-  const text = Array.isArray(body?.message) ? body?.message.join('\n') : body?.message;
-  const raw = typeof text === 'string' ? withLocalTimes(text) : text;
+  const raw = Array.isArray(body?.message) ? body?.message.join('\n') : body?.message;
   const status = response.status;
   const base = { status, code: body?.code, details: body?.details };
   if (status === 403) return { ...base, kind: 'forbidden', message: raw || 'Your account does not have access to this.' };

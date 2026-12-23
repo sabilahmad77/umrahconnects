@@ -45,8 +45,9 @@ export function FormSheet({ title, cta, busy, error, onClose, onSubmit, children
             {busy ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.cta}>{cta}</Text>}
           </Pressable>
         </View>
+        {/* Outside the scroll area: a form scrolled to its last field would otherwise hide why it was refused. */}
+        {error ? <View style={[page, s.errorBar]}><Text testID="sheet-error" style={s.error} accessibilityRole="alert">{error}</Text></View> : null}
         <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
-          {error ? <Text testID="sheet-error" style={s.error} accessibilityRole="alert">{error}</Text> : null}
           {children}
         </FormScroll>
       </SheetBody>
@@ -108,5 +109,6 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, padding: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.gray100, backgroundColor: colors.white },
   title: { flex: 1, textAlign: 'center', fontSize: fontSize.base, fontWeight: '700', color: colors.gray900 },
   cta: { color: colors.brand600, fontWeight: '700', fontSize: fontSize.base },
+  errorBar: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   error: { backgroundColor: colors.red50, color: colors.red600, borderRadius: radius.lg, padding: spacing.md, fontSize: fontSize.sm, lineHeight: 20 },
 });
