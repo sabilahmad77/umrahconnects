@@ -50,7 +50,11 @@ pnpm --filter @umrah-connects/api typecheck
 pnpm --filter @umrah-connects/api lint
 pnpm --filter @umrah-connects/api exec vitest run                                   # unit
 pnpm --filter @umrah-connects/api exec vitest run --config vitest.e2e.config.ts     # security e2e (uses umrah_connects_test)
+pnpm --filter @umrah-connects/web test:browser                                      # main journeys in a real browser
 ```
+
+`test:browser` starts the API and the website on a throwaway local database, with stand-ins for Stripe, Google and
+email. What it covers and needs is described at the top of `apps/web/scripts/browser-tests.mjs`.
 
 ## Deploying
 
