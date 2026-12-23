@@ -1,6 +1,7 @@
 import { ReactNode, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TextInputProps, View } from 'react-native';
 import { X } from 'lucide-react-native';
+import { testId } from '@/lib/pure/test-id';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { FormScroll, SheetBody } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
@@ -9,7 +10,7 @@ export function Field({ label, error, ...rest }: { label: string; error?: string
   return (
     <View>
       <Text style={s.label}>{label}</Text>
-      <TextInput {...rest} accessibilityLabel={label} placeholderTextColor={colors.gray400} style={[s.input, rest.multiline && s.multiline, rest.style]} />
+      <TextInput testID={testId('field', label)} {...rest} accessibilityLabel={label} placeholderTextColor={colors.gray400} style={[s.input, rest.multiline && s.multiline, rest.style]} />
       {error ? <Text style={s.fieldError}>{error}</Text> : null}
     </View>
   );
@@ -21,7 +22,7 @@ export function ChipPicker({ label, options, value, onChange, format }: { label:
       <Text style={s.label}>{label}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} keyboardShouldPersistTaps="handled">
         {options.map((option) => (
-          <Pressable key={option} onPress={() => onChange(option)} style={[s.chip, value === option && s.chipActive]} accessibilityRole="button" accessibilityState={{ selected: value === option }}>
+          <Pressable key={option} testID={testId('option', label, option)} onPress={() => onChange(option)} style={[s.chip, value === option && s.chipActive]} accessibilityRole="button" accessibilityState={{ selected: value === option }}>
             <Text style={[s.chipText, value === option && s.chipTextActive]}>{format ? format(option) : option}</Text>
           </Pressable>
         ))}
@@ -38,14 +39,14 @@ export function FormSheet({ title, cta, busy, error, onClose, onSubmit, children
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={() => { if (!busy) onClose(); }}>
       <SheetBody>
         <View style={s.header}>
-          <Pressable onPress={onClose} disabled={busy} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable testID="sheet-close" onPress={onClose} disabled={busy} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.title} numberOfLines={1}>{title}</Text>
-          <Pressable onPress={onSubmit} disabled={busy} accessibilityRole="button" accessibilityLabel={cta} accessibilityState={{ disabled: !!busy, busy: !!busy }} hitSlop={8}>
+          <Pressable testID="sheet-submit" onPress={onSubmit} disabled={busy} accessibilityRole="button" accessibilityLabel={cta} accessibilityState={{ disabled: !!busy, busy: !!busy }} hitSlop={8}>
             {busy ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.cta}>{cta}</Text>}
           </Pressable>
         </View>
         {/* Outside the scroll area: a form scrolled to its last field would otherwise hide why it was refused. */}
-        {error ? <View style={[page, s.errorBar]}><Text style={s.error} accessibilityRole="alert">{error}</Text></View> : null}
+        {error ? <View style={[page, s.errorBar]}><Text testID="sheet-error" style={s.error} accessibilityRole="alert">{error}</Text></View> : null}
         <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
           {children}
         </FormScroll>

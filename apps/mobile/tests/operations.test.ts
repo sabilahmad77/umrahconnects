@@ -67,6 +67,17 @@ test('amounts go only with a draft invoice', () => {
   assert.deepEqual(invoiceMoves('PAID'), []);
 });
 
+test('a new subtotal changes the invoice line with it', () => {
+  const d = { name: 'Customer', email: '', subtotal: '300', tax: '', due: '', notes: '' };
+  const line = { description: 'Service', quantity: 1, unitPriceCents: 25050 };
+  assert.deepEqual(body(invoiceEditBody(d, true, { subtotalCents: '25050', lineItems: [line] })).lineItems, [{ ...line, unitPriceCents: 30000 }]);
+  assert.equal(body(invoiceEditBody(d, true, { subtotalCents: 90000, lineItems: [{ ...line, quantity: 3 }] })).lineItems[0].unitPriceCents, 10000);
+  problem(invoiceEditBody(d, true, { subtotalCents: 90000, lineItems: [{ ...line, quantity: 7 }] }));
+  problem(invoiceEditBody(d, true, { subtotalCents: 50100, lineItems: [line, line] }));
+  const same = body(invoiceEditBody(d, true, { subtotalCents: 30000, lineItems: [line, line] }));
+  assert.ok(!('subtotalCents' in same) && !('lineItems' in same));
+});
+
 test('a recorded payment is never above the balance or in the future', () => {
   const d = { amount: '50', method: 'cash', reference: '', paidOn: '2026-12-20' };
   assert.equal(body(paymentBody(d, 5000, '2026-12-23')).amountCents, 5000);

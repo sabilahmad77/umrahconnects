@@ -54,7 +54,7 @@ function HotelDetail() {
               </Card>
 
               <Card>
-                <SectionHead title={`Room types (${types.length})`}>{canManage ? <SmallButton title="Add" label="Add room type" tone="quiet" onPress={() => setForm({ kind: 'type' })} /> : null}</SectionHead>
+                <SectionHead title={`Room types (${types.length})`}>{canManage ? <SmallButton title="Add" label="Add room type" testID="add-room-type" tone="quiet" onPress={() => setForm({ kind: 'type' })} /> : null}</SectionHead>
                 {types.length === 0 ? <Text style={s.meta}>No room types yet.</Text> : types.map((t) => (
                   <Pressable key={t.id} disabled={!canManage} onPress={() => setForm({ kind: 'type', item: t })} style={s.item} accessibilityRole={canManage ? 'button' : undefined}>
                     <View style={{ flex: 1 }}><Text style={s.value}>{t.name}</Text><Text style={s.meta}>Sleeps {t.occupancy ?? '—'}</Text></View>
@@ -64,7 +64,7 @@ function HotelDetail() {
               </Card>
 
               <Card>
-                <SectionHead title={`Rooms (${rooms.length})`}>{canManage ? <SmallButton title="Add" label="Add room" tone="quiet" onPress={() => setForm({ kind: 'room' })} /> : null}</SectionHead>
+                <SectionHead title={`Rooms (${rooms.length})`}>{canManage ? <SmallButton title="Add" label="Add room" testID="add-room" tone="quiet" onPress={() => setForm({ kind: 'room' })} /> : null}</SectionHead>
                 {rooms.length === 0 ? <Text style={s.meta}>No rooms yet. Add rooms so guests can be checked in.</Text> : rooms.map((r) => (
                   <Pressable key={r.id} disabled={!canManage} onPress={() => setForm({ kind: 'room', item: r })} style={s.item} accessibilityRole={canManage ? 'button' : undefined}>
                     <View style={{ flex: 1 }}>

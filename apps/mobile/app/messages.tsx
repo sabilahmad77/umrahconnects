@@ -43,7 +43,7 @@ function MessagesScreen() {
       <GreenHeader
         title="Messages"
         onBack={router.canGoBack() ? () => router.back() : undefined}
-        right={<Pressable onPress={() => setComposeOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="New message"><Plus color={colors.white} size={22} /></Pressable>}
+        right={<Pressable testID="new-message" onPress={() => setComposeOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="New message"><Plus color={colors.white} size={22} /></Pressable>}
       />
       <FlatList
         keyboardShouldPersistTaps="handled"
@@ -51,7 +51,7 @@ function MessagesScreen() {
         data={items}
         keyExtractor={(c) => c.id}
         renderItem={({ item }) => (
-          <Pressable style={s.row} onPress={() => openConversation(item.id)} accessibilityRole="button" accessibilityLabel={`Conversation with ${conversationName(item)}${item.unreadCount > 0 ? `, ${item.unreadCount} unread` : ''}${item.latest?.body ? `. ${item.latest.body}` : ''}`}>
+          <Pressable testID="conversation-row" style={s.row} onPress={() => openConversation(item.id)} accessibilityRole="button" accessibilityLabel={`Conversation with ${conversationName(item)}${item.unreadCount > 0 ? `, ${item.unreadCount} unread` : ''}${item.latest?.body ? `. ${item.latest.body}` : ''}`}>
             <View style={s.avatar}><Text style={s.avatarTxt}>{initial(conversationName(item))}</Text></View>
             <View style={{ flex: 1 }}>
               <Text style={s.name} numberOfLines={1}>{conversationName(item)}</Text>
@@ -110,7 +110,7 @@ function Thread({ conversationId, title, other, onBack }: {
         title={title}
         onBack={onBack}
         right={other?.userId ? (
-          <Pressable onPress={() => setModTarget({ type: 'user', id: other.userId!, name: other.displayName, item: other })} hitSlop={8}
+          <Pressable testID="conversation-options" onPress={() => setModTarget({ type: 'user', id: other.userId!, name: other.displayName, item: other })} hitSlop={8}
             accessibilityRole="button" accessibilityLabel={`Report or block ${other.displayName ?? 'this person'}`}>
             <MoreHorizontal color={colors.white} size={22} />
           </Pressable>
@@ -134,7 +134,7 @@ function Thread({ conversationId, title, other, onBack }: {
               <View style={s.bubbleFoot}>
                 <Text style={s.bubbleTime}>{item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</Text>
                 {mine || !item.id ? null : (
-                  <Pressable onPress={() => setModTarget({ type: 'message', id: String(item.id), name: item.sender?.displayName, item })} hitSlop={10}
+                  <Pressable testID="message-report" onPress={() => setModTarget({ type: 'message', id: String(item.id), name: item.sender?.displayName, item })} hitSlop={10}
                     accessibilityRole="button" accessibilityLabel="Report this message">
                     <Text style={s.report}>Report</Text>
                   </Pressable>
@@ -149,10 +149,10 @@ function Thread({ conversationId, title, other, onBack }: {
       />
       <View style={[s.composer, { paddingBottom: spacing.sm + barInset }]}>
         <TextInput
-          value={text} onChangeText={setText}
+          testID="message-text" value={text} onChangeText={setText}
           accessibilityLabel="Message" placeholder="Type a message…" placeholderTextColor={colors.gray400} style={s.input}
         />
-        <Pressable onPress={submit} disabled={send.isPending || !text.trim()} style={s.sendBtn} accessibilityRole="button" accessibilityLabel="Send message" accessibilityState={{ disabled: send.isPending || !text.trim(), busy: send.isPending }}>
+        <Pressable testID="message-send" onPress={submit} disabled={send.isPending || !text.trim()} style={s.sendBtn} accessibilityRole="button" accessibilityLabel="Send message" accessibilityState={{ disabled: send.isPending || !text.trim(), busy: send.isPending }}>
           {send.isPending ? <ActivityIndicator color={colors.white} size="small" /> : <Send color={colors.white} size={18} />}
         </Pressable>
       </View>
@@ -183,7 +183,7 @@ function NewMessage({ onClose, onOpened }: { onClose: () => void; onOpened: (id:
         <View style={s.modalCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md }}>
             <Text style={s.modalTitle}>New message</Text>
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X color={colors.gray500} size={20} /></Pressable>
+            <Pressable testID="sheet-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X color={colors.gray500} size={20} /></Pressable>
           </View>
           <View style={{ marginBottom: spacing.md }}><SearchField value={search} onChangeText={setSearch} placeholder="Search by name or city" /></View>
           {people.isLoading ? <ActivityIndicator color={colors.brand500} accessibilityLabel="Loading people" /> :
@@ -191,13 +191,13 @@ function NewMessage({ onClose, onOpened }: { onClose: () => void; onOpened: (id:
             items.length === 0 ? <Text style={{ color: colors.gray500, fontFamily: font.body }}>{search.trim() ? 'No one matches your search.' : 'No one to message yet.'}</Text> :
             <ScrollView keyboardShouldPersistTaps="handled">{items.map((p: any) => (
               <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Pressable accessibilityRole="button" style={[s.personRow, { flex: 1 }]} onPress={() => start(p)} disabled={open.isPending}>
+                <Pressable testID="person-row" accessibilityRole="button" style={[s.personRow, { flex: 1 }]} onPress={() => start(p)} disabled={open.isPending}>
                   <View style={s.avatar}><Text style={s.avatarTxt}>{initial(p.displayName ?? p.name)}</Text></View>
                   <Text style={s.name}>{p.displayName ?? p.name ?? 'Member'}</Text>
                 </Pressable>
                 {/* A profile is reported and blocked by user id; without one there is nothing to send. */}
                 {typeof p.userId === 'string' && p.userId ? (
-                  <Pressable onPress={() => setModTarget({ type: 'user', id: p.userId, name: p.displayName ?? p.name, item: p })} hitSlop={10}
+                  <Pressable testID="person-options" onPress={() => setModTarget({ type: 'user', id: p.userId, name: p.displayName ?? p.name, item: p })} hitSlop={10}
                     accessibilityRole="button" accessibilityLabel={`Options for ${p.displayName ?? p.name ?? 'member'}`}>
                     <MoreHorizontal color={colors.gray400} size={18} />
                   </Pressable>

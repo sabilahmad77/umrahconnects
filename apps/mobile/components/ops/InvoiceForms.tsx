@@ -57,7 +57,7 @@ function EditInvoiceForm({ invoice: inv, onClose }: { invoice: any; onClose: () 
   const save = useApiAction('finance', 'bookings');
   const field = (key: keyof InvoiceDraft) => ({ value: d[key], onChangeText: (value: string) => setD((x) => ({ ...x, [key]: value })) });
   const submit = () => {
-    const result = invoiceEditBody(d, draft);
+    const result = invoiceEditBody(d, draft, inv);
     if ('problem' in result) return setError(result.problem);
     setError(null);
     save.mutate({ method: 'put', path: `/finance/invoices/${inv.id}`, body: result.body }, { onSuccess: onClose, onError: (e) => setError(describeApiError(e).message) });

@@ -226,9 +226,9 @@ export class AuthService {
       },
     });
     await this.rbac.grantSystemRole(user.id, 'PILGRIM');
-    await this.sendVerificationEmail(user.id).catch((err) =>
-      this.logger.warn(`Verification email not sent: ${(err as Error).message}`),
-    );
+    // The account exists from here on: a slow or missing mail server must not hold up or fail the sign-up.
+    if (this.mail.status.configured) this.mail.sendInBackground(await this.verificationMail(user));
+    else this.logger.warn('Verification email not sent: email is not configured');
     await this.audit.log({
       tenantId, actorId: user.id, actorEmail: email, action: 'CREATE', namespace: 'core', resource: 'user',
       resourceId: user.id, metadata: { via: 'signup', roleInterest: dto.roleInterest ?? null },
@@ -704,7 +704,8 @@ export class AuthService {
       // Travelers share an internal organization that means nothing to them.
       const organization = user.tenant && user.tenant.slug !== COMMUNITY_TENANT_SLUG ? user.tenant.name : 'Umrah Connect';
       const mail = passwordResetEmail({ ...user, hasPassword: !!user.passwordHash }, organization, link, expiresAt);
-      await this.mail.send({ to: user.email!, ...mail });
+      // Not awaited: the answer must take as long whether or not the address has an account.
+      this.mail.sendInBackground({ to: user.email!, ...mail });
     }
     return { message: generic, delivery: 'email' };
   }
@@ -759,10 +760,21 @@ export class AuthService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
+    const result = await this.mail.send(await this.verificationMail(user)).catch(async (err: Error) => {
+      this.logger.warn(`Verification email not sent: ${err.message}`);
+      // Nothing arrived, so the next request must not be held back by the cooldown.
+      await this.prisma.otpCode.deleteMany({
+        where: { userId: user.id, purpose: PURPOSE.VERIFY_EMAIL, createdAt: { gt: previous?.createdAt ?? new Date(0) } },
+      });
+      throw new ServiceUnavailableException('The verification email could not be sent. Try again in a few minutes.');
+    });
+    return { delivered: result.delivered };
+  }
+
+  private async verificationMail(user: { id: string; email: string | null } & Parameters<typeof verificationEmail>[0]) {
     const token = await this.issueOneTimeToken(PURPOSE.VERIFY_EMAIL, user.id, user.email, 24 * 60);
     const link = `${this.webUrl}/verify-email?token=${encodeURIComponent(token)}`;
-    const result = await this.mail.send({ to: user.email, ...verificationEmail(user, link, new Date(Date.now() + 24 * 3600_000)) });
-    return { delivered: result.delivered };
+    return { to: user.email!, ...verificationEmail(user, link, new Date(Date.now() + 24 * 3600_000)) };
   }
 
   async confirmEmail(token: string) {

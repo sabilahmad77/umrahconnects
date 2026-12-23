@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { saudiDay, saudiTime } from '../../common/dates';
+import { lockRows } from '../../common/row-lock';
 
 /*
  * Transport workflow rules. The server is authoritative; the web client mirrors
@@ -36,6 +38,8 @@ export const BOOKABLE_ROUTE_STATUSES = ['ACTIVE', 'FULLY_BOOKED'];
 
 /** How long a trip occupies its vehicle and driver when the route gives no duration. */
 export const DEFAULT_TRIP_MINUTES = 60;
+/** The longest duration a route accepts, so how far back a trip still under way can have started. */
+export const MAX_TRIP_MINUTES = 10_000;
 
 export function assertAssignmentTransition(from: string, to: string) {
   if (from === to) return;
@@ -77,8 +81,30 @@ type Tx = Prisma.TransactionClient;
 type Db = Pick<Prisma.TransactionClient, 'transportAssignment'>;
 
 const OPEN = { in: OPEN_ASSIGNMENT_STATUSES };
-const when = (d: Date) => `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 const unique = (ids: (string | null | undefined)[]) => [...new Set(ids.filter(Boolean))] as string[];
+
+/**
+ * Locks everything a change of trips touches, in one order for every request: two staff who
+ * swap vehicles between trips then wait for each other's save instead of blocking each other.
+ */
+export async function lockFleet(tx: Tx, vehicleIds: (string | null)[], driverIds: (string | null)[], routeIds: (string | null)[]) {
+  await lockRows(tx, 'vehicle', vehicleIds);
+  await lockRows(tx, 'driver', driverIds);
+  await lockRows(tx, 'route', routeIds);
+}
+
+/** Passengers of the fullest departure among a vehicle's open trips; bookings of one route and time ride together. */
+export async function fullestDeparture(tx: Tx, tenantId: string, vehicleId: string) {
+  const trips = await tx.transportAssignment.findMany({
+    where: { tenantId, vehicleId, status: OPEN }, select: { id: true, routeId: true, scheduledAt: true, passengerCount: true },
+  });
+  const perDeparture = new Map<string, number>();
+  for (const t of trips) {
+    const key = t.routeId ? `${t.routeId}@${t.scheduledAt.getTime()}` : t.id;
+    perDeparture.set(key, (perDeparture.get(key) ?? 0) + t.passengerCount);
+  }
+  return Math.max(0, ...perDeparture.values());
+}
 
 /** A trip as the availability checks see it. */
 export interface Trip {
@@ -121,8 +147,8 @@ export async function recountSeats(tx: Tx, tenantId: string, vehicleIds: (string
 }
 
 /**
- * Availability checks for a trip, inside the write transaction (vehicle and
- * route rows are locked, so concurrent bookings cannot oversell):
+ * Availability checks for a trip, inside the write transaction (vehicle, driver and
+ * route rows are locked, so concurrent bookings cannot oversell or double-book):
  *  - the vehicle carries the passengers and is not archived / under maintenance;
  *  - the driver is active and licensed on the day;
  *  - the route is selling and has the seats left;
@@ -133,7 +159,7 @@ export async function checkTrip(
   tx: Tx, tenantId: string, trip: Trip,
   opts: { excludeId?: string; vehicleChanged: boolean; driverChanged: boolean; routeChanged: boolean; clashes: boolean; starting?: boolean },
 ) {
-  await tx.$queryRaw`SELECT id FROM plugin_transport.vehicles WHERE id = ${trip.vehicleId}::uuid FOR UPDATE`;
+  await lockFleet(tx, [trip.vehicleId], [trip.driverId], [trip.routeId]);
   const vehicle = await tx.vehicle.findFirst({
     where: { id: trip.vehicleId, tenantId }, select: { id: true, plateNumber: true, capacity: true, status: true, isActive: true },
   });
@@ -154,7 +180,7 @@ export async function checkTrip(
     const name = `${driver.firstName} ${driver.lastName}`.trim();
     if (opts.driverChanged || opts.starting) {
       if (!driver.isActive || driver.status === 'INACTIVE') throw new ConflictException(`Driver ${name} is archived`);
-      if (driver.licenseExpiry && driver.licenseExpiry < trip.scheduledAt) {
+      if (driver.licenseExpiry && driver.licenseExpiry < saudiDay(trip.scheduledAt)) {
         throw new ConflictException(`Driver ${name}'s licence expires before this trip`);
       }
     }
@@ -162,7 +188,6 @@ export async function checkTrip(
 
   let tripMinutes = DEFAULT_TRIP_MINUTES;
   if (trip.routeId) {
-    await tx.$queryRaw`SELECT id FROM plugin_transport.transport_routes WHERE id = ${trip.routeId}::uuid FOR UPDATE`;
     const route = await tx.transportRoute.findFirst({
       where: { id: trip.routeId, tenantId }, select: { name: true, status: true, totalSeats: true, durationMins: true },
     });
@@ -179,31 +204,49 @@ export async function checkTrip(
     }
   }
 
+  const sameDepartureAs = (o: { routeId: string | null; scheduledAt: Date }) =>
+    !!trip.routeId && o.routeId === trip.routeId && o.scheduledAt.getTime() === trip.scheduledAt.getTime();
+  const usesSameFleet = [{ vehicleId: trip.vehicleId }, ...(trip.driverId ? [{ driverId: trip.driverId }] : [])];
+  const notItself = opts.excludeId ? { id: { not: opts.excludeId } } : {};
+
+  if (opts.starting) {
+    const underWay = await tx.transportAssignment.findMany({
+      where: { tenantId, status: 'IN_PROGRESS', ...notItself, OR: usesSameFleet },
+      select: { routeId: true, scheduledAt: true },
+    });
+    const other = underWay.find((o) => !sameDepartureAs(o));
+    if (other) {
+      throw new ConflictException(`The vehicle or driver is still on another trip (${saudiTime(other.scheduledAt)}); complete that trip first`);
+    }
+  }
+
   if (!opts.clashes) return;
-  const dayMs = 86_400_000;
   const others = await tx.transportAssignment.findMany({
     where: {
       tenantId,
       status: OPEN,
-      ...(opts.excludeId ? { id: { not: opts.excludeId } } : {}),
-      scheduledAt: { gte: new Date(trip.scheduledAt.getTime() - dayMs), lte: new Date(trip.scheduledAt.getTime() + dayMs) },
-      OR: [{ vehicleId: trip.vehicleId }, ...(trip.driverId ? [{ driverId: trip.driverId }] : [])],
+      ...notItself,
+      scheduledAt: {
+        gt: new Date(trip.scheduledAt.getTime() - MAX_TRIP_MINUTES * 60_000),
+        lt: new Date(trip.scheduledAt.getTime() + tripMinutes * 60_000),
+      },
+      OR: usesSameFleet,
     },
     select: { vehicleId: true, driverId: true, routeId: true, scheduledAt: true, passengerCount: true, route: { select: { durationMins: true } } },
   });
   let sharedPassengers = 0;
   for (const o of others) {
-    const sameDeparture = !!trip.routeId && o.routeId === trip.routeId && o.scheduledAt.getTime() === trip.scheduledAt.getTime();
-    if (sameDeparture) {
-      if (o.vehicleId === trip.vehicleId) sharedPassengers += o.passengerCount;
+    // Bookings of one departure share a vehicle and its driver, but one driver cannot drive two vehicles.
+    if (sameDepartureAs(o) && o.vehicleId === trip.vehicleId) {
+      sharedPassengers += o.passengerCount;
       continue;
     }
     if (!tripsOverlap(trip.scheduledAt, tripMinutes, o.scheduledAt, o.route?.durationMins || DEFAULT_TRIP_MINUTES)) continue;
     if (o.vehicleId === trip.vehicleId) {
-      throw new ConflictException(`Vehicle ${vehicle.plateNumber} already has a trip at ${when(o.scheduledAt)}`);
+      throw new ConflictException(`Vehicle ${vehicle.plateNumber} already has a trip at ${saudiTime(o.scheduledAt)}`);
     }
     if (trip.driverId && o.driverId === trip.driverId) {
-      throw new ConflictException(`This driver already has a trip at ${when(o.scheduledAt)}`);
+      throw new ConflictException(`This driver already has a trip at ${saudiTime(o.scheduledAt)}`);
     }
   }
   if (sharedPassengers + trip.seats > vehicle.capacity) {

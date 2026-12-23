@@ -1,0 +1,11 @@
+# Searches the open list and opens the record. NAME
+appId: com.umrahconnects.mobile
+---
+- runFlow:
+    file: find.yaml
+    env:
+      NAME: ${NAME}
+- tapOn:
+    text: ".*${NAME}.*"
+    below:
+      id: search

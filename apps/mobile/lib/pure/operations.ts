@@ -109,8 +109,20 @@ export function invoiceMovePath(id: string, to: InvoiceMove): { path: string; bo
 
 export interface InvoiceDraft { name: string; email: string; subtotal: string; tax: string; due: string; notes: string }
 
+/**
+ * The lines to save with a new subtotal. The server does not compare the two, and an invoice whose line shows
+ * another amount than its total must not reach a customer.
+ */
+function linesForSubtotal(lines: readonly any[], subtotalCents: number): { lineItems?: unknown[] } | { problem: string } {
+  if (!lines.length) return {};
+  if (lines.length > 1) return { problem: 'This invoice has several lines, so its subtotal cannot be changed here. Cancel this draft and create a new one.' };
+  const quantity = Number(lines[0].quantity ?? lines[0].qty ?? 1);
+  if (!(quantity > 0) || subtotalCents % quantity !== 0) return { problem: `The subtotal must divide evenly over the quantity on the invoice, ${quantity}.` };
+  return { lineItems: [{ description: lines[0].description, quantity, unitPriceCents: subtotalCents / quantity }] };
+}
+
 /** Amounts are sent only for a draft: once issued they are fixed. */
-export function invoiceEditBody(d: InvoiceDraft, isDraft: boolean): FormResult {
+export function invoiceEditBody(d: InvoiceDraft, isDraft: boolean, saved: { subtotalCents?: unknown; lineItems?: unknown } = {}): FormResult {
   if (!text(d.name)) return { problem: 'Enter the customer name.' };
   if (text(d.email) && !EMAIL.test(text(d.email))) return { problem: 'Enter a valid email address.' };
   const dueDate = typedDay(d.due);
@@ -121,7 +133,10 @@ export function invoiceEditBody(d: InvoiceDraft, isDraft: boolean): FormResult {
   if (subtotalCents === null) return { problem: 'Enter a subtotal greater than zero, such as 1200 or 1200.50.' };
   const taxCents = centsOrZero(d.tax);
   if (taxCents === null) return { problem: 'Enter the tax as an amount such as 15 or 15.50.' };
-  return { body: { ...body, subtotalCents, taxCents } };
+  if (saved.subtotalCents != null && Number(saved.subtotalCents) === subtotalCents) return { body: { ...body, taxCents } };
+  const lines = linesForSubtotal(Array.isArray(saved.lineItems) ? saved.lineItems : [], subtotalCents);
+  if ('problem' in lines) return lines;
+  return { body: { ...body, subtotalCents, taxCents, ...lines } };
 }
 
 export const PAYMENT_METHODS: Readonly<Record<string, string>> = {

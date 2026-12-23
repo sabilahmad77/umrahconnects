@@ -198,7 +198,7 @@ describe('A12 acceptance probes', () => {
           for (const q of queries) {
             const res = await call(a.token, 'get', `${r.path}?${q}`);
             if (res.status !== 200) continue;
-            const found = findMarkers(res.body);
+            const found = findMarkers(res.text); // the raw text, so CSV exports are read too
             if (found.length) leaks.push(`${a.email} GET ${r.path}?${q} → ${found.join(', ')}`);
           }
         }

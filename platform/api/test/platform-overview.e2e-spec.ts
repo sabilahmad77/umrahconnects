@@ -112,17 +112,18 @@ describe('platform bookings and money totals; traveler export', () => {
       const tag = uniq();
       await add(w.tenants.opA, `=${tag}`, { status: 'BOOKED', medicalNotes: 'Private medical', nationalId: 'NID-PRIVATE', lastNameAr: 'الحربي' });
       await add(w.tenants.opA, `${tag}-lead`, { status: 'LEAD' });
-      const res = await get(w.staffA, `/pilgrims/export?search=${tag}&status=BOOKED`);
+      const res = await get(w.opA, `/pilgrims/export?search=${tag}&status=BOOKED`);
       expect(res.status).toBe(200);
       expect(res.text).toContain(`"'=${tag}"`);
       expect(res.text).toContain('الحربي');
       for (const absent of [`${tag}-lead`, 'Private medical', 'NID-PRIVATE']) expect(res.text).not.toContain(absent);
-      const entry = await ctx.prisma.auditLog.findFirst({ where: { tenantId: w.tenants.opA, action: 'DATA_EXPORT', resource: 'pilgrim', actorId: w.staffA.id }, orderBy: { occurredAt: 'desc' } });
+      const entry = await ctx.prisma.auditLog.findFirst({ where: { tenantId: w.tenants.opA, action: 'DATA_EXPORT', resource: 'pilgrim', actorId: w.opA.id }, orderBy: { occurredAt: 'desc' } });
       expect(entry?.metadata).toMatchObject({ rows: 1, status: 'BOOKED', filtered: true });
     });
 
-    it('is refused to an account without access to travelers', async () => {
-      expect((await get(w.travelerA, '/pilgrims/export')).status).toBe(403);
+    it('is refused to accounts that may not export travelers, including staff who can read them', async () => {
+      for (const actor of [w.staffA, w.travelerA]) expect((await get(actor, '/pilgrims/export')).status, actor.email).toBe(403);
+      expect((await get(w.staffA, '/pilgrims')).status).toBe(200);
     });
   });
 

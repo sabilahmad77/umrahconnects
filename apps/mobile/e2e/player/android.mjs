@@ -1,0 +1,82 @@
+/** Drives an Android emulator or phone with adb, which comes with Android Studio's SDK. */
+import { execFile, spawnSync } from 'node:child_process';
+import { existsSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+const APP = 'com.umrahconnects.mobile';
+const DUMP = '/sdcard/umrah-e2e.xml';
+const run = promisify(execFile);
+const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
+const unescapeXml = (text) => text.replace(/&#(x?)([0-9a-f]+);/gi, (_, hex, code) => String.fromCodePoint(parseInt(code, hex ? 16 : 10)))
+  .replace(/&(lt|gt|quot|apos|amp);/g, (_, name) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[name]);
+
+/** The elements in what `uiautomator dump` wrote, from back to front. */
+export function parseDump(xml) {
+  const nodes = [];
+  let depth = 0;
+  for (const [tag] of xml.matchAll(/<node\b[^>]*>|<\/node>/g)) {
+    if (tag === '</node>') { depth -= 1; continue; }
+    const a = Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name, unescapeXml(value)]));
+    nodes.push({
+      id: (a['resource-id'] ?? '').replace(/^.*:id\//, ''),
+      text: a['content-desc'] || a.text || '',
+      value: a.text ?? '',
+      box: (a.bounds?.match(/-?\d+/g) ?? [0, 0, 0, 0]).map(Number),
+      field: a.class === 'android.widget.EditText',
+      depth,
+    });
+    if (!tag.endsWith('/>')) depth += 1;
+  }
+  return nodes;
+}
+
+/** Quotes text for `adb shell input text`, which reads %s as a space and passes the rest through a shell. */
+export const inputText = (text) => `'${text.replace(/'/g, "'\\''").replace(/ /g, '%s')}'`;
+
+export async function androidDriver(device) {
+  const sdk = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT, join(homedir(), 'Library/Android/sdk'), join(homedir(), 'Android/Sdk')]
+    .filter(Boolean).map((folder) => join(folder, 'platform-tools/adb')).find((file) => existsSync(file));
+  const adb = sdk ?? 'adb';
+  const listed = spawnSync(adb, ['devices'], { encoding: 'utf8' });
+  if (listed.status !== 0) throw new Error('adb was not found. Install the Android SDK platform tools, or set ANDROID_HOME.');
+  const ready = [...listed.stdout.matchAll(/^(\S+)\tdevice$/gm)].map(([, id]) => id);
+  if (device ? !ready.includes(device) : ready.length !== 1) {
+    throw new Error(`${ready.length ? `Running: ${ready.join(', ')}. ` : 'No Android device is running. '}Start one, and name it with --device when there are several.`);
+  }
+  const call = (args, options = {}) => run(adb, ['-s', device ?? ready[0], ...args], { timeout: 60_000, maxBuffer: 64 * 1024 * 1024, ...options });
+  const shell = async (command) => (await call(['shell', command])).stdout;
+  const numbers = (text) => text.match(/\d+/g).map(Number);
+  const [width, height] = numbers((await shell('wm size')).trim().split('\n').pop().split(':')[1]);
+  const [density] = numbers((await shell('wm density')).trim().split('\n').pop().split(':')[1]);
+
+  return {
+    size: { width, height, scale: density / 160 },
+    async tree() {
+      // The dump waits for a quiet screen and gives up while something is animating.
+      for (let i = 0; i < 6; i += 1) {
+        const xml = await shell(`rm -f ${DUMP}; uiautomator dump ${DUMP} >/dev/null 2>&1; cat ${DUMP} 2>/dev/null || true`).catch(() => '');
+        if (xml.includes('<node')) return parseDump(xml);
+        await pause(700);
+      }
+      return [];
+    },
+    tapAt: (x, y) => shell(`input tap ${Math.round(x)} ${Math.round(y)}`),
+    type: (text) => shell(`input text ${inputText(text)}`),
+    key: () => shell('input keyevent KEYCODE_ENTER'),
+    erase: (count) => shell(`input keyevent KEYCODE_MOVE_END; input keyevent ${Array(count).fill('KEYCODE_DEL').join(' ')}`),
+    swipe: (from, to, ms) => shell(`input swipe ${[...from, ...to].map(Math.round).join(' ')} ${ms}`),
+    async launch({ clear }) {
+      await shell(clear ? `pm clear ${APP}` : `am force-stop ${APP}`);
+      // Asked on the first start otherwise, over the sign-in screen. Older versions do not know it.
+      if (clear) await shell(`pm grant ${APP} android.permission.POST_NOTIFICATIONS 2>/dev/null || true`);
+      await shell(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
+      await pause(2_000);
+    },
+    async screenshot(file) {
+      writeFileSync(file, (await call(['exec-out', 'screencap', '-p'], { encoding: 'buffer' })).stdout);
+    },
+    close: async () => {},
+  };
+}

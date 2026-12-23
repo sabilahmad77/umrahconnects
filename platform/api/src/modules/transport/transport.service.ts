@@ -1,7 +1,10 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Driver, Prisma, Vehicle } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertAllOwned, assertOwnedIfPresent, findOwned, requireId } from '../../common/tenant-scope';
+import { calendarDay, saudiToday } from '../../common/dates';
+import { assertVersion, changedMeanwhile, NEXT_VERSION } from '../../common/edit-version';
+import { lockRows } from '../../common/row-lock';
 import {
   CreateVehicleDto, UpdateVehicleDto, CreateDriverDto, UpdateDriverDto, CreateRouteDto, UpdateRouteDto,
   CreateAssignmentDto, UpdateAssignmentDto, CreateTasreehDto, QueryAssignmentsDto, QueryRoutesDto, QueryTransportDto,
@@ -9,7 +12,7 @@ import {
 import {
   ASSIGNMENT_INITIAL_STATUSES, ASSIGNMENT_TERMINAL_STATUSES, BOOKABLE_ROUTE_STATUSES,
   DRIVER_MANUAL_STATUSES, OPEN_ASSIGNMENT_STATUSES, ROUTE_MANUAL_STATUSES, TRANSPORT_ASSIGNMENT_TRANSITIONS,
-  VEHICLE_MANUAL_STATUSES, assertAssignmentTransition, assertManualStatus, checkTrip, recountSeats,
+  VEHICLE_MANUAL_STATUSES, assertAssignmentTransition, assertManualStatus, checkTrip, fullestDeparture, lockFleet, recountSeats,
   seatsSold, type Trip, withoutUntrackedPayment,
 } from './transport-workflow';
 
@@ -45,6 +48,11 @@ function optionalDate(value: string | null | undefined, field: string): Date | n
   const d = new Date(value);
   if (isNaN(d.getTime())) throw new BadRequestException(`${field} must be a valid date`);
   return d;
+}
+
+/** The same for a field that holds a calendar day (a licence or permit expiry), not a moment. */
+function optionalDay(value: string | null | undefined, field: string): Date | null | undefined {
+  return optionalDate(value, field) ? calendarDay(value!) : value === undefined ? undefined : null;
 }
 
 /** Drops a to-one relation that (through legacy data) points at another tenant's row. */
@@ -158,57 +166,69 @@ export class TransportService {
   }
 
   /** Open trips that still need this vehicle or driver (they block archiving). */
-  private openTrips(tenantId: string, where: Prisma.TransportAssignmentWhereInput) {
-    return this.prisma.transportAssignment.count({ where: { ...where, tenantId, status: OPEN } });
+  private openTrips(tx: Tx, tenantId: string, where: Prisma.TransportAssignmentWhereInput) {
+    return tx.transportAssignment.count({ where: { ...where, tenantId, status: OPEN } });
+  }
+
+  /** Changes a vehicle on its locked, current state: a trip being booked is either seen here or refused there. */
+  private async changeVehicle(tenantId: string, id: string, change: (tx: Tx, current: Vehicle) => Promise<Prisma.VehicleUncheckedUpdateInput>) {
+    await findOwned(this.prisma.vehicle, id, tenantId, 'Vehicle', {}, { id: true });
+    return this.prisma.$transaction(async (tx) => {
+      await lockRows(tx, 'vehicle', [id]);
+      const current = await tx.vehicle.findUniqueOrThrow({ where: { id } });
+      const data = await change(tx, current);
+      return tx.vehicle.update({ where: { id }, data: { ...data, ...NEXT_VERSION } });
+    });
+  }
+
+  private async assertVehicleFree(tx: Tx, tenantId: string, vehicleId: string) {
+    const open = await this.openTrips(tx, tenantId, { vehicleId });
+    if (open > 0) throw new ConflictException(`This vehicle has ${open} open trip(s); reassign or cancel them before archiving it`);
   }
 
   async updateVehicle(tenantId: string, id: string, dto: UpdateVehicleDto) {
-    const vehicle = await this.findVehicleById(tenantId, id);
     assertManualStatus('vehicle', dto.status, VEHICLE_MANUAL_STATUSES, 'IN_SERVICE follows trips in progress');
-    const data: any = {};
-    for (const k of ['name', 'brand', 'registrationNumber', 'luggageCapacity', 'hasAc', 'model', 'year', 'features', 'imageUrls', 'documentUrls', 'notes'] as const) {
-      if (dto[k] !== undefined) data[k] = dto[k];
-    }
-    if (dto.make !== undefined && dto.brand === undefined) data.brand = dto.make;
-    if (dto.plateNumber !== undefined) {
-      const plate = dto.plateNumber.trim();
-      if (!plate) throw new BadRequestException('plateNumber must not be empty');
-      if (!sameText(plate, vehicle.plateNumber)) await this.assertPlateFree(tenantId, plate, vehicle.id);
-      data.plateNumber = plate;
-    }
-    if (dto.type !== undefined) data.type = normalizeVehicleType(dto.type);
-    const statusChanges = dto.status !== undefined && dto.status !== vehicle.status;
-    const retiring = (statusChanges && dto.status === 'INACTIVE') || (dto.isActive === false && vehicle.isActive);
-    if ((statusChanges || dto.isActive === false) && vehicle.status === 'IN_SERVICE') {
-      throw new ConflictException('This vehicle is on a trip in progress; complete the trip first');
-    }
-    if (retiring) {
-      const open = await this.openTrips(tenantId, { vehicleId: vehicle.id });
-      if (open > 0) throw new ConflictException(`This vehicle has ${open} open trip(s); reassign or cancel them before archiving it`);
-    }
-    if (statusChanges) data.status = dto.status;
-    if (dto.isActive !== undefined) data.isActive = dto.isActive;
-    if (dto.capacity !== undefined && dto.capacity !== vehicle.capacity) {
-      const largest = await this.prisma.transportAssignment.aggregate({
-        where: { tenantId, vehicleId: vehicle.id, status: OPEN }, _max: { passengerCount: true },
-      });
-      const needed = largest._max.passengerCount ?? 0;
-      if (dto.capacity < needed) {
-        throw new BadRequestException(`capacity cannot be lower than the ${needed} passengers on an open trip of this vehicle`);
+    return this.changeVehicle(tenantId, id, async (tx, vehicle) => {
+      assertVersion(vehicle, dto.rowVersion, 'vehicle');
+      const data: any = {};
+      for (const k of ['name', 'brand', 'registrationNumber', 'luggageCapacity', 'hasAc', 'model', 'year', 'features', 'imageUrls', 'documentUrls', 'notes'] as const) {
+        if (dto[k] !== undefined) data[k] = dto[k];
       }
-      data.capacity = dto.capacity;
-    }
-    // bookedSeats / currentDriverId are server-owned and not accepted.
-    return this.prisma.vehicle.update({ where: { id: vehicle.id }, data });
+      if (dto.make !== undefined && dto.brand === undefined) data.brand = dto.make;
+      if (dto.plateNumber !== undefined) {
+        const plate = dto.plateNumber.trim();
+        if (!plate) throw new BadRequestException('plateNumber must not be empty');
+        if (!sameText(plate, vehicle.plateNumber)) await this.assertPlateFree(tenantId, plate, vehicle.id);
+        data.plateNumber = plate;
+      }
+      if (dto.type !== undefined) data.type = normalizeVehicleType(dto.type);
+      const statusChanges = dto.status !== undefined && dto.status !== vehicle.status;
+      const retiring = (statusChanges && dto.status === 'INACTIVE') || (dto.isActive === false && vehicle.isActive);
+      if ((statusChanges || dto.isActive === false) && vehicle.status === 'IN_SERVICE') {
+        throw new ConflictException('This vehicle is on a trip in progress; complete the trip first');
+      }
+      if (retiring) await this.assertVehicleFree(tx, tenantId, vehicle.id);
+      if (statusChanges) data.status = dto.status;
+      if (dto.isActive !== undefined) data.isActive = dto.isActive;
+      if (dto.capacity !== undefined && dto.capacity !== vehicle.capacity) {
+        const needed = await fullestDeparture(tx, tenantId, vehicle.id);
+        if (dto.capacity < vehicle.capacity && dto.capacity < needed) {
+          throw new BadRequestException(`capacity cannot be lower than the ${needed} passengers on an open trip of this vehicle`);
+        }
+        data.capacity = dto.capacity;
+      }
+      // bookedSeats / currentDriverId are server-owned and not accepted.
+      return data;
+    });
   }
 
   /** Archive: the vehicle leaves the active fleet; its trip history stays. */
   async deleteVehicle(tenantId: string, id: string) {
-    const vehicle = await this.findVehicleById(tenantId, id);
-    if (vehicle.status === 'IN_SERVICE') throw new ConflictException('This vehicle is on a trip in progress; complete the trip first');
-    const open = await this.openTrips(tenantId, { vehicleId: vehicle.id });
-    if (open > 0) throw new ConflictException(`This vehicle has ${open} open trip(s); reassign or cancel them before archiving it`);
-    return this.prisma.vehicle.update({ where: { id: vehicle.id }, data: { isActive: false, status: 'INACTIVE' } });
+    return this.changeVehicle(tenantId, id, async (tx, vehicle) => {
+      if (vehicle.status === 'IN_SERVICE') throw new ConflictException('This vehicle is on a trip in progress; complete the trip first');
+      await this.assertVehicleFree(tx, tenantId, vehicle.id);
+      return { isActive: false, status: 'INACTIVE' };
+    });
   }
 
   async assignDriver(tenantId: string, vehicleId: string, driverId: string, isPrimary = true) {
@@ -291,7 +311,7 @@ export class TransportService {
         nationality: dto.nationality,
         idNumber: dto.idNumber,
         licenseNumber: dto.licenseNumber,
-        licenseExpiry: optionalDate(dto.licenseExpiry, 'licenseExpiry') ?? undefined,
+        licenseExpiry: optionalDay(dto.licenseExpiry, 'licenseExpiry') ?? undefined,
         languages: dto.languages ?? [],
         photoUrl: dto.photoUrl,
         documentUrls: dto.documentUrls ?? [],
@@ -302,39 +322,55 @@ export class TransportService {
     });
   }
 
+  /** Changes a driver on their locked, current state (see changeVehicle). */
+  private async changeDriver(tenantId: string, id: string, change: (tx: Tx, current: Driver) => Promise<Prisma.DriverUncheckedUpdateInput>) {
+    await findOwned(this.prisma.driver, id, tenantId, 'Driver', {}, { id: true });
+    return this.prisma.$transaction(async (tx) => {
+      await lockRows(tx, 'driver', [id]);
+      const current = await tx.driver.findUniqueOrThrow({ where: { id } });
+      const data = await change(tx, current);
+      return tx.driver.update({ where: { id }, data: { ...data, ...NEXT_VERSION } });
+    });
+  }
+
+  private async assertDriverFree(tx: Tx, tenantId: string, driverId: string) {
+    const open = await this.openTrips(tx, tenantId, { driverId });
+    if (open > 0) throw new ConflictException(`This driver has ${open} open trip(s); reassign or cancel them before archiving the driver`);
+  }
+
   async updateDriver(tenantId: string, id: string, dto: UpdateDriverDto) {
-    const driver = await this.findDriverById(tenantId, id);
     assertManualStatus('driver', dto.status, DRIVER_MANUAL_STATUSES, 'ON_TRIP follows trips in progress');
-    const data: any = {};
-    for (const k of ['email', 'nationality', 'idNumber', 'licenseNumber', 'languages', 'photoUrl', 'documentUrls', 'notes'] as const) {
-      if (dto[k] !== undefined) data[k] = dto[k];
-    }
-    // Required columns: the DTO refuses empty values, so a present value is always usable.
-    for (const k of ['firstName', 'lastName', 'phone'] as const) {
-      if (dto[k] !== undefined) data[k] = String(dto[k]).trim();
-    }
-    const statusChanges = dto.status !== undefined && dto.status !== driver.status;
-    if ((statusChanges || dto.isActive === false) && driver.status === 'ON_TRIP') {
-      throw new ConflictException('This driver is on a trip in progress; complete the trip first');
-    }
-    if ((statusChanges && dto.status === 'INACTIVE') || (dto.isActive === false && driver.isActive)) {
-      const open = await this.openTrips(tenantId, { driverId: driver.id });
-      if (open > 0) throw new ConflictException(`This driver has ${open} open trip(s); reassign or cancel them before archiving the driver`);
-    }
-    if (statusChanges) data.status = dto.status;
-    if (dto.isActive !== undefined) data.isActive = dto.isActive;
-    if (dto.licenseExpiry !== undefined) data.licenseExpiry = optionalDate(dto.licenseExpiry, 'licenseExpiry');
-    const updated = await this.prisma.driver.update({ where: { id: driver.id }, data });
-    return updated;
+    return this.changeDriver(tenantId, id, async (tx, driver) => {
+      assertVersion(driver, dto.rowVersion, 'driver');
+      const data: any = {};
+      for (const k of ['email', 'nationality', 'idNumber', 'licenseNumber', 'languages', 'photoUrl', 'documentUrls', 'notes'] as const) {
+        if (dto[k] !== undefined) data[k] = dto[k];
+      }
+      // Required columns: the DTO refuses empty values, so a present value is always usable.
+      for (const k of ['firstName', 'lastName', 'phone'] as const) {
+        if (dto[k] !== undefined) data[k] = String(dto[k]).trim();
+      }
+      const statusChanges = dto.status !== undefined && dto.status !== driver.status;
+      if ((statusChanges || dto.isActive === false) && driver.status === 'ON_TRIP') {
+        throw new ConflictException('This driver is on a trip in progress; complete the trip first');
+      }
+      if ((statusChanges && dto.status === 'INACTIVE') || (dto.isActive === false && driver.isActive)) {
+        await this.assertDriverFree(tx, tenantId, driver.id);
+      }
+      if (statusChanges) data.status = dto.status;
+      if (dto.isActive !== undefined) data.isActive = dto.isActive;
+      if (dto.licenseExpiry !== undefined) data.licenseExpiry = optionalDay(dto.licenseExpiry, 'licenseExpiry');
+      return data;
+    });
   }
 
   /** Archive: the driver leaves the active roster; trip history stays. */
   async deleteDriver(tenantId: string, id: string) {
-    const driver = await this.findDriverById(tenantId, id);
-    if (driver.status === 'ON_TRIP') throw new ConflictException('This driver is on a trip in progress; complete the trip first');
-    const open = await this.openTrips(tenantId, { driverId: driver.id });
-    if (open > 0) throw new ConflictException(`This driver has ${open} open trip(s); reassign or cancel them before archiving the driver`);
-    return this.prisma.driver.update({ where: { id: driver.id }, data: { isActive: false, status: 'INACTIVE' } });
+    return this.changeDriver(tenantId, id, async (tx, driver) => {
+      if (driver.status === 'ON_TRIP') throw new ConflictException('This driver is on a trip in progress; complete the trip first');
+      await this.assertDriverFree(tx, tenantId, driver.id);
+      return { isActive: false, status: 'INACTIVE' };
+    });
   }
 
   // ─── Routes ─────────────────────────────────────────────────────────
@@ -429,10 +465,11 @@ export class TransportService {
 
   async updateRoute(tenantId: string, id: string, dto: UpdateRouteDto) {
     const existing = await this.findRouteById(tenantId, id);
+    assertVersion(existing, dto.rowVersion, 'route');
     // FULLY_BOOKED is derived; echoing the current value back from an edit form is harmless.
     const requested = dto.status === 'FULLY_BOOKED' && existing.status === 'FULLY_BOOKED' ? undefined : dto.status;
     assertManualStatus('route', requested, ROUTE_MANUAL_STATUSES, 'FULLY_BOOKED follows the seats sold');
-    const data: any = {};
+    const data: any = { ...NEXT_VERSION };
     for (const k of ['pickupPoint', 'dropoffPoint', 'distanceKm', 'durationMins', 'notes', 'currency', 'movementType'] as const) {
       if (dto[k] !== undefined) data[k] = dto[k];
     }
@@ -441,10 +478,6 @@ export class TransportService {
       if (dto[k] !== undefined) data[k] = String(dto[k]).trim();
     }
     if (requested !== undefined && requested !== existing.status) {
-      if (['CANCELLED', 'INACTIVE', 'COMPLETED'].includes(requested)) {
-        const open = await this.openTrips(tenantId, { routeId: existing.id });
-        if (open > 0) throw new ConflictException(`This route has ${open} open trip(s); complete or cancel them first`);
-      }
       data.status = requested;
     }
     if (dto.vehicleId !== undefined) {
@@ -455,13 +488,7 @@ export class TransportService {
       await assertOwnedIfPresent(this.prisma.driver, dto.driverId, tenantId, 'Driver');
       data.driverId = dto.driverId || null;
     }
-    if (dto.totalSeats !== undefined) {
-      const sold = await seatsSold(this.prisma, tenantId, existing.id);
-      if (dto.totalSeats != null && dto.totalSeats < sold) {
-        throw new BadRequestException(`totalSeats cannot be lower than the ${sold} seats already sold`);
-      }
-      data.totalSeats = dto.totalSeats;
-    }
+    if (dto.totalSeats !== undefined) data.totalSeats = dto.totalSeats;
     await this.assertSeatsFitVehicle(
       tenantId,
       data.vehicleId !== undefined ? data.vehicleId : existing.vehicleId,
@@ -482,7 +509,16 @@ export class TransportService {
     }
     // bookedSeats is server-owned (maintained from the trips) and ignored if sent.
     await this.prisma.$transaction(async (tx) => {
-      await tx.transportRoute.update({ where: { id: existing.id }, data });
+      // Trips being booked on the route wait here, so what is open and sold stays true until this is saved.
+      await lockRows(tx, 'route', [existing.id]);
+      if (['CANCELLED', 'INACTIVE', 'COMPLETED'].includes(data.status)) await this.assertRouteFree(tx, tenantId, existing.id);
+      if (dto.totalSeats != null) {
+        const sold = await seatsSold(tx, tenantId, existing.id);
+        if (dto.totalSeats < sold) throw new BadRequestException(`totalSeats cannot be lower than the ${sold} seats already sold`);
+      }
+      // Conditional on the route the checks above were made for.
+      const saved = await tx.transportRoute.updateMany({ where: { id: existing.id, tenantId, rowVersion: existing.rowVersion }, data });
+      if (!saved.count) throw changedMeanwhile('route');
       await recountSeats(tx, tenantId, [], [existing.id]);
     });
     return this.findRouteById(tenantId, existing.id);
@@ -490,10 +526,18 @@ export class TransportService {
 
   /** Archive: the route stops selling seats; its trips stay on record. */
   async deleteRoute(tenantId: string, id: string) {
-    const route = await this.findRouteById(tenantId, id);
-    const open = await this.openTrips(tenantId, { routeId: route.id });
+    await findOwned(this.prisma.transportRoute, id, tenantId, 'Route', {}, { id: true });
+    const route = await this.prisma.$transaction(async (tx) => {
+      await lockRows(tx, 'route', [id]);
+      await this.assertRouteFree(tx, tenantId, id);
+      return tx.transportRoute.update({ where: { id }, data: { status: 'INACTIVE', ...NEXT_VERSION } });
+    });
+    return serializeBigInt(route as any);
+  }
+
+  private async assertRouteFree(tx: Tx, tenantId: string, routeId: string) {
+    const open = await this.openTrips(tx, tenantId, { routeId });
     if (open > 0) throw new ConflictException(`This route has ${open} open trip(s); complete or cancel them first`);
-    return serializeBigInt(await this.prisma.transportRoute.update({ where: { id: route.id }, data: { status: 'INACTIVE' } }) as any);
   }
 
   // ─── Seat and fleet state (server-owned) ─────────────────────────────
@@ -630,8 +674,9 @@ export class TransportService {
 
   async updateAssignment(tenantId: string, id: string, dto: UpdateAssignmentDto) {
     const existing: any = await this.findAssignmentById(tenantId, id);
+    assertVersion(existing, dto.rowVersion, 'trip');
     if (ASSIGNMENT_TERMINAL_STATUSES.includes(existing.status)) {
-      const changed = Object.entries(dto).filter(([k, v]) => v !== undefined && k !== 'notes').map(([k]) => k);
+      const changed = Object.entries(dto).filter(([k, v]) => v !== undefined && !['notes', 'rowVersion'].includes(k)).map(([k]) => k);
       if (changed.length) throw new ConflictException(`This trip is ${existing.status}; only its notes can still change`);
     }
     if (dto.status !== undefined) assertAssignmentTransition(existing.status, dto.status);
@@ -640,7 +685,7 @@ export class TransportService {
     });
     await assertAllOwned(this.prisma.pilgrim, dto.pilgrims, tenantId, 'Pilgrim');
 
-    const data: any = {};
+    const data: any = { ...NEXT_VERSION };
     for (const k of ['customerName', 'customerPhone', 'pickupLocation', 'dropoffLocation', 'passengerCount', 'currency', 'notes', 'customerType'] as const) {
       if (dto[k] !== undefined) data[k] = dto[k];
     }
@@ -684,18 +729,19 @@ export class TransportService {
     const stillOpen = OPEN_ASSIGNMENT_STATUSES.includes(nextStatus);
 
     await this.prisma.$transaction(async (tx) => {
+      await lockFleet(tx, [existing.vehicleId, trip.vehicleId], [existing.driverId, trip.driverId], [existing.routeId, trip.routeId]);
       if (stillOpen && (vehicleChanged || driverChanged || routeChanged || scheduleChanged || seatsChanged || starting)) {
         await checkTrip(tx, tenantId, trip, {
           excludeId: existing.id, vehicleChanged, driverChanged, routeChanged, starting,
           clashes: vehicleChanged || driverChanged || routeChanged || scheduleChanged || seatsChanged,
         });
       }
-      // Conditional on the state the checks above were made for: a change that landed since wins.
+      // Conditional on the very trip the checks above were made for: a change that landed since wins.
       const saved = await tx.transportAssignment.updateMany({
-        where: { id: existing.id, tenantId, status: existing.status, vehicleId: existing.vehicleId, scheduledAt: existing.scheduledAt },
+        where: { id: existing.id, tenantId, rowVersion: existing.rowVersion },
         data,
       });
-      if (!saved.count) throw new ConflictException('This trip changed meanwhile. Refresh and try again.');
+      if (!saved.count) throw changedMeanwhile('trip');
       await recountSeats(tx, tenantId, [existing.vehicleId, trip.vehicleId], [existing.routeId, trip.routeId]);
       await this.syncFleetStatus(tx, tenantId, [existing.vehicleId, trip.vehicleId], [existing.driverId, trip.driverId]);
     });
@@ -707,11 +753,12 @@ export class TransportService {
     if (a.status === 'CANCELLED') return a; // already cancelled — idempotent
     assertAssignmentTransition(a.status, 'CANCELLED');
     await this.prisma.$transaction(async (tx) => {
+      await lockFleet(tx, [a.vehicleId], [a.driverId], [a.routeId]);
       const cancelled = await tx.transportAssignment.updateMany({
-        where: { id: a.id, tenantId, status: a.status },
-        data: { status: 'CANCELLED' },
+        where: { id: a.id, tenantId, rowVersion: a.rowVersion },
+        data: { status: 'CANCELLED', ...NEXT_VERSION },
       });
-      if (!cancelled.count) throw new ConflictException('This trip changed meanwhile. Refresh and try again.');
+      if (!cancelled.count) throw changedMeanwhile('trip');
       await recountSeats(tx, tenantId, [a.vehicleId], [a.routeId]);
       await this.syncFleetStatus(tx, tenantId, [a.vehicleId], [a.driverId]);
     });
@@ -729,8 +776,8 @@ export class TransportService {
 
   async createTasreeh(tenantId: string, dto: CreateTasreehDto) {
     const vehicle = await findOwned<{ id: string }>(this.prisma.vehicle, dto.vehicleId, tenantId, 'Vehicle', {}, { id: true });
-    const permitDate = optionalDate(dto.issueDate ?? dto.permitDate, 'issueDate') ?? new Date();
-    const expiresAt = optionalDate(dto.expiryDate ?? dto.expiresAt, 'expiryDate');
+    const permitDate = optionalDay(dto.issueDate ?? dto.permitDate, 'issueDate') ?? saudiToday();
+    const expiresAt = optionalDay(dto.expiryDate ?? dto.expiresAt, 'expiryDate');
     if (!expiresAt) throw new BadRequestException('expiryDate is required');
     if (expiresAt < permitDate) throw new BadRequestException('expiryDate must be after issueDate');
     return this.prisma.tasreehPermit.create({

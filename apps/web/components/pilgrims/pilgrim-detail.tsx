@@ -23,6 +23,8 @@ import { PilgrimAccountAccess } from './pilgrim-account-access';
 import { tablistKeys } from '@/components/ui/tablist';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { useEditVersion } from '@/hooks/use-edit-version';
+import { calendarDate } from '@/lib/dates';
 
 type TabKey = 'overview' | 'documents' | 'bookings' | 'access' | 'edit';
 const TAB_LABELS: Record<TabKey, string> = { overview: 'Overview', documents: 'Documents', bookings: 'Bookings', access: 'Traveler access', edit: 'Edit' };
@@ -84,7 +86,7 @@ export function PilgrimDetail({ id }: { id: string }) {
         )}>{p.status?.replace(/_/g, ' ')}</span>
         {can('crm:pilgrim:delete') && <Button busy={remove.isPending} variant="quiet" type="button"
           onClick={async () => {
-            if (!(await ask({ title: 'Archive pilgrim', body: `Archive ${fullName}? The record is kept and can be restored.`, cta: 'Archive' }))) return;
+            if (!(await ask({ title: 'Archive pilgrim', body: `Archive ${fullName}? It moves to the archived list, where you can restore it or delete it permanently.`, cta: 'Archive' }))) return;
             try {
               await remove.mutateAsync(p.id);
               toast.success('Pilgrim archived');
@@ -134,13 +136,13 @@ function Overview({ p, fullName }: { p: any; fullName: string }) {
         <dl className="grid grid-cols-2 gap-3 text-sm">
           <Field label="Name (EN)" value={[p.firstNameEn, p.lastNameEn].filter(Boolean).join(' ') || '—'} />
           <Field label="Name (AR)" value={[p.firstNameAr, p.lastNameAr].filter(Boolean).join(' ') || '—'} />
-          <Field label="Date of birth" value={p.dateOfBirth ? new Date(p.dateOfBirth).toLocaleDateString() : '—'} />
+          <Field label="Date of birth" value={p.dateOfBirth ? calendarDate(p.dateOfBirth) : '—'} />
           <Field label="Gender" value={p.gender ?? '—'} />
           <Field label="Nationality" value={p.nationality ?? '—'} />
           <Field label="Phone" value={p.phone ?? '—'} />
           <Field label="Email" value={p.email ?? '—'} />
           <Field label="Passport #" value={p.passportNumber ?? '—'} />
-          <Field label="Passport expiry" value={p.passportExpiry ? new Date(p.passportExpiry).toLocaleDateString() : '—'} />
+          <Field label="Passport expiry" value={p.passportExpiry ? calendarDate(p.passportExpiry) : '—'} />
           <Field label="Created" value={p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '—'} />
         </dl>
         {(p.tags ?? []).length > 0 && (
@@ -345,6 +347,7 @@ function BookingsTab({ p, refetch }: { p: any; refetch: () => void }) {
 
 function EditTab({ p, refetch }: { p: any; refetch: () => void }) {
   const update = useUpdatePilgrim();
+  const version = useEditVersion(p);
   const [form, setForm] = useState({
     firstName: p.firstNameEn ?? '',
     lastName: p.lastNameEn ?? '',
@@ -392,17 +395,20 @@ function EditTab({ p, refetch }: { p: any; refetch: () => void }) {
         <Button variant="quiet" type="button"
           onClick={async () => {
             try {
-              await update.mutateAsync({
+              const saved = await update.mutateAsync({
                 id: p.id,
+                rowVersion: version.opened,
                 ...form,
                 // An empty string is not a valid email; null clears it.
                 email: form.email || null,
                 passportExpiry: form.passportExpiry || null,
                 dateOfBirth: form.dateOfBirth || null,
               });
+              version.saved(saved);
               toast.success('Pilgrim saved');
               refetch();
             } catch (e: any) {
+              version.refused(e);
               toast.error(apiErrorMessage(e, 'The changes could not be saved. Try again.'));
             }
           }}

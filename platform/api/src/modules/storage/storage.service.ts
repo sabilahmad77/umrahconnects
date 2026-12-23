@@ -21,6 +21,7 @@ import { readdir, stat } from 'fs/promises';
 import { isAbsolute, join, normalize, resolve, sep } from 'path';
 import type { Readable } from 'stream';
 import { sniffFile, SniffedType } from './file-sniff';
+import { stripImageMetadata, UnreadableImageError } from './image-metadata';
 
 export type StorageDriver = 'local' | 'r2' | 's3';
 export type Visibility = 'public' | 'private';
@@ -163,9 +164,28 @@ export class StorageService {
           accessKeyId: this.config.get<string>('S3_ACCESS_KEY_ID')!,
           secretAccessKey: this.config.get<string>('S3_SECRET_ACCESS_KEY')!,
         },
+        // Without these a hung storage service holds an upload open for ever. Idle time, not total time:
+        // a large file on a slow link may take longer as long as it keeps moving.
+        requestHandler: { connectionTimeout: 3_000, socketTimeout: 8_000 },
+        maxAttempts: 2,
       });
     }
     return this.s3;
+  }
+
+  /** A storage call whose failure must reach the caller as "try again later", not as an internal error. */
+  private async viaStorage<T>(what: string, call: () => Promise<T>): Promise<T> {
+    try {
+      return await call();
+    } catch (err) {
+      const e = err as Error & { code?: string; $metadata?: { httpStatusCode?: number } };
+      const reason = [e.name, e.code, e.$metadata?.httpStatusCode].filter(Boolean).join(' ');
+      this.logger.error(`File storage is failing (${what}): ${reason}`);
+      throw new ServiceUnavailableException({
+        code: 'STORAGE_UNAVAILABLE',
+        message: 'File storage is not responding, so the file was not saved. Try again in a few minutes.',
+      });
+    }
   }
 
   private validate(input: PutFileInput, allowed: SniffedType[], maxBytes: number, label: string) {
@@ -207,16 +227,18 @@ export class StorageService {
       mkdirSync(join(full, '..'), { recursive: true });
       writeFileSync(full, input.buffer, { mode: 0o640 });
     } else {
-      await this.client().send(
-        new PutObjectCommand({
-          Bucket: this.config.get<string>('S3_BUCKET'),
-          Key: key,
-          Body: input.buffer,
-          ContentType: sniffed.mime,
-          ContentDisposition: 'attachment',
-          ChecksumSHA256: Buffer.from(checksum, 'hex').toString('base64'),
-          Metadata: { sha256: checksum },
-        }),
+      await this.viaStorage('store a document', () =>
+        this.client().send(
+          new PutObjectCommand({
+            Bucket: this.config.get<string>('S3_BUCKET'),
+            Key: key,
+            Body: input.buffer,
+            ContentType: sniffed.mime,
+            ContentDisposition: 'attachment',
+            ChecksumSHA256: Buffer.from(checksum, 'hex').toString('base64'),
+            Metadata: { sha256: checksum },
+          }),
+        ),
       );
     }
     return {
@@ -230,28 +252,31 @@ export class StorageService {
     };
   }
 
-  /** Public media (avatars, post and listing images). */
+  /** Public media (avatars, post and listing images), without the hidden details a camera adds. */
   async putPublicImage(input: Omit<PutFileInput, 'prefix'>): Promise<StoredObject> {
     this.requireReady();
     const sniffed = this.validate({ ...input, prefix: 'media' }, IMAGE_TYPES, IMAGE_MAX_BYTES, 'Images');
-    const checksum = createHash('sha256').update(input.buffer).digest('hex');
+    const buffer = StorageService.withoutMetadata(input.buffer, sniffed.type);
+    const checksum = createHash('sha256').update(buffer).digest('hex');
     const name = StorageService.newName(sniffed.ext);
 
     let url: string;
     if (this.driver === 'local') {
       mkdirSync(this.localRoot, { recursive: true });
-      writeFileSync(join(this.localRoot, name), input.buffer, { mode: 0o644 });
+      writeFileSync(join(this.localRoot, name), buffer, { mode: 0o644 });
       url = `/uploads/${name}`;
     } else {
       const { bucket, base } = this.publicBucket();
-      await this.client().send(
-        new PutObjectCommand({
-          Bucket: bucket,
-          Key: `media/${name}`,
-          Body: input.buffer,
-          ContentType: sniffed.mime,
-          CacheControl: 'public, max-age=31536000, immutable',
-        }),
+      await this.viaStorage('store an image', () =>
+        this.client().send(
+          new PutObjectCommand({
+            Bucket: bucket,
+            Key: `media/${name}`,
+            Body: buffer,
+            ContentType: sniffed.mime,
+            CacheControl: 'public, max-age=31536000, immutable',
+          }),
+        ),
       );
       url = `${base}/media/${name}`;
     }
@@ -261,9 +286,20 @@ export class StorageService {
       driver: this.driver,
       visibility: 'public',
       mimeType: sniffed.mime,
-      sizeBytes: input.buffer.length,
+      sizeBytes: buffer.length,
       checksum,
     };
+  }
+
+  private static withoutMetadata(buffer: Buffer, type: SniffedType): Buffer {
+    try {
+      return stripImageMetadata(buffer, type);
+    } catch (err) {
+      if (err instanceof UnreadableImageError) {
+        throw new BadRequestException('This image file is damaged. Save it again or choose another one.');
+      }
+      throw err;
+    }
   }
 
   private publicBucket() {
@@ -372,6 +408,32 @@ export class StorageService {
   }
 
   /**
+   * Deletes every private document in a folder such as `kyc/<organization>`, also files no
+   * record mentions (uploaded, never submitted). Failures are counted, not thrown.
+   */
+  async removePrivateFolder(folder: string): Promise<{ removed: number; failed: number }> {
+    const prefix = `${StorageService.safePrefix(folder)}/`;
+    const found: StoredObjectInfo[] = [];
+    if (this.driver === 'local') {
+      for await (const o of this.walkLocal(this.localPath(prefix.slice(0, -1)), prefix.slice(0, -1))) found.push(o);
+    } else {
+      this.requireReady();
+      for await (const o of this.listBucket(this.config.get<string>('S3_BUCKET')!, prefix, 'private')) found.push(o);
+    }
+    const out = { removed: 0, failed: 0 };
+    for (const o of found) {
+      try {
+        await this.deleteObject(o);
+        out.removed++;
+      } catch (err) {
+        out.failed++;
+        this.logger.warn(`Could not remove a private document: ${(err as Error).name}`);
+      }
+    }
+    return out;
+  }
+
+  /**
    * Every object the configured driver holds: public media first, then private
    * documents. Local: top-level files of the root are public media, files under
    * private/ are documents. S3/R2: the public bucket's `media/` prefix and the
@@ -403,29 +465,29 @@ export class StorageService {
         driver: 'local',
       };
     }
-    const privateRoot = join(root, 'private');
-    if (!existsSync(privateRoot)) return;
-    const walk = async function* (dir: string, rel: string): AsyncGenerator<StoredObjectInfo> {
-      for (const entry of await readdir(dir, { withFileTypes: true })) {
-        if (entry.name.startsWith('.')) continue;
-        const full = join(dir, entry.name);
-        const key = rel ? `${rel}/${entry.name}` : entry.name;
-        if (entry.isDirectory()) {
-          yield* walk(full, key);
-        } else if (entry.isFile()) {
-          const s = await stat(full);
-          yield {
-            visibility: 'private',
-            storageKey: key,
-            name: entry.name,
-            sizeBytes: s.size,
-            lastModified: s.mtime,
-            driver: 'local',
-          };
-        }
+    yield* this.walkLocal(join(root, 'private'), '');
+  }
+
+  private async *walkLocal(dir: string, rel: string): AsyncGenerator<StoredObjectInfo> {
+    if (!existsSync(dir)) return;
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue;
+      const full = join(dir, entry.name);
+      const key = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        yield* this.walkLocal(full, key);
+      } else if (entry.isFile()) {
+        const s = await stat(full);
+        yield {
+          visibility: 'private',
+          storageKey: key,
+          name: entry.name,
+          sizeBytes: s.size,
+          lastModified: s.mtime,
+          driver: 'local',
+        };
       }
-    };
-    yield* walk(privateRoot, '');
+    }
   }
 
   private async *listBucket(

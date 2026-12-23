@@ -8,7 +8,7 @@ import { changedDetails, detailsToStore, pickDetails } from './organization-deta
 import type { Principal } from '../auth/principal';
 import { DocumentAccessService } from '../storage/document-access.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { StorageService } from '../storage/storage.service';
+import { StorageService, StorageDriver } from '../storage/storage.service';
 
 /** Organization states in which the organization may (re)submit its verification. */
 const KYC_SUBMITTABLE: TenantStatus[] = [TenantStatus.PENDING_KYC, TenantStatus.KYC_REJECTED];
@@ -192,17 +192,29 @@ export class TenantService {
 
   /** Takes back a change nobody has decided yet, so that a corrected one can be sent. */
   async withdrawChange(actor: Principal, id: string) {
-    const { count } = await this.prisma.tenantKyc.deleteMany({
-      where: {
-        id, tenantId: actor.tenantId, requestedChanges: { not: Prisma.DbNull }, verifiedAt: null, rejectionReason: null,
-      },
-    });
+    const undecided = {
+      id, tenantId: actor.tenantId, requestedChanges: { not: Prisma.DbNull }, verifiedAt: null, rejectionReason: null,
+    };
+    const request = await this.prisma.tenantKyc.findFirst({ where: undecided, select: { documents: true } });
+    const { count } = await this.prisma.tenantKyc.deleteMany({ where: undecided });
     if (!count) throw new NotFoundException('There is no undecided change to withdraw');
     await this.audit.log({
       tenantId: actor.tenantId, actorId: actor.sub, actorEmail: actor.email ?? undefined, action: 'TENANT_CONFIG_CHANGE',
       namespace: 'core', resource: 'tenant_kyc', resourceId: id, metadata: { changeWithdrawn: true },
     });
+    await this.removeUnusedDocuments(actor.tenantId, request?.documents);
     return { id, withdrawn: true };
+  }
+
+  /** The files of a request that no longer exists, unless another submission shows the same file. */
+  private async removeUnusedDocuments(tenantId: string, documents: Prisma.JsonValue | undefined) {
+    const listed = (value: unknown) => (Array.isArray(value) ? (value as { storageKey?: unknown; driver?: unknown }[]) : []);
+    const others = await this.prisma.tenantKyc.findMany({ where: { tenantId }, select: { documents: true } });
+    const used = new Set(others.flatMap((record) => listed(record.documents).map((doc) => doc.storageKey)));
+    for (const doc of listed(documents)) {
+      if (used.has(doc.storageKey) || !DocumentAccessService.isOwnKycKey(tenantId, doc.storageKey)) continue;
+      await this.storage.remove(doc.storageKey as string, (doc.driver as StorageDriver | undefined) ?? 'local');
+    }
   }
 
   /**

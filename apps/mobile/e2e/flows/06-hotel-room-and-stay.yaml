@@ -1,0 +1,185 @@
+appId: com.umrahconnects.mobile
+name: Create and edit a hotel, a room type, a room and a hotel booking
+tags:
+  - records
+env:
+  NAME: "E2E hotel ${MAESTRO_RUN}"
+  GUEST: "Guest ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_HOTEL_A_EMAIL}"
+      PASSWORD: "${MAESTRO_HOTEL_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-hotels"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-hotel-name"
+      TEXT: "${NAME}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-city"
+      TEXT: "Makkah"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-star-rating"
+      TEXT: "4"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${NAME}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-edit"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-area"
+      TEXT: "Ajyad"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: "Ajyad, Makkah"
+    timeout: 30000
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "add-room-type"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-name"
+      TEXT: "Family"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-sleeps"
+      TEXT: "4"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-usual-price-per-night-in-sar"
+      TEXT: "300"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "Family.*"
+    timeout: 30000
+- tapOn: "Family.*"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-usual-price-per-night-in-sar"
+      TEXT: "350"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: ".*350.*"
+    timeout: 30000
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "add-room"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-room-number"
+      TEXT: "101"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-sleeps"
+      TEXT: "4"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-price-per-night-in-sar"
+      TEXT: "300"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "Room 101.*"
+    timeout: 30000
+- tapOn: "Room 101.*"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-floor"
+      TEXT: "7"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: ".*floor 7.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: button-bookings
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: button-bookings
+- extendedWaitUntil:
+    visible:
+      id: button-new-booking
+    timeout: 30000
+- tapOn:
+    id: button-new-booking
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-guest-name"
+      TEXT: "${GUEST}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-check-in"
+      TEXT: "${MAESTRO_START}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-check-out"
+      TEXT: "${MAESTRO_END}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-amount-in-sar"
+      TEXT: "3500"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: ".*${GUEST}.*"
+    timeout: 30000
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-edit"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-guests"
+      TEXT: "3"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/pick.yaml
+    env:
+      ID: "pick-room"
+      NAME: "Room 101"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: ".*101.*"
+    timeout: 30000

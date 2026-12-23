@@ -13,6 +13,7 @@ import { hasCapability } from '@/lib/pure/access';
 import { humanize, isIsoDate } from '@/lib/pure/documents';
 import { formatMoney, toCents } from '@/lib/pure/payments';
 import { countLabel } from '@/lib/pure/lists';
+import { testId } from '@/lib/pure/test-id';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
@@ -58,7 +59,7 @@ function Requests() {
             {tabs.length > 1 ? (
               <View style={s.segment}>
                 {tabs.map((k) => (
-                  <Pressable key={k} onPress={() => setTab(k)} style={[s.segBtn, tab === k && s.segBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
+                  <Pressable key={k} testID={testId('tab', k)} onPress={() => setTab(k)} style={[s.segBtn, tab === k && s.segBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
                     <Text style={[s.segText, tab === k && s.segTextActive]}>{TAB_LABEL[k]}</Text>
                   </Pressable>
                 ))}
@@ -110,7 +111,7 @@ function Requests() {
       />
 
       {tab === 'mine' ? (
-        <Pressable style={s.fab} onPress={() => setCreating(true)} accessibilityRole="button" accessibilityLabel="New request">
+        <Pressable testID="add" style={s.fab} onPress={() => setCreating(true)} accessibilityRole="button" accessibilityLabel="New request">
           <Plus color={colors.white} size={24} />
         </Pressable>
       ) : null}
