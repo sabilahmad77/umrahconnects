@@ -78,14 +78,17 @@ export class NotificationsService {
     });
     if (!user?.email) return null;
     if (NEW_WORK.includes(data.email)) {
-      // A busy seller gets one email an hour until they look, not one for every inquiry.
+      // A busy seller gets one email an hour until they look, not one for every inquiry. Only
+      // notices that were emailed count, or steady work would never be announced again.
       const announced = await this.prisma.notification.count({
         where: {
-          recipientId: userId, readAt: null, id: { not: notice.id }, data: { path: ['email'], equals: data.email },
+          recipientId: userId, readAt: null, id: { not: notice.id },
+          AND: [{ data: { path: ['email'], equals: data.email } }, { data: { path: ['emailed'], equals: true } }],
           createdAt: { lte: notice.createdAt, gt: new Date(notice.createdAt.getTime() - 60 * 60_000) },
         },
       });
       if (announced) return null;
+      await this.prisma.notification.update({ where: { id: notice.id }, data: { data: { ...data, emailed: true } as any } });
     }
     const web = (this.config.get<string>('WEB_URL') ?? 'http://localhost:3000').replace(/\/+$/, '');
     return { to: user.email, ...noticeEmail(user.locale, data.email, { url: notice.link ? `${web}${notice.link}` : undefined, reference: data.reference }) };
