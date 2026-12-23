@@ -1,3 +1,4 @@
+import { crc32 } from 'zlib';
 import type { SniffedType } from './file-sniff';
 
 /**
@@ -120,6 +121,7 @@ const PNG_DROP = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME']);
 
 function stripPng(b: Buffer): Buffer {
   const out: Buffer[] = [b.subarray(0, 8)];
+  let rotated = false;
   let at = 8;
   for (;;) {
     need(at + 12 <= b.length);
@@ -127,9 +129,25 @@ function stripPng(b: Buffer): Buffer {
     need(end <= b.length);
     const type = text(b, at + 4, at + 8);
     if (!PNG_DROP.has(type)) out.push(b.subarray(at, end));
+    else if (type === 'eXIf' && !rotated) {
+      const orientation = orientationOf(b.subarray(at + 8, end - 4));
+      if (orientation) {
+        out.push(pngChunk('eXIf', orientationOnly(orientation)));
+        rotated = true;
+      }
+    }
     if (type === 'IEND') return Buffer.concat(out);
     at = end;
   }
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const chunk = Buffer.alloc(data.length + 12);
+  chunk.writeUInt32BE(data.length, 0);
+  chunk.write(type, 4, 'latin1');
+  data.copy(chunk, 8);
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, data.length + 8)), data.length + 8);
+  return chunk;
 }
 
 // ── WebP ────────────────────────────────────────────────────────────────────

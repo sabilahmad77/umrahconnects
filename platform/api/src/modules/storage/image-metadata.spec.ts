@@ -21,8 +21,8 @@ describe('hidden photo details', () => {
   }
 
   it('keeps the rotation of a photo', () => {
-    for (const photo of [PHOTOS.jpeg, PHOTOS.progressive]) {
-      expect(stripImageMetadata(photo, 'jpeg').includes(ROTATED)).toBe(true);
+    for (const photo of Object.values(PHOTOS)) {
+      expect(stripImageMetadata(photo, typeOf(photo)).includes(ROTATED)).toBe(true);
     }
   });
 
