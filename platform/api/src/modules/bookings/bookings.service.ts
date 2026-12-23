@@ -14,7 +14,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PayActor, PaymentsService } from '../payments/payments.service';
 import { assertAllOwned, findOwned, requireId } from '../../common/tenant-scope';
 import { assertDateOrder } from '../../common/dates';
-import { assertBookingOpen, moveBookingToGroup } from '../groups/group-enrolment';
+import { assertBookingOpen, moveBookingToGroup, releaseGroupPlace } from '../groups/group-enrolment';
 import { ReferenceNumberService } from '../references/reference-number.service';
 
 const BOOKING_STATUSES = [
@@ -343,11 +343,14 @@ export class BookingsService {
             throw new ConflictException('This booking changed meanwhile. Refresh and try again.');
           }
         },
-        apply: (tx) =>
-          tx.booking.update({
+        apply: async (tx) => {
+          const cancelled = await tx.booking.update({
             where: { id },
             data: { status: 'CANCELLED' as any, cancelledAt: new Date(), cancellationReason: reason },
-          }),
+          });
+          await releaseGroupPlace(tx, tenantId, cancelled.groupId);
+          return cancelled;
+        },
       },
     );
     return this.normalizeBigInt(booking);
