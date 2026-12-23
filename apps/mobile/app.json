@@ -25,6 +25,7 @@
         "backgroundColor": "#0F3D37"
       },
       "versionCode": 1,
+      "allowBackup": false,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
