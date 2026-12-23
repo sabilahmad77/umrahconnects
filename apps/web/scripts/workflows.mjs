@@ -1725,7 +1725,11 @@ SECTIONS.accessExtras = async (section) => {
     const table = root.page.getByLabel('Bookings of all organizations');
     const ref = (await table.locator('tbody tr').first().locator('p').first().innerText()).trim();
     await root.fill({ 'Search by reference or organization': ref });
-    await root.page.waitForFunction((r) => document.querySelectorAll('#workspace-main tbody tr').length === 1 && document.querySelector('#workspace-main tbody')?.textContent.includes(r), ref);
+    // References are numbered per organization, so more than one booking can carry the same one.
+    await root.page.waitForFunction((r) => {
+      const rows = [...document.querySelectorAll('#workspace-main tbody tr')];
+      return rows.length > 0 && rows.every((row) => row.textContent.includes(r));
+    }, ref);
     await root.fill({ 'Search by reference or organization': '' });
     await root.page.getByLabel('Status', { exact: true }).selectOption('CANCELLED');
     await root.page.waitForFunction(() => [...document.querySelectorAll('#workspace-main tbody tr')].every((r) => /cancelled/i.test(r.textContent)));
