@@ -10,7 +10,7 @@ import { Card } from '@/components/UI';
 import { useApiAction, useApiGet, useDiscoverPeople, useOpenConversation } from '@/hooks/use-api';
 import { showDay } from '@/lib/pure/dates';
 import { searchParam } from '@/lib/pure/lists';
-import { colors, font, fontSize, spacing } from '@/lib/theme';
+import { colors, font, fontSize, page, spacing } from '@/lib/theme';
 
 interface Contact { connectionId: string; displayName?: string | null; email?: string | null; message?: string | null; otherUserId?: string; recipientId?: string; since?: string | null; createdAt?: string }
 interface Found { id: string; userId: string; displayName?: string | null; city?: string | null; connection?: { status?: string; direction?: string } }
@@ -43,7 +43,7 @@ function ConnectionsScreen() {
   return (
     <FormScroll
       style={{ backgroundColor: colors.gray50 }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: 60 }}
+      contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: 60 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       <Section title="Requests for you" query={incoming} empty="No requests waiting for you.">

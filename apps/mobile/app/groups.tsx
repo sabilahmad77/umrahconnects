@@ -13,7 +13,7 @@ import { dayRange, typedDay } from '@/lib/pure/dates';
 import { groupStatusLabel } from '@/components/groups/Manage';
 import { searchParam } from '@/lib/pure/lists';
 import { useCreateGroup, useGroupStats, usePagedList } from '@/hooks/use-api';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { FormScroll, SheetBody } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
@@ -40,7 +40,7 @@ function GroupsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: 120 }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: 120 }}
         data={items}
         keyExtractor={(it) => it.id}
         keyboardShouldPersistTaps="handled"
@@ -159,7 +159,7 @@ function AddGroupModal({ onClose }: { onClose: () => void }) {
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
           <Field label="Group name *" value={name} onChangeText={setName} placeholder="Eid Umrah 2026" />
           <View>
             <Text style={s.fieldLabel}>Type</Text>

@@ -17,7 +17,7 @@ import { humanize } from '@/lib/pure/documents';
 import { searchParam } from '@/lib/pure/lists';
 import { centsField, TRIP_ACTION, TRIP_START_STATUSES, TRIP_STATUSES, tripBody, type TripDraft, tripOpen } from '@/lib/pure/operations';
 import { formatMoney } from '@/lib/pure/payments';
-import { colors, fontSize, spacing } from '@/lib/theme';
+import { colors, fontSize, page, spacing } from '@/lib/theme';
 
 const TONE: Record<string, any> = { DRAFT: 'gray', SCHEDULED: 'blue', CONFIRMED: 'brand', IN_PROGRESS: 'yellow', COMPLETED: 'green', CANCELLED: 'red' };
 
@@ -138,7 +138,7 @@ function TripForm({ trip, onClose }: { trip?: any; onClose: () => void }) {
 }
 
 const s = StyleSheet.create({
-  list: { padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] },
+  list: { ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xs },
   title: { flex: 1, fontSize: fontSize.base, fontWeight: '700', color: colors.gray900 },
   notes: { fontSize: fontSize.sm, color: colors.gray600, marginTop: spacing.sm },

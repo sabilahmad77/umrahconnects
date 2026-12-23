@@ -10,7 +10,7 @@ import { ListState, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, useDebounced } from '@/components/ListControls';
 import { marketCategoryOf, marketFiltersLocally, marketListingParams, type MarketCategory } from '@/lib/pure/lists';
 import { formatMoney } from '@/lib/pure/payments';
-import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { Text, TextInput } from '@/components/Type';
 
 type Cat = MarketCategory;
@@ -84,7 +84,7 @@ function MarketScreen() {
         keyExtractor={(s) => s.id}
         numColumns={2}
         columnWrapperStyle={{ gap: spacing.md, paddingHorizontal: spacing.lg }}
-        contentContainerStyle={{ paddingBottom: 120, gap: spacing.md }}
+        contentContainerStyle={{ ...page, paddingBottom: 120, gap: spacing.md }}
         ListHeaderComponent={
           <View style={{ gap: spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, marginBottom: spacing.xs }}>
             <View style={s.search}>
@@ -99,7 +99,7 @@ function MarketScreen() {
               <CategoryTile label="Visa"      tone="navy"    active={cat === 'visa'}      onPress={() => setCat(cat === 'visa' ? 'all' : 'visa')}           icon={catIcon('visa', colors.navy, 26)} />
               <CategoryTile label="Packages"  tone="gold"    active={cat === 'packages'}  onPress={() => setCat(cat === 'packages' ? 'all' : 'packages')}   icon={catIcon('packages', colors.gold600, 26)} />
             </View>
-            <SectionHeader title={cat === 'all' ? 'Featured Services' : cat[0].toUpperCase() + cat.slice(1)} action={localFilter || typeof listings.total !== 'number' ? `${services.length}${hasNextPage ? '+' : ''}` : `${listings.total}`} />
+            <SectionHeader title={cat === 'all' ? 'Featured Services' : cat[0].toUpperCase() + cat.slice(1)} action={listings.data === undefined ? undefined : localFilter || typeof listings.total !== 'number' ? `${services.length}${hasNextPage ? '+' : ''}` : `${listings.total}`} />
           </View>
         }
         renderItem={({ item }) => (

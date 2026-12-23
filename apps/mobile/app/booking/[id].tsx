@@ -11,7 +11,7 @@ import { useBooking, useBookingInvoices, usePilgrim } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { bookingHasBalance, bookingPayUrl, formatMoney, outstandingCents } from '@/lib/pure/payments';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { BOOKING_STATUS_TONE } from '../(tabs)/bookings';
 import { Text } from '@/components/Type';
 
@@ -46,7 +46,7 @@ function BookingDetail() {
   return (
     <ScrollView
       style={{ backgroundColor: colors.gray50 }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
+      contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       {booking.isLoading ? (

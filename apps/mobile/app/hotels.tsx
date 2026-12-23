@@ -11,7 +11,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { countLabel, searchParam } from '@/lib/pure/lists';
 import { useHotelStats, usePagedList } from '@/hooks/use-api';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 export default function HotelsRoute() {
@@ -34,7 +34,7 @@ function HotelsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: 120 }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: 120 }}
         data={items}
         keyExtractor={(it) => it.id}
         keyboardShouldPersistTaps="handled"

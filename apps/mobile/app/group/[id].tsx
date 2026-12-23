@@ -15,7 +15,7 @@ import { useApiAction, useApiGet } from '@/hooks/use-api';
 import { dayRange } from '@/lib/pure/dates';
 import { humanize } from '@/lib/pure/documents';
 import { groupView } from '@/lib/pure/groups';
-import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, font, fontSize, page, radius, spacing } from '@/lib/theme';
 
 type Tab = 'discussion' | 'polls' | 'members' | 'notes' | 'documents' | 'incidents' | 'related';
 const MEMBER_TABS: { key: Tab; label: string }[] = [{ key: 'discussion', label: 'Discussion' }, { key: 'polls', label: 'Polls' }];
@@ -58,7 +58,7 @@ function GroupScreen() {
       <Stack.Screen options={{ title: g?.name ?? 'Group' }} />
       <FormScroll
         style={{ backgroundColor: colors.gray50 }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: 60 }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: 60 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         {group.isLoading ? <Skeleton h={180} style={{ borderRadius: radius.xl }} />

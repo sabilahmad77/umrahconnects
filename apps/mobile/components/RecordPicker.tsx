@@ -6,7 +6,7 @@ import { ListState } from '@/components/States';
 import { SheetBody } from '@/components/Keyboard';
 import { Text } from '@/components/Type';
 import { usePagedList } from '@/hooks/use-api';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 
 /** What a row and the closed field say about a record. */
 export type RecordLabel = (item: any) => { title: string; detail?: string };
@@ -66,7 +66,7 @@ function PickerSheet({ label, value, onChange, describe, path, params, items: gi
           data={rows}
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm }}
+          contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm }}
           ListHeaderComponent={
             <View style={{ gap: spacing.sm }}>
               {searchable ? <SearchField value={search} onChangeText={setSearch} placeholder="Search…" /> : null}

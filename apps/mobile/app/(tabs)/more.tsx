@@ -10,7 +10,7 @@ import {
 import { useSignOut } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, DASHBOARD_LABEL, displayName, type ModuleKey } from '@/lib/pure/access';
-import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 type Row = { label: string; Icon: any; href: string; module: ModuleKey };
@@ -88,7 +88,7 @@ export default function ProfileScreen() {
           </View>
         </SafeAreaView>
 
-        <View style={{ padding: spacing.lg, gap: spacing.lg, marginTop: -spacing.sm }}>
+        <View style={{ ...page, padding: spacing.lg, gap: spacing.lg, marginTop: -spacing.sm }}>
           {renderRows(account, false)}
 
           {modules.length > 0 ? (

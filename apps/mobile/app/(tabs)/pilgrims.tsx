@@ -11,7 +11,7 @@ import { countLabel } from '@/lib/pure/lists';
 import { NewTravelerForm } from '@/components/ops/TravelerForms';
 import { PagedFooter, useDebounced } from '@/components/ListControls';
 import { usePagedList, usePilgrimStats } from '@/hooks/use-api';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { Text, TextInput } from '@/components/Type';
 
 const STATUS_TONE: Record<string, any> = {
@@ -41,7 +41,7 @@ function PilgrimsScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.gray50 }} edges={['top']}>
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing['3xl'] }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: spacing['3xl'] }}
         data={items}
         keyExtractor={(it) => it.id}
         keyboardShouldPersistTaps="handled"

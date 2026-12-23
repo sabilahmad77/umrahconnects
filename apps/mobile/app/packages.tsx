@@ -14,7 +14,7 @@ import { humanize } from '@/lib/pure/documents';
 import { countLabel } from '@/lib/pure/lists';
 import { PACKAGE_TYPES, packageBody, packageDraft } from '@/lib/pure/operations';
 import { formatMoney } from '@/lib/pure/payments';
-import { colors, fontSize, spacing } from '@/lib/theme';
+import { colors, fontSize, page, spacing } from '@/lib/theme';
 
 export default function PackagesRoute() {
   return <RequireModule module="packages"><PackagesScreen /></RequireModule>;
@@ -33,7 +33,7 @@ function PackagesScreen() {
       <FlatList
         data={items}
         keyExtractor={(p) => p.id}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListHeaderComponent={canManage ? <SmallButton title="New package" onPress={() => setForm({})} /> : null}
         renderItem={({ item: p }) => (

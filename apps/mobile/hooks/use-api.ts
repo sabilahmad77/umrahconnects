@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
@@ -631,9 +631,18 @@ export function useMarkNotificationsRead() {
  */
 export function useApiAction<T = any>(...invalidates: string[]) {
   const qc = useQueryClient();
+  // Sending the same thing again after a lost answer must not create it twice: the repeat carries the same key.
+  const attempt = useRef<{ what: string; key: string } | null>(null);
   return useMutation({
-    mutationFn: async ({ method = 'post', path, body, idempotencyKey }: { method?: 'post' | 'put' | 'patch' | 'delete'; path: string; body?: unknown; idempotencyKey?: string }): Promise<T> =>
-      (await apiClient.request({ method, url: path, data: body, headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined })).data?.data,
+    mutationFn: async ({ method = 'post', path, body }: { method?: 'post' | 'put' | 'patch' | 'delete'; path: string; body?: unknown }): Promise<T> => {
+      if (method !== 'post') return (await apiClient.request({ method, url: path, data: body })).data?.data;
+      const what = `${path} ${JSON.stringify(body ?? null)}`;
+      if (attempt.current?.what !== what) attempt.current = { what, key: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}` };
+      const mine = attempt.current;
+      const res = await apiClient.post(path, body, { headers: { 'Idempotency-Key': mine.key } });
+      if (attempt.current === mine) attempt.current = null;
+      return res.data?.data;
+    },
     onSettled: () => Promise.all(invalidates.map((key) => qc.invalidateQueries({ queryKey: [key] }))),
   });
 }

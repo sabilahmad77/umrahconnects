@@ -13,7 +13,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { countLabel } from '@/lib/pure/lists';
 import { formatMoney } from '@/lib/pure/payments';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 // The API's booking statuses (platform/api BookingStatus).
@@ -43,7 +43,7 @@ function BookingsScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.gray50 }} edges={['top']}>
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing['3xl'] }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: spacing['3xl'] }}
         data={items}
         keyExtractor={(it) => it.id}
         keyboardShouldPersistTaps="handled"

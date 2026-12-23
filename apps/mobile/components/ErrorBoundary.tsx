@@ -1,7 +1,7 @@
 import React from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { AlertTriangle, RefreshCcw } from 'lucide-react-native';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 type Props = { children: React.ReactNode };
@@ -56,7 +56,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
 }
 
 const s = StyleSheet.create({
-  wrap: { padding: spacing.xl, gap: spacing.md, alignItems: 'center', justifyContent: 'center', minHeight: '100%' as any },
+  wrap: { ...page, padding: spacing.xl, gap: spacing.md, alignItems: 'center', justifyContent: 'center', minHeight: '100%' as any },
   iconWrap: {
     width: 56, height: 56, borderRadius: radius.full,
     backgroundColor: colors.red50, alignItems: 'center', justifyContent: 'center',

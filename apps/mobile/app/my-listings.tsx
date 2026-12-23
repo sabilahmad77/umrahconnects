@@ -12,7 +12,7 @@ import { Card, StatusBadge } from '@/components/UI';
 import { useApiGet, usePagedList } from '@/hooks/use-api';
 import { countLabel, searchParam } from '@/lib/pure/lists';
 import { LISTING_STATUS, listingPrice } from '@/lib/pure/listings';
-import { colors, font, fontSize, spacing } from '@/lib/theme';
+import { colors, font, fontSize, page, spacing } from '@/lib/theme';
 
 type Tab = 'listings' | 'received' | 'requested';
 const TABS: readonly { key: Tab; label: string }[] = [
@@ -32,7 +32,7 @@ function MyListings() {
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
       <View style={s.tabs}><TabChips tabs={TABS} value={tab} onChange={setTab} /></View>
       {tab === 'listings' ? <Listings /> : (
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: 60 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
+        <ScrollView contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: 60 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
           <Quotes key={tab} incoming={tab === 'received'} />
         </ScrollView>
       )}
@@ -69,7 +69,7 @@ function Listings() {
   return (
     <>
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: 60 }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: 60 }}
         data={listings.items as any[]}
         keyExtractor={(l) => l.id}
         keyboardShouldPersistTaps="handled"

@@ -13,7 +13,7 @@ import { canOpen, hasCapability } from '@/lib/pure/access';
 import { isIsoDate } from '@/lib/pure/documents';
 import { countLabel } from '@/lib/pure/lists';
 import { formatMoney, toCents } from '@/lib/pure/payments';
-import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fmtSAR, fontSize, page, radius, spacing } from '@/lib/theme';
 import { FormScroll, SheetBody } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
@@ -54,7 +54,7 @@ function FinanceScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.gray50 }} edges={['top']}>
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing['3xl'] }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: spacing['3xl'] }}
         data={items}
         keyExtractor={(it) => it.id}
         keyboardShouldPersistTaps="handled"
@@ -221,7 +221,7 @@ function AddInvoiceModal({ onClose }: { onClose: () => void }) {
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
           <View>
             <Text style={s.fLabel}>Client name *</Text>
             <TextInput value={clientName} onChangeText={setClientName} placeholder="Al-Haramain Tours" placeholderTextColor={colors.gray400} style={s.input} />

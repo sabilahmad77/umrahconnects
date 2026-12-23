@@ -8,7 +8,7 @@ import { useReceivedBookings, useUpdateReceivedBooking } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { humanize } from '@/lib/pure/documents';
 import { formatMoney, providerBookingMoves } from '@/lib/pure/payments';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 const STATUSES = ['PENDING', 'CONFIRMED', 'PAID', 'COMPLETED', 'CANCELLED', 'REFUNDED'];
@@ -53,7 +53,7 @@ function ReceivedBookings() {
   return (
     <FlatList
       style={{ backgroundColor: colors.gray50 }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] }}
+      contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] }}
       data={items}
       keyExtractor={(b) => b.id}
       keyboardShouldPersistTaps="handled"

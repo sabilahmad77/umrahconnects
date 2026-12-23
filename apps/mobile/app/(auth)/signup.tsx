@@ -10,7 +10,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { tokensFromResponse } from '@/lib/session';
 import { PrimaryButton } from '@/components/brand';
 import { PRODUCT_OF } from '@/lib/pure/company';
-import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { FormScreen, FormScroll } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
@@ -99,7 +99,7 @@ function Field({ label, icon, ...rest }: any) {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.gray50 },
-  scroll: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing['3xl'] },
+  scroll: { ...page, padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing['3xl'] },
   hero: { alignItems: 'center', gap: 6, marginTop: spacing.md },
   logoTile: { width: 70, height: 70, borderRadius: radius['2xl'], backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.gray100, ...shadow.card },
   brand: { fontSize: fontSize.xl, fontFamily: font.heading, color: colors.gray900, marginTop: 8 },

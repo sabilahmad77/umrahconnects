@@ -7,7 +7,7 @@ import { PayOnWebsite } from '@/components/PayOnWebsite';
 import { useCancelMyListingBooking, useMyListingBookings } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { canPayListingBooking, customerMayCancel, formatMoney, webPages } from '@/lib/pure/payments';
-import { colors, fontSize, spacing } from '@/lib/theme';
+import { colors, fontSize, page, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 const STATUS_TONE: Record<string, any> = { PENDING: 'yellow', CONFIRMED: 'blue', PAID: 'green', COMPLETED: 'purple', CANCELLED: 'red', REFUNDED: 'gray' };
@@ -51,7 +51,7 @@ function MyBookings() {
   return (
     <FlatList
       style={{ backgroundColor: colors.gray50 }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] }}
+      contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] }}
       data={items}
       keyExtractor={(b) => b.id}
       renderItem={({ item }) => (

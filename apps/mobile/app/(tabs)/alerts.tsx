@@ -10,7 +10,7 @@ import { ListState, useRefresh } from '@/components/States';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, type ModuleKey } from '@/lib/pure/access';
 import { appRouteForLink } from '@/lib/pure/workflow';
-import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 type Group = 'all' | 'bookings' | 'payments' | 'offers';
@@ -112,7 +112,7 @@ export default function AlertsScreen() {
       <FlatList
         data={items}
         keyExtractor={(n) => n.id}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: 120 }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: 120 }}
         renderItem={({ item }) => {
           const cfg = ICONS[item.kind];
           return (

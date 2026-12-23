@@ -13,7 +13,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
 import { countLabel } from '@/lib/pure/lists';
 import { isBookable, LISTING_CATEGORIES, listingFacts, listingPrice } from '@/lib/pure/listings';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 
 export default function ListingRoute() {
   return <RequireModule module="marketplace"><ListingDetail /></RequireModule>;
@@ -37,7 +37,7 @@ function ListingDetail() {
   return (
     <ScrollView
       style={{ backgroundColor: colors.gray50 }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
+      contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       {listing.isLoading ? (

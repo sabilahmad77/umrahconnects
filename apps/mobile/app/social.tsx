@@ -19,7 +19,7 @@ import { countLabel, searchParam } from '@/lib/pure/lists';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { describeApiError } from '@/lib/api';
-import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { SheetBody, useBarInset } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
@@ -118,7 +118,7 @@ function PostList({ query, items, empty, header, footer }: {
   return (
     <>
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: 130, gap: spacing.md }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: 130, gap: spacing.md }}
         data={items}
         keyExtractor={(it, i) => String(it?.id ?? i)}
         keyboardShouldPersistTaps="handled"
@@ -231,7 +231,7 @@ function Comments({ postId, showPost, onClose }: { postId: string; showPost?: bo
           <View style={{ width: 24 }} />
         </View>
         <FlatList
-          contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm }}
+          contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm }}
           data={comments.items}
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"

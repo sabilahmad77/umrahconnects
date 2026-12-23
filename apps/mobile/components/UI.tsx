@@ -46,7 +46,7 @@ export function KpiCard({
 
 // ─── Skeleton ────────────────────────────────────────────────────────────────
 export function Skeleton({ h = 16, w = '100%', style }: { h?: number; w?: number | `${number}%`; style?: ViewStyle }) {
-  return <View style={[{ height: h, width: w as any, backgroundColor: colors.gray100, borderRadius: radius.md }, style]} />;
+  return <View accessibilityLabel="Loading" style={[{ height: h, width: w as any, backgroundColor: colors.gray100, borderRadius: radius.md }, style]} />;
 }
 
 // ─── Badge / Status pill ─────────────────────────────────────────────────────

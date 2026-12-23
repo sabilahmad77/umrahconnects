@@ -17,6 +17,7 @@ import { onSignOut, useAuthStore } from '@/lib/auth-store';
 import { apiConfig } from '@/lib/config';
 import { colors, font, fontSize, spacing } from '@/lib/theme';
 import { statusBarStyle } from '@/lib/pure/status-bar';
+import { StaleNotice } from '@/components/StaleNotice';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Text } from '@/components/Type';
 
@@ -132,6 +133,7 @@ function RootNavigator() {
           <Stack.Screen name="request/[id]" options={{ title: 'Request' }} />
         </Stack.Protected>
       </Stack>
+      <StaleNotice />
     </>
   );
 }

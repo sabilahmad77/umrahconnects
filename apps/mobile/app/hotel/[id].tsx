@@ -11,7 +11,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { humanize } from '@/lib/pure/documents';
 import { formatMoney } from '@/lib/pure/payments';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 
 export default function HotelRoute() {
   return <RequireModule module="hotels"><HotelDetail /></RequireModule>;
@@ -86,7 +86,7 @@ function HotelDetail() {
 }
 
 const s = StyleSheet.create({
-  page: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] },
+  page: { ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] },
   head: { flexDirection: 'row', gap: spacing.md, alignItems: 'center', marginBottom: spacing.sm },
   title: { flex: 1, fontSize: fontSize.lg, fontWeight: '700', color: colors.gray900 },
   meta: { fontSize: fontSize.xs, color: colors.gray500, marginTop: 2 },

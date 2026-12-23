@@ -19,7 +19,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { COMPANY, PRODUCT_OF } from '@/lib/pure/company';
 import { PreferencesCard, SecurityCard } from '@/components/AccountSettings';
 import { PrimaryButton } from '@/components/brand';
-import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { FormScreen, FormScroll } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
@@ -75,7 +75,7 @@ export default function SettingsScreen() {
     <FormScreen>
       <FormScroll
         style={{ backgroundColor: colors.gray50 }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: 60 }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.lg, paddingBottom: 60 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <View style={s.card}>
@@ -162,7 +162,7 @@ function BlockedUsersCard() {
 
   const confirm = (userId: string, name: string) => Alert.alert(
     `Unblock ${name}?`,
-    'They will be able to see your posts and message you again.',
+    'You will see their posts again, and you can message each other.',
     [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Unblock', onPress: () => unblock.mutate(userId, { onError: (e) => Alert.alert('Could not unblock', describeApiError(e).message) }) },

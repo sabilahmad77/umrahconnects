@@ -12,7 +12,7 @@ import { API_URL } from '@/lib/config';
 import { canOpen, hasCapability } from '@/lib/pure/access';
 import { resolveServerLink } from '@/lib/pure/config';
 import { humanize } from '@/lib/pure/documents';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { VISA_STATUS_TONE } from '../visa/[id]';
 import { Text } from '@/components/Type';
 
@@ -46,7 +46,7 @@ function PilgrimDetail() {
   return (
     <ScrollView
       style={{ backgroundColor: colors.gray50 }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
+      contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       {pilgrim.isLoading ? <Skeleton h={180} style={{ borderRadius: radius.xl }} />

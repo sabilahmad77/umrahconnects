@@ -10,7 +10,7 @@ import {
 } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { BLOCKED_MESSAGE, conversationName, isBlockedError } from '@/lib/pure/moderation';
-import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { ChatScreen, useBarInset } from '@/components/Keyboard';
 import { SearchField, useDebounced } from '@/components/ListControls';
 import { searchParam } from '@/lib/pure/lists';
@@ -46,7 +46,7 @@ function MessagesScreen() {
         right={<Pressable onPress={() => setComposeOpen(true)} hitSlop={8}><Plus color={colors.white} size={22} /></Pressable>}
       />
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: 120 }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: 120 }}
         data={items}
         keyExtractor={(c) => c.id}
         renderItem={({ item }) => (
@@ -113,7 +113,7 @@ function Thread({ conversationId, title, other, onBack }: {
         ref={listRef}
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm }}
         data={items}
         keyExtractor={(m, i) => String(m.id ?? i)}
         renderItem={({ item }) => {

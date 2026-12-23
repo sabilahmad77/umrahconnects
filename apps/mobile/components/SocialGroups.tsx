@@ -11,7 +11,7 @@ import { describeApiError } from '@/lib/api';
 import { dayRange } from '@/lib/pure/dates';
 import { humanize } from '@/lib/pure/documents';
 import { countLabel, searchParam } from '@/lib/pure/lists';
-import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, font, fontSize, page, radius, spacing } from '@/lib/theme';
 
 interface Group {
   id: string;
@@ -53,7 +53,7 @@ export function SocialGroups() {
 
   return (
     <FlatList
-      contentContainerStyle={{ padding: spacing.lg, paddingBottom: 60, gap: spacing.md }}
+      contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: 60, gap: spacing.md }}
       data={open.items}
       keyExtractor={(g) => g.id}
       keyboardShouldPersistTaps="handled"

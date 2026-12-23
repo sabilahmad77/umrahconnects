@@ -19,7 +19,7 @@ import { humanize } from '@/lib/pure/documents';
 import { countLabel } from '@/lib/pure/lists';
 import { centsField, STAY_ACTION, STAY_STATUSES, stayBody, type StayDraft } from '@/lib/pure/operations';
 import { formatMoney } from '@/lib/pure/payments';
-import { colors, fontSize, spacing } from '@/lib/theme';
+import { colors, fontSize, page, spacing } from '@/lib/theme';
 
 const TONE: Record<string, any> = { PENDING: 'yellow', CONFIRMED: 'blue', CHECKED_IN: 'green', CHECKED_OUT: 'purple', COMPLETED: 'gray', CANCELLED: 'red' };
 
@@ -148,7 +148,7 @@ function StayForm({ stay, needsRoom, hotelId, onClose }: { stay?: any; needsRoom
 }
 
 const s = StyleSheet.create({
-  list: { padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] },
+  list: { ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xs },
   title: { flex: 1, fontSize: fontSize.base, fontWeight: '700', color: colors.gray900 },
   notes: { fontSize: fontSize.sm, color: colors.gray600, marginTop: spacing.sm },
