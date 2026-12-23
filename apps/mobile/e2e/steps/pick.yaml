@@ -1,0 +1,47 @@
+# Chooses a record in a picker. ID, NAME, and SEARCH=yes when the picker has a search box
+appId: com.umrahconnects.mobile
+---
+- runFlow:
+    file: tap.yaml
+    env:
+      ID: ${ID}
+- extendedWaitUntil:
+    visible:
+      id: picker-close
+    timeout: 15000
+- runFlow:
+    when:
+      true: ${typeof SEARCH !== 'undefined' && SEARCH === 'yes'}
+    commands:
+      - tapOn:
+          id: picker-search
+      - inputText: ${NAME}
+      - pressKey: Enter
+      - extendedWaitUntil:
+          visible:
+            text: ".*${NAME}.*"
+            below:
+              id: picker-search
+          timeout: 20000
+      - tapOn:
+          text: ".*${NAME}.*"
+          below:
+            id: picker-search
+- runFlow:
+    when:
+      true: ${typeof SEARCH === 'undefined' || SEARCH !== 'yes'}
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: ".*${NAME}.*"
+            below:
+              id: picker-close
+          timeout: 20000
+      - tapOn:
+          text: ".*${NAME}.*"
+          below:
+            id: picker-close
+- extendedWaitUntil:
+    notVisible:
+      id: picker-close
+    timeout: 15000

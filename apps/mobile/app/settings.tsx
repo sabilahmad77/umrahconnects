@@ -19,6 +19,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { COMPANY, PRODUCT_OF } from '@/lib/pure/company';
 import { PreferencesCard, SecurityCard } from '@/components/AccountSettings';
 import { PrimaryButton } from '@/components/brand';
+import { testId } from '@/lib/pure/test-id';
 import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { FormScreen, FormScroll } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
@@ -106,7 +107,7 @@ export default function SettingsScreen() {
                 <Field label="Headline" value={headline} onChangeText={setHeadline} placeholder="e.g. Umrah guide" maxLength={200} />
                 <Field label="City" value={city} onChangeText={setCity} placeholder="e.g. Doha" maxLength={100} />
                 <Field label="Bio" value={bio} onChangeText={setBio} placeholder="Tell the community about yourself" multiline maxLength={2000} numberOfLines={3} style={{ minHeight: 80, textAlignVertical: 'top' }} />
-                <PrimaryButton title="Save profile" loading={save.isPending} onPress={() => save.mutate()} left={<Save color={colors.white} size={16} />} />
+                <PrimaryButton testID="save-profile" title="Save profile" loading={save.isPending} onPress={() => save.mutate()} left={<Save color={colors.white} size={16} />} />
               </>
             )}
           </View>
@@ -182,7 +183,7 @@ function BlockedUsersCard() {
       ) : rows.map((r) => (
         <View key={r.userId} style={s.row}>
           <Text style={s.rowValue} numberOfLines={1}>{r.name}</Text>
-          <Pressable onPress={() => confirm(r.userId, r.name)} disabled={unblock.isPending} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Unblock ${r.name}`}>
+          <Pressable testID="unblock" onPress={() => confirm(r.userId, r.name)} disabled={unblock.isPending} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Unblock ${r.name}`}>
             <Text style={s.link}>Unblock</Text>
           </Pressable>
         </View>
@@ -285,7 +286,7 @@ function DeleteAccountCard() {
         <Text style={s.cardTitle}>Delete account</Text>
       </View>
       {!open ? (
-        <Pressable onPress={() => setOpen(true)} style={s.dangerOutline} accessibilityRole="button">
+        <Pressable testID="delete-account-open" onPress={() => setOpen(true)} style={s.dangerOutline} accessibilityRole="button">
           <Text style={s.dangerOutlineText}>Delete my account</Text>
         </Pressable>
       ) : (
@@ -305,7 +306,7 @@ function DeleteAccountCard() {
               {busy ? <ActivityIndicator color={colors.red600} /> : <Text style={s.dangerOutlineText}>Sign in with Google again and delete</Text>}
             </Pressable>
           ) : (
-            <Pressable onPress={confirm} disabled={busy} style={[s.danger, busy && { opacity: 0.6 }]} accessibilityRole="button">
+            <Pressable testID="delete-account-confirm" onPress={confirm} disabled={busy} style={[s.danger, busy && { opacity: 0.6 }]} accessibilityRole="button">
               {busy ? <ActivityIndicator color={colors.white} /> : <Text style={s.dangerText}>Delete account permanently</Text>}
             </Pressable>
           )}
@@ -327,7 +328,7 @@ function Field({ label, ...rest }: any) {
   return (
     <View style={{ marginBottom: spacing.md }}>
       <Text style={s.label}>{label}</Text>
-      <TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={[s.input, rest.style]} />
+      <TextInput testID={testId('field', label)} accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={[s.input, rest.style]} />
     </View>
   );
 }

@@ -1,6 +1,7 @@
 import React, { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, TextProps, TextStyle, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
+import { testId } from '@/lib/pure/test-id';
 import { Text } from '@/components/Type';
 
 // ─── Card ────────────────────────────────────────────────────────────────────
@@ -97,6 +98,7 @@ export function Button({
   const borderColor = variant === 'secondary' ? colors.gray200 : 'transparent';
   return (
     <TouchableOpacity
+      testID={testId('button', title)}
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}

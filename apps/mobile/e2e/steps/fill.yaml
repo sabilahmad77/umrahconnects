@@ -1,0 +1,22 @@
+# Types into one field. ID, TEXT, and optionally CLEAR=yes (replace what is there) or MULTILINE=yes
+appId: com.umrahconnects.mobile
+---
+- scrollUntilVisible:
+    element:
+      id: ${ID}
+    speed: 30
+    timeout: 30000
+- tapOn:
+    id: ${ID}
+- runFlow:
+    when:
+      true: ${typeof CLEAR !== 'undefined' && CLEAR === 'yes'}
+    commands:
+      - eraseText: 60
+- inputText: ${TEXT}
+# Enter closes the keyboard on one-line fields, so it does not cover the next one.
+- runFlow:
+    when:
+      true: ${typeof MULTILINE === 'undefined' || MULTILINE !== 'yes'}
+    commands:
+      - pressKey: Enter

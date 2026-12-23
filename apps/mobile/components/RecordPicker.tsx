@@ -6,6 +6,7 @@ import { ListState } from '@/components/States';
 import { SheetBody } from '@/components/Keyboard';
 import { Text } from '@/components/Type';
 import { usePagedList } from '@/hooks/use-api';
+import { testId } from '@/lib/pure/test-id';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 
 /** What a row and the closed field say about a record. */
@@ -39,7 +40,7 @@ export function RecordPicker(props: Props) {
   return (
     <View>
       <Text style={s.label}>{label}</Text>
-      <Pressable onPress={() => setOpen(true)} disabled={disabled} style={[s.field, disabled && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`${label}: ${shown}`} accessibilityState={{ disabled: !!disabled }}>
+      <Pressable testID={testId('pick', label)} onPress={() => setOpen(true)} disabled={disabled} style={[s.field, disabled && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`${label}: ${shown}`} accessibilityState={{ disabled: !!disabled }}>
         <Text style={[s.value, !value && { color: colors.gray500 }]} numberOfLines={1}>{shown}</Text>
         <ChevronDown color={colors.gray400} size={18} />
       </Pressable>
@@ -58,7 +59,7 @@ function PickerSheet({ label, value, onChange, describe, path, params, items: gi
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
       <SheetBody>
         <View style={s.header}>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable testID="picker-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.title} numberOfLines={1}>{label}</Text>
           <View style={{ width: 24 }} />
         </View>
@@ -69,8 +70,8 @@ function PickerSheet({ label, value, onChange, describe, path, params, items: gi
           contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm }}
           ListHeaderComponent={
             <View style={{ gap: spacing.sm }}>
-              {searchable ? <SearchField value={search} onChangeText={setSearch} placeholder="Search…" /> : null}
-              {noneLabel ? <Row title={noneLabel} selected={!value} onPress={() => choose(null)} /> : null}
+              {searchable ? <SearchField value={search} onChangeText={setSearch} placeholder="Search…" testID="picker-search" /> : null}
+              {noneLabel ? <Row testID="picker-none" title={noneLabel} selected={!value} onPress={() => choose(null)} /> : null}
             </View>
           }
           renderItem={({ item }) => <Row {...describe(item)} selected={item.id === value?.id} onPress={() => choose(item)} />}
@@ -82,9 +83,9 @@ function PickerSheet({ label, value, onChange, describe, path, params, items: gi
   );
 }
 
-function Row({ title, detail, selected, onPress }: { title: string; detail?: string; selected: boolean; onPress: () => void }) {
+function Row({ title, detail, selected, onPress, testID = 'picker-row' }: { title: string; testID?: string; detail?: string; selected: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={[s.row, selected && s.rowOn]} accessibilityRole="button" accessibilityState={{ selected }}>
+    <Pressable testID={testID} onPress={onPress} style={[s.row, selected && s.rowOn]} accessibilityRole="button" accessibilityState={{ selected }}>
       <Text style={s.value}>{title}</Text>
       {detail ? <Text style={s.detail}>{detail}</Text> : null}
     </Pressable>

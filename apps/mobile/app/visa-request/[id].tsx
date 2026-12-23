@@ -131,7 +131,7 @@ function VisaRequestDetail() {
                         </Pressable>
                       ))}
                     </View>
-                    <Text style={s.meta}>{visibility === 'INTERNAL' ? 'Internal notes stay with the team.' : 'Public responses are visible to the requester.'}</Text>
+                    <Text style={s.meta}>{visibility === 'INTERNAL' ? 'Internal notes stay with the team.' : t.requesterEmail ? `Public responses are emailed to ${t.requesterEmail}.` : 'This requester has no email address, so a public response is only saved here.'}</Text>
                     <TextInput value={note} onChangeText={setNote} multiline maxLength={5000} style={s.input} accessibilityLabel="Note"
                       placeholder={visibility === 'INTERNAL' ? 'Context for the team…' : 'Reply to the requester…'} placeholderTextColor={colors.gray400} />
                     <Pressable onPress={sendNote} disabled={!note.trim() || !!busy} style={[s.send, (!note.trim() || !!busy) && { opacity: 0.5 }]} accessibilityRole="button">

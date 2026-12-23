@@ -10,6 +10,7 @@ import {
 import { useSignOut } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, DASHBOARD_LABEL, displayName, type ModuleKey } from '@/lib/pure/access';
+import { testId } from '@/lib/pure/test-id';
 import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
@@ -60,7 +61,7 @@ export default function ProfileScreen() {
   const renderRows = (rows: Row[], tinted: boolean) => (
     <View style={s.cardList}>
       {rows.map((r, i) => (
-        <Pressable key={r.label} onPress={() => router.push(r.href as any)} style={[s.row, i !== rows.length - 1 && s.rowDivider]} accessibilityRole="button">
+        <Pressable key={r.label} testID={testId('row', r.label)} onPress={() => router.push(r.href as any)} style={[s.row, i !== rows.length - 1 && s.rowDivider]} accessibilityRole="button">
           <View style={[s.rowIcon, { backgroundColor: tinted ? colors.brand50 : colors.gray100 }]}><r.Icon color={colors.brand500} size={19} /></View>
           <Text style={s.rowLabel}>{r.label}</Text>
           <ChevronRight color={colors.gray300} size={18} />
@@ -78,7 +79,7 @@ export default function ProfileScreen() {
               <Text style={s.avatarTxt}>{displayName(profile).trim().charAt(0).toUpperCase()}</Text>
             </View>
             <Text style={s.name}>{displayName(profile)}</Text>
-            {dashboard ? <View style={s.roleBadge}><Text style={s.roleBadgeTxt}>{DASHBOARD_LABEL[dashboard]}</Text></View> : null}
+            {dashboard ? <View style={s.roleBadge}><Text testID="profile-role" style={s.roleBadgeTxt}>{DASHBOARD_LABEL[dashboard]}</Text></View> : null}
             {profile.tenant?.name ? (
               <View style={s.loc}>
                 <MapPin color="rgba(255,255,255,0.7)" size={13} />
@@ -98,7 +99,7 @@ export default function ProfileScreen() {
             </View>
           ) : null}
 
-          <Pressable onPress={handleSignOut} style={s.logout} disabled={signOut.isPending} accessibilityRole="button">
+          <Pressable testID="sign-out" onPress={handleSignOut} style={s.logout} disabled={signOut.isPending} accessibilityRole="button">
             <LogOut color={colors.red600} size={18} /><Text style={s.logoutTxt}>{signOut.isPending ? 'Signing out…' : 'Sign out'}</Text>
           </Pressable>
           <Text style={s.version}>Umrah Connect · v{Constants.expoConfig?.version ?? ''}</Text>
