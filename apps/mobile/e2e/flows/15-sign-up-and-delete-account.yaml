@@ -26,6 +26,8 @@ env:
     env:
       ID: "signup-email"
       TEXT: "${EMAIL}"
+# iPhone offers a strong password over a hidden new password, and typing then keeps only the last key.
+- tapOn: Show password
 - runFlow:
     file: ../steps/fill.yaml
     env:

@@ -46,7 +46,8 @@ env:
     file: ../steps/fill.yaml
     env:
       ID: "field-your-post"
-      TEXT: " edited"
+      TEXT: "${POST} edited"
+      CLEAR: "yes"
       MULTILINE: "yes"
 - runFlow: ../steps/save.yaml
 - extendedWaitUntil:
@@ -80,7 +81,9 @@ env:
     timeout: 30000
 - tapOn:
     id: comment-text
-- inputText: " edited"
+# iPhone selects the run's code as a misspelled word when it is tapped, so typing would replace it.
+- eraseText: 60
+- inputText: "${COMMENT} edited"
 - tapOn:
     id: comment-send
 - extendedWaitUntil:
