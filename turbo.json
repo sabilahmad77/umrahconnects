@@ -12,6 +12,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["API_PROXY_ORIGIN", "PROXY_SHARED_SECRET", "CLIENT_IP_HEADER", "S3_PUBLIC_MEDIA_HOST", "S3_PUBLIC_BASE_URL", "VERCEL"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
     },
     "dev": {
