@@ -18,6 +18,7 @@ const fmt = (cents: number, cur = 'SAR') => `${cur} ${((cents ?? 0) / 100).toLoc
 const QUICK_ACTIONS = [
   { href: '/admin-tenants', label: 'All Tenants', icon: Building2, bg: 'bg-brand-50 text-brand-600' },
   { href: '/admin-users', label: 'All Users', icon: Users, bg: 'bg-blue-50 text-blue-600' },
+  { href: '/admin-bookings', label: 'All Bookings', icon: BookOpen, bg: 'bg-green-50 text-green-700' },
   { href: '/admin-listings', label: 'All Listings', icon: Store, bg: 'bg-pink-50 text-pink-600' },
   { href: '/admin-kyc', label: 'KYC Verification', icon: ShieldCheck, bg: 'bg-yellow-50 text-yellow-700' },
   { href: '/admin-roles', label: 'Roles & Permissions', icon: Cog, bg: 'bg-blue-50 text-blue-700' },
@@ -54,7 +55,9 @@ export function AdminDashboard() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <KPI label="Tenants" value={stats.tenants.total} sub={`across ${Object.keys(stats.tenants.byType).length} types`} icon={Building2} color="bg-brand-50 text-brand-700" href="/admin-tenants" />
             <KPI label="Users" value={stats.users} sub="current accounts" icon={Users} color="bg-blue-50 text-blue-700" href="/admin-users" />
-            <StatBlock label="Bookings" value={stats.bookings} description="Across organizations" />
+            {canOpen('/admin-bookings')
+              ? <KPI label="Bookings" value={stats.bookings} sub="across organizations" icon={BookOpen} color="bg-green-50 text-green-700" href="/admin-bookings" />
+              : <StatBlock label="Bookings" value={stats.bookings} description="Across organizations" />}
           </div>
 
           {/* Inventory tiles */}
