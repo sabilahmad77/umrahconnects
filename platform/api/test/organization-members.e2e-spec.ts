@@ -247,12 +247,36 @@ describe('organization members and invitations', () => {
     expect((await db.visaServiceRequest.findUniqueOrThrow({ where: { id: closed.id } })).assigneeName).toBe('Joining Person');
     expect((await db.mediaObject.findUniqueOrThrow({ where: { id: shown.id } })).ownerUserId).toBe(w.opA.id);
     expect((await db.mediaObject.findUniqueOrThrow({ where: { id: own.id } })).ownerUserId).toBe(member.id);
-    expect(await db.notification.count({ where: { recipientId: member.id } })).toBe(0);
+    // The organization's notices are gone; the only one left tells the person about the removal.
+    const inbox = await db.notification.findMany({ where: { recipientId: member.id }, select: { title: true } });
+    expect(inbox).toEqual([{ title: expect.stringMatching(/^You are no longer a member of /) }]);
     expect(await db.socialAccount.findUniqueOrThrow({ where: { userId: member.id } })).toMatchObject({ type: 'PILGRIM', isVerified: false });
     expect((await answer(outsider, 'accept', sent.token)).status).toBe(404);
 
     const again = { ...member, token: (await login(member.email)).body.data.accessToken };
     expect((await call(again, 'get', `/groups/${group.id}/posts`)).status).toBe(404);
+  });
+
+  it('a group keeps an owner: the administrator who removes its last one, or the owner it still has', async () => {
+    const member = await join(w.opA, 'OPERATOR_ADMIN');
+    const second = await join(w.opA, 'OPERATOR_STAFF');
+    const db = ctx.prisma;
+    const group = (name: string, enrolledCount: number, members: { userId: string; role: string }[]) =>
+      db.tripGroup.create({ data: { tenantId: w.tenants.opA, name, capacity: 10, enrolledCount, members: { create: members } } });
+    const alone = await group('One owner', 0, [{ userId: member.id, role: 'OWNER' }]);
+    const joined = await group('Administrator enrolled', 1, [{ userId: member.id, role: 'OWNER' }, { userId: w.opA.id, role: 'MEMBER' }]);
+    const shared = await group('Two owners', 0, [{ userId: member.id, role: 'OWNER' }, { userId: second.id, role: 'OWNER' }]);
+
+    expect((await remove(w.opA, member.id)).status).toBe(200);
+
+    const owners = async (groupId: string) =>
+      (await db.groupMember.findMany({ where: { groupId, role: 'OWNER' }, select: { userId: true } })).map((m) => m.userId);
+    expect(await owners(alone.id)).toEqual([w.opA.id]);
+    expect(await owners(joined.id)).toEqual([w.opA.id]);
+    expect(await owners(shared.id)).toEqual([second.id]);
+    expect((await db.tripGroup.findUniqueOrThrow({ where: { id: joined.id } })).enrolledCount).toBe(0);
+    const promoted = await call(w.opA, 'post', `/groups/${alone.id}/members`).send({ userId: second.id, role: 'OWNER' });
+    expect(promoted.status, JSON.stringify(promoted.body)).toBeLessThan(300);
   });
 
   it('the last administrator stays, whoever asks', async () => {

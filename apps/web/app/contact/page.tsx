@@ -2,8 +2,13 @@ import { Mail, MessageSquare, Building2, LifeBuoy } from 'lucide-react';
 import { PublicShell, PublicHero } from '@/components/public/public-chrome';
 import { InquiryForm } from '@/components/public/inquiry-form';
 import { COMPANY } from '@/lib/company';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata = { title: 'Contact Us' };
+export const metadata = pageMetadata({
+  title: 'Contact us',
+  description: 'Ask a question, request a demo or get support from the Umrah Connect team.',
+  path: '/contact',
+});
 
 const VARIANTS: Record<string, { eyebrow: string; title: string; subtitle: string; type: 'CONTACT' | 'DEMO' | 'SUPPORT'; Icon: any }> = {
   demo: { eyebrow: 'REQUEST A DEMO', title: 'See Umrah Connect in action.', subtitle: 'Tell us about your operation and we’ll set up a personalized walkthrough of the platform.', type: 'DEMO', Icon: Building2 },

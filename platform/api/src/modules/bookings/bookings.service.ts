@@ -10,6 +10,7 @@ import {
   lockBookingMoney,
   moveBookingMoneyOntoInvoice,
 } from './booking-money';
+import { statusWords } from '../../common/display';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayActor, PaymentsService } from '../payments/payments.service';
 import { assertAllOwned, findOwned, requireId } from '../../common/tenant-scope';
@@ -207,17 +208,6 @@ export class BookingsService {
       return created;
     });
 
-    // Notification engine: booking-created event for the creator
-    if (safeCreatedBy) {
-      this.notifications.fire({
-        tenantId,
-        recipientUserId: safeCreatedBy,
-        type: 'BOOKING_CREATED',
-        title: 'Booking created',
-        body: `Booking ${bookingRef} was created (${booking.currency} ${(Number(totalAmountCents) / 100).toLocaleString()}).`,
-        link: `/bookings/${booking.id}`,
-      }).catch(() => undefined);
-    }
     return this.normalizeBigInt(booking);
   }
 
@@ -243,7 +233,7 @@ export class BookingsService {
    * Manual lifecycle move. Payment statuses are derived from money events and
    * cancellation has its own endpoint (and capability), so neither is accepted here.
    */
-  async updateStatus(tenantId: string, id: string, status: string) {
+  async updateStatus(tenantId: string, id: string, status: string, actor?: PayActor) {
     const current = await this.findOne(tenantId, id);
     if (status === current.status) return current;
     if ((DERIVED_BOOKING_STATUSES as readonly string[]).includes(status)) {
@@ -266,22 +256,26 @@ export class BookingsService {
     });
     if (!moved.count) throw new ConflictException('This booking changed meanwhile. Refresh and try again.');
     const booking = await this.prisma.booking.findUniqueOrThrow({ where: { id } });
-    // Notification engine: status-change event for the booking creator
-    if (booking.createdBy) {
-      this.notifications.fire({
-        tenantId,
-        recipientUserId: booking.createdBy,
-        type: 'BOOKING_STATUS',
-        title: `Booking ${status.toLowerCase().replace(/_/g, ' ')}`,
-        body: `Booking ${booking.bookingRef} status changed to ${status}.`,
-        link: `/bookings/${booking.id}`,
-      }).catch(() => undefined);
-    }
+    await this.announceStatus(booking, actor?.sub);
     return this.normalizeBigInt(booking);
   }
 
-  updateBookingStatus(tenantId: string, id: string, dto: any) {
-    return this.updateStatus(tenantId, id, normalizeBookingStatus(dto.status));
+  updateBookingStatus(tenantId: string, id: string, dto: any, actor?: PayActor) {
+    return this.updateStatus(tenantId, id, normalizeBookingStatus(dto.status), actor);
+  }
+
+  /** Tells the colleague who made the booking, and the travelers on it whose accounts are linked. */
+  private async announceStatus(booking: { id: string; tenantId: string; bookingRef: string; status: string; createdBy: string | null }, actorUserId?: string) {
+    const words = statusWords(booking.status);
+    const pilgrims = await this.prisma.bookingPilgrim.findMany({ where: { bookingId: booking.id }, select: { pilgrimId: true } }).catch(() => []);
+    await this.notifications.notifyMember(booking.tenantId, booking.createdBy, 'booking:booking:update', {
+      actorUserId, type: 'BOOKING_STATUS', title: `Booking ${words}`,
+      body: `Booking ${booking.bookingRef} is now ${words}.`, link: `/bookings/${booking.id}`,
+    });
+    await this.notifications.notifyLinkedTravelers(booking.tenantId, pilgrims.map((p) => p.pilgrimId), {
+      actorUserId, type: 'BOOKING_STATUS', title: `Your trip booking is ${words}`,
+      body: 'Open your travel plan to see the details.', link: '/travel-plan',
+    });
   }
 
   // ── Assignment actions ─────────────────────────────────────────────────
@@ -353,6 +347,7 @@ export class BookingsService {
         },
       },
     );
+    await this.announceStatus(booking, actor?.sub);
     return this.normalizeBigInt(booking);
   }
 

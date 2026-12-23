@@ -62,7 +62,8 @@ describe('traveler link rules', () => {
     });
     expect(mail.subject).toContain('Al-Noor Umrah Services');
     expect(mail.text).toContain('https://app.test/travel-plan/link?token=abc');
-    expect(mail.text).toContain('2026-09-25');
+    expect(mail.text).toContain('25 Sept 2026, 13:00 (Asia/Riyadh)');
+    expect(mail.text).toContain('لن يُربط شيء ما لم تقبلها');
     expect(mail.text).toMatch(/must be verified/i);
     expect(mail.text).toMatch(/Nothing is linked unless you accept/);
   });

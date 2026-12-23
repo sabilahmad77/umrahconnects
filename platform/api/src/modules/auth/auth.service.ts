@@ -24,7 +24,7 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { OtpLoginDto } from './dto/otp-login.dto';
 import { ACCESS_TOKEN_TYPE } from './strategies/jwt.strategy';
-import { passwordResetEmail, verificationEmail } from './auth-emails';
+import { passwordResetEmail, verificationEmail, type EmailLocale } from './auth-emails';
 import type { Principal } from './principal';
 
 export interface JwtPayload {
@@ -182,7 +182,8 @@ export class AuthService {
    * Public signup always creates a Traveler in the community organization.
    * The client cannot choose an organization, a role or a status.
    */
-  async register(dto: RegisterDto, ctx: SessionContext = {}): Promise<AuthTokens> {
+  /** `locale` comes from the browser: it decides the language of emails until the person chooses one in Settings. */
+  async register(dto: RegisterDto, ctx: SessionContext = {}, locale: EmailLocale = 'en'): Promise<AuthTokens> {
     AuthService.assertTermsAccepted(dto.acceptTerms);
     const tenantId = await this.communityTenantId();
     const email = dto.email.trim().toLowerCase();
@@ -204,6 +205,7 @@ export class AuthService {
         passwordHash,
         firstName: dto.firstName.trim(),
         lastName: dto.lastName.trim(),
+        locale,
         status: 'PENDING_VERIFICATION',
         termsAcceptedAt: new Date(),
         termsVersion: this.termsVersion,
@@ -658,7 +660,7 @@ export class AuthService {
     const normalized = email.trim().toLowerCase();
     const users = await this.prisma.user.findMany({
       where: { email: { equals: normalized, mode: 'insensitive' }, deletedAt: null, status: { not: 'INACTIVE' } },
-      include: { tenant: { select: { name: true } } },
+      include: { tenant: { select: { name: true, slug: true } } },
     });
     if (!this.mail.canDeliver) {
       // Do not pretend: without a mail transport nobody can receive the link.
@@ -668,7 +670,9 @@ export class AuthService {
       const token = await this.issueOneTimeToken(PURPOSE.RESET, user.id, user.email, 30);
       const link = `${this.webUrl}/reset-password?token=${encodeURIComponent(token)}`;
       const expiresAt = new Date(Date.now() + 30 * 60_000);
-      const mail = passwordResetEmail({ ...user, hasPassword: !!user.passwordHash }, user.tenant?.name ?? 'Umrah Connect', link, expiresAt);
+      // Travelers share an internal organization that means nothing to them.
+      const organization = user.tenant && user.tenant.slug !== COMMUNITY_TENANT_SLUG ? user.tenant.name : 'Umrah Connect';
+      const mail = passwordResetEmail({ ...user, hasPassword: !!user.passwordHash }, organization, link, expiresAt);
       await this.mail.send({ to: user.email!, ...mail });
     }
     return { message: generic, delivery: 'email' };
