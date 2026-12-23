@@ -930,6 +930,38 @@ export function usePilgrim(id?: string) {
   });
 }
 
+/** Uploads a private file to a traveler record. With `replacesId` it takes that document's place. */
+export function useUploadTravelerDocument() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ pilgrimId, file, type, expiresAt, replacesId, onProgress }: {
+      pilgrimId: string; file: PickedFile; type: string; expiresAt?: string; replacesId?: string; onProgress?: (percent: number | null) => void;
+    }) => {
+      const body = new FormData();
+      body.append('type', type);
+      if (expiresAt) body.append('expiresAt', expiresAt);
+      if (replacesId) body.append('replacesId', replacesId);
+      body.append('file', documentUploadPart(file) as unknown as Blob);
+      const { data } = await apiClient.post(`/pilgrims/${pilgrimId}/documents`, body, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: UPLOAD_TIMEOUT_MS,
+        onUploadProgress: (event) => onProgress?.(uploadPercent(event.loaded, event.total)),
+      });
+      return data?.data;
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['pilgrims'] }),
+  });
+}
+
+export function useRemoveTravelerDocument() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ pilgrimId, docId }: { pilgrimId: string; docId: string }) =>
+      (await apiClient.delete(`/pilgrims/${pilgrimId}/documents/${docId}`)).data?.data,
+    onSettled: () => qc.invalidateQueries({ queryKey: ['pilgrims'] }),
+  });
+}
+
 /** A booking's invoices: where its money is actually collected. */
 export function useBookingInvoices(bookingId?: string, enabled = true) {
   return useQuery<{ items: any[]; total: number }>({
