@@ -198,6 +198,47 @@ describe('F1: cancellation closes open payment attempts; late captures are held 
     });
   });
 
+  describe('what the traveler still owes', () => {
+    const mine = async (id: string) => (await ok(w.travelerA, 'get', '/marketplace/bookings/mine')).find((b: any) => b.id === id);
+
+    it('a held payment is shown and must be refunded before the booking can be paid', async () => {
+      const b = await book();
+      const held = await ctx.prisma.payment.create({
+        data: {
+          tenantId: w.tenants.opA, listingBookingId: b.id, amountCents: 50_000n, currency: 'SAR', gateway: 'sandbox', capturedCents: 60_000n, capturedCurrency: 'SAR',
+          idempotencyKey: `held_${uniq()}`, status: 'DISPUTED', gatewayStatus: 'AMOUNT_MISMATCH', paidAt: new Date(),
+        },
+      });
+      expect(await mine(b.id)).toMatchObject({ paidCents: 0, refundedCents: 0, heldCents: 60_000, heldCurrency: 'SAR', heldRefundedCents: 0 });
+      const refused = await call(w.travelerA, 'post', '/payments/checkout', { listingBookingId: b.id });
+      expect([refused.status, await ctx.prisma.payment.count({ where: { listingBookingId: b.id } })]).toEqual([409, 1]);
+
+      // Returned money that never counted leaves the whole price to pay.
+      await ctx.prisma.payment.update({ where: { id: held.id }, data: { status: 'REFUNDED', refundedCents: 60_000n } });
+      expect(await mine(b.id)).toMatchObject({ paidCents: 0, refundedCents: 0, heldCents: 0, heldRefundedCents: 60_000 });
+      expect((await checkout(b.id)).amountCents).toBe(50_000);
+    });
+
+    it('a refund is not charged again; money lost in a dispute is', async () => {
+      const b = await book();
+      const opened = await checkout(b.id);
+      await captured((await payment(opened.paymentId)).gatewayRef!);
+      await ok(w.opA, 'post', `/payments/${opened.paymentId}/refund`, { amount: 100, reason: 'goodwill' });
+      expect(await mine(b.id)).toMatchObject({ paymentStatus: 'PARTIAL', paidCents: 40_000, refundedCents: 10_000, heldCents: 0 });
+      expect((await call(w.travelerA, 'post', '/payments/checkout', { listingBookingId: b.id })).status).toBe(400);
+
+      await ctx.prisma.payment.update({ where: { id: opened.paymentId }, data: { chargebackCents: 15_000n } });
+      expect(await mine(b.id)).toMatchObject({ paidCents: 25_000, refundedCents: 10_000 });
+      expect((await checkout(b.id)).amountCents).toBe(15_000);
+    });
+
+    it('the provider sees the same amounts on its own bookings, and only there', async () => {
+      const rows = await ok(w.opA, 'get', `/marketplace/listings/${listing.id}/bookings`);
+      expect(rows.some((r: any) => r.refundedCents === 10_000 && r.paidCents === 25_000)).toBe(true);
+      expect((await ok(w.travelerA, 'get', '/marketplace/bookings/mine')).every((r: any) => r.customerUserId === w.travelerA.id)).toBe(true);
+    });
+  });
+
   describe('provider cancellation of a marketplace booking', () => {
     it('closes the open attempt; a late capture is held and the booking is not revived', async () => {
       const b = await book();

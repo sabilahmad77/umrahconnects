@@ -626,7 +626,8 @@ export class MarketplaceService {
       orderBy: { createdAt: 'desc' },
       include: { listing: { select: { id: true, name: true, type: true, vendorId: true } } },
     });
-    return items.map((b: any) => ({ ...b, totalAmountCents: Number(b.totalAmountCents) }));
+    const money = await this.payments.listingBookingMoney(items.map((b) => b.id));
+    return items.map((b: any) => ({ ...b, totalAmountCents: Number(b.totalAmountCents), ...money.get(b.id) }));
   }
 
   /** The bookings a customer placed, each with its seller and the customer's own rating of it. */
@@ -642,11 +643,13 @@ export class MarketplaceService {
       },
     });
     const listings = await this.withSellers(items.map((b) => b.listing));
+    const money = await this.payments.listingBookingMoney(items.map((b) => b.id));
     return items.map((b, i) => {
       const { vendor, ...listing } = listings[i];
       return {
         ...b,
         totalAmountCents: Number(b.totalAmountCents),
+        ...money.get(b.id),
         listing: { ...listing, vendor: { name: vendor.name, organizationName: vendor.organizationName } },
       };
     });
