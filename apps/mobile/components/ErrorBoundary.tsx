@@ -1,7 +1,8 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { AlertTriangle, RefreshCcw } from 'lucide-react-native';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 type Props = { children: React.ReactNode };
 type State = { error: Error | null };

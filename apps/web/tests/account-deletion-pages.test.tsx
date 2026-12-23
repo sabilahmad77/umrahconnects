@@ -46,7 +46,7 @@ describe('account deletion in Settings (C14)', () => {
   });
 
   it('says an only administrator must add another one first', () => {
-    expect(renderToStaticMarkup(<DeleteAccountSection hasPassword />)).toMatch(/only administrator of an organization with other members, make another member an administrator first/);
+    expect(renderToStaticMarkup(<DeleteAccountSection hasPassword />)).toMatch(/only administrator of an organization with other members, make another member an administrator on the Team page first/);
   });
 
   it('a Google-only account can delete, and is told about signing in with Google again', () => {
@@ -77,7 +77,7 @@ describe('public account deletion page (C14, Play web link)', () => {
     expect(html).toContain('VentraM Tech');
     expect(html).toContain('href="/settings"');
     expect(html).toContain('href="/privacy"');
-    expect(html).toMatch(/another member an administrator first/);
+    expect(html).toMatch(/another member an administrator on the Team page first/);
     expect(html).toContain('href="/contact"');
     // Google-only accounts confirm with a recent Google sign-in; they need no password.
     expect(html).toMatch(/sign\s+in with Google again/);
@@ -102,6 +102,7 @@ describe('privacy policy states what is collected (C13)', () => {
   });
   it('names the company, its address and a privacy contact', () => {
     for (const fact of [COMPANY.legalName, COMPANY.address, COMPANY.email, COMPANY.playDeveloper]) expect(html()).toContain(fact);
+    for (const page of ['app/privacy/page.tsx', 'app/account/delete/page.tsx', 'app/terms/page.tsx', 'app/contact/page.tsx']) expect(read(page)).not.toContain('[FOUNDER');
     expect(html()).not.toContain('through the Contact page');
   });
 });

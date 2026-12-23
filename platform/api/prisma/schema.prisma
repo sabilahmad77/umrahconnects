@@ -308,6 +308,7 @@ model Tenant {
   // Relations
   users          User[]
   roles          Role[]
+  invitations    OrganizationInvitation[]
   kycRecords     TenantKyc[]
   pluginInstalls TenantPlugin[]
 
@@ -480,9 +481,32 @@ model Role {
 
   userRoles   UserRole[]
   permissions RolePermission[]
+  invitations OrganizationInvitation[]
 
   @@unique([tenantId, name])
   @@map("roles")
+  @@schema("core")
+}
+
+/// An invitation to join an organization's team with one role. The row exists only while it
+/// waits for an answer; accepting, declining or withdrawing deletes it (audit log keeps it).
+model OrganizationInvitation {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  roleId       String   @map("role_id") @db.Uuid
+  role         Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  /// Lower-cased. Accepting requires an account whose verified email is exactly this address.
+  invitedEmail String   @map("invited_email") @db.VarChar(255)
+  /// SHA-256 (hex) of the token in the emailed link; the raw token is never stored.
+  tokenHash    String   @unique @map("token_hash") @db.VarChar(64)
+  invitedBy    String   @map("invited_by") @db.Uuid
+  lastSentAt   DateTime @default(now()) @map("last_sent_at") @db.Timestamptz
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([tenantId, invitedEmail])
+  @@map("organization_invitations")
   @@schema("core")
 }
 
@@ -1761,6 +1785,7 @@ model GroupPost {
   body      String
   mediaUrls String[]  @map("media_urls")
   isPinned  Boolean   @default(false) @map("is_pinned")
+  hiddenAt  DateTime? @map("hidden_at") @db.Timestamptz // removed by a platform moderator through a report
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -1777,6 +1802,7 @@ model GroupPostComment {
   post      GroupPost @relation(fields: [postId], references: [id], onDelete: Cascade)
   authorId  String    @map("author_id") @db.Uuid
   body      String
+  hiddenAt  DateTime? @map("hidden_at") @db.Timestamptz // removed by a platform moderator through a report
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   @@index([postId, createdAt])
@@ -2297,14 +2323,14 @@ model UserBlock {
   @@schema("social")
 }
 
-// A report of a post, comment, direct message or user. `openKey` is 'open' while
+// A report of a post, comment, direct message, group post, group comment or user. `openKey` is 'open' while
 // the report is open and NULL once resolved, so the unique index allows one open
 // report per reporter and target (NULLs never collide) and any number of closed ones.
 model ContentReport {
   id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   reporterUserId String    @map("reporter_user_id") @db.Uuid
   reporter       User      @relation("ContentReportsFiled", fields: [reporterUserId], references: [id], onDelete: Cascade)
-  targetType     String    @map("target_type") @db.VarChar(20) // post, comment, message, user
+  targetType     String    @map("target_type") @db.VarChar(20) // post, comment, message, user, group_post, group_comment
   targetId       String    @map("target_id") @db.Uuid
   targetUserId   String?   @map("target_user_id") @db.Uuid // who wrote the content (or the reported user)
   reason         String    @db.VarChar(30) // spam, abuse, inappropriate, impersonation, other
@@ -2320,6 +2346,20 @@ model ContentReport {
   @@index([status, createdAt], map: "content_reports_status_created_at_idx")
   @@index([targetType, targetId], map: "content_reports_target_idx")
   @@map("content_reports")
+  @@schema("social")
+}
+
+// A word or phrase refused in posts, comments and group discussions, kept by platform
+// moderators. `normalized` is what the filter compares (see modules/content-filter).
+model BlockedTerm {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  term       String   @db.VarChar(100)
+  normalized String   @db.VarChar(200)
+  createdBy  String?  @map("created_by") @db.Uuid // null for the starter list
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([normalized], map: "blocked_terms_normalized_key")
+  @@map("blocked_terms")
   @@schema("social")
 }
 

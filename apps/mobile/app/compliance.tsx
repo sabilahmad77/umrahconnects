@@ -1,9 +1,6 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
-import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
-  Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { FileCheck2, FolderOpen, Plus, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ErrorState, ListState, num, RequireModule, useRefresh } from '@/components/States';
@@ -19,6 +16,8 @@ import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
 import { VISA_STATUS_TONE as STATUS_TONE } from './visa/[id]';
 import { REQUEST_TONE } from './visa-request/[id]';
+import { FormScroll, SheetBody } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 const VISA_STATUSES = ['NOT_STARTED', 'DOCUMENTS_COLLECTING', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED'];
 
@@ -204,7 +203,7 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.gray50 }}>
+      <SheetBody>
         <View style={s.modalHeader}>
           <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>New visa application</Text>
@@ -212,7 +211,7 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
           <View>
             <Text style={s.fieldLabel}>Pilgrim *</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
@@ -254,8 +253,8 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
               </ScrollView>
             </View>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScroll>
+      </SheetBody>
     </Modal>
   );
 }

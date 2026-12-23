@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Wallet } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, RequireModule, useRefresh } from '@/components/States';
@@ -8,6 +8,7 @@ import { useCancelMyListingBooking, useMyListingBookings } from '@/hooks/use-api
 import { describeApiError } from '@/lib/api';
 import { canPayListingBooking, customerMayCancel, formatMoney, webPages } from '@/lib/pure/payments';
 import { colors, fontSize, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 const STATUS_TONE: Record<string, any> = { PENDING: 'yellow', CONFIRMED: 'blue', PAID: 'green', COMPLETED: 'purple', CANCELLED: 'red', REFUNDED: 'gray' };
 const PAYMENT_TONE: Record<string, any> = { UNPAID: 'yellow', PARTIAL: 'blue', PAID: 'green', REFUNDED: 'gray' };

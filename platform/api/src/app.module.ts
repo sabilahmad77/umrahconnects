@@ -32,6 +32,7 @@ import { InquiriesModule } from './modules/inquiries/inquiries.module';
 import { HealthModule } from './modules/health/health.module';
 import { MailModule } from './modules/mail/mail.module';
 import { TravelersModule } from './modules/travelers/travelers.module'; // eng100-a07
+import { MembersModule } from './modules/members/members.module';
 import { PreferencesModule } from './modules/preferences/preferences.module'; // eng100-a02
 import { ReferencesModule } from './modules/references/references.module'; // eng100-fx3
 import { IdempotencyModule } from './common/idempotency/idempotency.module'; // eng100-fx3
@@ -108,6 +109,7 @@ import { PermissionsGuard } from './common/guards/permissions.guard';
     InquiriesModule,
     HealthModule,
     TravelersModule, // eng100-a07
+    MembersModule,
     PreferencesModule, // eng100-a02
   ],
   providers: [

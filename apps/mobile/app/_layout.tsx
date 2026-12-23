@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { cloneElement, useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, Text, Text as RNText, TextInput as RNTextInput, View } from 'react-native';
+import { useEffect } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import 'react-native-url-polyfill/auto';
 import {
@@ -16,38 +16,9 @@ import { IBMPlexSansArabic_400Regular } from '@expo-google-fonts/ibm-plex-sans-a
 import { onSignOut, useAuthStore } from '@/lib/auth-store';
 import { apiConfig } from '@/lib/config';
 import { colors, font, fontSize, spacing } from '@/lib/theme';
+import { statusBarStyle } from '@/lib/pure/status-bar';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-
-// ── Global brand typography ──────────────────────────────────────────────────
-// Every <Text>/<TextInput> renders in Inter (correct weight) unless it explicitly
-// opts into another family (e.g. Manrope headings). This applies the brand font
-// across the entire app without editing every screen.
-const interForWeight = (w?: string | number) => {
-  switch (String(w)) {
-    case '500': return 'Inter_500Medium';
-    case '600': return 'Inter_600SemiBold';
-    case '700':
-    case '800':
-    case '900':
-    case 'bold': return 'Inter_700Bold';
-    default: return 'Inter_400Regular';
-  }
-};
-function installGlobalFont(Comp: any) {
-  if (Comp.__brandFont) return;
-  const orig = Comp.render;
-  Comp.render = function (...args: any[]) {
-    const el = orig.apply(this, args);
-    const flat = StyleSheet.flatten(el.props.style) || {};
-    if (flat.fontFamily) return el; // respect explicit families (Manrope, etc.)
-    return cloneElement(el, {
-      style: [{ fontFamily: interForWeight((flat as any).fontWeight) }, el.props.style],
-    });
-  };
-  Comp.__brandFont = true;
-}
-installGlobalFont(RNText);
-installGlobalFont(RNTextInput);
+import { Text } from '@/components/Type';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -102,6 +73,7 @@ function ConfigErrorScreen({ reason }: { reason: string }) {
 function RootNavigator() {
   const status = useAuthStore((st) => st.status);
   const hydrate = useAuthStore((st) => st.hydrate);
+  const path = usePathname();
 
   useEffect(() => { void hydrate(); }, [hydrate]);
 
@@ -109,48 +81,51 @@ function RootNavigator() {
   const signedIn = status === 'signedIn';
 
   return (
-    <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.brand500 },
-        headerTintColor: colors.white,
-        headerTitleStyle: { fontFamily: 'Manrope_700Bold', color: colors.white },
-        headerShadowVisible: false,
-        // Without this iOS labels the back button with the route group name, e.g. "(tabs)".
-        headerBackTitle: 'Back',
-      }}
-    >
-      {/* Signed-out only. */}
-      <Stack.Protected guard={!signedIn}>
-        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-      </Stack.Protected>
+    <>
+      <StatusBar style={signedIn ? statusBarStyle(path) : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.brand500 },
+          headerTintColor: colors.white,
+          headerTitleStyle: { fontFamily: 'Manrope_700Bold', color: colors.white },
+          headerShadowVisible: false,
+          // Without this iOS labels the back button with the route group name, e.g. "(tabs)".
+          headerBackTitle: 'Back',
+        }}
+      >
+        {/* Signed-out only. */}
+        <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        </Stack.Protected>
 
-      {/* Signed-in only: when the session ends these leave the history, so Back cannot reopen them. */}
-      <Stack.Protected guard={signedIn}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        {/* Screens that render their own GreenHeader — hide the stack header */}
-        <Stack.Screen name="social" options={{ headerShown: false }} />
-        <Stack.Screen name="messages" options={{ headerShown: false }} />
-        {/* Screens using the default green stack header */}
-        <Stack.Screen name="hotels" options={{ title: 'Hotels' }} />
-        <Stack.Screen name="transport" options={{ title: 'Transport' }} />
-        <Stack.Screen name="groups" options={{ title: 'Trip Groups' }} />
-        <Stack.Screen name="compliance" options={{ title: 'Visa & Compliance' }} />
-        <Stack.Screen name="reports" options={{ title: 'Reports & Analytics' }} />
-        <Stack.Screen name="settings" options={{ title: 'Profile & Settings' }} />
-        <Stack.Screen name="booking/[id]" options={{ title: 'Booking' }} />
-        <Stack.Screen name="listing/[id]" options={{ title: 'Service' }} />
-        <Stack.Screen name="my-bookings" options={{ title: 'My bookings' }} />
-        <Stack.Screen name="my-trips" options={{ title: 'My trips' }} />
-        <Stack.Screen name="visa/[id]" options={{ title: 'Visa application' }} />
-        <Stack.Screen name="visa-documents" options={{ title: 'Documents' }} />
-        <Stack.Screen name="visa-request/[id]" options={{ title: 'Service request' }} />
-        <Stack.Screen name="invoice/[id]" options={{ title: 'Invoice' }} />
-        <Stack.Screen name="pilgrim/[id]" options={{ title: 'Traveler' }} />
-        <Stack.Screen name="requests" options={{ title: 'Requests' }} />
-        <Stack.Screen name="received-bookings" options={{ title: 'Bookings received' }} />
-        <Stack.Screen name="request/[id]" options={{ title: 'Request' }} />
-      </Stack.Protected>
-    </Stack>
+        {/* Signed-in only: when the session ends these leave the history, so Back cannot reopen them. */}
+        <Stack.Protected guard={signedIn}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          {/* Screens that render their own GreenHeader — hide the stack header */}
+          <Stack.Screen name="social" options={{ headerShown: false }} />
+          <Stack.Screen name="messages" options={{ headerShown: false }} />
+          {/* Screens using the default green stack header */}
+          <Stack.Screen name="hotels" options={{ title: 'Hotels' }} />
+          <Stack.Screen name="transport" options={{ title: 'Transport' }} />
+          <Stack.Screen name="groups" options={{ title: 'Trip Groups' }} />
+          <Stack.Screen name="compliance" options={{ title: 'Visa & Compliance' }} />
+          <Stack.Screen name="reports" options={{ title: 'Reports & Analytics' }} />
+          <Stack.Screen name="settings" options={{ title: 'Profile & Settings' }} />
+          <Stack.Screen name="booking/[id]" options={{ title: 'Booking' }} />
+          <Stack.Screen name="listing/[id]" options={{ title: 'Service' }} />
+          <Stack.Screen name="my-bookings" options={{ title: 'My bookings' }} />
+          <Stack.Screen name="my-trips" options={{ title: 'My trips' }} />
+          <Stack.Screen name="visa/[id]" options={{ title: 'Visa application' }} />
+          <Stack.Screen name="visa-documents" options={{ title: 'Documents' }} />
+          <Stack.Screen name="visa-request/[id]" options={{ title: 'Service request' }} />
+          <Stack.Screen name="invoice/[id]" options={{ title: 'Invoice' }} />
+          <Stack.Screen name="pilgrim/[id]" options={{ title: 'Traveler' }} />
+          <Stack.Screen name="requests" options={{ title: 'Requests' }} />
+          <Stack.Screen name="received-bookings" options={{ title: 'Bookings received' }} />
+          <Stack.Screen name="request/[id]" options={{ title: 'Request' }} />
+        </Stack.Protected>
+      </Stack>
+    </>
   );
 }
 
@@ -181,7 +156,6 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
-          <StatusBar style="dark" />
           <RootNavigator />
         </QueryClientProvider>
       </ErrorBoundary>

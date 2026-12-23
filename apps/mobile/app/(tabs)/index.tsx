@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { ReactNode } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   BookOpen, Building2, Bus, DollarSign, FileCheck2, Globe, Inbox, Newspaper, ShoppingBag, TrendingUp, Users, UsersRound, Wallet,
@@ -13,6 +13,7 @@ import { canOpen, DASHBOARD_LABEL, displayName, hasCapability, isPendingOrganiza
 import { countLabel } from '@/lib/pure/lists';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
 import SocialScreen from '../social';
+import { Text } from '@/components/Type';
 
 type Tint = 'brand' | 'green' | 'blue' | 'purple' | 'yellow' | 'red';
 type Kpi = { label: string; value: string; icon: ReactNode; tint: Tint };

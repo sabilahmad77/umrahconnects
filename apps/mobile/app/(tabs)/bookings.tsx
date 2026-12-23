@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookOpen } from 'lucide-react-native';
@@ -9,6 +9,7 @@ import { PagedFooter, SearchField, useDebounced } from '@/components/ListControl
 import { usePagedList } from '@/hooks/use-api';
 import { countLabel } from '@/lib/pure/lists';
 import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 // The API's booking statuses (platform/api BookingStatus).
 export const BOOKING_STATUS_TONE: Record<string, any> = {

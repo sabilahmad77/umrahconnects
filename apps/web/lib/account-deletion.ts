@@ -46,7 +46,7 @@ export function deletionProblem(error: unknown): DeletionProblem {
       return {
         kind: 'transfer',
         title: 'Transfer your organization first',
-        body: 'You are the only administrator of an organization that has other members, so your account cannot be deleted yet. Make another member an administrator first, or contact support if you cannot, then delete your account. Nothing was deleted.',
+        body: 'You are the only administrator of an organization that has other members, so your account cannot be deleted yet. Make another member an administrator on the Team page first, or contact support if you cannot, then delete your account. Nothing was deleted.',
       };
     case 'PASSWORD_REQUIRED':
     case 'PASSWORD_INCORRECT':
