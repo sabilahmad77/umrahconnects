@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import {
   Prisma,
   VisaRequestStatus,
@@ -12,6 +12,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { AuditService } from '../audit/audit.service';
 import { assertOwnedIfPresent } from '../../common/tenant-scope';
 import { RbacService } from '../rbac/rbac.service';
+import { MailService } from '../mail/mail.service';
+import { visaResponseEmail } from './visa-response-email';
 import {
   CreateVisaRequestDto, UpdateVisaRequestDto, QueryVisaRequestDto,
   AddNoteDto, EscalateDto, ResolveDto, CloseDto, ReopenDto, ChangeStatusDto,
@@ -45,6 +47,7 @@ export class VisaRequestsService {
     private notifications: NotificationsService,
     private audit: AuditService,
     private rbac: RbacService,
+    private mail: MailService,
   ) {}
 
   // ── helpers ────────────────────────────────────────────────────────────
@@ -475,6 +478,21 @@ export class VisaRequestsService {
     return ticket;
   }
 
+  /** The requester has no screen for their request, so a public response reaches them by email. */
+  private async emailRequester(tenantId: string, ticket: { ticketNumber: string; subject: string; requesterEmail: string }, body: string) {
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
+    try {
+      const result = await this.mail.send({
+        to: ticket.requesterEmail,
+        ...visaResponseEmail(tenant?.name ?? 'Your travel organizer', ticket.ticketNumber, ticket.subject, body),
+      });
+      if (!result.delivered) throw new Error(`mail driver ${result.driver} did not deliver`);
+    } catch (error) {
+      this.logger.warn(`Response on ${ticket.ticketNumber} not emailed: ${(error as Error).message}`);
+      throw new ServiceUnavailableException('The email could not be sent, so the response was not saved. Try again later.');
+    }
+  }
+
   async addNote(tenantId: string, id: string, dto: AddNoteDto, actor: Actor) {
     const ticket = await this.mustFind(tenantId, id);
     this.assertNotClosed(ticket);
@@ -482,6 +500,10 @@ export class VisaRequestsService {
     if (!body) throw new BadRequestException('Note body cannot be empty');
 
     const visibility = dto.visibility ?? VisaRequestNoteVisibility.INTERNAL;
+    const { requesterEmail } = ticket;
+    const emailed = visibility === VisaRequestNoteVisibility.PUBLIC && !!requesterEmail;
+    if (emailed) await this.emailRequester(tenantId, { ...ticket, requesterEmail }, body);
+
     const note = await this.prisma.visaServiceRequestNote.create({
       data: {
         requestId: id,
@@ -503,7 +525,9 @@ export class VisaRequestsService {
     await this.addEvent(
       id, actor,
       visibility === VisaRequestNoteVisibility.PUBLIC ? 'PUBLIC_REPLY' : 'INTERNAL_NOTE',
-      visibility === VisaRequestNoteVisibility.PUBLIC ? 'Public response sent to requester' : 'Internal note added',
+      visibility === VisaRequestNoteVisibility.INTERNAL
+        ? 'Internal note added'
+        : emailed ? 'Public response emailed to the requester' : 'Public response saved; the requester has no email address',
       null, visibility,
     );
     await this.notifyAssignee(
@@ -511,8 +535,8 @@ export class VisaRequestsService {
       `New ${visibility === 'PUBLIC' ? 'response' : 'note'} on ${ticket.ticketNumber}`,
       body.slice(0, 140),
     );
-    await this.trail(tenantId, actor, 'UPDATE', ticket, undefined, { noteId: note.id, visibility });
-    return note;
+    await this.trail(tenantId, actor, 'UPDATE', ticket, undefined, { noteId: note.id, visibility, emailed });
+    return { ...note, emailed };
   }
 
   async escalate(tenantId: string, id: string, dto: EscalateDto, actor: Actor) {

@@ -124,15 +124,23 @@ export class MarketplaceController {
     return { success: true, data: await this.marketplaceService.listInquiries({ tenantId }) };
   }
 
+  @Get('inquiries/mine')
+  @RequirePermissions('marketplace:listing:read')
+  @ApiOperation({ summary: 'Inquiries I sent, with the seller’s reply' })
+  async listSentInquiries(@CurrentUser() user: Principal) {
+    return { success: true, data: await this.marketplaceService.listSentInquiries(user.sub) };
+  }
+
   @Put('inquiries/:id')
   @RequirePermissions('marketplace:listing:manage')
   @ApiOperation({ summary: 'Respond to an inquiry' })
   async respondInquiry(
     @TenantId() tenantId: string,
+    @CurrentUser() user: Principal,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: RespondInquiryDto,
   ) {
-    const data = await this.marketplaceService.respondInquiry(tenantId, id, body.response, body.status);
+    const data = await this.marketplaceService.respondInquiry(tenantId, user.sub, id, body.response, body.status);
     return { success: true, data };
   }
 
@@ -168,7 +176,7 @@ export class MarketplaceController {
   @RequirePermissions('marketplace:listing:read')
   @ApiOperation({ summary: 'List bookings I placed as a customer/traveler' })
   async listMyTravelerBookings(@CurrentUser() user: Principal) {
-    return { success: true, data: await this.marketplaceService.listBookings({ userId: user.sub }) };
+    return { success: true, data: await this.marketplaceService.listOwnBookings(user.sub) };
   }
 
   @Post('bookings/:id/cancel')
@@ -241,15 +249,13 @@ export class MarketplaceController {
 
   @Post('vendors/:id/ratings')
   @RequirePermissions('marketplace:listing:read')
-  @ApiOperation({ summary: 'Rate a vendor' })
+  @ApiOperation({ summary: 'Rate the seller of my completed booking (one rating per booking)' })
   async rateVendor(
-    @TenantId() tenantId: string,
     @CurrentUser() user: Principal,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: RateVendorDto,
   ) {
-    const data = await this.marketplaceService.rateVendor(tenantId, id, user.sub, body.rating, body.comment);
-    return { success: true, data };
+    return { success: true, data: await this.marketplaceService.rateVendor(user, id, body) };
   }
 
   // ── Quotes ───────────────────────────────────────────────────────────────────

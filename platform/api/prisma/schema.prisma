@@ -383,16 +383,16 @@ model User {
   rowVersion Int       @default(1) @map("row_version")
 
   // Relations
-  userRoles     UserRole[]
-  refreshTokens RefreshToken[]
-  otpCodes      OtpCode[]
-  identities    UserIdentity[]
-  socialAccount SocialAccount?
-  pilgrimLinks  PilgrimAccountLink[] // eng100-a07
-  preferences   UserPreference? // eng100-a02
-  blocksMade     UserBlock[]     @relation("UserBlocksMade") // safety lane: Play UGC policy
-  blocksReceived UserBlock[]     @relation("UserBlocksReceived")
-  reportsFiled   ContentReport[] @relation("ContentReportsFiled")
+  userRoles      UserRole[]
+  refreshTokens  RefreshToken[]
+  otpCodes       OtpCode[]
+  identities     UserIdentity[]
+  socialAccount  SocialAccount?
+  pilgrimLinks   PilgrimAccountLink[] // eng100-a07
+  preferences    UserPreference? // eng100-a02
+  blocksMade     UserBlock[]          @relation("UserBlocksMade") // safety lane: Play UGC policy
+  blocksReceived UserBlock[]          @relation("UserBlocksReceived")
+  reportsFiled   ContentReport[]      @relation("ContentReportsFiled")
 
   @@unique([tenantId, email])
   @@unique([tenantId, phone])
@@ -646,6 +646,8 @@ model Pilgrim {
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([tenantId, familyGroupId])
+  @@index([tenantId, createdAt])
+  @@index([familyGroupId])
   @@map("pilgrims")
   @@schema("plugin_crm")
 }
@@ -842,6 +844,8 @@ model Booking {
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([bookingRef])
+  @@index([tenantId, createdAt])
+  @@index([packageId])
   @@map("bookings")
   @@schema("plugin_booking")
 }
@@ -970,6 +974,7 @@ model Room {
 
   @@index([hotelId])
   @@index([hotelId, status])
+  @@index([roomTypeId])
   @@map("rooms")
   @@schema("plugin_hotel")
 }
@@ -1005,6 +1010,7 @@ model HotelBooking {
   @@index([tenantId])
   @@index([hotelId, status])
   @@index([tenantId, checkIn])
+  @@index([tenantId, createdAt])
   @@map("hotel_bookings")
   @@schema("plugin_hotel")
 }
@@ -1114,6 +1120,7 @@ model VisaApplication {
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([pilgrimId])
+  @@index([tenantId, createdAt])
   @@map("visa_applications")
   @@schema("plugin_visa")
 }
@@ -1602,14 +1609,17 @@ model Payment {
   bnplProvider    String? @map("bnpl_provider") @db.VarChar(50)
   installmentPlan Json?   @map("installment_plan") @db.JsonB
 
-  idempotencyKey String    @unique @map("idempotency_key")
-  paidAt         DateTime? @map("paid_at") @db.Timestamptz
-  failedAt       DateTime? @map("failed_at") @db.Timestamptz
-  failureReason  String?   @map("failure_reason")
-  refundedCents  BigInt    @default(0) @map("refunded_cents")
-  refundedAt     DateTime? @map("refunded_at") @db.Timestamptz
+  idempotencyKey   String    @unique @map("idempotency_key")
+  paidAt           DateTime? @map("paid_at") @db.Timestamptz
+  failedAt         DateTime? @map("failed_at") @db.Timestamptz
+  failureReason    String?   @map("failure_reason")
+  refundedCents    BigInt    @default(0) @map("refunded_cents")
+  refundedAt       DateTime? @map("refunded_at") @db.Timestamptz
   /// Taken back by lost disputes. Net received = amount - refunded - chargeback.
-  chargebackCents BigInt   @default(0) @map("chargeback_cents")
+  chargebackCents  BigInt    @default(0) @map("chargeback_cents")
+  /// Set only on a capture held because it differs from the record: what the provider really took.
+  capturedCents    BigInt?   @map("captured_cents")
+  capturedCurrency String?   @map("captured_currency") @db.Char(3)
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -1622,6 +1632,7 @@ model Payment {
   @@index([gateway, gatewayRef])
   @@index([listingBookingId])
   @@index([payerUserId])
+  @@index([invoiceId])
   @@map("payments")
   @@schema("plugin_finance")
 }
@@ -2024,6 +2035,8 @@ model ListingBooking {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
+  rating VendorRating?
+
   @@index([listingId, status])
   @@index([customerUserId])
   @@map("listing_bookings")
@@ -2057,15 +2070,18 @@ model Quote {
 }
 
 model VendorRating {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  vendorId   String   @map("vendor_id") @db.Uuid
-  vendor     Vendor   @relation(fields: [vendorId], references: [id])
-  tenantId   String   @map("tenant_id") @db.Uuid // rating operator
-  bookingRef String?  @map("booking_ref")
+  id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vendorId   String          @map("vendor_id") @db.Uuid
+  vendor     Vendor          @relation(fields: [vendorId], references: [id])
+  tenantId   String          @map("tenant_id") @db.Uuid // rating operator
+  bookingRef String?         @map("booking_ref")
+  // The completed booking this rating is for. Only ratings that name one count towards the score.
+  bookingId  String?         @unique @map("booking_id") @db.Uuid
+  booking    ListingBooking? @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   score      Int // 1-5
   review     String?
-  isVerified Boolean  @default(false) @map("is_verified") // only operators with completed bookings
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  isVerified Boolean         @default(false) @map("is_verified") // names a completed booking
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz
 
   @@unique([vendorId, tenantId, bookingRef])
   @@map("vendor_ratings")
@@ -2157,6 +2173,7 @@ model SavedPost {
 
   @@unique([accountId, postId])
   @@index([accountId, savedAt(sort: Desc)])
+  @@index([postId])
   @@map("saved_posts")
   @@schema("social")
 }
@@ -2248,6 +2265,8 @@ model Reaction {
 
   @@unique([accountId, postId, type])
   @@unique([accountId, commentId, type])
+  @@index([postId, type])
+  @@index([commentId])
   @@map("reactions")
   @@schema("social")
 }
@@ -2260,6 +2279,7 @@ model Follow {
   createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz
 
   @@id([followerId, followedId])
+  @@index([followedId])
   @@map("follows")
   @@schema("social")
 }
@@ -2275,6 +2295,7 @@ model Conversation {
 
   messages Message[]
 
+  @@index([participants(ops: JsonbPathOps)], type: Gin)
   @@map("conversations")
   @@schema("social")
 }
@@ -2292,6 +2313,7 @@ model Message {
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz
 
   @@index([conversationId, createdAt])
+  @@index([senderId])
   @@map("messages")
   @@schema("social")
 }
@@ -2309,6 +2331,8 @@ model PostReport {
   resolution String?       @db.VarChar(50) // REMOVED, NO_ACTION, SHADOW_BAN, SUSPEND
   createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz
 
+  @@index([postId])
+  @@index([reporterId])
   @@map("post_reports")
   @@schema("social")
 }
@@ -2588,6 +2612,7 @@ model AuditLog {
   @@index([tenantId, occurredAt])
   @@index([actorId])
   @@index([resource, resourceId])
+  @@index([occurredAt])
   @@map("audit_logs")
   @@schema("audit")
 }
@@ -2621,12 +2646,12 @@ model PaymentTransaction {
 /// Every webhook delivery, stored so a replay is recognised and ignored.
 /// A payer's customer record at a payment provider (e.g. Stripe customer id).
 model PaymentCustomer {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId             String   @map("user_id") @db.Uuid
-  provider           String   @db.VarChar(40)
-  providerCustomerId String   @map("provider_customer_id") @db.VarChar(200)
-  livemode           Boolean  @default(false)
-  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  provider           String    @db.VarChar(40)
+  providerCustomerId String    @map("provider_customer_id") @db.VarChar(200)
+  livemode           Boolean   @default(false)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
   /// Set once a deleted person's details are gone at the provider; until then it is retried.
   redactedAt         DateTime? @map("redacted_at") @db.Timestamptz
   redactionAttempts  Int       @default(0) @map("redaction_attempts")

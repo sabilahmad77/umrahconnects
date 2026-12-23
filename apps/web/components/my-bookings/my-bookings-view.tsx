@@ -15,7 +15,9 @@ import {
   withoutProviderParams,
 } from '@/components/finance/checkout-machine';
 import { formatAmount } from '@/components/finance/money';
+import { sellerLabel } from '@/components/marketplace/listing-rules';
 import { BookingCheckout, CHECKOUT_PARAM } from './booking-checkout';
+import { mayRateSeller, RateSellerDialog } from './rate-seller';
 
 /** The server lets a customer cancel only a pending booking with no payment recorded or in progress. */
 export function customerMayCancel(b: { status?: string; paymentStatus?: string }): boolean {
@@ -61,6 +63,7 @@ export function MyBookingsView() {
   const { data: bookings = [], isLoading, error, refetch } = useMyMarketplaceBookings();
   const [checkout, setCheckout] = useState<CheckoutTarget | null>(null);
   const [cancelling, setCancelling] = useState<any>(null);
+  const [rating, setRating] = useState<any>(null);
   const cancel = useCancelMarketplaceBooking();
 
   // A reload or a return from a bank page carries the attempt id: reopen it from the server.
@@ -109,6 +112,8 @@ export function MyBookingsView() {
           />
         )}
       </Dialog>
+
+      {rating && <RateSellerDialog booking={rating} onClose={() => setRating(null)} />}
 
       <Dialog
         open={!!cancelling}
@@ -177,6 +182,7 @@ export function MyBookingsView() {
                 })
               }
               onCancel={() => setCancelling(b)}
+              onRate={() => setRating(b)}
             />
           ))}
         </ul>
@@ -185,7 +191,7 @@ export function MyBookingsView() {
   );
 }
 
-function BookingCard({ booking: b, onPay, onCancel }: { booking: any; onPay: () => void; onCancel: () => void }) {
+function BookingCard({ booking: b, onPay, onCancel, onRate }: { booking: any; onPay: () => void; onCancel: () => void; onRate: () => void }) {
   const [open, setOpen] = useState(false);
   const type = b.listing?.type ?? 'other';
   const Icon = type === 'transport_service' ? Bus : type === 'hotel_room' ? Hotel : ListChecks;
@@ -202,6 +208,9 @@ function BookingCard({ booking: b, onPay, onCancel }: { booking: any; onPay: () 
             <p className="truncate text-sm font-semibold text-gray-900">
               {b.listing?.name ?? 'Listing'}
             </p>
+            {b.listing?.vendor?.name && (
+              <p className="text-xs text-gray-700">Seller: {sellerLabel(b.listing.vendor)}</p>
+            )}
             <p className="text-xs text-gray-600">
               {b.partySize} {b.partySize === 1 ? 'person' : 'people'}
               {b.startDate && ` · ${new Date(b.startDate).toLocaleDateString()}`}
@@ -240,6 +249,11 @@ function BookingCard({ booking: b, onPay, onCancel }: { booking: any; onPay: () 
         {payable && (
           <Button variant="secondary" onClick={onPay}>
             {b.paymentStatus === 'PARTIAL' ? 'Pay the balance' : 'Pay booking'}
+          </Button>
+        )}
+        {mayRateSeller(b) && (
+          <Button variant="secondary" onClick={onRate}>
+            {b.rating ? `Your rating: ${b.rating.score} of 5. Change` : 'Rate the seller'}
           </Button>
         )}
         {customerMayCancel(b) && (

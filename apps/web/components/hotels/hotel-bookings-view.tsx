@@ -1,16 +1,16 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Plus, RefreshCw, CalendarCheck2, Download, Search, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Alert, Button, Input, LoadingState, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
+import { Alert, Button, Input, LoadingState, ModalSurface, Pagination, QueryFailure, Select, Textarea } from '@/components/ui/system';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import {
   BOOKING_ACTION_LABEL, HOTEL_BOOKING_INITIAL_STATUSES, HOTEL_BOOKING_SOURCES, HOTEL_BOOKING_STATUSES,
-  useCreateHotelBooking, useHotelBookings, useHotelList, useHotelRoomTypes, useRoomAvailability, useUpdateHotelBooking,
+  fetchAllHotelBookings, useCreateHotelBooking, useHotelBookings, useHotelList, useHotelRoomTypes, useRoomAvailability, useUpdateHotelBooking,
 } from '@/hooks/use-hotels';
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { downloadCsv } from '@/components/dashboard/csv';
@@ -32,15 +32,23 @@ export function HotelBookingsView() {
   const [editing, setEditing] = useState<any | null>(null);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
-  const { data: bookings = [], isLoading, error, refetch } = useHotelBookings({
-    hotelId: hotelFilter,
-    status: statusFilter !== 'ALL' ? statusFilter : undefined,
-  });
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [exporting, setExporting] = useState(false);
+  // Search runs on the server, a moment after the last key press.
+  useEffect(() => {
+    if (search.trim() === q) return;
+    const timer = setTimeout(() => { setQ(search.trim()); setPage(1); }, 350);
+    return () => clearTimeout(timer);
+  }, [search, q]);
+  const filter = { hotelId: hotelFilter, status: statusFilter !== 'ALL' ? statusFilter : undefined, search: q || undefined };
+  const { data, isLoading, isFetching, error, refetch } = useHotelBookings({ ...filter, page, limit: 50 });
+  const bookings = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const pages = data?.totalPages ?? 1;
+  // Moving bookings out of a filtered view can empty its last page.
+  useEffect(() => { if (data && page > Math.max(1, pages)) setPage(Math.max(1, pages)); }, [data, page, pages]);
   const update = useUpdateHotelBooking();
-
-  const q = search.trim().toLowerCase();
-  const filtered = bookings.filter((b: any) =>
-    !q || [b.guestName, b.guestPhone, b.guestEmail, b.hotel?.name].some((v) => (v ?? '').toLowerCase().includes(q)));
 
   const move = async (b: any, to: string) => {
     setMovingId(b.id);
@@ -67,14 +75,24 @@ export function HotelBookingsView() {
     move(b, to);
   };
 
-  const exportCsv = () => downloadCsv(`hotel-bookings-${today()}.csv`, [
-    ['Guest', 'Email', 'Phone', 'Hotel', 'Room', 'Check-in', 'Check-out', 'Guests', 'Source', 'Status', 'Amount'],
-    ...filtered.map((b: any) => [
-      b.guestName, b.guestEmail ?? '', b.guestPhone ?? '', b.hotel?.name ?? '', b.room?.roomNumber ?? '',
-      b.checkIn?.slice(0, 10) ?? '', b.checkOut?.slice(0, 10) ?? '', b.guests, b.source, b.status,
-      (b.totalAmountCents / 100).toFixed(2),
-    ]),
-  ]);
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const all = await fetchAllHotelBookings(filter);
+      downloadCsv(`hotel-bookings-${today()}.csv`, [
+        ['Guest', 'Email', 'Phone', 'Hotel', 'Room', 'Check-in', 'Check-out', 'Guests', 'Source', 'Status', 'Amount'],
+        ...all.map((b: any) => [
+          b.guestName, b.guestEmail ?? '', b.guestPhone ?? '', b.hotel?.name ?? '', b.room?.roomNumber ?? '',
+          b.checkIn?.slice(0, 10) ?? '', b.checkOut?.slice(0, 10) ?? '', b.guests, b.source, b.status,
+          (b.totalAmountCents / 100).toFixed(2),
+        ]),
+      ]);
+    } catch (e) {
+      toast.error(apiErrorMessage(e, 'The bookings could not be exported.'));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
   return (
@@ -82,13 +100,13 @@ export function HotelBookingsView() {
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Hotel bookings</h1>
-          <p className="text-sm text-gray-600 mt-0.5">{bookings.length} booking{bookings.length === 1 ? '' : 's'}{hotelFilter ? ' at this hotel' : ''} — reservations move from request to check-out here</p>
+          <p className="text-sm text-gray-600 mt-0.5">{total} {q || statusFilter !== 'ALL' ? 'matching ' : ''}booking{total === 1 ? '' : 's'}{hotelFilter ? ' at this hotel' : ''} — reservations move from request to check-out here</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="quiet" type="button" aria-label="Refresh bookings" onClick={() => refetch()} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600">
-            <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
+            <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} />
           </Button>
-          <Button variant="secondary" type="button" onClick={exportCsv} disabled={filtered.length === 0}><Download className="h-4 w-4" /> Export</Button>
+          <Button variant="secondary" type="button" onClick={exportCsv} busy={exporting} disabled={total === 0 || exporting}><Download className="h-4 w-4" /> Export</Button>
           {canManage && <Button type="button" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New booking</Button>}
         </div>
       </div>
@@ -103,7 +121,7 @@ export function HotelBookingsView() {
         </div>
         <div className="flex gap-1.5 flex-wrap">
           {['ALL', ...HOTEL_BOOKING_STATUSES].map((s) => (
-            <Button variant="quiet" type="button" key={s} aria-pressed={statusFilter === s} onClick={() => setStatusFilter(s)}
+            <Button variant="quiet" type="button" key={s} aria-pressed={statusFilter === s} onClick={() => { setStatusFilter(s); setPage(1); }}
               className={cn('text-xs px-3 py-1.5 rounded-full border font-medium', statusFilter === s ? 'bg-brand-500 text-white border-brand-500' : 'border-gray-200 text-gray-600 hover:border-gray-300')}>
               {s === 'ALL' ? 'All' : humanize(s)}
             </Button>
@@ -111,7 +129,7 @@ export function HotelBookingsView() {
         </div>
       </div>
 
-      {isLoading ? <LoadingState label="Loading bookings…" /> : filtered.length === 0 ? (
+      {isLoading ? <LoadingState label="Loading bookings…" /> : bookings.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 py-16 text-center">
           <CalendarCheck2 className="h-12 w-12 mx-auto mb-3 text-gray-300" />
           <p className="text-sm font-semibold text-gray-700">No bookings match this view</p>
@@ -129,7 +147,7 @@ export function HotelBookingsView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {filtered.map((b: any) => (
+                {bookings.map((b: any) => (
                   <tr key={b.id} className="align-top">
                     <td className="p-3">
                       <p className="font-medium text-gray-900">{b.guestName}</p>
@@ -166,6 +184,7 @@ export function HotelBookingsView() {
           </div>
         </div>
       )}
+      {pages > 1 && <Pagination page={page} pages={pages} onChange={setPage} />}
 
       {creating && <BookingModal onClose={() => setCreating(false)} defaultHotelId={hotelFilter} />}
       {editing && <BookingModal booking={editing} onClose={() => setEditing(null)} />}

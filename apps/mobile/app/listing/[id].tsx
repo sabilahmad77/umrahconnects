@@ -13,6 +13,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
 import { countLabel } from '@/lib/pure/lists';
 import { isBookable, LISTING_CATEGORIES, listingFacts, listingPrice } from '@/lib/pure/listings';
+import { sellerLabel, sellerScore } from '@/lib/pure/payments';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 
 export default function ListingRoute() {
@@ -49,7 +50,7 @@ function ListingDetail() {
           <Photos listing={l} />
           <Card>
             <Text style={s.title}>{l.name}</Text>
-            {l.vendor?.name ? <Text style={s.vendor}>{l.vendor.name}{l.vendor.verified ? ' · verified' : ''}{Number(l.vendor.ratingCount) > 0 ? ` · rated ${Number(l.vendor.rating).toFixed(1)} (${l.vendor.ratingCount})` : ''}</Text> : null}
+            {l.vendor?.name ? <Text style={s.vendor}>{sellerLabel(l.vendor)}{l.vendor.verified ? ' · verified' : ''}{sellerScore(l.vendor) !== null ? ` · rated ${sellerScore(l.vendor)?.toFixed(1)} out of 5 (${countLabel(l.vendor.ratingCount, 'completed booking')})` : ''}</Text> : null}
             <View style={s.badges}>
               <StatusBadge label={LISTING_CATEGORIES[l.type] ?? 'Package / other'} tone="brand" />
               {l.city ? <StatusBadge label={l.city} tone="gray" /> : null}
