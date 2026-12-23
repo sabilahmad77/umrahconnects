@@ -919,39 +919,17 @@ describe('A12 acceptance probes', () => {
   // 8b. Reference numbers
   // ═════════════════════════════════════════════════════════════════════════
   describe('reference numbers', () => {
-    /**
-     * DEFECT A12-3 (open). Booking, invoice, budget-plan and visa reference numbers
-     * are `<PREFIX>-<year>-<5 random digits>` (Math.random), and the unique index is
-     * PLATFORM-WIDE, not per organization. The space is 100 000 values shared by every
-     * organization in a year and there is no collision retry: once a few hundred
-     * records exist, an ordinary create starts failing on the unique constraint.
-     * Implementation: bookings.service.ts:95 / :349, finance.service.ts:221 / :952,
-     * compliance.service.ts:140, marketplace-requests.service.ts:482.
-     */
-    it('DEFECT A12-3: references are 5 random digits in a platform-wide unique space with no retry', async () => {
-      const mine = await ok(w.opA, 'post', '/bookings', { packageId: victim.package.id, pilgrimIds: [victim.pilgrim.id] });
-      const row = await ctx.prisma.booking.findUniqueOrThrow({ where: { id: mine.id } });
-      expect(row.bookingRef, 'reference format').toMatch(/^UC-\d{4}-\d{5}$/);
+    /** A12-3 (fixed): references are counted per organization; reference-numbers.e2e-spec.ts covers the counting. */
+    it('A12-3: a reference is unique within its organization, and the caller cannot choose it', async () => {
+      const refOf = async (id: string) => (await ctx.prisma.booking.findUniqueOrThrow({ where: { id } })).bookingRef;
+      const first = await ok(w.opA, 'post', '/bookings', { packageId: victim.package.id, pilgrimIds: [victim.pilgrim.id] });
+      const ref = await refOf(first.id);
+      expect(ref, 'reference format').toMatch(/^UC-\d{4}-\d{5}$/);
 
-      // The index is global: another organization cannot hold the same reference.
-      const pkgB = await ok(w.opB, 'post', '/packages', { name: `A12 ref ${uniq()}`, type: 'UMRAH', priceAdult: 10 });
-      const theirs = await ok(w.opB, 'post', '/bookings', { packageId: pkgB.id });
-      await expect(
-        ctx.prisma.booking.update({ where: { id: theirs.id }, data: { bookingRef: row.bookingRef } }),
-      ).rejects.toThrow();
-
-      // And a collision is not retried — the service surfaces the constraint error.
-      const collide = await ctx.http()
-        .post(api('/bookings'))
-        .set(bearer(w.opA))
-        .send({ packageId: victim.package.id, bookingRef: row.bookingRef });
-      // The reference is server-owned (a client value is ignored), so this succeeds
-      // with a NEW reference — which is correct, and is why the only defence against a
-      // collision is the 100 000-value space itself.
-      if (collide.status < 300) {
-        const made = await ctx.prisma.booking.findUniqueOrThrow({ where: { id: collide.body.data.id } });
-        expect(made.bookingRef).not.toBe(row.bookingRef);
-      }
+      expect((await call(w.opA.token, 'post', '/bookings', { packageId: victim.package.id, bookingRef: ref })).status).toBe(400);
+      const second = await ok(w.opA, 'post', '/bookings', { packageId: victim.package.id });
+      expect(await refOf(second.id)).not.toBe(ref);
+      await expect(ctx.prisma.booking.update({ where: { id: second.id }, data: { bookingRef: ref } })).rejects.toThrow();
     });
   });
 

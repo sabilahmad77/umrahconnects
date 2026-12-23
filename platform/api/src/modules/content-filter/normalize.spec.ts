@@ -39,6 +39,12 @@ describe('content filter matching', () => {
     for (const text of ordinary) expect(hit(text), text).toBeUndefined();
   });
 
+  it('finds a stretched term that is spelled with a double letter', () => {
+    const terms = [{ normalized: 'badd' }, { normalized: 'fool' }, { normalized: 'لله' }];
+    for (const text of ['baddddd', 'BADDD', 'foool', 'foooooool', 'fool', 'للللله']) expect(findBlockedTerm(text, terms), text).toBeTruthy();
+    for (const text of ['bad', 'baad', 'fol', 'foul']) expect(findBlockedTerm(text, terms), text).toBeUndefined();
+  });
+
   it('matches phrases in order and never inside a longer word', () => {
     const terms = [{ normalized: 'bad deal' }, { normalized: 'ass' }];
     expect(findBlockedTerm('A bad, deal', terms)).toBe(terms[0]);

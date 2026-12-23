@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
+import type { PrismaClient } from '@prisma/client';
 
 function envFileValue(key: string): string | undefined {
   const envFile = join(__dirname, '..', '.env');
@@ -58,4 +59,13 @@ export function resolveAppDatabaseUrl(): string {
     }
   }
   return owner.toString();
+}
+
+/** Every table of the test database that holds data (quoted, with its schema), without Prisma's own. */
+export async function dataTables(owner: PrismaClient): Promise<string[]> {
+  const rows = await owner.$queryRaw<{ name: string }[]>`
+    SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables
+    WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND tablename <> '_prisma_migrations'
+    ORDER BY 1`;
+  return rows.map((r) => r.name);
 }
