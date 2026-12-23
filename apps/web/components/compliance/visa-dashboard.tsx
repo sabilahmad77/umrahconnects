@@ -14,6 +14,8 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { GettingStarted } from '@/components/dashboard/getting-started';
 import { withNewForm } from '@/hooks/use-open-from-link';
 import { plural } from '@/components/social/social-utils';
+import { OtherBookedValue } from '@/components/finance/other-currencies';
+import { sar } from '@/components/dashboard/workflow-ui';
 
 export function VisaDashboard() {
   const { data: stats, isLoading, error, refetch } = useVisaDashboardStats();
@@ -85,8 +87,9 @@ export function VisaDashboard() {
                 <Wallet className="h-4 w-4 text-brand-600" /> Service fees booked
               </h3>
               <div>
-                <p className="text-2xl font-bold text-gray-900">{stats.bookedValue.currency} {(stats.bookedValue.amountCents / 100).toLocaleString()}</p>
+                <p className="text-2xl font-bold text-gray-900">{sar(stats.bookedValue.amountCents, stats.bookedValue.currency)}</p>
                 <p className="text-xs text-gray-600 mt-1">{stats.bookedValue.count} application{stats.bookedValue.count === 1 ? '' : 's'} in {stats.bookedValue.currency}, cancelled and rejected ones excluded</p>
+                <OtherBookedValue others={stats.otherBookedValue} />
               </div>
               <p className="text-xs text-gray-600">Applications do not track payments: fees are billed with invoices in Finance, where the money is recorded.</p>
               {canFinance && (

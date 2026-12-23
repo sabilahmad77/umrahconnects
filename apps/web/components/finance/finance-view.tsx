@@ -25,7 +25,9 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { Button, EmptyState, Input, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
 import { formatAmount, parseMajorToCents } from './money';
 import { plural } from '@/components/social/social-utils';
-import { calendarDate, momentDate } from '@/lib/dates';
+import { calendarDate, momentDate, saudiToday } from '@/lib/dates';
+import { OtherCurrencies } from '@/components/finance/other-currencies';
+import { shortDate } from '@/components/dashboard/workflow-ui';
 
 // FIX-04: every backend invoice state is reachable in the filter bar.
 const FILTERS = ['ALL', ...INVOICE_STATUSES];
@@ -123,18 +125,7 @@ export function FinanceView() {
           />
         </div>
       )}
-      {summary?.otherCurrencies?.length > 0 && (
-        <p className="text-xs text-gray-600">
-          Totals above are in {currency}. Other currencies:{' '}
-          {summary.otherCurrencies
-            .map(
-              (c: any) =>
-                `${formatAmount(c.collectedCents, c.currency)} collected, ${formatAmount(c.outstandingCents, c.currency)} outstanding`,
-            )
-            .join('; ')}
-          .
-        </p>
-      )}
+      <OtherCurrencies currency={currency} others={summary?.otherCurrencies} />
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <label className="flex w-full items-center gap-2 rounded-xl border border-gray-500 bg-white px-3 py-2.5 sm:w-72">
@@ -227,7 +218,7 @@ export function FinanceView() {
                         color: 'bg-gray-100 text-gray-600',
                         dot: 'bg-gray-400',
                       };
-                      const overdue = inv.status === 'OVERDUE';
+                      const overdue = inv.isOverdue ?? inv.status === 'OVERDUE';
                       const paid = Number(inv.paidCents ?? 0);
                       return (
                         <tr key={inv.id} className="hover:bg-gray-50/60">
@@ -258,6 +249,8 @@ export function FinanceView() {
                                   {inv.createdAt
                                     ? momentDate(inv.createdAt)
                                     : '—'}
+                                  {inv.type === 'VENDOR' && ' · Supplier invoice'}
+                                  {inv.type === 'CREDIT_NOTE' && ' · Credit note'}
                                 </p>
                               </div>
                             </Link>
@@ -300,7 +293,8 @@ export function FinanceView() {
                               overdue ? 'font-medium text-red-700' : 'text-gray-600',
                             )}
                           >
-                            {inv.dueAt ? calendarDate(inv.dueAt) : '—'}
+                            {shortDate(inv.dueAt)}
+                            {overdue && inv.status !== 'OVERDUE' && <span className="block text-xs">Overdue</span>}
                           </td>
                           <td className="px-5 py-3.5 text-right">
                             <Link
@@ -445,7 +439,7 @@ function CreateInvoiceModal({
     if (subtotalCents === null || subtotalCents <= 0)
       return setError('Enter a subtotal greater than zero, such as 1500 or 1500.50.');
     if (taxCents === null) return setError('Enter the tax as an amount such as 225 or 225.75.');
-    if (form.dueDate && form.dueDate < new Date().toISOString().slice(0, 10))
+    if (form.dueDate && form.dueDate < saudiToday())
       return setError('The due date cannot be in the past.');
     setError(null);
     inFlight.current = true;
@@ -543,7 +537,7 @@ function CreateInvoiceModal({
           <Input
             type="date"
             value={form.dueDate}
-            min={new Date().toISOString().slice(0, 10)}
+            min={saudiToday()}
             onChange={set('dueDate')}
           />
         </label>

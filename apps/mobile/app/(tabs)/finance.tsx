@@ -12,9 +12,10 @@ import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
 import { isIsoDate } from '@/lib/pure/documents';
 import { countLabel } from '@/lib/pure/lists';
-import { draftInvoiceBody, formatMoney, toCents } from '@/lib/pure/payments';
+import { showDay } from '@/lib/pure/dates';
+import { draftInvoiceBody, formatMoney, invoiceStatus, otherCurrencyLines, toCents } from '@/lib/pure/payments';
 import { testId } from '@/lib/pure/test-id';
-import { colors, fmtSAR, fontSize, page, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { FormScroll, SheetBody } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
@@ -69,10 +70,10 @@ function FinanceScreen() {
                   <View style={s.heroCard}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                       <CheckCircle2 color={colors.white} size={18} />
-                      <Text style={s.heroLabel}>Collected ({stats.data?.currency ?? 'SAR'})</Text>
+                      <Text style={s.heroLabel}>Collected</Text>
                     </View>
-                    <Text style={s.heroValue}>{stats.isLoading ? '…' : fmtSAR(stats.data?.paid?.amountCents)}</Text>
-                    <Text style={s.heroSub}>{countLabel(stats.data?.paid?.count, 'invoice')} paid</Text>
+                    <Text style={s.heroValue}>{stats.isLoading ? '…' : formatMoney(stats.data?.paid?.amountCents, stats.data?.currency)}</Text>
+                    <Text style={s.heroSub}>{countLabel(stats.data?.paid?.count, 'invoice')} paid in full</Text>
                   </View>
                   <View style={{ flexDirection: 'row', gap: spacing.md }}>
                     <Card style={{ flex: 1 }}>
@@ -80,7 +81,7 @@ function FinanceScreen() {
                         <Clock color={colors.yellow600} size={16} />
                         <Text style={s.statLabel}>Outstanding</Text>
                       </View>
-                      <Text style={s.statValue}>{fmtSAR(stats.data?.outstanding?.amountCents)}</Text>
+                      <Text style={s.statValue}>{formatMoney(stats.data?.outstanding?.amountCents, stats.data?.currency)}</Text>
                       <Text style={s.statSub}>{countLabel(stats.data?.outstanding?.count, 'invoice')}</Text>
                     </Card>
                     <Card style={{ flex: 1 }}>
@@ -88,10 +89,11 @@ function FinanceScreen() {
                         <FileText color={colors.gray500} size={16} />
                         <Text style={s.statLabel}>Draft</Text>
                       </View>
-                      <Text style={s.statValue}>{fmtSAR(stats.data?.draft?.amountCents)}</Text>
+                      <Text style={s.statValue}>{formatMoney(stats.data?.draft?.amountCents, stats.data?.currency)}</Text>
                       <Text style={s.statSub}>{countLabel(stats.data?.draft?.count, 'draft')}</Text>
                     </Card>
                   </View>
+                  {otherCurrencyLines(stats.data?.otherCurrencies).map((line) => <Text key={line} style={s.statSub}>Also {line}</Text>)}
                 </>
               )
             ) : null}
@@ -138,7 +140,8 @@ function FinanceScreen() {
 
 function InvoiceRow({ item }: { item: any }) {
   const router = useRouter();
-  const isOverdue = item.status === 'OVERDUE';
+  const status = invoiceStatus(item);
+  const isOverdue = status === 'OVERDUE';
   return (
     <Pressable onPress={() => router.push({ pathname: '/invoice/[id]', params: { id: item.id } } as any)} accessibilityRole="button">
     <Card>
@@ -148,16 +151,16 @@ function InvoiceRow({ item }: { item: any }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.invRef}>{item.invoiceRef ?? item.id?.slice(0, 8)}</Text>
-          <Text style={s.invMeta} numberOfLines={1}>{item.issuedToName ?? '—'}</Text>
+          <Text style={s.invMeta} numberOfLines={1}>{item.type === 'VENDOR' ? 'Supplier invoice · ' : item.type === 'CREDIT_NOTE' ? 'Credit note · ' : ''}{item.issuedToName ?? '—'}</Text>
         </View>
-        <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={INVOICE_STATUS_TONE[item.status] ?? 'gray'} />
+        <StatusBadge label={status.replace(/_/g, ' ') || '—'} tone={INVOICE_STATUS_TONE[status] ?? 'gray'} />
       </View>
       <View style={s.invFoot}>
         <View>
           <Text style={[s.invAmount, isOverdue && { color: colors.red600 }]}>{formatMoney(item.totalCents, item.currency)}</Text>
           <Text style={s.invDate}>Paid {formatMoney(item.paidCents, item.currency)}</Text>
         </View>
-        <Text style={s.invDate}>Due {item.dueAt ? new Date(item.dueAt).toLocaleDateString() : '—'}</Text>
+        <Text style={s.invDate}>Due {showDay(item.dueAt) ?? '—'}</Text>
       </View>
     </Card>
     </Pressable>

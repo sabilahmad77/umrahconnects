@@ -15,6 +15,8 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { momentDate } from '@/lib/dates';
 import { GettingStarted } from '@/components/dashboard/getting-started';
 import { withNewForm } from '@/hooks/use-open-from-link';
+import { OtherBookedValue } from '@/components/finance/other-currencies';
+import { sar } from '@/components/dashboard/workflow-ui';
 
 export function TransportDashboard() {
   const { data: stats, isLoading, error, refetch } = useTransportStatsFull();
@@ -88,11 +90,12 @@ export function TransportDashboard() {
               </h3>
               <div>
                 <p className="text-2xl font-bold text-gray-900">
-                  {stats.bookedValue.currency} {(stats.bookedValue.amountCents / 100).toLocaleString()}
+                  {sar(stats.bookedValue.amountCents, stats.bookedValue.currency)}
                 </p>
                 <p className="text-xs text-gray-600 mt-1">
                   {stats.bookedValue.count} trip{stats.bookedValue.count === 1 ? '' : 's'} in {stats.bookedValue.currency}, cancelled ones excluded
                 </p>
+                <OtherBookedValue others={stats.otherBookedValue} />
               </div>
               <p className="text-xs text-gray-600">Trips do not track payments: customers are billed with invoices in Finance, where the money is recorded.</p>
               {canFinance && (

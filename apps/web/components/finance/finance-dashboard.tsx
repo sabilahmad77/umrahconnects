@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { useFinanceDashboardStats } from '@/hooks/use-finance';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { formatAmount } from './money';
+import { OtherCurrencies } from '@/components/finance/other-currencies';
 
 const fmt = (cents: number, cur = 'SAR') => formatAmount(cents, cur);
 
@@ -49,23 +50,18 @@ export function FinanceDashboard() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <KPI label="Collected on invoices" value={fmt(stats.paid.amountCents, stats.currency)} sub={`${stats.paid.count} paid in full · net of refunds`} icon={Wallet} color="bg-green-50 text-green-700" href="/finance" />
             <KPI label="Outstanding" value={fmt(stats.outstanding.amountCents, stats.currency)} sub={`${stats.outstanding.count} unpaid`} icon={PauseCircle} color="bg-orange-50 text-orange-700" href="/finance" />
-            <KPI label="Commission earned" value={fmt(stats.commissionEarnedCents, stats.currency)} sub={`${stats.budgetPlans.active} active plans`} icon={Percent} color="bg-purple-50 text-purple-700" href="/budget-plans" />
+            <KPI label="Commission agreed" value={fmt(stats.commissionEarnedCents, stats.currency)} sub="accepted and completed plans" icon={Percent} color="bg-purple-50 text-purple-700" href="/budget-plans" />
             <KPI label="Marketplace card payments" value={fmt(stats.marketplace?.amountCents ?? 0, stats.currency)} sub={`${stats.marketplace?.count ?? 0} traveler checkouts · ${stats.financedBookings} invoiced bookings`} icon={BookOpen} color="bg-blue-50 text-blue-700" href="/finance-payments" />
           </div>
-          {stats.otherCurrencies?.length > 0 && (
-            <p className="text-xs text-gray-600">
-              Figures are in {stats.currency}. Other currencies:{' '}
-              {stats.otherCurrencies.map((c: any) => `${fmt(c.collectedCents, c.currency)} collected, ${fmt(c.outstandingCents, c.currency)} outstanding`).join('; ')}.
-            </p>
-          )}
+          <OtherCurrencies currency={stats.currency} others={stats.otherCurrencies} />
 
           {/* Invoice status tiles */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
-            <Tile label="Draft" value={stats.draft.count} dot="bg-gray-400" />
-            <Tile label="Sent / issued" value={stats.sentCount} dot="bg-blue-500" />
-            <Tile label="Partial" value={stats.partialCount} dot="bg-yellow-500" />
-            <Tile label="Paid" value={stats.paid.count} dot="bg-green-500" />
-            <Tile label="Overdue" value={stats.overdueCount} dot="bg-red-500" />
+            <Tile label="Draft" value={stats.invoiceCounts.draft} dot="bg-gray-400" />
+            <Tile label="Sent / issued" value={stats.invoiceCounts.sent} dot="bg-blue-500" />
+            <Tile label="Partial" value={stats.invoiceCounts.partial} dot="bg-yellow-500" />
+            <Tile label="Paid" value={stats.invoiceCounts.paid} dot="bg-green-500" />
+            <Tile label="Overdue" value={stats.invoiceCounts.overdue} dot="bg-red-500" />
             <Tile label="Budget plans" value={stats.budgetPlans.total} dot="bg-purple-500" />
           </div>
 

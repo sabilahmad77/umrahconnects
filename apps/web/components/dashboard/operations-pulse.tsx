@@ -15,6 +15,7 @@ import { ReadOnlyNotice } from './read-only-notice';
 import { plural } from '@/components/social/social-utils';
 import { GettingStarted } from './getting-started';
 import { withNewForm } from '@/hooks/use-open-from-link';
+import { OtherCurrencies } from '@/components/finance/other-currencies';
 
 /*
  * The operator home. Every widget reads one API area, so each is shown only
@@ -144,16 +145,17 @@ function OverviewKpis() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="bg-gradient-to-br from-brand-500 to-brand-600 rounded-xl p-5 text-white">
             <p className="text-sm font-medium opacity-80 inline-flex items-center gap-2"><Wallet className="h-5 w-5" /> Collected on invoices</p>
-            <p className="text-3xl font-bold mt-3">{sar(o.revenuePaidCents)}</p>
+            <p className="text-3xl font-bold mt-3">{sar(o.revenuePaidCents, o.currency)}</p>
             {collection && <p className="text-xs opacity-80 mt-1">{collection}</p>}
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-5">
             <p className="text-sm font-medium text-gray-600 inline-flex items-center gap-2"><AlertCircle className="h-5 w-5 text-orange-800" /> Still owed</p>
-            <p className="text-3xl font-bold text-gray-900 mt-3">{sar(o.revenueOutstandingCents)}</p>
+            <p className="text-3xl font-bold text-gray-900 mt-3">{sar(o.revenueOutstandingCents, o.currency)}</p>
             <Link href="/finance" className="flex items-center gap-1 mt-3 text-xs text-brand-700 font-medium">View invoices <ArrowUpRight className="h-3 w-3" /></Link>
           </div>
         </div>
       )}
+      {o.financeIncluded && <OtherCurrencies currency={o.currency} others={o.otherCurrencies} />}
     </div>
   );
 }

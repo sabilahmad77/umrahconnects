@@ -9,10 +9,13 @@ import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useFinancePayments, useUpdatePayment } from '@/hooks/use-finance';
 import { Button, LoadingState, QueryFailure, Select } from '@/components/ui/system';
-import { RefundDialog, isGatewayPayment, isHeldForRefund, PaymentDifferences, refundableCents } from './refund-dialog';
+import { RefundDialog, isGatewayPayment, isHeldForRefund, keptCents, PaymentDifferences, refundableCents } from './refund-dialog';
 import { formatAmount } from './money';
 import { downloadCsv } from '@/components/dashboard/csv';
-import { momentDate } from '@/lib/dates';
+import { momentDate, saudiToday } from '@/lib/dates';
+import { fetchAll } from '@/lib/fetch-all';
+import { paymentRows } from '@/lib/export-rows';
+import { plural } from '@/components/social/social-utils';
 
 /**
  * Manual bookkeeping moves only. REFUNDED is reached by refunding and
@@ -29,58 +32,38 @@ export function FinancePaymentsView() {
   const { data, isLoading, error, refetch } = useFinancePayments({ page, limit: PAGE_SIZE });
   const update = useUpdatePayment();
   const [search, setSearch] = useState('');
+  const [exporting, setExporting] = useState(false);
   const [refunding, setRefunding] = useState<any | null>(null);
 
   const needle = search.trim().toLowerCase();
-  const items = (data?.items ?? []).filter(
-    (p: any) =>
-      !needle ||
-      [p.invoice?.invoiceRef, p.invoice?.issuedToName, p.gatewayRef, p.gateway].some((v) =>
-        String(v ?? '')
-          .toLowerCase()
-          .includes(needle),
-      ),
-  );
+  const matches = (p: any) =>
+    !needle ||
+    [p.invoice?.invoiceRef, p.invoice?.issuedToName, p.gatewayRef, p.gateway].some((v) =>
+      String(v ?? '')
+        .toLowerCase()
+        .includes(needle),
+    );
+  const items = (data?.items ?? []).filter(matches);
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
   // Net money actually kept, per currency, for the rows on this page.
   const collected = items.reduce<Record<string, number>>((acc, p: any) => {
-    if (['COMPLETED', 'PARTIALLY_REFUNDED'].includes(p.status)) {
-      acc[p.currency ?? 'SAR'] =
-        (acc[p.currency ?? 'SAR'] ?? 0) + Number(p.amountCents) - Number(p.refundedCents ?? 0) - Number(p.chargebackCents ?? 0);
-    }
+    const kept = keptCents(p);
+    const currency = String(p.currency ?? 'SAR').toUpperCase();
+    if (kept) acc[currency] = (acc[currency] ?? 0) + kept;
     return acc;
   }, {});
 
-  const exportCsv = () => {
-    const rows = [
-      [
-        'Reference',
-        'Invoice',
-        'Counterparty',
-        'Method',
-        'Currency',
-        'Amount',
-        'Refunded',
-        'Lost in dispute',
-        'Captured',
-        'Status',
-        'Paid at',
-      ],
-      ...items.map((p: any) => [
-        p.gatewayRef ?? '',
-        p.invoice?.invoiceRef ?? '',
-        counterparty(p),
-        p.gateway ?? '',
-        p.currency ?? '',
-        (Number(p.amountCents) / 100).toFixed(2),
-        (Number(p.refundedCents ?? 0) / 100).toFixed(2),
-        (Number(p.chargebackCents ?? 0) / 100).toFixed(2),
-        p.capturedCents == null ? '' : (Number(p.capturedCents) / 100).toFixed(2),
-        p.status,
-        p.paidAt ? new Date(p.paidAt).toISOString() : '',
-      ]),
-    ];
-    downloadCsv(`payments-page-${page}.csv`, rows);
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const all = (await fetchAll('/finance/payments')).filter(matches);
+      downloadCsv(`payments-${saudiToday()}.csv`, paymentRows(all, counterparty));
+      toast.success(`Exported ${plural(all.length, 'payment')}`);
+    } catch (e) {
+      toast.error(apiErrorMessage(e, 'The payments could not be exported.'));
+    } finally {
+      setExporting(false);
+    }
   };
 
   const changeStatus = async (p: any, status: string) => {
@@ -104,7 +87,7 @@ export function FinancePaymentsView() {
             {Object.keys(collected).length
               ? Object.entries(collected)
                   .map(([cur, cents]) => formatAmount(cents, cur))
-                  .join(' + ')
+                  .join(' · ')
               : formatAmount(0)}{' '}
             kept on this page, net of refunds
           </p>
@@ -113,8 +96,8 @@ export function FinancePaymentsView() {
           <Button variant="quiet" aria-label="Refresh information" onClick={() => void refetch()}>
             <RefreshCw aria-hidden="true" className={cn('h-4 w-4', isLoading && 'animate-spin')} />
           </Button>
-          <Button variant="secondary" onClick={exportCsv} disabled={!items.length}>
-            <Download aria-hidden="true" className="h-4 w-4" /> Export page
+          <Button variant="secondary" onClick={() => void exportCsv()} busy={exporting} disabled={!data?.total}>
+            <Download aria-hidden="true" className="h-4 w-4" /> Export all
           </Button>
         </div>
       </div>

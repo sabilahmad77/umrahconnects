@@ -10,9 +10,9 @@ import { calendarDate, momentDateTime } from '@/lib/dates';
  * dialogs use, so every form closes, cancels and submits the same way.
  */
 
-/** Money from integer cents. */
+/** Money from integer cents: "SAR 1,350", "SAR 1,350.50". */
 export const sar = (cents?: number | null, currency = 'SAR') =>
-  cents == null ? '—' : `${currency} ${(Number(cents) / 100).toLocaleString('en', { maximumFractionDigits: 2 })}`;
+  cents == null ? '—' : `${currency} ${(Number(cents) / 100).toLocaleString('en', { minimumFractionDigits: Number(cents) % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** Calendar days (stored at UTC midnight) are shown in UTC so they never shift by a day. */
 export const shortDate = (iso?: string | null) =>

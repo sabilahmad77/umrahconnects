@@ -12,6 +12,11 @@ export function typedDay(text: string | null | undefined): string | undefined | 
   return isIsoDate(t) ? t : null;
 }
 
+/** Today in Saudi Arabia (UTC+3 all year), whatever the phone's time zone. */
+export function saudiToday(now: Date = new Date()): string {
+  return new Date(now.getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 /** The day part of an API date, for a form field. */
 export function dayField(iso?: string | null): string {
   return typeof iso === 'string' ? iso.slice(0, 10) : '';

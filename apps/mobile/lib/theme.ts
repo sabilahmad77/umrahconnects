@@ -154,8 +154,3 @@ export const shadow = {
     elevation: 6,
   },
 };
-
-export const fmtSAR = (cents?: number | null) =>
-  cents != null
-    ? `SAR ${(Number(cents) / 100).toLocaleString('en-SA', { maximumFractionDigits: 0 })}`
-    : '—';

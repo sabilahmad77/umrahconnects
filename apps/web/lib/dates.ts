@@ -23,3 +23,10 @@ export function momentDate(at: string | number | Date): string {
 export function momentDateTime(at: string | number | Date): string {
   return new Date(at).toLocaleString('en-GB', { ...DAY, hour: '2-digit', minute: '2-digit' });
 }
+
+/** A moment for a spreadsheet, `2027-01-01 01:30` in Saudi time; blank when there is none. */
+export function saudiDateTime(value?: string | null): string {
+  const moment = new Date(value ?? '');
+  if (Number.isNaN(moment.getTime())) return '';
+  return new Date(moment.getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+}

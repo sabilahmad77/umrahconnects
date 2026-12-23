@@ -7,7 +7,7 @@ import { FileBarChart, RefreshCw, Loader2, AlertCircle, Search, Download } from 
 import { cn } from '@/lib/utils';
 import { useAdminAuditLogs } from '@/hooks/use-admin';
 import { downloadCsv } from '@/components/dashboard/csv';
-import { momentDateTime } from '@/lib/dates';
+import { momentDateTime, saudiToday } from '@/lib/dates';
 
 const PAGE_SIZE = 50;
 
@@ -34,7 +34,7 @@ export function AdminLogsView() {
         l.resourceId ?? '', l.actorEmail ?? '', l.ipAddress ?? '', l.tenantId ?? '',
       ]),
     ];
-    downloadCsv(`audit-log-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+    downloadCsv(`audit-log-${saudiToday()}.csv`, rows);
   };
 
   if (error) return <QueryFailure error={error} onRetry={() => { refetch(); }} />;
