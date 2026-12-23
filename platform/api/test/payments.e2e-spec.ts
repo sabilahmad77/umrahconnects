@@ -156,8 +156,7 @@ describe('red team: payments', () => {
 
       it('a valid capture settles once; replays are acknowledged without double counting', async () => {
         const eventId = `evt_${uniq()}`;
-        // data.amountCents is not trusted: the sandbox verifier ignores it, the server amount is used.
-        const raw = JSON.stringify({ id: eventId, type: 'payment.captured', data: { providerRef: ref, amountCents: 1 } });
+        const raw = JSON.stringify({ id: eventId, type: 'payment.captured', data: { providerRef: ref, amountCents: 20_000 } });
         const first = await webhook('sandbox', raw, sign(raw));
         expect(first.status).toBe(200);
         expect(first.body.data).toMatchObject({ received: true, duplicate: false, result: 'captured' });
@@ -179,6 +178,17 @@ describe('red team: payments', () => {
         expect((await ctx.prisma.payment.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('COMPLETED');
         expect(await ctx.prisma.paymentTransaction.count({ where: { paymentId: p.id, type: 'CAPTURED' } })).toBe(1);
         expect(await ctx.prisma.paymentWebhookEvent.count({ where: { provider: 'sandbox', eventId } })).toBe(1);
+      });
+
+      it('a signed capture of another amount is held, and the invoice does not count it', async () => {
+        const other = await ok(w.opA, 'post', '/payments/intents', { invoiceId: inv.id, amount: 50 });
+        const { gatewayRef } = await ctx.prisma.payment.findUniqueOrThrow({ where: { id: other.id } });
+        const before = Number((await invoiceRow(inv.id)).paidCents);
+        const raw = JSON.stringify({ id: `evt_${uniq()}`, type: 'payment.captured', data: { providerRef: gatewayRef, amountCents: 1 } });
+        expect((await webhook('sandbox', raw, sign(raw))).body.data.result).toBe('held: amount mismatch');
+        const held = await ctx.prisma.payment.findUniqueOrThrow({ where: { id: other.id } });
+        expect([held.status, held.gatewayStatus]).toEqual(['DISPUTED', 'AMOUNT_MISMATCH']);
+        expect(Number((await invoiceRow(inv.id)).paidCents)).toBe(before);
       });
 
       it('an event for an unknown payment is recorded but changes nothing', async () => {

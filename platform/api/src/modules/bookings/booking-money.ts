@@ -58,6 +58,18 @@ export function derivedBookingStatus(
   return current;
 }
 
+/** The columns `netCents` needs, for a `select` or a `_sum`. */
+export const NET_SUM = { amountCents: true, refundedCents: true, chargebackCents: true } as const;
+
+/** Money a payment (or a sum of payments) still holds: what was captured, less refunds and lost disputes. */
+export function netCents(p: {
+  amountCents?: bigint | null;
+  refundedCents?: bigint | null;
+  chargebackCents?: bigint | null;
+}): bigint {
+  return BigInt(p.amountCents ?? 0) - BigInt(p.refundedCents ?? 0) - BigInt(p.chargebackCents ?? 0);
+}
+
 /** Captured money that has not been fully returned. */
 const SETTLED_STATUSES = ['COMPLETED', 'PARTIALLY_REFUNDED'];
 /** Invoice states that take no more money; a booking's customer invoice in one of them is replaced. */
@@ -178,7 +190,7 @@ export async function moveBookingMoneyOntoInvoice(
   const replaced = { status: { in: CLOSED_INVOICE_STATUSES as any }, type: 'CUSTOMER', currency };
   const moving = await tx.payment.findMany({
     where: { tenantId, bookingId, currency, status: settled, OR: [{ invoiceId: null }, { invoice: replaced }] },
-    select: { id: true, invoiceId: true, gateway: true, amountCents: true, refundedCents: true },
+    select: { id: true, invoiceId: true, gateway: true, ...NET_SUM },
     orderBy: { createdAt: 'asc' },
   });
   // Same order as refunds and manual bookkeeping: the invoice row, then its payments.
@@ -194,7 +206,7 @@ export async function moveBookingMoneyOntoInvoice(
         paymentId: p.id,
         provider: p.gateway,
         type: 'MOVED_TO_INVOICE',
-        amountCents: BigInt(p.amountCents) - BigInt(p.refundedCents),
+        amountCents: netCents(p),
         currency,
         status: 'MOVED',
         message: p.invoiceId
@@ -208,19 +220,19 @@ export async function moveBookingMoneyOntoInvoice(
   for (const id of left) {
     const rest = await tx.payment.aggregate({
       where: { invoiceId: id, status: settled },
-      _sum: { amountCents: true, refundedCents: true },
+      _sum: NET_SUM,
     });
     await tx.invoice.update({
       where: { id },
-      data: { paidCents: BigInt(rest._sum.amountCents ?? 0) - BigInt(rest._sum.refundedCents ?? 0) },
+      data: { paidCents: netCents(rest._sum) },
     });
   }
   const backed = await tx.payment.aggregate({
     where: { tenantId, bookingId, currency, status: settled },
-    _sum: { amountCents: true, refundedCents: true },
+    _sum: NET_SUM,
   });
   const carried =
-    args.paidAmountCents - (BigInt(backed._sum.amountCents ?? 0) - BigInt(backed._sum.refundedCents ?? 0));
+    args.paidAmountCents - netCents(backed._sum);
   if (carried > BigInt(0)) {
     const deposit = await tx.payment.create({
       data: {
@@ -253,9 +265,9 @@ export async function moveBookingMoneyOntoInvoice(
   }
   const onInvoice = await tx.payment.aggregate({
     where: { invoiceId, status: settled },
-    _sum: { amountCents: true, refundedCents: true },
+    _sum: NET_SUM,
   });
-  const paid = BigInt(onInvoice._sum.amountCents ?? 0) - BigInt(onInvoice._sum.refundedCents ?? 0);
+  const paid = netCents(onInvoice._sum);
   return paid < BigInt(0) ? BigInt(0) : paid;
 }
 
