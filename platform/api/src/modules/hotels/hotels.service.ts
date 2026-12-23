@@ -751,7 +751,10 @@ export class HotelsService {
 
     const holdsRoom = ROOM_HOLDING_STATUSES.includes(nextStatus);
     const roomChanged = roomId !== previousRoomId;
-    const stayChanged = !!(data.checkIn || data.checkOut) || data.guests !== undefined;
+    // The edit form sends every field, so compare: a new note must not depend on whether the room still fits.
+    const stayChanged = checkIn.getTime() !== new Date(existing.checkIn).getTime()
+      || checkOut.getTime() !== new Date(existing.checkOut).getTime()
+      || (data.guests ?? existing.guests) !== existing.guests;
     const checkingIn = nextStatus === 'CHECKED_IN' && existing.status !== 'CHECKED_IN';
 
     await this.prisma.$transaction(async (tx) => {

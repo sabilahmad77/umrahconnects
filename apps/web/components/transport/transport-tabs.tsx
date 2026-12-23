@@ -205,7 +205,7 @@ function RoutesSection({ search, onAdd }: { search: string; onAdd?: () => void }
                 <StatusPill status={r.status} tone={ROUTE_TONE} />
               </div>
               <dl className="grid grid-cols-3 gap-2 text-xs text-gray-700 pt-2 border-t border-gray-100">
-                <div><dt className="text-gray-600">Seats sold</dt><dd className="font-semibold">{r.bookedSeats}{r.totalSeats != null ? ` / ${r.totalSeats}` : ''}</dd></div>
+                <div><dt className="text-gray-600">Seats sold</dt><dd className="font-semibold">{r.bookedSeats}{r.totalSeats == null ? '' : r.departureAt ? ` / ${r.totalSeats}` : ` (${r.totalSeats} each departure)`}</dd></div>
                 <div><dt className="text-gray-600">Per seat</dt><dd className="font-semibold">{r.pricePerSeatCents != null ? sar(r.pricePerSeatCents, r.currency) : '—'}</dd></div>
                 <div><dt className="text-gray-600">Departure</dt><dd className="font-semibold">{r.departureAt ? dateTime(r.departureAt) : 'On request'}</dd></div>
               </dl>

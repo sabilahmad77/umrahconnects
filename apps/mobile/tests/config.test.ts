@@ -87,3 +87,19 @@ test('signed links: anything else is refused rather than guessed at', () => {
     assert.equal(resolveServerLink(bad, prod), null, String(bad));
   }
 });
+
+test('every package in the app gets the React that the app declares', async () => {
+  const { createRequire } = await import('node:module');
+  const path = await import('node:path');
+  const require = createRequire(import.meta.url);
+  const root = path.resolve(import.meta.dirname, '..');
+  const { resolver } = require('../metro.config.js');
+  // Stands in for Metro: it finds a module from the file that asks for it.
+  const context = {
+    originModulePath: path.join(root, 'node_modules/@expo-google-fonts/manrope/useFonts.js'),
+    resolveRequest: (from: { originModulePath: string }, name: string) => ({ from: from.originModulePath, name }),
+  };
+  const own = path.join(root, 'package.json');
+  for (const name of ['react', 'react/jsx-runtime', 'react-dom']) assert.equal(resolver.resolveRequest(context, name, 'android').from, own, name);
+  for (const name of ['react-native', 'expo-font', './react']) assert.equal(resolver.resolveRequest(context, name, 'android').from, context.originModulePath, name);
+});

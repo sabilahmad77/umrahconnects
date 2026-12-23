@@ -211,7 +211,7 @@ describe('business workflows: hotels, operators and transport', () => {
       d1 = await ok(w.transportA, 'post', '/transport/drivers', { firstName: 'Omar', lastName: 'One', phone: '+966500000011' });
       d2 = await ok(w.transportA, 'post', '/transport/drivers', { firstName: 'Omar', lastName: 'Two', phone: '+966500000012' });
       route = await ok(w.transportA, 'post', '/transport/routes', {
-        name: `JED → MAK ${uniq()}`, originCity: 'JEDDAH', destCity: 'MAKKAH', totalSeats: 6, durationMins: 90, vehicleId: bus.id,
+        name: `JED → MAK ${uniq()}`, originCity: 'JEDDAH', destCity: 'MAKKAH', totalSeats: 6, durationMins: 90, vehicleId: bus.id, departureAt: plus(0),
       });
     });
 
@@ -312,6 +312,10 @@ describe('business workflows: hotels, operators and transport', () => {
 
       const list = await expectStatus(viewer, 'get', '/transport/assignments?limit=100', undefined, 200);
       expect(JSON.stringify(list)).toContain(t3.id);
+      // The list itself says whom to call.
+      const { phone } = await ctx.prisma.driver.findUniqueOrThrow({ where: { id: d2.id } });
+      expect(phone).toBeTruthy();
+      expect(list.items.find((t: any) => t.id === t3.id).driver.phone).toBe(phone);
       expect((await expectStatus(viewer, 'get', `/transport/assignments/${t3.id}`, undefined, 200)).id).toBe(t3.id);
       expect(JSON.stringify(await expectStatus(viewer, 'get', '/transport/bookings?limit=100', undefined, 200))).toContain(t3.id);
 

@@ -29,22 +29,29 @@ export class PilgrimsService {
   ) {}
 
   /** The organization's pilgrims a list query matches; the list and the export share it. */
-  private listWhere(tenantId: string, { search, status, tags, archived }: QueryPilgrimDto): Prisma.PilgrimWhereInput {
+  private listWhere(tenantId: string, { search, status, tags, archived, ids }: QueryPilgrimDto): Prisma.PilgrimWhereInput {
     const where: Prisma.PilgrimWhereInput = archived === 'true'
       ? { tenantId, deletedAt: { not: null }, erasedAt: null }
       : { tenantId, deletedAt: null };
-    if (search) {
-      const match = { contains: search, mode: 'insensitive' as const };
-      where.OR = [
-        { firstNameEn: match },
-        { lastNameEn: match },
-        { firstNameAr: match },
-        { lastNameAr: match },
-        { passportNumber: match },
-        { phone: match },
-        { email: match },
-      ];
+    // Every word must be somewhere on the record, so a first and last name together find the person.
+    const words = (search ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 10);
+    if (words.length) {
+      where.AND = words.map((word) => {
+        const match = { contains: word.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const };
+        return {
+          OR: [
+            { firstNameEn: match },
+            { lastNameEn: match },
+            { firstNameAr: match },
+            { lastNameAr: match },
+            { passportNumber: match },
+            { phone: match },
+            { email: match },
+          ],
+        };
+      });
     }
+    if (ids) where.id = { in: ids };
     if (status) where.status = status;
     if (tags?.length) where.tags = { hasSome: tags };
     return where;

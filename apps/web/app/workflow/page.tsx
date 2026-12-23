@@ -13,7 +13,7 @@ const STEPS = [
   { Icon: GitCompare, t: 'Compare', d: 'Look at price, location, what is included and any ratings. Ask the provider about availability.' },
   { Icon: FileSignature, t: 'Request / Book', d: 'Send a request or book a listing. Providers reply with an answer or an offer.' },
   { Icon: CheckCircle2, t: 'Confirmation', d: 'Check the service, dates, number of people and price. The provider confirms the booking, and you get a notice.' },
-  { Icon: CreditCard, t: 'Payment / Invoice', d: 'Pay with the options shown on your booking or invoice. You can always see what is paid and what is still due.' },
+  { Icon: CreditCard, t: 'Payment / Invoice', d: 'Pay with the options shown on your marketplace booking, where you see what is paid and what is still due. An operator you book with directly sends you its own invoice.' },
   { Icon: Bell, t: 'Notifications', d: 'You get a notice when a booking, payment, visa or request changes.' },
   { Icon: Map, t: 'Travel Management', d: 'See your bookings and requests. When your operator links your record to your account, their trip plan and your visa status appear too.' },
   { Icon: Users2, t: 'Provider Coordination', d: 'Behind the scenes, each provider manages their own rooms, vehicles, applications and invoices.' },

@@ -16,7 +16,7 @@ import { hasCapability } from '@/lib/pure/access';
 import { momentFields, showMoment, typedDay } from '@/lib/pure/dates';
 import { humanize } from '@/lib/pure/documents';
 import { countLabel, searchParam } from '@/lib/pure/lists';
-import { centsField, TRIP_ACTION, TRIP_START_STATUSES, TRIP_STATUSES, tripBody, type TripDraft, tripOpen, tripTimesOn } from '@/lib/pure/operations';
+import { centsField, departureChanged, TRIP_ACTION, TRIP_START_STATUSES, TRIP_STATUSES, tripBody, type TripDraft, tripOpen, tripTimesOn } from '@/lib/pure/operations';
 import { formatMoney } from '@/lib/pure/payments';
 import { colors, fontSize, page, spacing } from '@/lib/theme';
 
@@ -67,6 +67,8 @@ function TripCard({ trip, canManage, onEdit }: { trip: any; canManage: boolean; 
     { onError: alertFailure('The trip was not updated') },
   );
   const moves: string[] = Array.isArray(trip.allowedTransitions) ? trip.allowedTransitions : [];
+  // The trip's own places, or else the usual points of its route.
+  const places = [trip.pickupLocation || trip.route?.pickupPoint, trip.dropoffLocation || trip.route?.dropoffPoint].filter(Boolean);
   return (
     <Card>
       <View style={s.head}>
@@ -75,9 +77,9 @@ function TripCard({ trip, canManage, onEdit }: { trip: any; canManage: boolean; 
       </View>
       {trip.customerName ? <DetailRow label="Customer" value={[trip.customerName, trip.customerPhone].filter(Boolean).join(' · ')} /> : null}
       <DetailRow label="Route" value={trip.route?.name ?? 'Private transfer'} />
-      {trip.pickupLocation || trip.dropoffLocation ? <DetailRow label="From and to" value={[trip.pickupLocation, trip.dropoffLocation].filter(Boolean).join(' to ')} /> : null}
+      {places.length ? <DetailRow label="From and to" value={places.join(' to ')} /> : null}
       <DetailRow label="Vehicle" value={trip.vehicle?.plateNumber} />
-      <DetailRow label="Driver" value={trip.driver ? driverName(trip.driver) : 'No driver yet'} />
+      <DetailRow label="Driver" value={trip.driver ? [driverName(trip.driver), trip.driver.phone].filter(Boolean).join(' · ') : 'No driver yet'} />
       <DetailRow label="Passengers" value={trip.passengerCount} />
       {Number(trip.priceCents) > 0 ? <DetailRow label="Price" value={formatMoney(trip.priceCents, trip.currency)} /> : null}
       {trip.notes ? <Text style={s.notes}>{trip.notes}</Text> : null}
@@ -100,6 +102,8 @@ const tripDraft = (trip?: any): TripDraft => ({
   passengers: String(trip?.passengerCount ?? 1), customerName: trip?.customerName ?? '', customerPhone: trip?.customerPhone ?? '', customerEmail: trip?.customerEmail ?? '',
   pickup: trip?.pickupLocation ?? '', dropoff: trip?.dropoffLocation ?? '', price: centsField(trip?.priceCents), status: 'SCHEDULED', notes: trip?.notes ?? '',
 });
+const THIS_BOOKING = 'Only this booking';
+const ALL_BOOKINGS = 'The whole departure';
 const TRIP_LABELS = {
   day: 'Pickup day', time: 'Pickup time', customerName: 'Customer name', customerPhone: 'Customer phone', customerEmail: 'Customer email', pickup: 'Pickup place', dropoff: 'Drop-off place',
 };
@@ -116,10 +120,11 @@ function SameDayTrips({ who, param, id, day, except }: { who: string; param: 've
 function TripForm({ trip: opened, onClose }: { trip?: any; onClose: () => void }) {
   const { d, setD, item: trip, version, error, setError, fail, notice } = useEditForm(opened, tripDraft, opened && `/transport/assignments/${opened.id}`);
   const underWay = trip?.status === 'IN_PROGRESS';
+  const [scope, setScope] = useState<string>(THIS_BOOKING);
   const save = useApiAction('transport', 'picker');
   const set = <K extends keyof TripDraft>(key: K) => (value: TripDraft[K]) => setD((x) => ({ ...x, [key]: value }));
   const submit = () => {
-    const result = tripBody(d, trip);
+    const result = tripBody(d, trip, scope === ALL_BOOKINGS);
     if ('problem' in result) return setError(result.problem);
     setError(null);
     save.mutate(trip ? { method: 'put', path: `/transport/assignments/${trip.id}`, body: { ...result.body, rowVersion: version } } : { path: '/transport/assignments', body: result.body },
@@ -135,6 +140,7 @@ function TripForm({ trip: opened, onClose }: { trip?: any; onClose: () => void }
           <RoutePicker value={d.route} onChange={set('route')} />
           <Field label="Pickup day (YYYY-MM-DD)" value={d.day} onChangeText={set('day')} keyboardType="numbers-and-punctuation" placeholder="2027-01-15" />
           <Field label="Pickup time (24-hour)" value={d.time} onChangeText={set('time')} keyboardType="numbers-and-punctuation" placeholder="14:30" />
+          {departureChanged(d, trip) ? <ChipPicker label="Other bookings may share this departure. Change" options={[THIS_BOOKING, ALL_BOOKINGS]} value={scope} onChange={setScope} /> : null}
           <SameDayTrips who="vehicle" param="vehicleId" id={d.vehicle?.id} day={d.day} except={trip?.id} />
           <SameDayTrips who="driver" param="driverId" id={d.driver?.id} day={d.day} except={trip?.id} />
           <Field label="Passengers" value={d.passengers} onChangeText={set('passengers')} keyboardType="number-pad" />

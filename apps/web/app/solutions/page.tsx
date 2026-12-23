@@ -13,7 +13,7 @@ const SOLUTIONS = [
   {
     id: 'travelers', Icon: UserRound, role: 'Travelers / Pilgrims',
     headline: 'Plan, book and manage your sacred journey with confidence.',
-    points: ['Browse hotels, transport, visa services and packages, and see which sellers are verified', 'Follow your bookings, and the trip plan and visa status your operator shares with you', 'Join groups and discussions in the Social Hub', 'Get a notice when a booking is confirmed, a payment is recorded or a provider replies'],
+    points: ['Browse hotels, transport, visa services and packages, and see which sellers are verified', 'Follow your bookings, and the trip plan and visa status your operator shares with you', 'Join groups and discussions in the Social Hub', 'Get a notice when a marketplace booking is confirmed or paid, or a provider replies'],
   },
   {
     id: 'operators', Icon: Building2, role: 'Operators / Agencies',

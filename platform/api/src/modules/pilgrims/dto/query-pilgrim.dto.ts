@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsEnum, IsIn, IsArray, IsInt, Min, Max, MaxLength } from 'class-validator';
+import { IsOptional, IsString, IsEnum, IsIn, IsArray, IsInt, IsUUID, ArrayMaxSize, Min, Max, MaxLength } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 import { PilgrimStatus } from './create-pilgrim.dto';
 
@@ -34,6 +34,14 @@ export class QueryPilgrimDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   archived?: 'true' | 'false';
+
+  @ApiPropertyOptional({ description: 'Only these records: up to 100 ids separated by commas' })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.split(',').filter(Boolean) : value))
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsUUID('all', { each: true })
+  ids?: string[];
 
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()

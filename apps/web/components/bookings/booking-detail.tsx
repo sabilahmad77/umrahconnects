@@ -34,7 +34,9 @@ import {
   useUpdateBookingStatus,
 } from '@/hooks/use-bookings';
 import { useBookingInvoices } from '@/hooks/use-finance';
-import { useGroups, usePackages, usePilgrims } from '@/hooks/use-api';
+import { useGroup } from '@/hooks/use-groups';
+import { usePackages } from '@/hooks/use-api';
+import { usePilgrimsById } from '@/hooks/use-pilgrims';
 import {
   Alert,
   Button,
@@ -46,6 +48,7 @@ import {
   Select,
   Textarea,
 } from '@/components/ui/system';
+import { RecordSelect, travelerChoice, travelerName } from '@/components/ui/record-select';
 import { formatAmount } from '@/components/finance/money';
 import { tablistKeys } from '@/components/ui/tablist';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -320,6 +323,48 @@ function Field({ label: name, value }: { label: string; value: React.ReactNode }
   );
 }
 
+/** How many people the booking is for. It holds that many package seats, also for people who are not listed yet. */
+function TravelerCount({ b, refetch }: { b: any; refetch: () => void }) {
+  const update = useUpdateBooking();
+  const version = useEditVersion(b);
+  const listed = b.pilgrims?.length ?? 0;
+  const held = Math.max(b.travelerCount ?? 1, listed);
+  const [count, setCount] = useState(String(held));
+  const [error, setError] = useState('');
+  const least = Math.max(1, listed);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (update.isPending) return;
+    const travelerCount = /^\d+$/.test(count) ? Number(count) : 0;
+    if (travelerCount < least || travelerCount > 1000)
+      return setError(`Enter between ${least} and 1000 travelers.${listed > 1 ? ' To go lower, remove a pilgrim first.' : ''}`);
+    setError('');
+    try {
+      const saved = await update.mutateAsync({ id: b.id, rowVersion: version.opened, travelerCount });
+      version.saved(saved);
+      toast.success('Saved');
+      refetch();
+    } catch (err) {
+      version.refused(err);
+      setError(apiErrorMessage(err, 'The number of travelers could not be saved.'));
+    }
+  };
+  return (
+    <form onSubmit={save} className="rounded-xl border border-gray-200 bg-white p-5">
+      <label htmlFor="traveler-count" className="block text-sm font-bold text-gray-900">Number of travelers</label>
+      <p id="traveler-count-hint" className="mb-3 mt-1 text-xs text-gray-600">
+        The booking holds this many seats in its package. Lower it when somebody drops out. The total price does not change.
+      </p>
+      <div className="flex gap-2">
+        <Input id="traveler-count" type="number" min={least} max={1000} value={count} className="w-28"
+          aria-describedby="traveler-count-hint" aria-invalid={!!error} onChange={(e) => setCount(e.target.value)} />
+        <Button type="submit" variant="secondary" busy={update.isPending} disabled={count === String(held)}>Save</Button>
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+    </form>
+  );
+}
+
 function PilgrimsTab({
   b,
   canUpdate,
@@ -331,18 +376,14 @@ function PilgrimsTab({
 }) {
   const { ask, dialog: confirmDialog } = useConfirm();
   const {
-    data: pilgrimsData,
+    data: records,
     error: pilgrimsError,
     refetch: retryPilgrims,
-  } = usePilgrims({ limit: 100 });
+  } = usePilgrimsById((b.pilgrims ?? []).map((p: any) => p.pilgrimId));
   const add = useAddPilgrimToBooking();
   const remove = useRemovePilgrimFromBooking();
   const [selectedId, setSelectedId] = useState('');
-  const pilgrimsList = pilgrimsData?.items ?? [];
   const inBooking = new Set((b.pilgrims ?? []).map((p: any) => p.pilgrimId));
-  const available = pilgrimsList.filter((p: any) => !inBooking.has(p.id));
-  const nameOf = (p: any) =>
-    [p.firstNameEn, p.lastNameEn].filter(Boolean).join(' ') || p.firstNameAr || p.id.slice(0, 8);
 
   if (pilgrimsError)
     return <QueryFailure error={pilgrimsError} onRetry={() => void retryPilgrims()} />;
@@ -355,20 +396,10 @@ function PilgrimsTab({
           <h2 className="mb-3 inline-flex items-center gap-2 text-sm font-bold text-gray-900">
             <Users2 aria-hidden="true" className="h-4 w-4" /> Attach pilgrim
           </h2>
-          <div className="flex gap-2">
-            <Select
-              aria-label="Pilgrim to attach"
-              value={selectedId}
-              onChange={(e) => setSelectedId(e.target.value)}
-              className="flex-1"
-            >
-              <option value="">Select pilgrim…</option>
-              {available.map((p: any) => (
-                <option key={p.id} value={p.id}>
-                  {nameOf(p)} — {p.passportNumber ?? 'no passport'}
-                </option>
-              ))}
-            </Select>
+          <div className="space-y-2">
+            <RecordSelect resource="pilgrims" label="Pilgrim to attach" noun="pilgrim" empty="Select pilgrim…"
+              value={selectedId} onPick={setSelectedId} describe={travelerChoice}
+              usable={(p) => !inBooking.has(p.id)} />
             <Button
               disabled={!selectedId}
               busy={add.isPending}
@@ -388,6 +419,9 @@ function PilgrimsTab({
           </div>
         </div>
       )}
+      {canUpdate && !['CANCELLED', 'REFUNDED', 'COMPLETED'].includes(b.status) && (
+        <TravelerCount key={`${b.rowVersion}-${b.pilgrims?.length ?? 0}`} b={b} refetch={refetch} />
+      )}
       <div className="rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-200 p-4">
           <h2 className="text-sm font-bold text-gray-900">
@@ -401,8 +435,8 @@ function PilgrimsTab({
         ) : (
           <ul className="divide-y divide-gray-50">
             {b.pilgrims.map((bp: any) => {
-              const linked = pilgrimsList.find((p: any) => p.id === bp.pilgrimId);
-              const name = linked ? nameOf(linked) : bp.pilgrimId.slice(0, 8);
+              const linked = records?.get(bp.pilgrimId);
+              const name = linked ? travelerName(linked) : records ? 'Archived traveler' : 'Traveler';
               return (
                 <li key={bp.id} className="flex items-center justify-between p-4">
                   <Link
@@ -461,24 +495,19 @@ function AssignmentsTab({
   canUpdate: boolean;
   refetch: () => void;
 }) {
-  const { data: groupsData, error: groupsError, refetch: retryGroups } = useGroups({ limit: 50 });
   const { data: pkgs, error: packagesError, refetch: retryPackages } = usePackages();
   const assignGroup = useAssignGroupToBooking();
   const assignPkg = useAssignPackage();
-  // Nobody can join a trip that is over or cancelled; the one already chosen stays visible.
-  const openGroups = (groupsData?.items ?? []).filter((g: any) => g.id === b.groupId || !['COMPLETED', 'CANCELLED'].includes(g.status));
+  const current = useGroup(b.groupId ?? undefined);
   const packages = Array.isArray(pkgs) ? pkgs : ((pkgs as any)?.items ?? []);
   const [groupId, setGroupId] = useState<string>(b.groupId ?? '');
   const [packageId, setPackageId] = useState<string>(b.packageId ?? '');
 
-  if (groupsError || packagesError) {
+  if (packagesError) {
     return (
       <QueryFailure
-        error={groupsError || packagesError}
-        onRetry={() => {
-          void retryGroups();
-          void retryPackages();
-        }}
+        error={packagesError}
+        onRetry={() => void retryPackages()}
       />
     );
   }
@@ -497,21 +526,10 @@ function AssignmentsTab({
         <h2 className="inline-flex items-center gap-2 text-sm font-bold text-gray-900">
           <Users2 aria-hidden="true" className="h-4 w-4" /> Group
         </h2>
-        <div className="flex gap-2">
-          <Select
-            aria-label="Group"
-            value={groupId}
-            disabled={!canUpdate}
-            onChange={(e) => setGroupId(e.target.value)}
-            className="flex-1"
-          >
-            <option value="">No group</option>
-            {openGroups.map((g: any) => (
-              <option key={g.id} value={g.id}>
-                {g.name} ({g.status})
-              </option>
-            ))}
-          </Select>
+        <div className="space-y-2">
+          <RecordSelect resource="groups" label="Group" noun="group" empty="No group" disabled={!canUpdate}
+            value={groupId} chosen={current.data} onPick={setGroupId} describe={(g) => `${g.name} (${g.status})`}
+            usable={(g) => !['COMPLETED', 'CANCELLED'].includes(g.status)} />
           {canUpdate && (
             <Button
               busy={assignGroup.isPending}

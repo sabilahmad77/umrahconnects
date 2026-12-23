@@ -1,7 +1,7 @@
 import { PartialType, PickType } from '@nestjs/swagger';
 import { CreateBookingDto } from './create-booking.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsEnum, IsUUID, IsNumber, IsInt, Min, MaxLength } from 'class-validator';
+import { IsOptional, IsString, IsEnum, IsUUID, IsNumber, IsInt, Max, Min, MaxLength } from 'class-validator';
 import { BookingStatus } from './create-booking.dto';
 import { EditVersion } from '../../../common/edit-version';
 
@@ -13,6 +13,8 @@ export class UpdateBookingDto extends PartialType(
   PickType(CreateBookingDto, ['notes', 'departureDate', 'returnDate'] as const),
 ) {
   @EditVersion() rowVersion?: number;
+  @ApiPropertyOptional({ description: 'People the booking is for; never fewer than the travelers listed. Frees or takes package seats.' })
+  @IsOptional() @IsInt() @Min(1) @Max(1000) travelerCount?: number;
 }
 
 export class UpdateBookingStatusDto {

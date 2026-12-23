@@ -230,6 +230,7 @@ const SHARED: NavSection = {
     item('marketplace', 'Marketplace', '/marketplace'),
     item('social', 'Social Hub', '/social'),
     item('connections', 'Connections', '/connections'),
+    item('messages', 'Messages', '/messages'),
     item('groups', 'Groups', '/groups'),
     item('requests', 'Requests', '/requests'),
   ],
@@ -443,6 +444,61 @@ export function navigationFor(user: AccessSubject | null | undefined): NavSectio
     if (account.length) sections.push({ section: ACCOUNT.section, items: account });
   }
   return sections;
+}
+
+/** The pages of each working area, in the order they are used. The first is the area's figures. */
+const AREAS: { name: string; items: NavItem[] }[] = [
+  {
+    name: 'Hotels',
+    items: [
+      item('hotelDashboard', 'Overview', '/hotel-dashboard'),
+      item('hotels', 'Hotels', '/hotels'),
+      item('hotelBookings', 'Guest bookings', '/hotel-bookings'),
+    ],
+  },
+  {
+    name: 'Transport',
+    items: [
+      item('transportDashboard', 'Overview', '/transport-dashboard'),
+      item('vehicles', 'Vehicles', '/transport/vehicles'),
+      item('drivers', 'Drivers', '/transport/drivers'),
+      item('routes', 'Routes', '/transport/routes'),
+      item('assignments', 'Trips', '/transport/assignments'),
+      item('transportBookings', 'Bookings', '/transport/bookings'),
+    ],
+  },
+  {
+    name: 'Visa',
+    items: [
+      item('visaDashboard', 'Overview', '/visa-dashboard'),
+      item('visaApplications', 'Applications', '/compliance'),
+      item('visaDocuments', 'Documents', '/visa-documents'),
+      item('serviceRequests', 'Service requests', '/visa-requests'),
+    ],
+  },
+  {
+    name: 'Finance',
+    items: [
+      item('financeDashboard', 'Overview', '/finance-dashboard'),
+      item('invoices', 'Invoices', '/finance'),
+      item('payments', 'Payments', '/finance-payments'),
+      item('budgetPlans', 'Budget plans', '/budget-plans'),
+    ],
+  },
+];
+
+/**
+ * Links between the pages of one area, for an account whose menu shows the area as a single
+ * entry (an operator's "Transport" opens the vehicles). Null when the menu already lists every
+ * page of the area the account may open, and on pages that are not one of the area's own.
+ */
+export function areaLinksFor(user: AccessSubject | null | undefined, pathname: string): { name: string; items: NavItem[] } | null {
+  const path = normalizePath(pathname);
+  const area = AREAS.find((a) => a.items.some((i) => i.href === path));
+  if (!user || !area) return null;
+  const items = area.items.filter((i) => canOpenRoute(user, i.href));
+  const inMenu = new Set(navigationFor(user).flatMap((s) => s.items.map((i) => normalizePath(i.href))));
+  return items.length > 1 && items.some((i) => !inMenu.has(i.href)) ? { name: area.name, items } : null;
 }
 
 // ─── Landing ──────────────────────────────────────────────────────────────────

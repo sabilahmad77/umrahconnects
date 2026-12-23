@@ -314,15 +314,3 @@ export function useReleaseRoomAssignment() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['hotels'] }),
   });
 }
-
-/** Operator bookings (with their travelers) that rooms can be assigned to. */
-export function useAssignableBookings(enabled = true) {
-  return useQuery({
-    queryKey: ['hotels', 'assignable-bookings'],
-    queryFn: async () => {
-      const { data } = await apiClient.get('/bookings', { params: { limit: 100 } });
-      return (data.data?.items ?? data.data ?? []) as any[];
-    },
-    enabled,
-  });
-}
