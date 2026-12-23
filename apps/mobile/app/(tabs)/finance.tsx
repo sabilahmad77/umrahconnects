@@ -70,7 +70,7 @@ function FinanceScreen() {
                   <View style={s.heroCard}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                       <CheckCircle2 color={colors.white} size={18} />
-                      <Text style={s.heroLabel}>Collected</Text>
+                      <Text style={s.heroLabel}>Collected on invoices</Text>
                     </View>
                     <Text style={s.heroValue}>{stats.isLoading ? '…' : formatMoney(stats.data?.paid?.amountCents, stats.data?.currency)}</Text>
                     <Text style={s.heroSub}>{countLabel(stats.data?.paid?.count, 'invoice')} paid in full</Text>

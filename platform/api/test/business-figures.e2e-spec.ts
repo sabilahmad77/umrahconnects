@@ -202,9 +202,9 @@ describe('business figures', () => {
     const rows = res.text.replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => line.split(',').map((c) => c.replace(/^"|"$/g, '')));
     expect(rows[0]).toEqual(['Section', 'Metric', 'Value', 'Currency']);
     for (const row of [
-      ['Finance', 'Collected', '1350.50', 'SAR'], ['Finance', 'Still owed', '800.00', 'SAR'], ['Finance', 'Open invoices', '3', 'SAR'],
+      ['Finance', 'Collected on invoices', '1350.50', 'SAR'], ['Finance', 'Still owed', '800.00', 'SAR'], ['Finance', 'Open invoices', '3', 'SAR'],
       ['Finance', 'Invoices paid in full', '1000.00', 'SAR'], ['Finance', 'Drafts', '33.33', 'EUR'],
-      ['Finance', 'Collected', '830.00', 'USD'], ['Finance', 'Still owed', '180.00', 'USD'],
+      ['Finance', 'Collected on invoices', '830.00', 'USD'], ['Finance', 'Still owed', '180.00', 'USD'],
     ]) expect(rows).toContainEqual(row);
     expect(res.text).not.toMatch(/Cents/);
   });
