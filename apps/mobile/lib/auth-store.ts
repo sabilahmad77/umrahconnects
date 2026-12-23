@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { apiClient, describeApiError, readProfileOf, revokeRefreshToken, setSessionExpiredHandler } from './api';
 import { dashboardFor, parseProfile, type DashboardType, type Profile } from './pure/access';
 import {
-  clearSession, loadCachedProfile, loadTokens, purgeLegacyStorage, replaceTokens, saveCachedProfile, saveTokens, type Tokens,
+  clearSession, dropTokensOfDeletedInstall, loadCachedProfile, loadTokens, purgeLegacyStorage, replaceTokens, saveCachedProfile, saveTokens, type Tokens,
 } from './session';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
@@ -49,6 +49,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   hydrate: async () => {
     await purgeLegacyStorage();
+    await dropTokensOfDeletedInstall();
     const tokens = await loadTokens();
     if (!tokens) {
       set({ status: 'signedOut', profile: null, dashboard: null });

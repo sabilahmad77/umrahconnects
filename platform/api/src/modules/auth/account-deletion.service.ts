@@ -9,7 +9,7 @@ import { PaymentsService } from '../payments/payments.service';
 import { COMMUNITY_TENANT_SLUG, ORG_ADMIN_ROLE_BY_TENANT_TYPE } from '../rbac/catalog';
 import { AuthService } from './auth.service';
 import { assertNothingOpen, takeOffSale } from './organization-closure';
-import { lockUserSessions } from './session-lock';
+import { lockOrganizationMembers, lockUserSessions } from './session-lock';
 import type { Principal } from './principal';
 
 /** A Google-only account (no password) proves it is the owner by having signed in this recently. */
@@ -66,7 +66,7 @@ export class AccountDeletionService {
       // Decided under a lock per organization: two administrators leaving at the same moment
       // must not each count the other as the one who stays.
       if (inOrganization) {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`org-members:${user.tenantId}`}, 0))`;
+        await lockOrganizationMembers(tx, user.tenantId);
       }
       const alone = inOrganization && (await this.assertOrganizationCanContinue(tx, user));
       // Off sale first, then counted, in one transaction: a refusal puts everything back on sale.

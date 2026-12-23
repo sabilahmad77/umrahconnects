@@ -1,4 +1,5 @@
 import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
 import { apiClient } from './api';
 import { API_URL } from './config';
 import {
@@ -6,7 +7,15 @@ import {
 } from './pure/google-callback';
 import { tokensFromResponse, type Tokens } from './session';
 
+/**
+ * App Store guideline 4.8 asks an app with a third-party login to also offer an equivalent private
+ * one. Until Sign in with Apple exists, the iOS app does not offer Google; to bring it back, make
+ * this false. People who joined with Google set a password through the reset email.
+ */
+export const GOOGLE_HIDDEN = Platform.OS === 'ios';
+
 export async function fetchGoogleAvailability(): Promise<GoogleAvailability> {
+  if (GOOGLE_HIDDEN) return { kind: 'disabled' };
   try {
     const res = await apiClient.get('/auth/google/status', { timeout: 8_000 });
     // Written out literally: Expo only inlines static `process.env.EXPO_PUBLIC_*` references.

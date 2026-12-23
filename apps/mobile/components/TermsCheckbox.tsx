@@ -1,9 +1,10 @@
 import * as WebBrowser from 'expo-web-browser';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { WEB_URL } from '@/lib/config';
 import { legalPages } from '@/lib/pure/account';
 import { colors, font, fontSize } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 /** "I accept the Terms of Service and the Privacy Policy", used by sign-up and by Google sign-up. */
 export function TermsCheckbox({ checked, onChange }: { checked: boolean; onChange: (next: boolean) => void }) {

@@ -1,13 +1,11 @@
 import { useState } from 'react';
-import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
-  Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Bus, MapPin, Plus, UserCircle, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { countLabel, searchParam } from '@/lib/pure/lists';
+import { plainAmount } from '@/lib/pure/numbers';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import {
@@ -15,6 +13,8 @@ import {
 } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { FormScroll, SheetBody } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 type Tab = 'vehicles' | 'drivers' | 'routes';
 
@@ -232,7 +232,7 @@ function AddDriverModal({ onClose }: { onClose: () => void }) {
       </View>
       <Field label="Phone *" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+966500000000" />
       <Field label="License number *" value={licenseNumber} onChangeText={setLicenseNumber} autoCapitalize="characters" />
-      <Field label="License expiry (YYYY-MM-DD)" value={licenseExpiry} onChangeText={setLicenseExpiry} />
+      <Field label="License expiry (YYYY-MM-DD)" keyboardType="numbers-and-punctuation" value={licenseExpiry} onChangeText={setLicenseExpiry} />
     </FormModal>
   );
 }
@@ -247,13 +247,16 @@ function AddRouteModal({ onClose }: { onClose: () => void }) {
 
   const submit = async () => {
     if (!name.trim()) return Alert.alert('Route name required');
+    const distance = distanceKm.trim() ? Number(plainAmount(distanceKm)) : undefined;
+    const minutes = estimatedDuration.trim() ? Number(plainAmount(estimatedDuration)) : undefined;
+    if (Number.isNaN(distance) || Number.isNaN(minutes)) return Alert.alert('Check the numbers', 'Enter the distance and duration as plain numbers.');
     try {
       await createM.mutateAsync({
         name: name.trim(),
         originCity: originCity.trim() || undefined,
         destCity: destCity.trim() || undefined,
-        distanceKm: Number(distanceKm) || undefined,
-        estimatedDuration: Number(estimatedDuration) || undefined,
+        distanceKm: distance || undefined,
+        estimatedDuration: minutes || undefined,
       });
       onClose();
       Alert.alert('Route added');
@@ -282,7 +285,7 @@ function FormModal({
 }: { title: string; onClose: () => void; onSave: () => void; loading: boolean; children: any }) {
   return (
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.gray50 }}>
+      <SheetBody>
         <View style={s.modalHeader}>
           <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>{title}</Text>
@@ -290,10 +293,10 @@ function FormModal({
             {loading ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
           {children}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScroll>
+      </SheetBody>
     </Modal>
   );
 }

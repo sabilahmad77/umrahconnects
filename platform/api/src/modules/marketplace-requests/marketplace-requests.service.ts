@@ -414,7 +414,11 @@ export class MarketplaceRequestsService {
     const result: any = await this.prisma.$transaction(async (tx) => {
       // Serialize conversions of the same request and re-check the one-time marker under the lock.
       await tx.$queryRaw`SELECT id FROM marketplace.marketplace_requests WHERE id = ${requestId}::uuid FOR UPDATE`;
-      const fresh = await tx.marketplaceRequest.findUnique({ where: { id: requestId }, select: { requirements: true } });
+      const fresh = await tx.marketplaceRequest.findUnique({
+        where: { id: requestId },
+        select: { requirements: true, offers: { where: { id: offerId }, select: { status: true } } },
+      });
+      if (fresh?.offers[0]?.status !== 'ACCEPTED') throw new ConflictException('The provider of this offer is no longer available');
       const requirements = asObject(fresh?.requirements);
       if (requirements[CONVERSION_KEY]) throw new ConflictException('This offer has already been converted');
 

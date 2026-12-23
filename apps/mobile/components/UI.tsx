@@ -1,6 +1,7 @@
 import React, { ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextProps, TextStyle, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { ActivityIndicator, StyleSheet, TextProps, TextStyle, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 // ─── Card ────────────────────────────────────────────────────────────────────
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {

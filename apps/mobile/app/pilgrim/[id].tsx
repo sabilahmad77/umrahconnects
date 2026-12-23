@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Card, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { usePilgrim } from '@/hooks/use-api';
@@ -11,6 +11,7 @@ import { resolveServerLink } from '@/lib/pure/config';
 import { humanize } from '@/lib/pure/documents';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 import { VISA_STATUS_TONE } from '../visa/[id]';
+import { Text } from '@/components/Type';
 
 const date = (v?: string | null) => (v ? new Date(v).toLocaleDateString() : '—');
 
