@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertTriangle, CheckCircle2, ChevronLeft, Mail } from 'lucide-react-native';
 import { apiClient, describeApiError } from '@/lib/api';
 import { PrimaryButton } from '@/components/brand';
-import { colors, font, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, font, fontSize, page, radius, spacing } from '@/lib/theme';
 import { FormScreen, FormScroll } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
@@ -91,7 +91,7 @@ export default function ForgotPasswordScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.gray50 },
-  scroll: { padding: spacing.lg, gap: spacing.lg },
+  scroll: { ...page, padding: spacing.lg, gap: spacing.lg },
   back: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   backText: { fontFamily: font.bodySemi, color: colors.gray700, fontSize: fontSize.sm },
   title: { fontSize: fontSize['2xl'], fontFamily: font.heading, color: colors.gray900 },

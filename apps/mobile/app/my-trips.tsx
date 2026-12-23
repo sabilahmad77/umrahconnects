@@ -6,7 +6,7 @@ import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { useMyTrips, useUnlinkTrip } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { humanize } from '@/lib/pure/documents';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 const date = (v?: string | null) => (v ? new Date(v).toLocaleDateString() : '—');
@@ -47,7 +47,7 @@ function MyTrips() {
   return (
     <ScrollView
       style={{ backgroundColor: colors.gray50 }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
+      contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       {trips.isLoading ? <Skeleton h={140} style={{ borderRadius: radius.xl }} />

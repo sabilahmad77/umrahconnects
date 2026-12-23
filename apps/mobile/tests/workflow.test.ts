@@ -89,9 +89,14 @@ test('notification links map to the matching screen, or to nothing', () => {
   assert.equal(appRouteForLink('/marketplace/abc'), '/listing/abc');
   assert.equal(appRouteForLink('/finance/invoices/abc'), '/invoice/abc');
   assert.equal(appRouteForLink('/finance-payments'), '/(tabs)/finance');
-  assert.equal(appRouteForLink('/messages?c=abc'), '/messages');
-  assert.equal(appRouteForLink('/social?post=abc'), '/social');
-  for (const none_ of ['/connections', '/social/groups/abc', 'https://evil.example.com/compliance/abc', '//evil.example.com', '', null, undefined, 42]) {
+  assert.equal(appRouteForLink('/messages?c=abc'), '/messages?c=abc');
+  assert.equal(appRouteForLink('/messages'), '/messages');
+  assert.equal(appRouteForLink('/messages?c=../x'), '/messages');
+  assert.equal(appRouteForLink('/social?post=abc'), '/social?post=abc');
+  assert.equal(appRouteForLink('/social/groups/abc'), '/group/abc');
+  assert.equal(appRouteForLink('/groups/abc'), '/group/abc');
+  assert.equal(appRouteForLink('/connections'), '/connections');
+  for (const none_ of ['/admin-kyc', '/groups/a/b', 'https://evil.example.com/compliance/abc', '//evil.example.com', '', null, undefined, 42]) {
     assert.equal(appRouteForLink(none_), null, String(none_));
   }
 });

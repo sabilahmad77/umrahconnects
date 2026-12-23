@@ -5,7 +5,7 @@
  *
  * Pure (no React Native imports) so it can be unit tested with node.
  */
-export type ReportTarget = 'post' | 'comment' | 'message' | 'user';
+export type ReportTarget = 'post' | 'comment' | 'message' | 'user' | 'group_post' | 'group_comment';
 
 /** The server's reason enum, exactly: `spam | abuse | inappropriate | impersonation | other`. */
 export const REPORT_REASONS = [
@@ -36,22 +36,23 @@ export function reportBody(targetType: ReportTarget, targetId: unknown, reason: 
   return { targetType, targetId, reason: reason as ReportReason, ...(n ? { note: n } : {}) };
 }
 
-const TARGET_NAME: Record<ReportTarget, string> = { post: 'post', comment: 'comment', message: 'message', user: 'profile' };
+const TARGET_NAME: Record<ReportTarget, string> = { post: 'post', comment: 'comment', message: 'message', user: 'profile', group_post: 'post', group_comment: 'comment' };
 export function reportTitle(target: ReportTarget): string {
   return `Report this ${TARGET_NAME[target]}`;
 }
 
 /**
  * The user id behind a post, comment, message or profile, when the API supplies one.
- * Posts, comments and messages carry a social-account id (`author.id`, `senderId`), which is
+ * Group posts and comments carry the author's user id (`authorId`) beside `authorName`.
+ * Other posts, comments and messages carry a social-account id (`author.id`, `senderId`), which is
  * not a user id, so it is never sent as one: without a user id, Block is not offered.
  */
 export function blockTargetUserId(item: unknown): string | null {
   const it = item as {
-    userId?: unknown; authorUserId?: unknown; senderUserId?: unknown;
+    userId?: unknown; authorUserId?: unknown; senderUserId?: unknown; authorId?: unknown; authorName?: unknown;
     author?: { userId?: unknown }; sender?: { userId?: unknown }; account?: { userId?: unknown };
   } | null;
-  const candidates = [it?.author?.userId, it?.sender?.userId, it?.account?.userId, it?.authorUserId, it?.senderUserId, it?.userId];
+  const candidates = [it?.author?.userId, it?.sender?.userId, it?.account?.userId, it?.authorUserId, it?.senderUserId, it?.userId, it?.authorName !== undefined ? it.authorId : undefined];
   const found = candidates.find((v) => typeof v === 'string' && v.length > 0);
   return (found as string | undefined) ?? null;
 }

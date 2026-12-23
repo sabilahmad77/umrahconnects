@@ -13,7 +13,7 @@ import { hasCapability } from '@/lib/pure/access';
 import { humanize, isIsoDate } from '@/lib/pure/documents';
 import { formatMoney, toCents } from '@/lib/pure/payments';
 import { countLabel } from '@/lib/pure/lists';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 export const SERVICE_TYPES = ['HOTEL', 'TRANSPORT', 'VISA', 'PACKAGE', 'GUIDE', 'CATERING', 'OTHER'] as const;
@@ -49,7 +49,7 @@ function Requests() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: 120 }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: 120 }}
         data={active.items}
         keyExtractor={(it) => it.id}
         ListHeaderComponent={

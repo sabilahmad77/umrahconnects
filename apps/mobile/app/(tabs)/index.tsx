@@ -11,7 +11,7 @@ import { useApiGet } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, DASHBOARD_LABEL, displayName, hasCapability, isPendingOrganization, type ModuleKey } from '@/lib/pure/access';
 import { countLabel } from '@/lib/pure/lists';
-import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fmtSAR, fontSize, page, radius, spacing } from '@/lib/theme';
 import SocialScreen from '../social';
 import { Text } from '@/components/Type';
 
@@ -162,7 +162,7 @@ function Dashboard() {
 
         {failed ? <ErrorState error={failed.error} onRetry={() => void failed.refetch()} compact /> : null}
 
-        {kpis.length > 0 || loading ? (
+        {(kpis.length > 0 && active.length > 0) || loading ? (
           <View style={s.kpiGrid}>
             {loading
               ? [0, 1, 2, 3].map((i) => <View key={i} style={s.kpiCell}><Skeleton h={120} style={{ borderRadius: radius.xl }} /></View>)
@@ -195,7 +195,7 @@ function Dashboard() {
 }
 
 const s = StyleSheet.create({
-  scroll: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] },
+  scroll: { ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] },
   greetRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   avatar: { width: 44, height: 44, borderRadius: radius.full, backgroundColor: colors.brand500, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: colors.white, fontSize: fontSize.lg, fontWeight: '700' },

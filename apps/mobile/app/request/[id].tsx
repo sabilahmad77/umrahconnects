@@ -11,7 +11,7 @@ import { hasCapability } from '@/lib/pure/access';
 import { humanize, isIsoDate } from '@/lib/pure/documents';
 import { formatMoney, toCents } from '@/lib/pure/payments';
 import { requestActions } from '@/lib/pure/workflow';
-import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { OFFER_STATUS_TONE, REQUEST_STATUS_TONE } from '../requests';
 import { Text } from '@/components/Type';
 
@@ -45,7 +45,7 @@ function RequestDetail() {
   return (
     <ScrollView
       style={{ backgroundColor: colors.gray50 }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
+      contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       {detail.isLoading ? <Skeleton h={160} style={{ borderRadius: radius.xl }} />

@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -23,6 +24,10 @@ const blankToUndefined = ({ value }: { value: unknown }) => {
   return t === '' ? undefined : t;
 };
 const upper = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value);
+const currencyCode = ({ value }: { value: unknown }) => {
+  const t = blankToUndefined({ value });
+  return typeof t === 'string' ? t.toUpperCase() : t;
+};
 
 const MAX_CENTS = 10_000_000_000; // 100M major units
 
@@ -59,7 +64,7 @@ export class CreateMarketplaceRequestDto {
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_CENTS)
   budgetMaxCents?: number;
 
-  @ApiPropertyOptional() @Transform(blankToUndefined) @IsOptional() @IsString() @MaxLength(8)
+  @ApiPropertyOptional() @Transform(currencyCode) @IsOptional() @Matches(/^[A-Z]{3}$/, { message: 'currency must be a 3-letter code' })
   currency?: string;
 
   @ApiPropertyOptional() @IsOptional() @IsObject() @RawJson()
@@ -76,7 +81,7 @@ export class CreateOfferDto {
   @ApiProperty() @Type(() => Number) @IsNumber() @Min(1) @Max(MAX_CENTS)
   priceCents: number;
 
-  @ApiPropertyOptional() @Transform(blankToUndefined) @IsOptional() @IsString() @MaxLength(8)
+  @ApiPropertyOptional() @Transform(currencyCode) @IsOptional() @Matches(/^[A-Z]{3}$/, { message: 'currency must be a 3-letter code' })
   currency?: string;
 
   @ApiPropertyOptional() @Transform(blankToUndefined) @IsOptional() @IsDateString()
