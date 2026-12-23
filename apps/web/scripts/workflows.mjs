@@ -1183,8 +1183,7 @@ SECTIONS.onboarding = async (section) => {
   });
   await visitor.step('apply as a partner', async () => {
     await visitor.open('/partners');
-    const form = visitor.page.locator('form').filter({ hasText: 'Submit partner inquiry' });
-    await visitor.fill({ 'Full name': `Partner ${stamp}`, 'Company / organization': 'Partner Co', 'Email address': email, 'Phone number': '+966501234567', Message: 'We run coaches' }, form);
+    await visitor.fill({ 'Full name': `Partner ${stamp}`, 'Company / organization': 'Partner Co', 'Email address': email, 'Phone number': '+966501234567', Message: 'We run coaches' });
     await visitor.answer('POST', /\/inquiries$/, () => visitor.button('Submit partner inquiry').click());
   });
   await visitor.step('sign up and confirm the email address', () => signUp(visitor, email, password, 'Fatima', `Founder${stamp}`));
