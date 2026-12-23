@@ -30,7 +30,7 @@ import {
 import { ListingMedia } from './listing-visual';
 import { ListingForm } from './listing-form';
 import { ListingStatusActions, STATUS_TONE } from './seller-workspace';
-import { categoryLabel, formatMoney, isDirectlyBookable, isTakenDown, listingPriceLabel, PRICING_MODEL_LABEL, STATUS_LABEL } from './listing-rules';
+import { categoryLabel, formatMoney, isDirectlyBookable, isTakenDown, listingPriceLabel, PRICING_MODEL_LABEL, sellerLabel, STATUS_LABEL } from './listing-rules';
 
 // ─── Shared pieces ──────────────────────────────────────────────────────────
 
@@ -114,6 +114,7 @@ export function SellerCard({ vendor, city }: { vendor?: any; city?: string | nul
         <Store className="h-4 w-4 text-brand-600" aria-hidden="true" /> {vendor.name}
         {vendor.verified && <BadgeCheck className="h-4 w-4 text-emerald-600" aria-label="Verified seller" />}
       </p>
+      {vendor.organizationName && <p className="text-xs text-gray-700">Organization: {vendor.organizationName}</p>}
       {(city || vendor.city) && (
         <p className="flex items-center gap-1 text-xs text-gray-600">
           <MapPin className="h-3 w-3" aria-hidden="true" /> {city || vendor.city}
@@ -636,7 +637,7 @@ export function ListingDetail({ id }: { id: string }) {
               ))}
           </div>
           <p className="mt-1 text-sm text-gray-600">
-            {listing.vendor?.name ? `by ${listing.vendor.name}` : ''}
+            {listing.vendor?.name ? `by ${sellerLabel(listing.vendor)}` : ''}
             {listing.city ? ` · ${listing.city}` : ''} · {listingPriceLabel(listing)}
           </p>
         </div>
