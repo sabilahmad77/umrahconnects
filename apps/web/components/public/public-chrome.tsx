@@ -8,6 +8,7 @@ import {
   Building2, Hotel, Bus, FileCheck2, Wallet, UserRound, Shield,
   BookOpen, LifeBuoy, Code2, Map,
 } from 'lucide-react';
+import { COMPANY } from '@/lib/company';
 
 // ── Shared brandmark (identical to landing) ──────────────────────────────────
 /**
@@ -129,7 +130,13 @@ export function PublicFooter() {
             </div>
           ))}
         </div>
-        <div className="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <p className="mt-12 pt-6 border-t border-white/10 text-center sm:text-start text-[12px] text-white/70 leading-relaxed">
+          Umrah Connect is a product of{' '}
+          <a href={COMPANY.website} target="_blank" rel="noopener noreferrer" className="underline hover:text-white">{COMPANY.legalName}</a>
+          {' · '}{COMPANY.address}{' · '}
+          <a href={`mailto:${COMPANY.email}`} className="underline hover:text-white">{COMPANY.email}</a>
+        </p>
+        <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             <span className="text-[12px] text-white/55">© 2026 Umrah Connect. All rights reserved.</span>
             <Link href="/privacy" className="text-[12px] text-white/55 hover:text-white">Privacy Policy</Link>
