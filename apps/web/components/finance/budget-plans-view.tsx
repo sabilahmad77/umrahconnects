@@ -123,7 +123,7 @@ export function BudgetPlansView() {
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-gray-900 truncate">{p.clientName} <span className="text-xs text-gray-600">· {p.planRef}</span></p>
                       <p className="text-xs text-gray-600 truncate">
-                        {p.destination ?? '—'} · {p.travelers} traveler(s) · total {fmt(p.totalBudgetCents, p.currency)}
+                        {p.destination ?? '—'} · {plural(p.travelers, 'traveler')} · total {fmt(p.totalBudgetCents, p.currency)}
                       </p>
                     </div>
                   </Button>
@@ -137,7 +137,7 @@ export function BudgetPlansView() {
                         p.status === 'CANCELLED' ? 'border-red-200 bg-red-50 text-red-700' :
                         'border-gray-200 bg-white text-gray-600')}
                     >
-                      {[p.status, ...(PLAN_TRANSITIONS[p.status] ?? [])].map((s) => <option key={s} value={s}>{s}</option>)}
+                      {[p.status, ...(PLAN_TRANSITIONS[p.status] ?? [])].map((s) => <option key={s} value={s}>{humanize(s)}</option>)}
                     </Select>
                     <Button variant="quiet" type="button" aria-label={isOpen ? 'Hide plan details' : 'Show plan details'} aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? null : p.id)} className="p-1.5 rounded hover:bg-gray-100 text-gray-600">
                       {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -282,7 +282,7 @@ function CreateBudgetPlanModal({ onClose, onCreated }: { onClose: () => void; on
           <label className="block">
             <span className="block text-xs font-semibold text-gray-600 mb-1">Status</span>
             <Select  value={f.status} onChange={(e) => set('status', e.target.value)} className="w-full text-sm px-3 py-2.5 border border-gray-500 rounded-lg bg-white">
-              {PLAN_INITIAL_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+              {PLAN_INITIAL_STATUSES.map((s) => <option key={s} value={s}>{humanize(s)}</option>)}
             </Select>
           </label>
           <label className="block col-span-2">

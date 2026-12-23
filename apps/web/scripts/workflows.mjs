@@ -1018,7 +1018,7 @@ SECTIONS.finance = async (section) => {
     await f.answer('PUT', /\/budget-plans\/[^/]+$/, () => row.selectOption('PROPOSED'));
     await f.button(`Cancel plan ${plan.planRef}`).click();
     await f.answer('DELETE', /\/budget-plans\/[^/]+$/, () => f.button('Cancel plan', f.dialog).click());
-    await f.sees(/CANCELLED/);
+    await f.page.waitForFunction((label) => document.querySelector(`[aria-label="${label}"]`)?.value === 'CANCELLED', `Status of ${plan.planRef}`);
   });
   let invoice;
   await f.step('create a draft invoice, edit it, issue it and void it', async () => {
