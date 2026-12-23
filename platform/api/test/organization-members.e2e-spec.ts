@@ -314,12 +314,30 @@ describe('organization members and invitations', () => {
     expect((await remove(w.travelerA, staff.id)).status).toBe(403);
   });
 
-  it('a traveler account registered with the same email meanwhile does not block the removal', async () => {
+  it('a traveler account that confirmed the same email meanwhile keeps it, and does not block the removal', async () => {
     const member = await join(w.opA, 'OPERATOR_STAFF');
-    const twin = await ctx.prisma.user.create({ data: { tenantId: w.tenants.community, email: member.email, firstName: 'Same', lastName: 'Email', status: 'ACTIVE' } });
+    const twin = await ctx.prisma.user.create({ data: { tenantId: w.tenants.community, email: member.email, firstName: 'Same', lastName: 'Email', status: 'ACTIVE', emailVerifiedAt: new Date() } });
     expect((await remove(w.opA, member.id)).status).toBe(200);
     expect(await ctx.prisma.user.findUniqueOrThrow({ where: { id: member.id } })).toMatchObject({ tenantId: w.tenants.community, email: null });
     expect((await ctx.prisma.user.findUniqueOrThrow({ where: { id: twin.id } })).email).toBe(member.email);
+  });
+
+  it('someone who signed up with a member’s email without confirming it cannot take it when the member is removed', async () => {
+    const member = await join(w.opA, 'OPERATOR_STAFF');
+    const signUp = await ctx.http().post(api('/auth/register')).send({
+      email: member.email, password: 'Another#Pass1', firstName: 'Not', lastName: 'Owner', acceptTerms: true,
+    });
+    expect(signUp.status, JSON.stringify(signUp.body)).toBe(201);
+    const other = await ctx.prisma.user.findFirstOrThrow({ where: { tenantId: w.tenants.community, email: member.email } });
+    const link = tokenFromMail([...ctx.mails].reverse().find((m) => m.to === member.email)!.text);
+
+    expect((await remove(w.opA, member.id)).status).toBe(200);
+    expect(await ctx.prisma.user.findUniqueOrThrow({ where: { id: member.id } })).toMatchObject({ tenantId: w.tenants.community, email: member.email });
+    expect((await login(member.email)).status).toBeLessThan(300);
+    // The other account stays, without the address, and its confirmation link no longer works.
+    expect(await ctx.prisma.user.findUniqueOrThrow({ where: { id: other.id } })).toMatchObject({ email: null, emailVerifiedAt: null, deletedAt: null });
+    const confirmed = await ctx.http().post(api('/auth/verify-email/confirm')).send({ token: link });
+    expect([confirmed.status, confirmed.body.error?.message]).toEqual([401, expect.stringContaining('already been used or was replaced')]);
   });
 
   it('travelers have no member list, and organizations never see or change each other', async () => {

@@ -5,7 +5,8 @@
  *
  * Pure (no React Native imports) so it can be unit tested with node.
  */
-import { dayField, showDay, todayLocal, typedDay, typedMoment } from './dates.ts';
+import { dayField, momentFields, showDay, todayLocal, typedDay, typedMoment } from './dates.ts';
+import { countLabel } from './lists.ts';
 import { plainAmount, toWesternDigits } from './numbers.ts';
 import { toCents } from './payments.ts';
 
@@ -76,7 +77,21 @@ export function packageDraft(p?: any): PackageDraft {
   };
 }
 
-export function packageBody(d: PackageDraft): FormResult {
+/** Seats still free in a package; null when the API did not say. Every booking that is not cancelled or refunded takes some, a draft too. */
+export const packageSeatsLeft = (p: any): number | null =>
+  (p?.maxCapacity == null || p.bookedCount == null ? null : Math.max(0, Number(p.maxCapacity) - Number(p.bookedCount)));
+export const seatsTakenText = (p: any): string | null => {
+  if (p?.maxCapacity == null) return null;
+  return p.bookedCount == null ? `up to ${countLabel(p.maxCapacity, 'traveler')}` : `${p.bookedCount} of ${countLabel(p.maxCapacity, 'seat')} taken`;
+};
+/** Places still free in a trip group; null when it has no limit or the API did not say. */
+export const groupPlacesLeft = (g: any): number | null =>
+  (!(Number(g?.capacity) > 0) || g.enrolledCount == null ? null : Math.max(0, Number(g.capacity) - Number(g.enrolledCount)));
+export const groupTakesPeople = (g: any): boolean => !['COMPLETED', 'CANCELLED'].includes(g?.status);
+export const leftText = (left: number | null, noun: string): string | null => (left === null ? null : left === 0 ? 'Full' : `${countLabel(left, noun)} left`);
+
+/** `item` is the package being edited. */
+export function packageBody(d: PackageDraft, item?: any): FormResult {
   if (text(d.name).length < 2) return { problem: 'Enter a package name of at least 2 characters.' };
   const cents = toCents(d.price);
   if (cents === null || cents > 1_000_000_000) return { problem: 'Enter the adult price as an amount such as 12000 or 12000.50.' };
@@ -84,6 +99,8 @@ export function packageBody(d: PackageDraft): FormResult {
   if (durationDays === null) return { problem: 'Enter the length as whole days, from 1 to 365.' };
   const maxCapacity = wholeNumber(d.capacity, 1, 100_000);
   if (maxCapacity === null) return { problem: 'Enter the largest number of travelers as a whole number.' };
+  const taken = Number(item?.bookedCount) || 0;
+  if (maxCapacity !== undefined && maxCapacity < taken && maxCapacity < Number(item.maxCapacity)) return { problem: `${countLabel(taken, 'seat')} already taken by bookings, so this package cannot take fewer than ${taken} travelers.` };
   return { body: { name: text(d.name), type: d.type, priceAdult: cents / 100, durationDays, maxCapacity } };
 }
 
@@ -224,6 +241,11 @@ export function licenseWarning(expiry?: string | null, now = Date.now()): string
   if (!expiry || Number.isNaN(at)) return null;
   if (at < now) return `License expired ${showDay(expiry)}`;
   return at - now <= 30 * 86_400_000 ? `License expires ${showDay(expiry)}` : null;
+}
+
+/** Local pickup times of the open trips in `trips` on one day, earliest first. */
+export function tripTimesOn(trips: readonly any[], day: string, except?: string): string[] {
+  return trips.filter((t) => t.id !== except && tripOpen(t.status)).map((t) => momentFields(t.scheduledAt)).filter((m) => m.day === day).map((m) => m.time).sort();
 }
 
 // ── Fleet ────────────────────────────────────────────────────────────────
@@ -433,6 +455,10 @@ export function newBookingBody(d: NewBookingDraft): FormResult {
   if (!d.pkg || !d.lead) return { problem: 'Choose a package and a lead traveler.' };
   const paxAdult = wholeNumber(d.travelers, 1, 500);
   if (!paxAdult) return { problem: 'Enter between 1 and 500 travelers.' };
+  const left = packageSeatsLeft(d.pkg);
+  if (left !== null && paxAdult > left) {
+    return { problem: left ? `Only ${countLabel(left, 'seat')} left in ${d.pkg.name}, and ${paxAdult} are needed.` : `${d.pkg.name} is full. Choose another package or raise its number of travelers.` };
+  }
   const total = newBookingTotal(d);
   if (!total) return { problem: 'Enter a total greater than zero, such as 25000 or 25000.50.' };
   const deposit = centsOrZero(d.deposit);

@@ -10,7 +10,8 @@ import { ErrorState, num, useRefresh } from '@/components/States';
 import { useApiGet } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, DASHBOARD_LABEL, displayName, hasCapability, isPendingOrganization, type ModuleKey } from '@/lib/pure/access';
-import { colors, fmtSAR, fontSize, page, radius, spacing } from '@/lib/theme';
+import { formatMoney, otherCurrencyLines } from '@/lib/pure/payments';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import SocialScreen from '../social';
 import { Text } from '@/components/Type';
 
@@ -78,8 +79,8 @@ function Dashboard() {
       { label: 'Visa approval rate', value: pct(visaReport.data?.successRate), icon: <TrendingUp />, tint: 'purple' },
     ];
     if (o?.financeIncluded) {
-      kpis.push({ label: 'Revenue collected', value: fmtSAR(o?.revenuePaidCents), icon: <DollarSign />, tint: 'brand' });
-      kpis.push({ label: 'Outstanding', value: fmtSAR(o?.revenueOutstandingCents), icon: <Wallet />, tint: 'red' });
+      kpis.push({ label: 'Revenue collected', value: formatMoney(o?.revenuePaidCents, o?.currency), icon: <DollarSign />, tint: 'brand' });
+      kpis.push({ label: 'Outstanding', value: formatMoney(o?.revenueOutstandingCents, o?.currency), icon: <Wallet />, tint: 'red' });
     }
   } else if (dashboard === 'hotel') {
     const h = hotel.data;
@@ -119,11 +120,13 @@ function Dashboard() {
   if (finance.data && dashboard !== 'operator') {
     const f = finance.data;
     kpis.push(
-      { label: 'Collected', value: fmtSAR(f.paid?.amountCents), icon: <DollarSign />, tint: 'brand' },
-      { label: `Outstanding (${f.outstanding?.count ?? '—'})`, value: fmtSAR(f.outstanding?.amountCents), icon: <Wallet />, tint: 'red' },
+      { label: 'Collected', value: formatMoney(f.paid?.amountCents, f.currency), icon: <DollarSign />, tint: 'brand' },
+      { label: `Outstanding (${f.outstanding?.count ?? '—'})`, value: formatMoney(f.outstanding?.amountCents, f.currency), icon: <Wallet />, tint: 'red' },
     );
-    if (dashboard === 'finance') kpis.push({ label: `Drafts (${f.draft?.count ?? '—'})`, value: fmtSAR(f.draft?.amountCents), icon: <FileCheck2 />, tint: 'yellow' });
+    if (dashboard === 'finance') kpis.push({ label: `Drafts (${f.draft?.count ?? '—'})`, value: formatMoney(f.draft?.amountCents, f.currency), icon: <FileCheck2 />, tint: 'yellow' });
   }
+
+  const otherMoney = otherCurrencyLines((dashboard === 'operator' ? overview.data : finance.data)?.otherCurrencies);
 
   const links = LINKS.filter((l) => canOpen(profile, l.key));
   const loading = primary?.isLoading;
@@ -172,6 +175,8 @@ function Dashboard() {
               ))}
           </View>
         ) : null}
+
+        {otherMoney.map((line) => <Text key={line} style={s.notice}>Also {line}</Text>)}
 
         {links.length > 0 ? (
           <>

@@ -9,7 +9,7 @@ export default defineConfig({
     include: ['test/**/*.e2e-spec.ts'],
     environment: 'node',
     globalSetup: ['test/global-setup.ts'],
-    setupFiles: ['test/env.ts'],
+    setupFiles: ['test/env.ts', 'test/reset-db.ts'],
     fileParallelism: false,
     testTimeout: 60_000,
     hookTimeout: 120_000,

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayField, dayRange, endOfDay, momentFields, showDay, showMoment, todayLocal, typedDay, typedMoment } from '../lib/pure/dates.ts';
+import { dayField, dayRange, endOfDay, momentFields, showDay, showMoment, todayLocal, typedDay, typedMoment, saudiToday } from '../lib/pure/dates.ts';
 
 test('a typed day is blank, real or refused', () => {
   assert.equal(typedDay('  '), undefined);
@@ -34,4 +34,9 @@ test('valid until a day means all of that day on this phone', () => {
 
 test('today is the phone\'s own day', () => {
   assert.equal(todayLocal(new Date(2027, 0, 5, 0, 30)), '2027-01-05');
+});
+
+test('today is the Saudi day, which begins three hours before the UTC one', () => {
+  assert.equal(saudiToday(new Date('2026-12-31T20:59:59Z')), '2026-12-31');
+  assert.equal(saudiToday(new Date('2026-12-31T21:00:00Z')), '2027-01-01');
 });

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bookingHasBalance, budgetText, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, draftInvoiceBody, formatMoney, listingBookingPaymentLabel, lineTotalCents, mayRateSeller, outstandingCents, providerBookingMoves, sellerLabel, sellerScore, toCents, webPages,
+  bookingHasBalance, budgetText, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, draftInvoiceBody, formatMoney, listingBookingPaymentLabel, lineTotalCents, mayRateSeller, outstandingCents,
+  providerBookingMoves, sellerLabel, sellerScore, toCents, webPages, invoiceStatus, otherCurrencyLines,
 } from '../lib/pure/payments.ts';
 
 test('a marketplace booking is payable until it is paid or closed (createCheckout refusals)', () => {
@@ -121,4 +122,19 @@ test('a budget with one open end says so', () => {
   assert.equal(budgetText(100000, null, 'SAR'), 'From SAR 1,000');
   assert.equal(budgetText(100000, 200000, 'SAR'), 'SAR 1,000 – SAR 2,000');
   assert.equal(budgetText(null, undefined), '—');
+});
+
+test('amounts keep their own currency and their halalas, and other currencies are listed apart', () => {
+  assert.equal(formatMoney(135050, 'SAR'), 'SAR 1,350.50');
+  assert.deepEqual(otherCurrencyLines([
+    { currency: 'USD', collectedCents: 83000, outstandingCents: 18000, draftCents: 0 },
+    { currency: 'EUR', collectedCents: 0, outstandingCents: 0, draftCents: 3333 },
+  ]), ['USD 830 collected, USD 180 outstanding', 'EUR 33.33 in drafts']);
+  assert.deepEqual(otherCurrencyLines(undefined), []);
+});
+
+test('an invoice past its day is shown as overdue even when nobody marked it', () => {
+  assert.equal(invoiceStatus({ status: 'SENT', isOverdue: true }), 'OVERDUE');
+  assert.equal(invoiceStatus({ status: 'SENT', isOverdue: false }), 'SENT');
+  assert.equal(invoiceStatus({ status: 'OVERDUE' }), 'OVERDUE');
 });

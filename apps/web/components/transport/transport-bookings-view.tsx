@@ -11,6 +11,11 @@ import { downloadCsv } from '@/components/dashboard/csv';
 import { dateTime, humanize, sar } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
 import { TripActions, TripModal, TripStatusBadge } from './trip-shared';
+import { saudiToday } from '@/lib/dates';
+import { fetchAll } from '@/lib/fetch-all';
+import { tripRows } from '@/lib/export-rows';
+import { apiErrorMessage } from '@/lib/api-error';
+import { toast } from 'sonner';
 
 /**
  * Transport bookings — the customer-facing view of the same trips as
@@ -23,6 +28,7 @@ export function TransportBookingsView() {
   const [status, setStatus] = useState('ALL');
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [editing, setEditing] = useState<any | null>(null);
   const { data, isLoading, error, refetch } = useAssignments({
     status: status !== 'ALL' ? status : undefined,
@@ -31,14 +37,17 @@ export function TransportBookingsView() {
   });
   const items = data?.items ?? [];
 
-  const exportCsv = () => downloadCsv(`transport-bookings-${new Date().toISOString().slice(0, 10)}.csv`, [
-    ['Customer', 'Type', 'Phone', 'Route', 'Vehicle', 'Driver', 'Pickup', 'Passengers', 'Price', 'Status'],
-    ...items.map((a: any) => [
-      a.customerName ?? '', a.customerType ?? '', a.customerPhone ?? '', a.route?.name ?? '', a.vehicle?.plateNumber ?? '',
-      a.driver ? `${a.driver.firstName} ${a.driver.lastName}` : '', a.scheduledAt ?? '', a.passengerCount,
-      (a.priceCents / 100).toFixed(2), a.status,
-    ]),
-  ]);
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const all = await fetchAll('/transport/assignments', { status: status !== 'ALL' ? status : undefined, search: search.trim() || undefined });
+      downloadCsv(`transport-bookings-${saudiToday()}.csv`, tripRows(all));
+    } catch (e) {
+      toast.error(apiErrorMessage(e, 'The bookings could not be exported.'));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
   return (
@@ -52,7 +61,7 @@ export function TransportBookingsView() {
           <Button variant="quiet" type="button" aria-label="Refresh bookings" onClick={() => refetch()} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600">
             <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
           </Button>
-          <Button variant="secondary" type="button" onClick={exportCsv} disabled={items.length === 0}><Download className="h-4 w-4" /> Export</Button>
+          <Button variant="secondary" type="button" onClick={() => void exportCsv()} busy={exporting} disabled={items.length === 0}><Download className="h-4 w-4" /> Export</Button>
           {canManage && <Button type="button" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New booking</Button>}
         </div>
       </div>
