@@ -47,7 +47,8 @@ export class ConnectionsService {
   private present(profile: PartyProfile | undefined, connected: boolean) {
     const visibility = (profile?.socialAccount?.contactVisibility ?? 'CONNECTIONS').toUpperCase();
     const emailVisible = visibility === 'PUBLIC' || (visibility === 'CONNECTIONS' && connected);
-    const fallbackName = profile?.email ? profile.email.split('@')[0] : undefined;
+    // Part of an address is still the address: only who may see the email sees a name made from it.
+    const fallbackName = emailVisible && profile?.email ? profile.email.split('@')[0] : profile ? 'Member' : undefined;
     return {
       email: emailVisible ? profile?.email ?? undefined : undefined,
       displayName: profile?.socialAccount?.displayName ?? fallbackName,
@@ -158,10 +159,12 @@ export class ConnectionsService {
     if (conn.status !== 'PENDING') {
       throw new BadRequestException(`Request already ${conn.status.toLowerCase()}`);
     }
-    const updated = await this.prisma.connection.update({
-      where: { id: conn.id },
+    const answered = await this.prisma.connection.updateMany({
+      where: { id: conn.id, status: 'PENDING' },
       data: { status: decision, respondedAt: new Date() },
     });
+    if (!answered.count) throw new BadRequestException('Request already answered or withdrawn');
+    const updated = await this.prisma.connection.findUniqueOrThrow({ where: { id: conn.id } });
     if (decision === 'ACCEPTED') {
       const [me] = await this.profiles([currentUserId]);
       const name = this.present(me, true).displayName ?? 'Your contact';

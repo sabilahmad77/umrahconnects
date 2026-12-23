@@ -4,6 +4,7 @@ import { TenantStatus, UserStatus } from '@prisma/client';
 import { ASSIGNABLE_ROLES_BY_TENANT_TYPE, COMMUNITY_TENANT_SLUG } from '../rbac/catalog';
 import { REGISTRY_SOURCES } from './dto/admin.dto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { csvCell } from '../../common/csv';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MODERATION_CLEAR, MODERATION_TAKEN_DOWN } from '../marketplace/listing-rules';
@@ -553,10 +554,9 @@ export class AdminService {
     return AdminService.toCsv(head, rows);
   }
 
-  /** RFC-4180-ish CSV: quote everything, double embedded quotes. */
+  /** RFC-4180-ish CSV; names and addresses are typed by outsiders, so no cell may run as a formula. */
   private static toCsv(head: string[], rows: unknown[][]) {
-    const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    return [head.map(cell).join(','), ...rows.map((r) => r.map(cell).join(','))].join('\n');
+    return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
   }
 
   // ── KYC verification ────────────────────────────────────────────────

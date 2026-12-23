@@ -111,7 +111,7 @@ export class AccountDeletionService {
       await tx.socialAccount.updateMany({
         where: { userId },
         data: {
-          displayName: DELETED_NAME, bio: null, avatarUrl: null, coverUrl: null, phone: null,
+          displayName: DELETED_NAME, headline: null, bio: null, avatarUrl: null, coverUrl: null, phone: null,
           nationality: null, city: null, travelInterests: [], preferredDateFrom: null, preferredDateTo: null,
         },
       });

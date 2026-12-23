@@ -76,7 +76,7 @@ function SocialScreen() {
         renderItem={({ item, index }) => {
           const author = item?.author ?? item?.account ?? {};
           const name = author.displayName ?? author.handle ?? 'Umrah Traveler';
-          const role = author.role ?? author.headline ?? 'Community';
+          const role = author.headline || author.role || 'Community';
           const body = item?.body ?? item?.content ?? '';
           // Real post image when present (reference shows posts with photos)
           const postImg = (Array.isArray(item?.mediaUrls) ? item.mediaUrls[0] : undefined) ?? item?.attachmentUrl ?? item?.imageUrl;

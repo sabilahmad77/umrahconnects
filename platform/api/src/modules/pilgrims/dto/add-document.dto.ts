@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsEnum, IsDateString, IsNumber } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsEnum, IsDateString, IsInt, Min, Max, MaxLength } from 'class-validator';
+import { IsSafeLink } from '../../../common/validators/safe-link';
 
 export enum DocumentType {
   PASSPORT = 'PASSPORT',
@@ -18,21 +19,27 @@ export class AddDocumentDto {
   type: DocumentType;
 
   @ApiProperty()
-  @IsString()
+  @IsSafeLink()
+  @IsNotEmpty()
   fileUrl: string;
 
   @ApiProperty()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
   fileName: string;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @Min(0)
+  @Max(2_147_483_647)
   fileSize?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   mimeType?: string;
 
   @ApiPropertyOptional()
@@ -40,8 +47,4 @@ export class AddDocumentDto {
   @IsDateString()
   expiresAt?: string;
 
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  notes?: string;
 }
