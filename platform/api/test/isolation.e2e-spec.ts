@@ -26,8 +26,11 @@ describe('red team: tenant isolation, vertical access and mass assignment', () =
   });
   afterAll(async () => ctx?.close());
 
+  /** B8: a refund needs an Idempotency-Key or ?expectedRefundedCents=; each call here is its own attempt. */
+  const refundKey = (path: string): Record<string, string> =>
+    /\/refund(\?|$)/.test(path) ? { 'Idempotency-Key': `test-refund-${Math.random().toString(36).slice(2)}${Date.now()}` } : {};
   const call = (a: Actor, method: Method, path: string, body?: Record<string, unknown>) => {
-    const req = ctx.http()[method](api(path)).set(bearer(a));
+    const req = ctx.http()[method](api(path)).set(bearer(a)).set(refundKey(path));
     return body !== undefined ? req.send(body) : req;
   };
   /** Performs a request that must succeed and returns its payload. */

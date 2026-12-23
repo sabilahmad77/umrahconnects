@@ -142,8 +142,8 @@ export class BookingsController {
   // Creating an invoice is a finance action: booking staff without invoice rights cannot bill.
   @RequirePermissions('booking:booking:update', 'finance:invoice:create')
   @ApiOperation({ summary: 'Generate a draft invoice from a booking' })
-  async generateInvoice(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return { success: true, data: await this.bookingsService.generateInvoice(tenantId, id) };
+  async generateInvoice(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return { success: true, data: await this.bookingsService.generateInvoice(tenantId, id, user?.sub) };
   }
 
   @Post('bookings/:id/pilgrims')

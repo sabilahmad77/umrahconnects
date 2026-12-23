@@ -1,4 +1,6 @@
+import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { randomUUID } from 'crypto';
 
 /**
  * Money on an operator booking is server-owned.
@@ -54,6 +56,207 @@ export function derivedBookingStatus(
   if (current === 'CANCELLED' && deltaCents < BigInt(0) && paidCents <= BigInt(0))
     return 'REFUNDED';
   return current;
+}
+
+/** Captured money that has not been fully returned. */
+const SETTLED_STATUSES = ['COMPLETED', 'PARTIALLY_REFUNDED'];
+/** Invoice states that take no more money; a booking's customer invoice in one of them is replaced. */
+const CLOSED_INVOICE_STATUSES = ['VOID', 'CANCELLED'];
+
+/**
+ * The lock a booking's money moves under: payment attempts against the booking are opened,
+ * settled and closed under it (PaymentsService.targetLockKey), and the booking's customer
+ * invoice is created under it, so a capture and an invoice creation never interleave.
+ */
+export const bookingMoneyLockKey = (bookingId: string) => `pay:booking:${bookingId}`;
+
+export async function lockBookingMoney(tx: Prisma.TransactionClient, bookingId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${bookingMoneyLockKey(bookingId)}, 0))`;
+}
+
+/** A payment moved onto another invoice between its read and its locks; the transaction restarts. */
+class PaymentMovedMeanwhile extends Error {}
+
+/**
+ * The one lock order every money event on a payment takes (R2, R3): the payment's booking
+ * (`lockBookingMoney`, which generate-invoice and settle take too), then the invoice row it is
+ * on, then its own row. The payment is read again under the booking lock, so the invoice locked
+ * is the one it is on; it can only have moved if it has no booking, and then the transaction
+ * restarts rather than adjust an invoice it does not hold (see `inPaymentLocks`).
+ */
+async function lockPaymentMoney(tx: Prisma.TransactionClient, paymentId: string) {
+  const first = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
+  if (first.bookingId) await lockBookingMoney(tx, first.bookingId);
+  const placed = first.bookingId ? await tx.payment.findUniqueOrThrow({ where: { id: paymentId } }) : first;
+  if (placed.invoiceId) {
+    await tx.$executeRaw`SELECT 1 FROM plugin_finance.invoices WHERE id = ${placed.invoiceId}::uuid FOR UPDATE`;
+  }
+  await tx.$executeRaw`SELECT 1 FROM plugin_finance.payments WHERE id = ${paymentId}::uuid FOR UPDATE`;
+  const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
+  if (payment.invoiceId !== placed.invoiceId || payment.bookingId !== first.bookingId) {
+    throw new PaymentMovedMeanwhile();
+  }
+  return payment;
+}
+
+/**
+ * Run `body` in a transaction (`run` opens it) holding the payment's money locks, with the
+ * payment as read under them. Restarts, at most twice, when the payment moved meanwhile.
+ */
+export async function inPaymentLocks<T>(
+  run: <R>(fn: (tx: Prisma.TransactionClient) => Promise<R>) => Promise<R>,
+  paymentId: string,
+  body: (tx: Prisma.TransactionClient, payment: Awaited<ReturnType<typeof lockPaymentMoney>>) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await run(async (tx) => body(tx, await lockPaymentMoney(tx, paymentId)));
+    } catch (err) {
+      if (!(err instanceof PaymentMovedMeanwhile)) throw err;
+      if (attempt >= 3) throw new ConflictException('This payment moved to another invoice meanwhile. Try again.');
+    }
+  }
+}
+
+/**
+ * The booking's live customer invoice: CUSTOMER, neither void nor cancelled. There is at most
+ * one (unique index `invoices_one_live_customer_per_booking`). Supplier invoices and credit
+ * notes that mention the booking are never it.
+ */
+export const liveCustomerInvoiceWhere = (tenantId: string, bookingId: string): Prisma.InvoiceWhereInput => ({
+  tenantId,
+  bookingId,
+  type: 'CUSTOMER',
+  status: { notIn: CLOSED_INVOICE_STATUSES as any },
+});
+
+/**
+ * Disputed money still counts as paid on the booking but not on an invoice, so a new invoice
+ * would ask for it again, and winning the dispute would then mean paid twice.
+ */
+export async function assertNoOpenDispute(
+  db: Pick<Prisma.TransactionClient, 'payment'>,
+  tenantId: string,
+  bookingId: string,
+) {
+  const disputed = await db.payment.count({
+    where: { tenantId, bookingId, status: 'DISPUTED' as any, gatewayStatus: 'DISPUTE_OPEN' },
+  });
+  if (disputed) {
+    throw new ConflictException('A payment on this booking is under dispute. Resolve the dispute before invoicing it.');
+  }
+}
+
+/**
+ * Put the booking's money onto its new customer invoice, inside the caller's transaction and
+ * under `lockBookingMoney`, and return the invoice's paid total.
+ *
+ *  - Settled payments of the booking in the invoice's currency that are on no invoice, or on a
+ *    customer invoice that was voided or cancelled, move to it. The invoice they leave stops
+ *    counting them.
+ *  - Money the booking records as paid that no settled payment in that currency backs (older
+ *    bookings, whose deposit was never written as a payment) is written as a `booking_deposit`
+ *    payment on the invoice, so a card payment can never collect it a second time.
+ *  - Every move and every carried deposit is written to the payment ledger (B13).
+ *
+ * Money in another currency stays where it is: it neither moves nor counts as backing (B7).
+ */
+export async function moveBookingMoneyOntoInvoice(
+  tx: Prisma.TransactionClient,
+  args: {
+    tenantId: string;
+    bookingId: string;
+    bookingRef: string;
+    paidAmountCents: bigint;
+    currency: string;
+    invoiceId: string;
+    actorId?: string;
+  },
+): Promise<bigint> {
+  const { tenantId, bookingId, currency, invoiceId } = args;
+  const settled = { in: SETTLED_STATUSES as any };
+  const replaced = { status: { in: CLOSED_INVOICE_STATUSES as any }, type: 'CUSTOMER', currency };
+  const moving = await tx.payment.findMany({
+    where: { tenantId, bookingId, currency, status: settled, OR: [{ invoiceId: null }, { invoice: replaced }] },
+    select: { id: true, invoiceId: true, gateway: true, amountCents: true, refundedCents: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  // Same order as refunds and manual bookkeeping: the invoice row, then its payments.
+  const left = [...new Set(moving.map((p) => p.invoiceId).filter((id): id is string => !!id))].sort();
+  for (const id of left) {
+    await tx.$executeRaw`SELECT 1 FROM plugin_finance.invoices WHERE id = ${id}::uuid FOR UPDATE`;
+  }
+  if (moving.length) {
+    await tx.payment.updateMany({ where: { id: { in: moving.map((p) => p.id) } }, data: { invoiceId } });
+    await tx.paymentTransaction.createMany({
+      data: moving.map((p) => ({
+        tenantId,
+        paymentId: p.id,
+        provider: p.gateway,
+        type: 'MOVED_TO_INVOICE',
+        amountCents: BigInt(p.amountCents) - BigInt(p.refundedCents),
+        currency,
+        status: 'MOVED',
+        message: p.invoiceId
+          ? 'moved from a voided or cancelled invoice onto its replacement'
+          : 'moved from the booking onto its invoice',
+        payload: { fromInvoiceId: p.invoiceId, toInvoiceId: invoiceId, bookingId },
+        actorId: args.actorId,
+      })),
+    });
+  }
+  for (const id of left) {
+    const rest = await tx.payment.aggregate({
+      where: { invoiceId: id, status: settled },
+      _sum: { amountCents: true, refundedCents: true },
+    });
+    await tx.invoice.update({
+      where: { id },
+      data: { paidCents: BigInt(rest._sum.amountCents ?? 0) - BigInt(rest._sum.refundedCents ?? 0) },
+    });
+  }
+  const backed = await tx.payment.aggregate({
+    where: { tenantId, bookingId, currency, status: settled },
+    _sum: { amountCents: true, refundedCents: true },
+  });
+  const carried =
+    args.paidAmountCents - (BigInt(backed._sum.amountCents ?? 0) - BigInt(backed._sum.refundedCents ?? 0));
+  if (carried > BigInt(0)) {
+    const deposit = await tx.payment.create({
+      data: {
+        tenantId,
+        invoiceId,
+        bookingId,
+        amountCents: carried,
+        currency,
+        gateway: 'booking_deposit',
+        gatewayRef: args.bookingRef,
+        status: 'COMPLETED',
+        paidAt: new Date(),
+        idempotencyKey: `deposit-${bookingId}-${randomUUID()}`,
+      },
+    });
+    await tx.paymentTransaction.create({
+      data: {
+        tenantId,
+        paymentId: deposit.id,
+        provider: 'booking_deposit',
+        type: 'DEPOSIT_CARRIED',
+        amountCents: carried,
+        currency,
+        status: 'COMPLETED',
+        message: 'money the booking recorded as paid, carried onto its invoice',
+        payload: { toInvoiceId: invoiceId, bookingId },
+        actorId: args.actorId,
+      },
+    });
+  }
+  const onInvoice = await tx.payment.aggregate({
+    where: { invoiceId, status: settled },
+    _sum: { amountCents: true, refundedCents: true },
+  });
+  const paid = BigInt(onInvoice._sum.amountCents ?? 0) - BigInt(onInvoice._sum.refundedCents ?? 0);
+  return paid < BigInt(0) ? BigInt(0) : paid;
 }
 
 type BookingMoneyClient = Pick<Prisma.TransactionClient, 'booking'>;

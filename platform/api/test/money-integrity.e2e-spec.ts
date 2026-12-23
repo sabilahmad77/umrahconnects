@@ -1,0 +1,624 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+// Stripe events are verified offline with a test signing secret; nothing here reaches Stripe.
+vi.hoisted(() => {
+  process.env.STRIPE_SECRET_KEY = 'sk_test_offline_only_never_called';
+  process.env.STRIPE_WEBHOOK_SECRET = 'whsec_offline_money_integrity';
+  process.env.STRIPE_PUBLISHABLE_KEY = 'pk_test_offline_money_integrity';
+});
+
+import { createHmac } from 'crypto';
+import Stripe from 'stripe';
+import { api, createTestApp, TestContext } from './app';
+import { Actor, bearer, buildWorld, World } from './fixtures';
+import { NotificationsService } from '../src/modules/notifications/notifications.service';
+import { PaymentsService } from '../src/modules/payments/payments.service';
+import { SandboxProvider } from '../src/modules/payments/providers/sandbox.provider';
+
+/**
+ * Money-integrity regressions for the open items of CLAUDE_PRODUCTION_HANDOFF.md section 5
+ * (coordinator checklist B6–B14) and of the independent review (R2–R5). Every test here
+ * failed on 1038cbb.
+ */
+
+const uniq = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const STRIPE_SECRET = 'whsec_offline_money_integrity';
+const SANDBOX_SECRET = 'test-sandbox-webhook-secret';
+type Method = 'get' | 'post' | 'put' | 'delete';
+
+describe('money integrity (B6–B14, R2–R5)', () => {
+  let ctx: TestContext;
+  let w: World;
+
+  const call = (
+    a: Actor,
+    method: Method,
+    path: string,
+    body?: Record<string, unknown>,
+    headers: Record<string, string> = {},
+  ) => {
+    const req = ctx.http()[method](api(path)).set(bearer(a)).set(headers);
+    return body !== undefined ? req.send(body) : req;
+  };
+  const ok = async (a: Actor, method: Method, path: string, body?: Record<string, unknown>, headers?: Record<string, string>) => {
+    const res = await call(a, method, path, body, headers);
+    if (res.status >= 300) throw new Error(`${a.email} ${method} ${path} → ${res.status} ${JSON.stringify(res.body)}`);
+    return res.body?.data ?? res.body;
+  };
+  const key = () => ({ 'Idempotency-Key': `money-${uniq()}` });
+  const paymentRow = (id: string) => ctx.prisma.payment.findUniqueOrThrow({ where: { id } });
+  const invoiceRow = (id: string) => ctx.prisma.invoice.findUniqueOrThrow({ where: { id } });
+  const ledger = (paymentId: string) =>
+    ctx.prisma.paymentTransaction.findMany({ where: { paymentId }, orderBy: { createdAt: 'asc' } });
+
+  /** Waits until at least `n` database sessions are blocked on a lock. */
+  const lockWaiters = async (n: number) => {
+    const deadline = Date.now() + 15_000;
+    for (;;) {
+      const [row] = await ctx.prisma.$queryRaw<{ n: bigint }[]>`
+        SELECT count(*)::bigint AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      if (Number(row.n) >= n) return;
+      if (Date.now() > deadline) throw new Error(`expected ${n} sessions waiting on a lock, saw ${row.n}`);
+      await sleep(25);
+    }
+  };
+  /** Holds a row lock (taken by `lock`) on the owner connection until `release()`. */
+  const holdLock = async (lock: (tx: any) => Promise<unknown>) => {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let taken!: () => void;
+    const isTaken = new Promise<void>((resolve) => (taken = resolve));
+    const done = ctx.prisma.$transaction(
+      async (tx) => {
+        await lock(tx);
+        taken();
+        await released;
+      },
+      { timeout: 60_000, maxWait: 10_000 },
+    );
+    await isTaken;
+    return async () => {
+      release();
+      await done;
+    };
+  };
+
+  const pkg = async (price: number) =>
+    ok(w.opA, 'post', '/packages', { name: `Money ${uniq()}`, type: 'UMRAH', priceAdult: price });
+  const booking = async (price: number, deposit?: number) =>
+    ok(w.opA, 'post', '/bookings', {
+      packageId: (await pkg(price)).id,
+      departureDate: day(30),
+      returnDate: day(40),
+      paxAdult: 1,
+      ...(deposit ? { depositAmount: deposit } : {}),
+    });
+  /** An issued invoice of opA with a captured sandbox card payment of `amount` (major units). */
+  const paidByCard = async (total: number, amount: number) => {
+    const inv = await ok(w.opA, 'post', '/finance/invoices', { issuedToName: `Card ${uniq()}`, subtotal: total });
+    await ok(w.opA, 'put', `/finance/invoices/${inv.id}/issue`);
+    const card = await ok(w.opA, 'post', '/payments/intents', { invoiceId: inv.id, amount });
+    await ok(w.opA, 'post', `/payments/intents/${card.id}/confirm`, {});
+    return { inv, card: await paymentRow(card.id) };
+  };
+  /** An issued invoice of opA with a manual (bank transfer) payment of `amount`. */
+  const paidByHand = async (total: number, amount: number) => {
+    const inv = await ok(w.opA, 'post', '/finance/invoices', { issuedToName: `Bank ${uniq()}`, subtotal: total });
+    await ok(w.opA, 'put', `/finance/invoices/${inv.id}/issue`);
+    const pay = await ok(w.financeA, 'post', `/finance/invoices/${inv.id}/payments`, { amount, method: 'bank_transfer' });
+    return { inv, pay };
+  };
+  const sandboxEvent = (type: string, data: Record<string, unknown>) => {
+    const raw = JSON.stringify({ id: `evt_${uniq()}`, type, data });
+    const sig = `sha256=${createHmac('sha256', SANDBOX_SECRET).update(raw).digest('hex')}`;
+    return ctx.http().post(api('/payments/webhook/sandbox')).set('Content-Type', 'application/json').set('x-signature', sig).send(raw);
+  };
+  const stripeEvent = (type: string, object: Record<string, unknown>, created = Math.floor(Date.now() / 1000)) => {
+    const payload = JSON.stringify({
+      id: `evt_${uniq()}`,
+      object: 'event',
+      type,
+      livemode: false,
+      created,
+      api_version: '2024-06-20',
+      data: { object },
+    });
+    const header = Stripe.webhooks.generateTestHeaderString({ payload, secret: STRIPE_SECRET });
+    return ctx.http().post(api('/payments/webhook/stripe')).set('Content-Type', 'application/json').set('stripe-signature', header).send(payload);
+  };
+
+  beforeAll(async () => {
+    ctx = await createTestApp();
+    w = await buildWorld(ctx);
+    // The invoice-number counter row of opA exists from here on (B6 locks it).
+    await ok(w.opA, 'post', '/finance/invoices', { issuedToName: 'Counter', subtotal: 1 });
+  });
+  afterAll(async () => ctx?.close());
+
+  describe('B6: generateInvoice race', () => {
+    it('simultaneous generate-invoice calls make one live invoice, and the database refuses a second', async () => {
+      const b = await booking(1000, 200);
+      // Every caller passes its first look for an invoice, then waits on the invoice number.
+      const release = await holdLock((tx) =>
+        tx.$executeRaw`SELECT 1 FROM core.reference_counters WHERE tenant_id = ${w.tenants.opA}::uuid AND prefix = 'INV' FOR UPDATE`,
+      );
+      const racers = [1, 2, 3].map(() => call(w.opA, 'post', `/bookings/${b.id}/generate-invoice`).then((r) => r));
+      await lockWaiters(3);
+      await release();
+      const results = await Promise.all(racers);
+      expect(results.map((r) => r.status)).toEqual([201, 201, 201]);
+
+      const live = await ctx.prisma.invoice.findMany({
+        where: { bookingId: b.id, status: { notIn: ['VOID', 'CANCELLED'] } },
+      });
+      expect(live).toHaveLength(1);
+      expect(new Set(results.map((r) => r.body.data.id))).toEqual(new Set([live[0].id]));
+      // The deposit is on that invoice once.
+      expect(Number(live[0].paidCents)).toBe(20_000);
+      const deposit = await ctx.prisma.payment.findMany({ where: { bookingId: b.id } });
+      expect(deposit.map((p) => [p.gateway, p.invoiceId])).toEqual([['booking_deposit', live[0].id]]);
+
+      // Defence in depth: a second live customer invoice for the booking cannot be stored at all.
+      await expect(
+        ctx.prisma.invoice.create({
+          data: {
+            tenantId: w.tenants.opA,
+            invoiceRef: `INV-DUP-${uniq()}`,
+            bookingId: b.id,
+            type: 'CUSTOMER',
+            status: 'ISSUED',
+            issuedToName: 'Duplicate',
+            subtotalCents: BigInt(1),
+            totalCents: BigInt(1),
+          },
+        }),
+      ).rejects.toThrow(/Unique constraint/);
+      // Supplier invoices for the same booking are not limited.
+      await ok(w.opA, 'post', '/finance/invoices', { issuedToName: 'Hotel', subtotal: 10, bookingId: b.id, type: 'VENDOR' });
+    });
+  });
+
+  describe('B7: live-invoice lookup and per-currency backing', () => {
+    it('a supplier invoice on the booking is not taken for its customer invoice', async () => {
+      const b = await booking(800);
+      const vendor = await ok(w.opA, 'post', '/finance/invoices', { issuedToName: 'Transport supplier', subtotal: 300, bookingId: b.id, type: 'VENDOR' });
+      const inv = await ok(w.opA, 'post', `/bookings/${b.id}/generate-invoice`);
+      expect(inv.id).not.toBe(vendor.id);
+      expect([inv.type, inv.totalCents]).toEqual(['CUSTOMER', 80_000]);
+    });
+
+    it('money in another currency is neither moved onto the invoice nor counted as backing it', async () => {
+      const b = await booking(2000, 500);
+      const usd = await ctx.prisma.payment.create({
+        data: {
+          tenantId: w.tenants.opA,
+          bookingId: b.id,
+          amountCents: BigInt(30_000),
+          currency: 'USD',
+          gateway: 'bank_transfer',
+          status: 'COMPLETED',
+          paidAt: new Date(),
+          idempotencyKey: `usd-${uniq()}`,
+        },
+      });
+      const inv = await ok(w.opA, 'post', `/bookings/${b.id}/generate-invoice`);
+      expect([inv.currency, inv.paidCents]).toEqual(['SAR', 50_000]);
+      expect((await paymentRow(usd.id)).invoiceId).toBeNull();
+      const onInvoice = await ctx.prisma.payment.findMany({ where: { invoiceId: inv.id } });
+      expect(onInvoice.map((p) => [p.gateway, p.currency, Number(p.amountCents)])).toEqual([['booking_deposit', 'SAR', 50_000]]);
+    });
+  });
+
+  describe('B8: a refund needs a key or the refunded total it was made against', () => {
+    it('a provider refund with neither is refused before anything moves', async () => {
+      const { card } = await paidByCard(500, 500);
+      const bare = await call(w.financeA, 'post', `/payments/${card.id}/refund`, { amount: 10 });
+      expect([bare.status, bare.body.error?.code]).toEqual([400, 'REFUND_PROTECTION_REQUIRED']);
+      expect(Number((await paymentRow(card.id)).refundedCents)).toBe(0);
+      await ok(w.financeA, 'post', `/payments/${card.id}/refund`, { amount: 10 }, key());
+      await ok(w.financeA, 'post', `/payments/${card.id}/refund?expectedRefundedCents=1000`, { amount: 10 });
+      expect(Number((await paymentRow(card.id)).refundedCents)).toBe(2_000);
+    });
+
+    it('a manual refund with neither is refused the same way', async () => {
+      const { pay } = await paidByHand(500, 500);
+      const bare = await call(w.financeA, 'post', `/finance/payments/${pay.id}/refund`, { amount: 10, reason: 'test' });
+      expect([bare.status, bare.body.error?.code]).toEqual([400, 'REFUND_PROTECTION_REQUIRED']);
+      expect(Number((await paymentRow(pay.id)).refundedCents)).toBe(0);
+      await ok(w.financeA, 'post', `/finance/payments/${pay.id}/refund?expectedRefundedCents=0`, { amount: 10, reason: 'test' });
+      expect(Number((await paymentRow(pay.id)).refundedCents)).toBe(1_000);
+    });
+  });
+
+  describe('B9: manual refund reason and post-commit failures', () => {
+    it('the reason given for a manual refund is kept with the refund', async () => {
+      const { pay } = await paidByHand(400, 400);
+      await ok(w.financeA, 'post', `/finance/payments/${pay.id}/refund`, { amount: 25, reason: 'Room not provided' }, key());
+      const rows = await ledger(pay.id);
+      const refund = rows.find((t) => t.type === 'REFUNDED');
+      expect([refund?.message, Number(refund?.amountCents), refund?.actorId]).toEqual(['Room not provided', 2_500, w.financeA.id]);
+      const audit = await ctx.prisma.auditLog.findFirst({
+        where: { resource: 'payment', resourceId: pay.id, actorId: w.financeA.id },
+        orderBy: { occurredAt: 'desc' },
+      });
+      expect((audit?.metadata as any)?.reason).toBe('Room not provided');
+    });
+
+    it('a failure after the refund committed keeps the key, so a retry replays instead of refunding again', async () => {
+      const { pay } = await paidByHand(400, 400);
+      const notifications = ctx.app.get(NotificationsService);
+      const spy = vi.spyOn(notifications, 'fire').mockImplementationOnce(() => {
+        throw new Error('connection lost after commit');
+      });
+      const headers = key();
+      const path = `/finance/payments/${pay.id}/refund`;
+      const first = await call(w.financeA, 'post', path, { amount: 10, reason: 'overcharge' }, headers);
+      spy.mockRestore();
+      const retry = await call(w.financeA, 'post', path, { amount: 10, reason: 'overcharge' }, headers);
+      expect(Number((await paymentRow(pay.id)).refundedCents)).toBe(1_000);
+      expect([first.status, retry.status, retry.headers['idempotent-replay']]).toEqual([201, 201, 'true']);
+    });
+  });
+
+  describe('B10: refund() and a concurrent payment event on the same invoice', () => {
+    it('the invoice paid total counts both the capture and the refund', async () => {
+      const b = await booking(1000);
+      const inv = await ok(w.opA, 'post', `/bookings/${b.id}/generate-invoice`);
+      await ok(w.opA, 'put', `/finance/invoices/${inv.id}/issue`);
+      const y = await ok(w.opA, 'post', '/payments/intents', { invoiceId: inv.id, amount: 400 });
+      await ok(w.opA, 'post', `/payments/intents/${y.id}/confirm`, {});
+      const x = await ok(w.opA, 'post', '/payments/intents', { invoiceId: inv.id, amount: 300 });
+
+      // The capture of X stops after writing the invoice, on the booking row.
+      const release = await holdLock((tx) => tx.$executeRaw`SELECT 1 FROM plugin_booking.bookings WHERE id = ${b.id}::uuid FOR UPDATE`);
+      const capture = call(w.opA, 'post', `/payments/intents/${x.id}/confirm`, {}).then((r) => r);
+      await lockWaiters(1);
+      const refund = call(w.financeA, 'post', `/payments/${y.id}/refund?expectedRefundedCents=0`, { amount: 100 }).then((r) => r);
+      await lockWaiters(2);
+      await release();
+      expect([(await capture).status, (await refund).status]).toEqual([201, 201]);
+
+      const row = await invoiceRow(inv.id);
+      expect([row.status, Number(row.paidCents)]).toEqual(['PARTIALLY_PAID', 60_000]);
+      const bk = await ctx.prisma.booking.findUniqueOrThrow({ where: { id: b.id } });
+      expect(Number(bk.paidAmountCents)).toBe(60_000);
+    });
+  });
+
+  describe('B11: booking money and invoices made outside generate-invoice', () => {
+    it('POST /finance/invoices with a bookingId takes the deposit, and a second live one is refused', async () => {
+      const b = await booking(2000, 500);
+      const inv = await ok(w.opA, 'post', '/finance/invoices', { issuedToName: 'Manual', subtotal: 2000, bookingId: b.id });
+      expect(inv.paidCents).toBe(50_000);
+      const deposit = await ctx.prisma.payment.findFirstOrThrow({ where: { bookingId: b.id, gateway: 'booking_deposit' } });
+      expect(deposit.invoiceId).toBe(inv.id);
+      expect((await ok(w.opA, 'post', `/bookings/${b.id}/generate-invoice`)).id).toBe(inv.id);
+      const second = await call(w.opA, 'post', '/finance/invoices', { issuedToName: 'Again', subtotal: 2000, bookingId: b.id });
+      expect([second.status, second.body.error?.code]).toEqual([409, 'BOOKING_HAS_LIVE_INVOICE']);
+    });
+
+    it('a booking payment captured after generate-invoice goes onto the invoice', async () => {
+      const b = await booking(1000);
+      const intent = await ok(w.opA, 'post', '/payments/intents', { bookingId: b.id, amount: 250 });
+      const inv = await ok(w.opA, 'post', `/bookings/${b.id}/generate-invoice`);
+      expect(inv.paidCents).toBe(0);
+      await ok(w.opA, 'post', `/payments/intents/${intent.id}/confirm`, {});
+
+      expect((await paymentRow(intent.id)).invoiceId).toBe(inv.id);
+      expect(Number((await invoiceRow(inv.id)).paidCents)).toBe(25_000);
+      expect(Number((await ctx.prisma.booking.findUniqueOrThrow({ where: { id: b.id } })).paidAmountCents)).toBe(25_000);
+      expect((await ledger(intent.id)).map((t) => t.type)).toContain('MOVED_TO_INVOICE');
+    });
+  });
+
+  describe('B12: a provider refund that fails later is reversed', () => {
+    it('sandbox: the refund-failed event gives the money back to the payment, invoice and booking', async () => {
+      const b = await booking(1000);
+      const inv = await ok(w.opA, 'post', `/bookings/${b.id}/generate-invoice`);
+      await ok(w.opA, 'put', `/finance/invoices/${inv.id}/issue`);
+      const intent = await ok(w.opA, 'post', '/payments/intents', { invoiceId: inv.id, amount: 500 });
+      await ok(w.opA, 'post', `/payments/intents/${intent.id}/confirm`, {});
+      await ok(w.financeA, 'post', `/payments/${intent.id}/refund?expectedRefundedCents=0`, { amount: 200, reason: 'goodwill' });
+      const refunded = (await ledger(intent.id)).find((t) => t.type === 'REFUNDED')!;
+      expect(Number((await invoiceRow(inv.id)).paidCents)).toBe(30_000);
+
+      const card = await paymentRow(intent.id);
+      const failed = await sandboxEvent('payment.refund_failed', {
+        providerRef: card.gatewayRef,
+        refundRef: refunded.providerRef,
+        amountCents: 20_000,
+        failureReason: 'expired_or_canceled_card',
+      });
+      expect([failed.status, failed.body.data?.result]).toEqual([200, 'refund reversed']);
+      const after = await paymentRow(intent.id);
+      expect([after.status, Number(after.refundedCents)]).toEqual(['COMPLETED', 0]);
+      expect(Number((await invoiceRow(inv.id)).paidCents)).toBe(50_000);
+      expect(Number((await ctx.prisma.booking.findUniqueOrThrow({ where: { id: b.id } })).paidAmountCents)).toBe(50_000);
+      expect((await ledger(intent.id)).filter((t) => t.type === 'REFUND_FAILED')).toHaveLength(1);
+
+      // The same failure reported again changes nothing.
+      const again = await sandboxEvent('payment.refund_failed', { providerRef: card.gatewayRef, refundRef: refunded.providerRef, amountCents: 20_000 });
+      expect(again.body.data?.result).toBe('ignored: already reversed');
+      expect(Number((await paymentRow(intent.id)).refundedCents)).toBe(0);
+      // And the refund can be made again.
+      await ok(w.financeA, 'post', `/payments/${intent.id}/refund?expectedRefundedCents=0`, { amount: 200, reason: 'second try' });
+      expect(Number((await paymentRow(intent.id)).refundedCents)).toBe(20_000);
+    });
+
+    it('stripe: refund.failed and charge.refund.updated reverse the recorded refund; a stale charge.refunded does not restore it', async () => {
+      const inv = await ok(w.opA, 'post', '/finance/invoices', { issuedToName: `Stripe ${uniq()}`, subtotal: 400 });
+      await ok(w.opA, 'put', `/finance/invoices/${inv.id}/issue`);
+      const pi = `pi_${uniq()}`;
+      const p = await ctx.prisma.payment.create({
+        data: {
+          tenantId: w.tenants.opA,
+          invoiceId: inv.id,
+          amountCents: BigInt(40_000),
+          currency: 'SAR',
+          gateway: 'stripe',
+          gatewayRef: pi,
+          idempotencyKey: `stripe-${uniq()}`,
+          status: 'PARTIALLY_REFUNDED',
+          paidAt: new Date(),
+          refundedCents: BigInt(25_000),
+          refundedAt: new Date(),
+        },
+      });
+      // Two refunds were recorded when Stripe answered "pending".
+      for (const [ref, amount] of [['re_a', 15_000], ['re_b', 10_000]] as const) {
+        await ctx.prisma.paymentTransaction.create({
+          data: { tenantId: w.tenants.opA, paymentId: p.id, provider: 'stripe', type: 'REFUNDED', amountCents: BigInt(amount), currency: 'SAR', providerRef: `${ref}_${p.id}`, status: 'PARTIALLY_REFUNDED' },
+        });
+      }
+      await ctx.prisma.invoice.update({ where: { id: inv.id }, data: { paidCents: BigInt(15_000), status: 'PARTIALLY_PAID' } });
+      const earlier = Math.floor(Date.now() / 1000) - 60;
+
+      const a = await stripeEvent('refund.failed', {
+        id: `re_a_${p.id}`, object: 'refund', amount: 15_000, currency: 'sar', payment_intent: pi, status: 'failed', failure_reason: 'expired_or_canceled_card',
+      });
+      expect(a.body.data?.result).toBe('refund reversed');
+      expect(Number((await paymentRow(p.id)).refundedCents)).toBe(10_000);
+
+      const bLegacy = await stripeEvent('charge.refund.updated', {
+        id: `re_b_${p.id}`, object: 'refund', amount: 10_000, currency: 'sar', payment_intent: pi, status: 'failed', failure_reason: 'lost_or_stolen_card',
+      });
+      expect(bLegacy.body.data?.result).toBe('refund reversed');
+      const after = await paymentRow(p.id);
+      expect([after.status, Number(after.refundedCents)]).toEqual(['COMPLETED', 0]);
+      expect([(await invoiceRow(inv.id)).status, Number((await invoiceRow(inv.id)).paidCents)]).toEqual(['PAID', 40_000]);
+
+      // A charge.refunded sent before the failures arrives late: it must not bring the refund back.
+      const stale = await stripeEvent(
+        'charge.refunded',
+        { id: `ch_${uniq()}`, object: 'charge', payment_intent: pi, amount: 40_000, amount_refunded: 25_000, amount_captured: 40_000, captured: true, currency: 'sar' },
+        earlier,
+      );
+      expect(stale.body.data?.result).toMatch(/^ignored/);
+      expect(Number((await paymentRow(p.id)).refundedCents)).toBe(0);
+      // A refund that succeeded is left alone.
+      const fine = await stripeEvent('refund.updated', {
+        id: `re_c_${p.id}`, object: 'refund', amount: 1_000, currency: 'sar', payment_intent: pi, status: 'succeeded',
+      });
+      expect(fine.body.data?.result).toBe('ignored');
+    });
+  });
+
+  describe('R2: generate-invoice and a concurrent refund', () => {
+    it('a refund that commits while the invoice is being made does not come back as a deposit', async () => {
+      const b = await booking(1000);
+      const card = await ok(w.opA, 'post', '/payments/intents', { bookingId: b.id, amount: 200 });
+      await ok(w.opA, 'post', `/payments/intents/${card.id}/confirm`, {});
+      // Generate-invoice has read the booking (paid 200) and waits on the invoice number.
+      const release = await holdLock((tx) =>
+        tx.$executeRaw`SELECT 1 FROM core.reference_counters WHERE tenant_id = ${w.tenants.opA}::uuid AND prefix = 'INV' FOR UPDATE`,
+      );
+      const generating = call(w.opA, 'post', `/bookings/${b.id}/generate-invoice`).then((r) => r);
+      await lockWaiters(1);
+      await ok(w.financeA, 'post', `/payments/${card.id}/refund?expectedRefundedCents=0`, { amount: 50, reason: 'partial' });
+      await release();
+      const res = await generating;
+      expect(res.status).toBe(201);
+
+      const deposits = await ctx.prisma.payment.count({ where: { bookingId: b.id, gateway: 'booking_deposit' } });
+      expect([deposits, Number(res.body.data.paidCents)]).toEqual([0, 15_000]);
+    });
+  });
+
+  describe('R3: a refund and an invoice move on the same payment', () => {
+    it('a manual refund adjusts the invoice the payment is on, not the one it left', async () => {
+      const b = await booking(1000);
+      const first = await ok(w.opA, 'post', `/bookings/${b.id}/generate-invoice`);
+      await ok(w.opA, 'put', `/finance/invoices/${first.id}/issue`);
+      const pay = await ok(w.financeA, 'post', `/finance/invoices/${first.id}/payments`, { amount: 500, method: 'bank_transfer' });
+      const second = await ctx.prisma.invoice.create({
+        data: {
+          tenantId: w.tenants.opA,
+          invoiceRef: `INV-R3-${uniq()}`,
+          bookingId: b.id,
+          type: 'VENDOR',
+          issuedToName: 'Move target',
+          subtotalCents: BigInt(100_000),
+          totalCents: BigInt(100_000),
+          currency: 'SAR',
+        },
+      });
+      // A mover holds the booking's money lock, has read the payment (500 net) and moves it.
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let moving!: () => void;
+      const isMoving = new Promise<void>((resolve) => (moving = resolve));
+      const mover = ctx.prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`pay:booking:${b.id}`}, 0))`;
+          const [{ net }] = await tx.$queryRaw<{ net: bigint }[]>`
+            SELECT amount_cents - refunded_cents AS net FROM plugin_finance.payments WHERE id = ${pay.id}::uuid`;
+          moving();
+          await released;
+          await tx.$executeRaw`UPDATE plugin_finance.payments SET invoice_id = ${second.id}::uuid WHERE id = ${pay.id}::uuid`;
+          await tx.$executeRaw`UPDATE plugin_finance.invoices SET paid_cents = 0 WHERE id = ${first.id}::uuid`;
+          await tx.$executeRaw`UPDATE plugin_finance.invoices SET paid_cents = ${net} WHERE id = ${second.id}::uuid`;
+        },
+        { timeout: 60_000, maxWait: 10_000 },
+      );
+      await isMoving;
+      const refund = call(w.financeA, 'post', `/finance/payments/${pay.id}/refund?expectedRefundedCents=0`, { amount: 100, reason: 'R3' }).then((r) => r);
+      // The refund must wait for the mover; let the mover finish either way.
+      await Promise.race([lockWaiters(1), refund]).catch(() => undefined);
+      release();
+      await mover;
+      expect((await refund).status).toBe(201);
+
+      expect(Number((await invoiceRow(second.id)).paidCents)).toBe(40_000);
+      expect(Number((await invoiceRow(first.id)).paidCents)).toBe(0);
+      expect(Number((await paymentRow(pay.id)).refundedCents)).toBe(10_000);
+    });
+  });
+
+  describe('R4: a refund whose answer is lost never becomes a second refund', () => {
+    const real = SandboxProvider.prototype.refund;
+
+    it('the provider made the refund but its answer was lost: the refund is recorded once and not sent again', async () => {
+      const { card } = await paidByCard(1000, 300);
+      let reached = 0;
+      const spy = vi.spyOn(SandboxProvider.prototype, 'refund').mockImplementation(async function (this: SandboxProvider, ...args) {
+        reached += 1;
+        const res = await real.apply(this, args);
+        if (reached === 1) throw new Error('socket hang up');
+        return res;
+      });
+      try {
+        const first = await call(w.financeA, 'post', `/payments/${card.id}/refund?expectedRefundedCents=0`, { amount: 100, reason: 'lost answer' }, key());
+        const retry = await call(w.financeA, 'post', `/payments/${card.id}/refund?expectedRefundedCents=0`, { amount: 100, reason: 'lost answer' }, key());
+        expect(first.status === 201 || retry.status === 201).toBe(true);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(reached).toBe(1);
+      expect(Number((await paymentRow(card.id)).refundedCents)).toBe(10_000);
+      expect((await ledger(card.id)).filter((t) => t.type === 'REFUNDED')).toHaveLength(1);
+    });
+
+    it('the refund was made but recording it failed: a retry settles it from the provider instead of refunding again', async () => {
+      const { card } = await paidByCard(1000, 300);
+      let reached = 0;
+      const count = vi.spyOn(SandboxProvider.prototype, 'refund').mockImplementation(async function (this: SandboxProvider, ...args) {
+        reached += 1;
+        return real.apply(this, args);
+      });
+      // The database fails right after the provider answered.
+      const lost = vi
+        .spyOn(PaymentsService.prototype as any, 'recordRefundAttempt')
+        .mockImplementationOnce(async () => {
+          throw new Error('connection terminated');
+        });
+      try {
+        const first = await call(w.financeA, 'post', `/payments/${card.id}/refund?expectedRefundedCents=0`, { amount: 100 }, key());
+        expect(first.status).toBeGreaterThanOrEqual(500);
+        // A retry made against the old total finds the refund already recorded.
+        const retry = await call(w.financeA, 'post', `/payments/${card.id}/refund?expectedRefundedCents=0`, { amount: 100 }, key());
+        expect([retry.status, retry.body.error?.code]).toEqual([409, 'REFUND_BALANCE_CHANGED']);
+      } finally {
+        lost.mockRestore();
+        count.mockRestore();
+      }
+      expect(reached).toBe(1);
+      expect(Number((await paymentRow(card.id)).refundedCents)).toBe(10_000);
+      const rows = await ledger(card.id);
+      expect(rows.filter((t) => t.type === 'REFUNDED')).toHaveLength(1);
+      expect(rows.filter((t) => t.type === 'REFUND_ATTEMPT').map((t) => t.status)).toEqual(['SENT']);
+    });
+  });
+
+  describe('R5: a refund reference is never sent twice', () => {
+    it('after a refund fails and is reversed, the next refund goes to the provider with a new reference', async () => {
+      const { card } = await paidByCard(1000, 300);
+      const real = SandboxProvider.prototype.refund;
+      const sent: (string | undefined)[] = [];
+      const spy = vi.spyOn(SandboxProvider.prototype, 'refund').mockImplementation(async function (this: SandboxProvider, ref, amount, reference) {
+        sent.push(reference);
+        return real.call(this, ref, amount, reference);
+      });
+      try {
+        await ok(w.financeA, 'post', `/payments/${card.id}/refund?expectedRefundedCents=0`, { amount: 100 });
+        const made = (await ledger(card.id)).find((t) => t.type === 'REFUNDED')!;
+        const failed = await sandboxEvent('payment.refund_failed', { providerRef: card.gatewayRef, refundRef: made.providerRef, amountCents: 10_000 });
+        expect(failed.body.data?.result).toBe('refund reversed');
+        await ok(w.financeA, 'post', `/payments/${card.id}/refund?expectedRefundedCents=0`, { amount: 100 });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(sent).toHaveLength(2);
+      expect(new Set(sent).size).toBe(2);
+      const refunds = (await ledger(card.id)).filter((t) => t.type === 'REFUNDED');
+      expect(new Set(refunds.map((t) => t.providerRef)).size).toBe(2);
+      expect(Number((await paymentRow(card.id)).refundedCents)).toBe(10_000);
+    });
+  });
+
+  describe('B13: money moved by generate-invoice is in the payment ledger', () => {
+    it('moves from the booking and from a voided invoice, and a carried legacy deposit, are all recorded', async () => {
+      const b = await booking(2000, 500);
+      const first = await ok(w.opA, 'post', `/bookings/${b.id}/generate-invoice`);
+      const deposit = await ctx.prisma.payment.findFirstOrThrow({ where: { bookingId: b.id, gateway: 'booking_deposit' } });
+      let moves = (await ledger(deposit.id)).filter((t) => t.type === 'MOVED_TO_INVOICE');
+      expect(moves.map((t) => [(t.payload as any)?.fromInvoiceId ?? null, (t.payload as any)?.toInvoiceId, Number(t.amountCents), t.actorId])).toEqual([
+        [null, first.id, 50_000, w.opA.id],
+      ]);
+
+      await ok(w.opA, 'put', `/finance/invoices/${first.id}/issue`);
+      await ok(w.opA, 'put', `/finance/invoices/${first.id}/void`);
+      const second = await ok(w.opA, 'post', `/bookings/${b.id}/generate-invoice`);
+      moves = (await ledger(deposit.id)).filter((t) => t.type === 'MOVED_TO_INVOICE');
+      expect(moves.map((t) => [(t.payload as any)?.fromInvoiceId ?? null, (t.payload as any)?.toInvoiceId])).toEqual([
+        [null, first.id],
+        [first.id, second.id],
+      ]);
+
+      // An older booking whose deposit was never recorded as a payment row.
+      const legacy = await booking(1000);
+      await ctx.prisma.booking.update({ where: { id: legacy.id }, data: { paidAmountCents: BigInt(12_000), status: 'PARTIALLY_PAID' } });
+      const inv = await ok(w.opA, 'post', `/bookings/${legacy.id}/generate-invoice`);
+      expect(inv.paidCents).toBe(12_000);
+      const carried = await ctx.prisma.payment.findFirstOrThrow({ where: { invoiceId: inv.id, gateway: 'booking_deposit' } });
+      expect((await ledger(carried.id)).map((t) => [t.type, Number(t.amountCents)])).toEqual([['DEPOSIT_CARRIED', 12_000]]);
+    });
+  });
+
+  describe('B14: legacy visa document import', () => {
+    it('an invalid addedAt does not fail the import; a valid one is kept', async () => {
+      const v = await ok(w.visaA, 'post', '/compliance/visas', { applicantName: 'Legacy Dates' });
+      await ctx.prisma.visaApplication.update({
+        where: { id: v.id },
+        data: {
+          documents: [
+            { name: 'Old passport', type: 'PASSPORT', status: 'MISSING', addedAt: 'not a date' },
+            { name: 'Old photo', type: 'PHOTO', status: 'MISSING', addedAt: '2025-02-01T10:00:00.000Z' },
+          ],
+        },
+      });
+      const res = await call(w.visaA, 'get', `/compliance/visas/${v.id}/documents`);
+      expect(res.status).toBe(200);
+      const docs = res.body.data;
+      expect(docs.map((d: any) => d.name)).toEqual(['Old photo', 'Old passport']);
+      expect(docs[0].createdAt).toBe('2025-02-01T10:00:00.000Z');
+    });
+
+    it('an application whose document rows were all deleted does not re-import its legacy list; the clearing is attributed', async () => {
+      const v = await ok(w.visaA, 'post', '/compliance/visas', { applicantName: 'Legacy Deleted' });
+      const doc = await ok(w.visaA, 'post', `/compliance/visas/${v.id}/documents`, { name: 'Passport', type: 'PASSPORT' });
+      await ok(w.visaA, 'delete', `/compliance/visas/${v.id}/documents/${doc.id}`);
+      // Older data: the legacy list was never emptied.
+      await ctx.prisma.visaApplication.update({
+        where: { id: v.id },
+        data: { documents: [{ name: 'Passport', type: 'PASSPORT', status: 'MISSING' }] },
+      });
+      expect(await ok(w.visaA, 'get', `/compliance/visas/${v.id}/documents`)).toEqual([]);
+      expect((await ctx.prisma.visaApplication.findUniqueOrThrow({ where: { id: v.id } })).documents).toEqual([]);
+      const cleared = await ctx.prisma.auditLog.findFirstOrThrow({ where: { action: 'UPDATE', resource: 'visa_document', resourceId: v.id } });
+      expect([(cleared.metadata as any)?.legacyDocumentsCleared, cleared.actorId]).toEqual([true, w.visaA.id]);
+    });
+  });
+});

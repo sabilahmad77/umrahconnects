@@ -1,13 +1,21 @@
-import { assertRefundBalanceUnchanged } from '../payments/refund-balance';
+import { assertRefundBalanceUnchanged, assertRefundProtected } from '../payments/refund-balance';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ReferenceNumberService } from '../references/reference-number.service';
+import { AuditService } from '../audit/audit.service';
 import { PayActor, PaymentsService } from '../payments/payments.service';
 import { assertOwnedIfPresent, requireId } from '../../common/tenant-scope';
-import { adjustBookingPaid } from '../bookings/booking-money';
+import {
+  adjustBookingPaid,
+  assertNoOpenDispute,
+  liveCustomerInvoiceWhere,
+  inPaymentLocks,
+  lockBookingMoney,
+  moveBookingMoneyOntoInvoice,
+} from '../bookings/booking-money';
 
 /** Gateways driven by the payments module — refunds/edits must go through it. */
 const PROVIDER_GATEWAYS = new Set(['sandbox', 'stripe']);
@@ -56,6 +64,7 @@ export class FinanceService {
     private notifications: NotificationsService,
     private payments: PaymentsService,
     private references: ReferenceNumberService, // eng100-fx3
+    private audit: AuditService,
   ) {}
 
   /**
@@ -221,6 +230,13 @@ export class FinanceService {
 
   async createInvoice(tenantId: string, dto: any, createdBy?: string) {
     await this.assertInvoiceParties(tenantId, dto);
+    if (dto.bookingId && (dto.type ?? 'CUSTOMER') === 'CUSTOMER') {
+      const live = await this.prisma.invoice.findFirst({
+        where: liveCustomerInvoiceWhere(tenantId, dto.bookingId),
+        select: { id: true },
+      });
+      if (live) throw FinanceService.liveInvoiceConflict(live.id);
+    }
     // A12-3: per-organization sequence instead of five random digits.
     const invoiceRef = await this.references.next(tenantId, 'INV', async (ref) =>
       (await this.prisma.invoice.count({ where: { tenantId, invoiceRef: ref } })) > 0,
@@ -240,32 +256,71 @@ export class FinanceService {
     const totalCents = subtotalCents + taxCents - discountCents;
     const dueAt = dto.dueAt ?? dto.dueDate;
     const issuedAt = dto.issuedAt ?? dto.issueDate;
-
+    const type = dto.type ?? 'CUSTOMER';
+    const currency = String(dto.currency ?? 'SAR').toUpperCase();
+    const data: Prisma.InvoiceUncheckedCreateInput = {
+      tenantId,
+      invoiceRef,
+      type,
+      bookingId: dto.bookingId,
+      pilgrimId: dto.pilgrimId,
+      vendorId: dto.vendorId,
+      issuedToName: dto.issuedToName ?? dto.counterpartyName ?? dto.clientName ?? 'Unknown',
+      issuedToAddress: this.issuedToAddress(dto),
+      subtotalCents,
+      taxCents,
+      discountCents,
+      totalCents,
+      currency,
+      // status is server-owned: a new invoice always starts as DRAFT (schema default)
+      issuedAt: issuedAt ? new Date(issuedAt) : new Date(),
+      dueAt: dueAt ? new Date(dueAt) : undefined,
+      lineItems: dto.lineItems ?? [],
+      notes: dto.notes,
+      createdBy,
+    };
+    if (!dto.bookingId || type !== 'CUSTOMER') {
+      return this.normalizeInvoice(await this.prisma.invoice.create({ data }));
+    }
+    const bookingId: string = dto.bookingId;
+    // A booking's customer invoice carries the money already received for the booking, the
+    // same as one made by POST /bookings/:id/generate-invoice, and there is only one live (B11).
     return this.normalizeInvoice(
-      await this.prisma.invoice.create({
-        data: {
+      await this.prisma.$transaction(async (tx) => {
+        await lockBookingMoney(tx, bookingId);
+        const live = await tx.invoice.findFirst({
+          where: liveCustomerInvoiceWhere(tenantId, bookingId),
+          select: { id: true },
+        });
+        if (live) throw FinanceService.liveInvoiceConflict(live.id);
+        const booking = await tx.booking.findFirst({
+          where: { id: bookingId, tenantId },
+          select: { bookingRef: true, paidAmountCents: true, currency: true },
+        });
+        const created = await tx.invoice.create({ data });
+        if (!booking || booking.currency !== currency) return created;
+        await assertNoOpenDispute(tx, tenantId, bookingId);
+        const paid = await moveBookingMoneyOntoInvoice(tx, {
           tenantId,
-          invoiceRef,
-          type: dto.type ?? 'CUSTOMER',
-          bookingId: dto.bookingId,
-          pilgrimId: dto.pilgrimId,
-          vendorId: dto.vendorId,
-          issuedToName: dto.issuedToName ?? dto.counterpartyName ?? dto.clientName ?? 'Unknown',
-          issuedToAddress: this.issuedToAddress(dto),
-          subtotalCents,
-          taxCents,
-          discountCents,
-          totalCents,
-          currency: String(dto.currency ?? 'SAR').toUpperCase(),
-          // status is server-owned: a new invoice always starts as DRAFT (schema default)
-          issuedAt: issuedAt ? new Date(issuedAt) : new Date(),
-          dueAt: dueAt ? new Date(dueAt) : undefined,
-          lineItems: dto.lineItems ?? [],
-          notes: dto.notes,
-          createdBy,
-        },
-      }),
+          bookingId,
+          bookingRef: booking.bookingRef,
+          paidAmountCents: BigInt(booking.paidAmountCents ?? 0),
+          currency,
+          invoiceId: created.id,
+          actorId: createdBy,
+        });
+        if (paid === BigInt(0)) return created;
+        return tx.invoice.update({ where: { id: created.id }, data: { paidCents: paid } });
+      }, LOCKED_TX),
     );
+  }
+
+  private static liveInvoiceConflict(invoiceId: string) {
+    return new ConflictException({
+      code: 'BOOKING_HAS_LIVE_INVOICE',
+      message: 'This booking already has a customer invoice. Use it, or void it before making another.',
+      details: { invoiceId },
+    });
   }
 
   /** DRAFT → ISSUED. An invoice that already carries money is issued as (partially) paid. */
@@ -325,6 +380,9 @@ export class FinanceService {
     const clientKey = typeof dto.idempotencyKey === 'string' ? dto.idempotencyKey.trim() : '';
 
     const outcome = await this.prisma.$transaction(async (tx) => {
+      // The booking first, as every money event on it does (R2), then the invoice.
+      const owner = await tx.invoice.findFirst({ where: { id: invoiceId, tenantId }, select: { bookingId: true } });
+      if (owner?.bookingId) await lockBookingMoney(tx, owner.bookingId);
       await this.lockInvoice(tx, invoiceId);
       if (clientKey) {
         const existing = await tx.payment.findUnique({ where: { idempotencyKey: clientKey } });
@@ -677,11 +735,8 @@ export class FinanceService {
       throw new BadRequestException('A manual payment cannot be re-labelled as a provider payment');
     }
 
-    const updated = await this.prisma.$transaction(async (tx) => {
-      if (p0.invoiceId) await this.lockInvoice(tx, p0.invoiceId);
-      await this.lockPayment(tx, id);
-      const p = await tx.payment.findUniqueOrThrow({ where: { id } });
-
+    // Booking, invoice, payment, in that order; restarts if the payment moved meanwhile (R3).
+    const updated = await inPaymentLocks((fn) => this.prisma.$transaction(fn, LOCKED_TX), id, async (tx, p) => {
       const data: any = {};
       if (dto.gateway !== undefined) data.gateway = dto.gateway;
       if (dto.method !== undefined) data.gateway = dto.method;
@@ -751,7 +806,7 @@ export class FinanceService {
         if (p.bookingId) await adjustBookingPaid(tx, p.bookingId, delta);
       }
       return row;
-    }, LOCKED_TX);
+    });
     return this.normalizePayment(updated);
   }
 
@@ -759,18 +814,30 @@ export class FinanceService {
    * Refund a manual (non-provider) payment. Capped at the refundable balance
    * (amount − already refunded); partial refunds accumulate. The payment row is
    * locked so two refunds cannot both fit the same balance.
+   *
+   * The caller must send an Idempotency-Key or the refunded total it saw (B8). The reason
+   * is written to the payment ledger with the refund and to the audit log (B9). Once the
+   * refund has committed nothing that follows may fail the request: a failure would release
+   * the idempotency key and let a retry refund a second time (B9).
    */
-  async refundPayment(tenantId: string, id: string, amount?: number, expectedRefundedCents?: number) {
+  async refundPayment(
+    tenantId: string,
+    id: string,
+    amount?: number,
+    expectedRefundedCents?: number,
+    opts: { reason?: string; actor?: PayActor; idempotencyKey?: string } = {},
+  ) {
     const p0 = await this.findOnePayment(tenantId, id);
     if (PROVIDER_GATEWAYS.has(String(p0.gateway).toLowerCase())) {
       throw new BadRequestException(
         'Gateway payments must be refunded through POST /payments/:id/refund',
       );
     }
-    const { updated, refundCents } = await this.prisma.$transaction(async (tx) => {
-      if (p0.invoiceId) await this.lockInvoice(tx, p0.invoiceId);
-      await this.lockPayment(tx, id);
-      const p = await tx.payment.findUniqueOrThrow({ where: { id } });
+    assertRefundProtected(opts.idempotencyKey, expectedRefundedCents);
+    const reason = opts.reason?.trim() || undefined;
+    // Booking, invoice, payment, in that order; restarts if the payment moved meanwhile (R2, R3).
+    const run = <R>(fn: (tx: Tx) => Promise<R>) => this.prisma.$transaction(fn, LOCKED_TX);
+    const { updated, refundCents, already } = await inPaymentLocks(run, id, async (tx, p) => {
       if (p.status !== 'COMPLETED' && p.status !== 'PARTIALLY_REFUNDED') {
         throw new BadRequestException('Only a completed payment can be refunded');
       }
@@ -801,24 +868,55 @@ export class FinanceService {
       // Roll back the invoice and booking paid amounts by the refunded delta only.
       if (p.invoiceId) await this.adjustInvoicePaid(tx, p.invoiceId, tenantId, -refundCents);
       if (p.bookingId) await adjustBookingPaid(tx, p.bookingId, -refundCents);
-      return { updated: row, refundCents };
-    }, LOCKED_TX);
+      await tx.paymentTransaction.create({
+        data: {
+          tenantId,
+          paymentId: id,
+          provider: p.gateway,
+          type: 'REFUNDED',
+          amountCents: refundCents,
+          currency: p.currency,
+          status: row.status,
+          message: reason?.slice(0, 400),
+          actorId: opts.actor?.sub,
+        },
+      });
+      return { updated: row, refundCents, already };
+    });
 
-    if (p0.invoiceId) {
-      const inv2 = await this.prisma.invoice.findFirst({ where: { id: p0.invoiceId, tenantId } });
-      if (inv2?.createdBy) {
-        // Notification engine: refund event for the invoice creator
-        this.notifications
-          .fire({
-            tenantId,
-            recipientUserId: inv2.createdBy,
-            type: 'PAYMENT_RECEIVED',
-            title: 'Payment refunded',
-            body: `${updated.currency} ${(Number(refundCents) / 100).toLocaleString()} refunded on invoice ${inv2.invoiceRef ?? p0.invoiceId.slice(0, 8)}.`,
-            link: '/finance-payments',
-          })
-          .catch(() => undefined);
+    // Committed: from here on everything is best effort.
+    await this.audit.log({
+      tenantId,
+      actorId: opts.actor?.sub,
+      actorEmail: opts.actor?.email ?? undefined,
+      action: 'UPDATE',
+      namespace: 'finance',
+      resource: 'payment',
+      resourceId: id,
+      beforeState: { refundedCents: Number(already) },
+      afterState: { refundedCents: Number(updated.refundedCents), status: updated.status },
+      metadata: { reason, refundedCents: Number(refundCents), manual: true },
+    });
+    try {
+      const invoiceId = updated.invoiceId;
+      if (invoiceId) {
+        const inv2 = await this.prisma.invoice.findFirst({ where: { id: invoiceId, tenantId } });
+        if (inv2?.createdBy) {
+          // Notification engine: refund event for the invoice creator
+          this.notifications
+            .fire({
+              tenantId,
+              recipientUserId: inv2.createdBy,
+              type: 'PAYMENT_RECEIVED',
+              title: 'Payment refunded',
+              body: `${updated.currency} ${(Number(refundCents) / 100).toLocaleString()} refunded on invoice ${inv2.invoiceRef ?? invoiceId.slice(0, 8)}.`,
+              link: '/finance-payments',
+            })
+            .catch(() => undefined);
+        }
       }
+    } catch {
+      // The refund stands; only its notification is lost.
     }
     return this.normalizePayment(updated);
   }

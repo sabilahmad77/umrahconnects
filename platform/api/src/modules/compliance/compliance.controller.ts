@@ -135,8 +135,8 @@ export class ComplianceController {
   // ── Documents on a single application ──────────────────────────────────
   @Get('visas/:id/documents')
   @RequirePermissions('visa:application:read')
-  async listDocuments(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return { success: true, data: await this.docs.list(tenantId, id) };
+  async listDocuments(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return { success: true, data: await this.docs.list(tenantId, id, { sub: user?.sub, email: user?.email ?? undefined }) };
   }
 
   @Post('visas/:id/documents')

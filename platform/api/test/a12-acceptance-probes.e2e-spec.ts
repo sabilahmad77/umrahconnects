@@ -40,8 +40,11 @@ describe('A12 acceptance probes', () => {
   let w: World;
   let routes: RoutePolicy[];
 
+  /** B8: a refund needs an Idempotency-Key or ?expectedRefundedCents=; each call here is its own attempt. */
+  const refundKey = (path: string): Record<string, string> =>
+    /\/refund(\?|$)/.test(path) ? { 'Idempotency-Key': `test-refund-${Math.random().toString(36).slice(2)}${Date.now()}` } : {};
   const call = (token: string | undefined, method: Method, path: string, body?: unknown) => {
-    const req = ctx.http()[method](api(path));
+    const req = ctx.http()[method](api(path)).set(refundKey(path));
     if (token) req.set('Authorization', `Bearer ${token}`);
     return body !== undefined ? req.send(body as object) : req;
   };

@@ -20,3 +20,20 @@ export function assertRefundBalanceUnchanged(current: bigint, expected?: number)
     message: 'Refunds on this payment have changed since you opened it. Nothing more was refunded. Check the payment and try again if more is due.',
   });
 }
+
+/**
+ * B8: a refund must carry something that tells a repeat from a second refund: an
+ * Idempotency-Key (the same attempt is answered once) or `?expectedRefundedCents=` (a repeat
+ * finds the refunded total moved and is refused). Without either, a retried request refunds
+ * again, so it is refused before anything is read or moved.
+ */
+export function assertRefundProtected(idempotencyKey: string | string[] | undefined, expected?: number) {
+  if (expected !== undefined) return;
+  const key = Array.isArray(idempotencyKey) ? idempotencyKey[0] : idempotencyKey;
+  if (typeof key === 'string' && key.trim()) return;
+  throw new BadRequestException({
+    code: 'REFUND_PROTECTION_REQUIRED',
+    message:
+      'Send an Idempotency-Key header or ?expectedRefundedCents= (the refunded total you saw) with a refund, so a repeated request cannot refund twice.',
+  });
+}
