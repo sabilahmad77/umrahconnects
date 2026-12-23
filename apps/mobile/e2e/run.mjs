@@ -1,19 +1,24 @@
 /**
- * Runs the device tests in e2e/flows with Maestro, on an Android emulator or an iPhone simulator.
+ * Runs the device tests in e2e/flows on an Android emulator or an iPhone simulator.
  *
  *   npm run e2e -- android            every flow
  *   npm run e2e -- ios --tags smoke   only the short set
  *   npm run e2e -- ios --only 09      only flows whose file name contains "09"
  *   npm run e2e -- android --no-seed  keep the test accounts as they are
+ *   npm run e2e -- android --maestro  run them with Maestro instead of the player in e2e/player
  *   npm run e2e:check                 checks that the flows are well formed, without a device
  *
  * See e2e/README.md for what must be running first.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { androidDriver } from './player/android.mjs';
+import { readFlow } from './player/flow-file.mjs';
+import { iosDriver } from './player/ios.mjs';
+import { checkFlow, playFlow } from './player/player.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../../..');
@@ -36,7 +41,8 @@ const env = {
   MAESTRO_DRIVER_STARTUP_TIMEOUT: process.env.MAESTRO_DRIVER_STARTUP_TIMEOUT ?? '180000',
 };
 const run = (command, argv, options = {}) => spawnSync(command, argv, { stdio: 'inherit', env, cwd: here, ...options });
-if (run('maestro', ['--version'], { stdio: 'ignore' }).status !== 0) stop('Maestro was not found. See e2e/README.md, "Install Maestro".');
+const maestro = args.includes('--maestro');
+if (maestro && run('maestro', ['--version'], { stdio: 'ignore' }).status !== 0) stop('Maestro was not found. See e2e/README.md, "Install Maestro".');
 
 const only = option('--only');
 const flows = readdirSync(join(here, 'flows')).filter((f) => f.endsWith('.yaml') && (!only || f.includes(only))).sort().map((f) => join('flows', f));
@@ -44,7 +50,11 @@ if (!flows.length) stop(`No flow has "${only}" in its file name.`);
 
 if (target === 'check') {
   const steps = readdirSync(join(here, 'steps')).map((f) => join('steps', f));
-  process.exit([...steps, ...flows].map((f) => run('maestro', ['check-syntax', f]).status).some((s) => s !== 0) ? 1 : 0);
+  const problems = [...steps, ...flows].flatMap((f) => (maestro
+    ? (run('maestro', ['check-syntax', f]).status === 0 ? [] : [`${f}: refused by Maestro.`])
+    : checkFlow(join(here, f))));
+  console.log(problems.length ? problems.join('\n') : `${flows.length} flows and ${steps.length} shared steps are well formed.`);
+  process.exit(problems.length ? 1 : 0);
 }
 
 // The local test accounts. The script refuses a production or remote database.
@@ -71,10 +81,43 @@ const results = join(repo, '.project/local/e2e', `${target}-${env.MAESTRO_RUN}`)
 mkdirSync(results, { recursive: true });
 const device = option('--device');
 const tags = option('--tags');
-const done = run('maestro', [
-  '--platform', target, ...(device ? ['--device', device] : []),
-  'test', '--config', 'config.yaml', ...(tags ? ['--include-tags', tags] : []),
-  '--format', 'JUNIT', '--output', join(results, 'report.xml'), '--test-output-dir', results, ...flows,
-]);
-console.log(`\nReport and screenshots: ${results}`);
-process.exit(done.status ?? 1);
+if (maestro) {
+  const done = run('maestro', [
+    '--platform', target, ...(device ? ['--device', device] : []),
+    'test', '--config', 'config.yaml', ...(tags ? ['--include-tags', tags] : []),
+    '--format', 'JUNIT', '--output', join(results, 'report.xml'), '--test-output-dir', results, ...flows,
+  ]);
+  console.log(`\nReport and screenshots: ${results}`);
+  process.exit(done.status ?? 1);
+}
+
+const wanted = tags?.split(',');
+const chosen = flows.filter((f) => !wanted || readFlow(join(here, f)).settings.tags?.some((tag) => wanted.includes(tag)));
+if (!chosen.length) stop(`No flow has the tag "${tags}".`);
+const driver = await (target === 'android' ? androidDriver(device) : iosDriver(device, process.env.E2E_IOS_FOLDER || join(repo, '.local')))
+  .catch((e) => stop(e.message));
+const report = [];
+for (const flow of chosen) {
+  const name = flow.replace(/^.*[\\/]|\.yaml$/g, '');
+  const started = Date.now();
+  // Typed passwords appear in the steps only by their variable name.
+  const done = [];
+  let problem = null;
+  try { await playFlow(join(here, flow), driver, env, (step) => done.push(step)); } catch (e) { problem = e.message; }
+  const line = `${problem ? 'FAIL' : 'PASS'}  ${name}  ${Math.round((Date.now() - started) / 1000)} s${problem ? `\n      ${problem}` : ''}`;
+  console.log(line);
+  report.push(line);
+  if (problem) {
+    await driver.screenshot(join(results, `${name}.png`)).catch(() => {});
+    const screen = await driver.tree().catch(() => []);
+    writeFileSync(join(results, `${name}.txt`), [`${problem}\n`, 'Steps up to the failure:', ...done, '\nOn the screen:',
+      ...screen.filter((n) => n.id || n.text).map((n) => `${n.id || '-'}  ${n.text}  [${n.box.map(Math.round).join(', ')}]`)].join('\n'));
+  }
+}
+await driver.close();
+const failed = report.filter((line) => line.startsWith('FAIL')).length;
+report.push(`\n${report.length - failed} passed, ${failed} failed on ${target}.`);
+console.log(report.at(-1));
+writeFileSync(join(results, 'report.txt'), `${report.join('\n')}\n`);
+console.log(`Report and screenshots: ${results}`);
+process.exit(failed ? 1 : 0);
