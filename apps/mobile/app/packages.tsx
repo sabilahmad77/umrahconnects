@@ -32,6 +32,7 @@ function PackagesScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.gray50 }}>
       <FlatList
+        keyboardShouldPersistTaps="handled"
         data={items}
         keyExtractor={(p) => p.id}
         contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] }}

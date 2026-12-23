@@ -72,7 +72,7 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.gray50 }} edges={[]}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 120 }}>
         <SafeAreaView edges={['top']} style={{ backgroundColor: colors.brand500 }}>
           <View style={s.header}>
             <View style={s.avatar}>

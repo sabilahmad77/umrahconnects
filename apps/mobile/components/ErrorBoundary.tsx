@@ -30,7 +30,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <ScrollView style={{ flex: 1, backgroundColor: colors.gray50 }} contentContainerStyle={s.wrap}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.gray50 }} contentContainerStyle={s.wrap}>
         <View style={s.iconWrap}>
           <AlertTriangle color={colors.red600} size={28} />
         </View>
