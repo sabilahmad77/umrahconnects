@@ -1,30 +1,18 @@
-import { Sparkles, Heart, Rocket, Globe2 } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { PublicShell, PublicHero } from '@/components/public/public-chrome';
 import { InquiryForm } from '@/components/public/inquiry-form';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata = { title: 'Careers — Umrah Connect' };
-
-const PERKS = [
-  { Icon: Heart, t: 'Meaningful mission', d: 'Build technology that serves millions of pilgrims and the people who care for them.' },
-  { Icon: Rocket, t: 'Early-stage impact', d: 'Shape a category-defining platform from the ground up.' },
-  { Icon: Globe2, t: 'Connected, remote-friendly', d: 'Work with a distributed team across the Umrah ecosystem.' },
-];
+export const metadata = pageMetadata({
+  title: 'Careers',
+  description: 'Work with the team behind Umrah Connect. No roles are open right now, but you can tell us about yourself.',
+  path: '/careers',
+});
 
 export default function CareersPage() {
   return (
     <PublicShell>
-      <PublicHero eyebrow="CAREERS" title="Help build the future of Umrah travel." subtitle="We're a small, focused team building the connected operating system for Umrah. We're not actively hiring for specific roles right now — but we always want to hear from exceptional people." />
-      <section className="max-w-6xl mx-auto px-6 lg:px-8 pb-12">
-        <div className="grid sm:grid-cols-3 gap-4">
-          {PERKS.map(({ Icon, t, d }) => (
-            <div key={t} className="bg-white rounded-2xl border border-sandstone/60 p-6">
-              <div className="w-11 h-11 rounded-xl bg-brand-50 flex items-center justify-center mb-3"><Icon className="h-5 w-5 text-brand-600" /></div>
-              <p className="font-heading font-bold text-gray-900">{t}</p>
-              <p className="text-[13px] text-gray-600 mt-1.5 leading-relaxed">{d}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      <PublicHero eyebrow="CAREERS" title="Work with us." subtitle="No roles are open right now. If you would like to work on Umrah Connect, tell us about yourself and we will keep your details for when one opens." />
       <section className="max-w-2xl mx-auto px-6 lg:px-8 pb-16">
         <div className="text-center mb-6">
           <div className="inline-flex items-center gap-2 text-[12px] font-semibold text-gold-800 bg-gold-50 px-3 py-1.5 rounded-full">

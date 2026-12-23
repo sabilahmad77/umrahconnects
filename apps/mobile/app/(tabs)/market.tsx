@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   Bed, Bus, FileCheck2, Home, Package, Search, ShoppingBag, Star,
@@ -12,6 +10,7 @@ import { ListState, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, useDebounced } from '@/components/ListControls';
 import { marketCategoryOf, marketFiltersLocally, marketListingParams, type MarketCategory } from '@/lib/pure/lists';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { Text, TextInput } from '@/components/Type';
 
 type Cat = MarketCategory;
 const CAT_TONE: Record<Exclude<Cat, 'all'>, 'green' | 'emerald' | 'navy' | 'gold'> = {
@@ -105,7 +104,7 @@ function MarketScreen() {
           </View>
         }
         renderItem={({ item }) => (
-          <Pressable style={s.card} onPress={() => openService(item)}>
+          <Pressable accessibilityRole="button" style={s.card} onPress={() => openService(item)}>
             <MediaPanel
               tone={item.tone} height={104}
               image={item.image ?? CATEGORY_PHOTO[item.cat]}

@@ -125,6 +125,7 @@ export function PostComposer() {
               accept={PHOTO_TYPES.join(',')}
               multiple
               className="sr-only"
+              tabIndex={-1} // the visible button beside it opens the picker
               aria-label="Attach photos"
               onChange={(e) => addPhotos(e.target.files)}
             />

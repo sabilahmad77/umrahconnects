@@ -1,9 +1,6 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
-  Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Search, UserCircle2, Users, X } from 'lucide-react-native';
 import { Card, ScreenTitle, StatusBadge } from '@/components/UI';
@@ -16,6 +13,8 @@ import { countLabel } from '@/lib/pure/lists';
 import { PagedFooter, useDebounced } from '@/components/ListControls';
 import { useCreatePilgrim, usePagedList, usePilgrimStats } from '@/hooks/use-api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { FormScroll, SheetBody } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 const STATUS_TONE: Record<string, any> = {
   LEAD: 'gray',
@@ -68,6 +67,7 @@ function PilgrimsScreen() {
               <TextInput
                 value={search}
                 onChangeText={setSearch}
+                accessibilityLabel="Search pilgrims by name, passport or phone"
                 placeholder="Search by name, passport, phone…"
                 placeholderTextColor={colors.gray400}
                 style={s.searchInput}
@@ -122,21 +122,23 @@ function AddPilgrimModal({ onClose }: { onClose: () => void }) {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [passportNumber, setPassportNumber] = useState('');
-  const [dob, setDob] = useState('1990-01-01');
-  const [nationality, setNationality] = useState('SA');
-  const [gender, setGender] = useState<'MALE' | 'FEMALE'>('MALE');
+  const [dob, setDob] = useState('');
+  const [nationality, setNationality] = useState('');
+  const [gender, setGender] = useState<'MALE' | 'FEMALE' | ''>('');
   const createM = useCreatePilgrim();
 
   const submit = async () => {
     if (!firstName.trim() || !lastName.trim() || !passportNumber.trim()) {
       return Alert.alert('Required', 'First name, last name, and passport are required.');
     }
+    // Nothing is filled in for the traveler: these details go on visa applications.
+    if (dob.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(dob.trim())) return Alert.alert('Check the date of birth', 'Use the form YYYY-MM-DD.');
     try {
       await createM.mutateAsync({
         firstName: firstName.trim(), lastName: lastName.trim(),
         phone: phone.trim() || undefined, email: email.trim() || undefined,
-        passportNumber: passportNumber.trim(), dateOfBirth: dob,
-        nationality, gender,
+        passportNumber: passportNumber.trim(), dateOfBirth: dob.trim() || undefined,
+        nationality: nationality.trim().toUpperCase() || undefined, gender: gender || undefined,
       });
       onClose();
       Alert.alert('Pilgrim added');
@@ -147,40 +149,40 @@ function AddPilgrimModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.gray50 }}>
+      <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>Add pilgrim</Text>
-          <Pressable onPress={submit} disabled={createM.isPending}>
+          <Pressable onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save pilgrim" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <View style={{ flex: 1 }}><Field label="First name *" value={firstName} onChangeText={setFirstName} /></View>
             <View style={{ flex: 1 }}><Field label="Last name *" value={lastName} onChangeText={setLastName} /></View>
           </View>
           <Field label="Passport number *" value={passportNumber} onChangeText={setPassportNumber} autoCapitalize="characters" />
-          <Field label="Date of birth (YYYY-MM-DD)" value={dob} onChangeText={setDob} />
+          <Field label="Date of birth (YYYY-MM-DD)" keyboardType="numbers-and-punctuation" value={dob} onChangeText={setDob} />
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <View style={{ flex: 1 }}><Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" /></View>
             <View style={{ flex: 1 }}><Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" /></View>
           </View>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <View style={{ width: 90 }}><Field label="Nationality" value={nationality} onChangeText={setNationality} autoCapitalize="characters" /></View>
+            <View style={{ width: 90 }}><Field label="Nationality" value={nationality} onChangeText={setNationality} autoCapitalize="characters" maxLength={2} placeholder="SA" /></View>
             <View style={{ flex: 1 }}>
               <Text style={s.fieldLabel}>Gender</Text>
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 {(['MALE', 'FEMALE'] as const).map(g => (
-                  <Pressable key={g} onPress={() => setGender(g)} style={[s.chip, gender === g && s.chipActive]}>
+                  <Pressable key={g} accessibilityRole="button" accessibilityState={{ selected: gender === g }} onPress={() => setGender(gender === g ? '' : g)} style={[s.chip, gender === g && s.chipActive]}>
                     <Text style={[s.chipText, gender === g && s.chipTextActive]}>{g}</Text>
                   </Pressable>
                 ))}
               </View>
             </View>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScroll>
+      </SheetBody>
     </Modal>
   );
 }
@@ -189,7 +191,7 @@ function Field({ label, ...rest }: any) {
   return (
     <View>
       <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput {...rest} placeholderTextColor={colors.gray400} style={s.input} />
+      <TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} />
     </View>
   );
 }

@@ -2,8 +2,13 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { PublicShell } from '@/components/public/public-chrome';
 import { COMPANY } from '@/lib/company';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata = { title: 'Privacy Policy — Umrah Connect' };
+export const metadata = pageMetadata({
+  title: 'Privacy Policy',
+  description: 'What personal information Umrah Connect collects, why, who can see it and how to delete it.',
+  path: '/privacy',
+});
 
 // Every statement here must stay true of the code (C13, Play User Data policy). What deletion
 // removes and keeps mirrors platform/api/src/modules/auth/account-deletion.service.ts. Nothing

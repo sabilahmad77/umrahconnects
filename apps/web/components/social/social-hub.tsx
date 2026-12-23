@@ -226,6 +226,7 @@ function ProfilePanel() {
           {initialsOf(displayName)}
         </div>
         <p className="text-sm font-bold text-gray-900">{displayName}</p>
+        {account.data?.headline && <p className="mt-0.5 text-xs font-medium text-gray-700">{account.data.headline}</p>}
         {account.data?.bio && <p className="mt-0.5 text-xs text-gray-600">{account.data.bio}</p>}
         {user?.tenantName && <p className="mt-1 text-xs font-medium text-brand-600">{user.tenantName}</p>}
         <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-gray-200 pt-3">

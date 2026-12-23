@@ -1,8 +1,13 @@
 import Link from 'next/link';
 import { PublicShell } from '@/components/public/public-chrome';
 import { COMPANY } from '@/lib/company';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata = { title: 'Delete your account — Umrah Connect' };
+export const metadata = pageMetadata({
+  title: 'Delete your account',
+  description: 'How to delete your Umrah Connect account, what is removed and what is kept.',
+  path: '/account/delete',
+});
 
 /**
  * Public account deletion page (C14). Google Play asks for a web link that explains how to
@@ -35,7 +40,7 @@ export default function AccountDeletionPage() {
         <h2 className="font-heading font-bold text-lg text-gray-900 mt-8">If you manage an organization</h2>
         <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
           An organization with other members cannot be left without an administrator. If you are its only administrator, make
-          another member an administrator first, or <Link href="/contact" className="font-medium text-brand-600 underline">contact us</Link> if
+          another member an administrator on the Team page first, or <Link href="/contact" className="font-medium text-brand-600 underline">contact us</Link> if
           you cannot, then delete your account.
         </p>
         <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
@@ -69,8 +74,8 @@ export default function AccountDeletionPage() {
 
         <h2 className="font-heading font-bold text-lg text-gray-900 mt-8">Can’t sign in?</h2>
         <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
-          <Link href="/forgot-password" className="font-medium text-brand-600 underline">Reset your password</Link>, then
-          follow the steps above. For any other deletion request, email{' '}
+          On the <Link href="/login" className="font-medium text-brand-600 underline">sign-in page</Link>, enter your email
+          address and choose “Forgot password?”. Once you have a new password, follow the steps above. For any other deletion request, email{' '}
           <a href={`mailto:${COMPANY.email}`} className="font-medium text-brand-600 underline">{COMPANY.email}</a>. See also our{' '}
           <Link href="/privacy" className="font-medium text-brand-600 underline">Privacy Policy</Link>.
         </p>

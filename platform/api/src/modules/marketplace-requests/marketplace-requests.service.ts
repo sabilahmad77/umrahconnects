@@ -8,6 +8,7 @@ import {
 import { OfferStatus, Prisma, RequestServiceType, RequestStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SystemScoped } from '../../prisma/db-context';
+import { formatMoney } from '../../common/display';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RbacService } from '../rbac/rbac.service';
 import { ReferenceNumberService } from '../references/reference-number.service';
@@ -171,9 +172,14 @@ export class MarketplaceRequestsService {
   async close(travelerUserId: string, id: string) {
     const r = await this.prisma.marketplaceRequest.findUnique({ where: { id } });
     if (!r || r.travelerId !== travelerUserId) throw new NotFoundException('Request not found');
-    return this.normalize(
-      await this.prisma.marketplaceRequest.update({ where: { id }, data: { status: 'CLOSED' as any } }),
-    );
+    if (r.status === 'CLOSED') return this.normalize(r);
+    // An accepted offer is an agreement with a provider; closing must not hide it.
+    const closed = await this.prisma.marketplaceRequest.updateMany({
+      where: { id, status: { not: 'FULFILLED' } },
+      data: { status: 'CLOSED' },
+    });
+    if (!closed.count) throw new ConflictException('An offer on this request was accepted, so it cannot be closed');
+    return this.normalize(await this.prisma.marketplaceRequest.findUniqueOrThrow({ where: { id } }));
   }
 
   // ─── Provider sends an offer ─────────────────────────────────────────────
@@ -199,25 +205,26 @@ export class MarketplaceRequestsService {
     if (!priceCents || priceCents <= 0) {
       throw new BadRequestException('Offer price must be greater than zero.');
     }
-    const offer = await this.prisma.requestOffer.create({
-      data: {
-        requestId,
-        providerId: providerUserId,
-        vendorId,
-        title: dto.title?.trim() || `Offer for ${req.title}`,
-        description: dto.description,
-        priceCents: BigInt(Math.round(priceCents)),
-        currency: dto.currency ?? req.currency,
-        validUntil: dto.validUntil ? new Date(dto.validUntil) : null,
-      },
-    });
-    // Move request to negotiation on first offer
-    if (req.status === 'OPEN') {
-      await this.prisma.marketplaceRequest.update({
-        where: { id: requestId },
-        data: { status: 'IN_NEGOTIATION' as any },
+    const offer = await this.prisma.$transaction(async (tx) => {
+      // The request as it is now: closing it at this moment must not be undone by a new offer.
+      await tx.$queryRaw`SELECT id FROM marketplace.marketplace_requests WHERE id = ${requestId}::uuid FOR UPDATE`;
+      const { status } = await tx.marketplaceRequest.findUniqueOrThrow({ where: { id: requestId }, select: { status: true } });
+      if (!ACCEPTING_OFFERS.includes(status)) throw new BadRequestException('This request is no longer accepting offers');
+      // Move request to negotiation on first offer
+      if (status === 'OPEN') await tx.marketplaceRequest.update({ where: { id: requestId }, data: { status: 'IN_NEGOTIATION' } });
+      return tx.requestOffer.create({
+        data: {
+          requestId,
+          providerId: providerUserId,
+          vendorId,
+          title: dto.title?.trim() || `Offer for ${req.title}`,
+          description: dto.description,
+          priceCents: BigInt(Math.round(priceCents)),
+          currency: dto.currency ?? req.currency,
+          validUntil: dto.validUntil ? new Date(dto.validUntil) : null,
+        },
       });
-    }
+    });
     // Notify traveler
     await this.notifications.fire({
       tenantId: req.tenantId,
@@ -225,7 +232,7 @@ export class MarketplaceRequestsService {
       actorUserId: providerUserId,
       type: 'REQUEST_OFFER',
       title: 'New offer on your request',
-      body: `${offer.title} — ${offer.currency} ${(Number(offer.priceCents) / 100).toLocaleString()}`,
+      body: `${offer.title}, ${formatMoney(offer.currency, offer.priceCents)}`,
       link: `/requests/${requestId}`,
       data: { requestId, offerId: offer.id },
     });
@@ -246,21 +253,25 @@ export class MarketplaceRequestsService {
     if (offer.validUntil && offer.validUntil < new Date()) throw new BadRequestException('Offer has expired');
 
     // Accept the chosen offer; auto-reject the rest
+    let passedOver: { id: string; providerId: string }[] = [];
+    // Both moves are conditional, so a request ends with one accepted offer at most and an
+    // offer withdrawn in the meantime is not accepted.
     const accepted = await this.prisma.$transaction(async (tx) => {
-      // The request first, as every change to its offers does; then the offer as it is now.
-      await tx.$queryRaw`SELECT id FROM marketplace.marketplace_requests WHERE id = ${requestId}::uuid FOR UPDATE`;
-      const { count } = await tx.requestOffer.updateMany({
+      const fulfilled = await tx.marketplaceRequest.updateMany({
+        where: { id: requestId, status: { in: ['OPEN', 'IN_NEGOTIATION'] } },
+        data: { status: 'FULFILLED', acceptedOfferId: offerId },
+      });
+      if (!fulfilled.count) throw new ConflictException('This request can no longer accept offers');
+      const chosen = await tx.requestOffer.updateMany({
         where: { id: offerId, status: OfferStatus.PENDING },
         data: { status: OfferStatus.ACCEPTED, respondedAt: new Date() },
       });
-      if (count !== 1) throw new ConflictException('Offer is no longer pending');
+      if (!chosen.count) throw new ConflictException('Offer is no longer pending');
+      const others = { requestId, id: { not: offerId }, status: OfferStatus.PENDING };
+      passedOver = await tx.requestOffer.findMany({ where: others, select: { id: true, providerId: true } });
       await tx.requestOffer.updateMany({
-        where: { requestId, id: { not: offerId }, status: OfferStatus.PENDING },
+        where: others,
         data: { status: OfferStatus.REJECTED, respondedAt: new Date() },
-      });
-      await tx.marketplaceRequest.update({
-        where: { id: requestId },
-        data: { status: 'FULFILLED' as any, acceptedOfferId: offerId },
       });
       return tx.requestOffer.findUniqueOrThrow({ where: { id: offerId } });
     });
@@ -276,6 +287,16 @@ export class MarketplaceRequestsService {
       link: `/requests/${requestId}`,
       data: { requestId, offerId },
     });
+    for (const other of passedOver) {
+      await this.notifications.notifyUser(other.providerId, {
+        actorUserId: travelerUserId,
+        type: 'REQUEST_OFFER_REJECTED',
+        title: 'Offer not accepted',
+        body: `Another offer was chosen for "${req.title}".`,
+        link: `/requests/${requestId}`,
+        data: { requestId, offerId: other.id },
+      });
+    }
     return this.normalizeOffer(accepted);
   }
 

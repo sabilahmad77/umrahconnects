@@ -10,9 +10,12 @@ import {
   lockBookingMoney,
   moveBookingMoneyOntoInvoice,
 } from './booking-money';
+import { statusWords } from '../../common/display';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayActor, PaymentsService } from '../payments/payments.service';
 import { assertAllOwned, findOwned, requireId } from '../../common/tenant-scope';
+import { assertDateOrder } from '../../common/dates';
+import { assertBookingOpen, moveBookingToGroup, releaseGroupPlace } from '../groups/group-enrolment';
 import { ReferenceNumberService } from '../references/reference-number.service';
 
 const BOOKING_STATUSES = [
@@ -33,11 +36,15 @@ function normalizeBookingStatus(raw?: string): string {
   throw new BadRequestException(`Invalid booking status "${raw}". Allowed: ${BOOKING_STATUSES.join(', ')}`);
 }
 
-/** A return date before the departure date is refused (400) instead of stored. */
-function assertDateOrder(departure?: string | Date | null, ret?: string | Date | null) {
-  if (departure && ret && new Date(ret).getTime() < new Date(departure).getTime()) {
-    throw new BadRequestException('The return date cannot be before the departure date');
-  }
+/** What a package covers and leaves out, kept beside any older keys of the same JSON column. */
+function packageIncludes(dto: { inclusions?: string[]; exclusions?: string[] }, current: unknown = {}) {
+  if (dto.inclusions === undefined && dto.exclusions === undefined) return undefined;
+  const base = current && typeof current === 'object' && !Array.isArray(current) ? current : {};
+  return {
+    ...base,
+    ...(dto.inclusions !== undefined ? { inclusions: dto.inclusions } : {}),
+    ...(dto.exclusions !== undefined ? { exclusions: dto.exclusions } : {}),
+  };
 }
 
 @Injectable()
@@ -62,12 +69,16 @@ export class BookingsService {
   // ── Bookings ──────────────────────────────────────────────────────────────────
 
   async findAll(tenantId: string, query: any) {
-    const { status, packageId, search, page = 1, limit = 20 } = query;
+    const { status, packageId, search, dateFrom, dateTo, page = 1, limit = 20 } = query;
     const skip = (+page - 1) * +limit;
     const where: any = { tenantId };
     // Aliases (ENQUIRY, PENDING…) resolve to the stored enum instead of failing in the database.
     if (status) where.status = normalizeBookingStatus(status);
     if (packageId) where.packageId = packageId;
+    // Trips that depart inside the range, both days included.
+    if (dateFrom || dateTo) {
+      where.departureDate = { ...(dateFrom ? { gte: new Date(dateFrom) } : {}), ...(dateTo ? { lte: new Date(dateTo) } : {}) };
+    }
     if (search) {
       where.OR = [
         { bookingRef: { contains: search, mode: 'insensitive' } },
@@ -197,17 +208,6 @@ export class BookingsService {
       return created;
     });
 
-    // Notification engine: booking-created event for the creator
-    if (safeCreatedBy) {
-      this.notifications.fire({
-        tenantId,
-        recipientUserId: safeCreatedBy,
-        type: 'BOOKING_CREATED',
-        title: 'Booking created',
-        body: `Booking ${bookingRef} was created (${booking.currency} ${(Number(totalAmountCents) / 100).toLocaleString()}).`,
-        link: `/bookings/${booking.id}`,
-      }).catch(() => undefined);
-    }
     return this.normalizeBigInt(booking);
   }
 
@@ -223,6 +223,8 @@ export class BookingsService {
     if (dto.departureDate) data.departureDate = new Date(dto.departureDate);
     if (dto.returnDate) data.returnDate = new Date(dto.returnDate);
     assertDateOrder(data.departureDate ?? current.departureDate, data.returnDate ?? current.returnDate);
+    // Notes stay editable for good; the travel dates of a closed booking do not.
+    if (data.departureDate || data.returnDate) assertBookingOpen(current.status);
     const booking = await this.prisma.booking.update({ where: { id }, data });
     return this.normalizeBigInt(booking);
   }
@@ -231,7 +233,7 @@ export class BookingsService {
    * Manual lifecycle move. Payment statuses are derived from money events and
    * cancellation has its own endpoint (and capability), so neither is accepted here.
    */
-  async updateStatus(tenantId: string, id: string, status: string) {
+  async updateStatus(tenantId: string, id: string, status: string, actor?: PayActor) {
     const current = await this.findOne(tenantId, id);
     if (status === current.status) return current;
     if ((DERIVED_BOOKING_STATUSES as readonly string[]).includes(status)) {
@@ -254,36 +256,35 @@ export class BookingsService {
     });
     if (!moved.count) throw new ConflictException('This booking changed meanwhile. Refresh and try again.');
     const booking = await this.prisma.booking.findUniqueOrThrow({ where: { id } });
-    // Notification engine: status-change event for the booking creator
-    if (booking.createdBy) {
-      this.notifications.fire({
-        tenantId,
-        recipientUserId: booking.createdBy,
-        type: 'BOOKING_STATUS',
-        title: `Booking ${status.toLowerCase().replace(/_/g, ' ')}`,
-        body: `Booking ${booking.bookingRef} status changed to ${status}.`,
-        link: `/bookings/${booking.id}`,
-      }).catch(() => undefined);
-    }
+    await this.announceStatus(booking, actor?.sub);
     return this.normalizeBigInt(booking);
   }
 
-  updateBookingStatus(tenantId: string, id: string, dto: any) {
-    return this.updateStatus(tenantId, id, normalizeBookingStatus(dto.status));
+  updateBookingStatus(tenantId: string, id: string, dto: any, actor?: PayActor) {
+    return this.updateStatus(tenantId, id, normalizeBookingStatus(dto.status), actor);
+  }
+
+  /** Tells the colleague who made the booking, and the travelers on it whose accounts are linked. */
+  private async announceStatus(booking: { id: string; tenantId: string; bookingRef: string; status: string; createdBy: string | null }, actorUserId?: string) {
+    const words = statusWords(booking.status);
+    const pilgrims = await this.prisma.bookingPilgrim.findMany({ where: { bookingId: booking.id }, select: { pilgrimId: true } }).catch(() => []);
+    await this.notifications.notifyMember(booking.tenantId, booking.createdBy, 'booking:booking:update', {
+      actorUserId, type: 'BOOKING_STATUS', title: `Booking ${words}`,
+      body: `Booking ${booking.bookingRef} is now ${words}.`, link: `/bookings/${booking.id}`,
+    });
+    await this.notifications.notifyLinkedTravelers(booking.tenantId, pilgrims.map((p) => p.pilgrimId), {
+      actorUserId, type: 'BOOKING_STATUS', title: `Your trip booking is ${words}`,
+      body: 'Open your travel plan to see the details.', link: '/travel-plan',
+    });
   }
 
   // ── Assignment actions ─────────────────────────────────────────────────
   async assignGroup(tenantId: string, id: string, groupId: string | null) {
-    await this.findOne(tenantId, id);
-    if (groupId) {
-      const grp = await this.prisma.tripGroup.findFirst({ where: { id: groupId, tenantId } });
-      if (!grp) throw new NotFoundException('Group not found in this tenant');
-    }
-    return this.normalizeBigInt(await this.prisma.booking.update({ where: { id }, data: { groupId } }));
+    return this.normalizeBigInt(await moveBookingToGroup(this.prisma, tenantId, id, groupId));
   }
 
   async assignPackage(tenantId: string, id: string, packageId: string) {
-    await this.findOne(tenantId, id);
+    assertBookingOpen((await this.findOne(tenantId, id)).status);
     const pkg = await this.prisma.package.findFirst({ where: { id: packageId, tenantId, deletedAt: null } });
     if (!pkg) throw new NotFoundException('Package not found');
     return this.normalizeBigInt(await this.prisma.booking.update({ where: { id }, data: { packageId } }));
@@ -336,13 +337,17 @@ export class BookingsService {
             throw new ConflictException('This booking changed meanwhile. Refresh and try again.');
           }
         },
-        apply: (tx) =>
-          tx.booking.update({
+        apply: async (tx) => {
+          const cancelled = await tx.booking.update({
             where: { id },
             data: { status: 'CANCELLED' as any, cancelledAt: new Date(), cancellationReason: reason },
-          }),
+          });
+          await releaseGroupPlace(tx, tenantId, cancelled.groupId);
+          return cancelled;
+        },
       },
     );
+    await this.announceStatus(booking, actor?.sub);
     return this.normalizeBigInt(booking);
   }
 
@@ -455,16 +460,17 @@ export class BookingsService {
    * Attach a pilgrim to a booking (creates a BookingPilgrim).
    */
   async addPilgrim(tenantId: string, bookingId: string, pilgrimId: string) {
-    await this.findOne(tenantId, bookingId);
+    const { status } = await this.findOne(tenantId, bookingId);
     requireId(pilgrimId, 'Pilgrim');
     await findOwned(this.prisma.pilgrim, pilgrimId, tenantId, 'Pilgrim', { deletedAt: null }, { id: true });
     const existing = await this.prisma.bookingPilgrim.findFirst({ where: { bookingId, pilgrimId } });
     if (existing) return existing;
+    assertBookingOpen(status);
     return this.prisma.bookingPilgrim.create({ data: { tenantId, bookingId, pilgrimId } });
   }
 
   async removePilgrim(tenantId: string, bookingId: string, pilgrimId: string) {
-    await this.findOne(tenantId, bookingId);
+    assertBookingOpen((await this.findOne(tenantId, bookingId)).status);
     requireId(pilgrimId, 'Pilgrim');
     const removed = await this.prisma.bookingPilgrim.deleteMany({ where: { bookingId, pilgrimId } });
     if (!removed.count) throw new NotFoundException('Pilgrim is not attached to this booking');
@@ -498,9 +504,10 @@ export class BookingsService {
   findOnePackage = this.findPackage.bind(this);
 
   async createPackage(tenantId: string, dto: any) {
+    assertDateOrder(dto.departureDate, dto.returnDate);
     const pkg = await this.prisma.package.create({
       data: {
-        tenantId, name: dto.name, nameAr: dto.nameAr,
+        tenantId, name: dto.name, nameAr: dto.nameAr, description: dto.description,
         tripType: dto.tripType ?? dto.type ?? 'UMRAH',
         durationDays: dto.durationDays ?? 14,
         departureDate: dto.departureDate ? new Date(dto.departureDate) : undefined,
@@ -508,7 +515,7 @@ export class BookingsService {
         basePriceCents: BigInt(Math.round((dto.priceAdult ?? dto.basePriceCents ?? dto.basePrice ?? 0) * (dto.priceAdult ? 100 : 1))),
         currency: dto.currency ?? 'SAR',
         maxCapacity: dto.maxCapacity ?? 40,
-        includes: {},
+        includes: packageIncludes(dto) ?? {},
         isPublished: false,
       },
     });
@@ -516,7 +523,7 @@ export class BookingsService {
   }
 
   async updatePackage(tenantId: string, id: string, dto: any) {
-    await this.findPackage(tenantId, id);
+    const current = await this.findPackage(tenantId, id);
     // BP-03: map EVERY editable field — previously most fields (durationDays,
     // price, description, dates…) were silently dropped: 200 with no change.
     const data: any = {};
@@ -534,7 +541,9 @@ export class BookingsService {
     if (dto.basePriceCents !== undefined) data.basePriceCents = BigInt(Math.round(Number(dto.basePriceCents)));
     if (dto.currency !== undefined) data.currency = dto.currency;
     if (dto.maxCapacity !== undefined) data.maxCapacity = Number(dto.maxCapacity);
-    if (dto.includes !== undefined) data.includes = dto.includes;
+    const includes = packageIncludes(dto, current.includes);
+    if (includes) data.includes = includes;
+    assertDateOrder(data.departureDate ?? current.departureDate, data.returnDate ?? current.returnDate);
     if (dto.isPublished !== undefined) data.isPublished = dto.isPublished;
     const pkg = await this.prisma.package.update({ where: { id }, data });
     return this.normalizeBigInt(pkg);

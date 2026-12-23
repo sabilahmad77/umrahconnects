@@ -6,6 +6,7 @@ import { AuditService } from '../audit/audit.service';
 import { ContentFilterService } from '../content-filter/content-filter.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { requireId } from '../../common/tenant-scope';
+import { openOrganizationGroupsWhere } from '../groups/group-directory';
 import { PUBLIC_GROUP_SELECT } from '../groups/group-public.select';
 import { GroupAccess, GroupsService } from '../groups/groups.service';
 import { COMMUNITY_TENANT_SLUG } from '../rbac/catalog';
@@ -268,7 +269,7 @@ export class SocialService {
   /** What a post read includes: the author and the viewer's own state. Counts are added by `presentPosts`. */
   private postInclude(viewer: Viewer) {
     return {
-      author: { select: PUBLIC_AUTHOR_SELECT },
+      author: { select: { ...PUBLIC_AUTHOR_SELECT, headline: true, profileVisibility: true } },
       ...(viewer.accountId
         ? {
             reactions: { where: { accountId: viewer.accountId }, select: { type: true } },
@@ -306,11 +307,14 @@ export class SocialService {
 
     return posts.map((p) => {
       const isMine = !!viewer.accountId && p.authorId === viewer.accountId;
+      // The headline is part of the profile, so it follows "Who can see my profile".
+      const { profileVisibility, headline, ...author } = p.author ?? {};
+      const showHeadline = isMine || profileVisibility === 'PUBLIC';
       const own: { type: string }[] = p.reactions ?? [];
       return {
         id: p.id,
         authorId: p.authorId,
-        author: p.author,
+        author: p.author ? { ...author, headline: showHeadline ? headline : null } : p.author,
         type: p.type,
         visibility: p.visibility,
         body: p.body,
@@ -825,11 +829,12 @@ export class SocialService {
   async updateMyAccount(tenantId: string, userId: string, dto: any) {
     const account = await this.getOrCreateSocialAccount(userId, tenantId);
     // Only what this edit changes: a word blocked later does not lock the rest of the profile.
-    const changed = (key: 'displayName' | 'bio' | 'city') => (dto[key] && dto[key] !== account[key] ? [dto[key]] : []);
+    const changed = (key: 'displayName' | 'headline' | 'bio' | 'city') => (dto[key] && dto[key] !== account[key] ? [dto[key]] : []);
     const newInterests = (dto.travelInterests ?? []).filter((t: string) => !account.travelInterests.includes(t));
-    await this.contentFilter.assertAllowed(...changed('displayName'), ...changed('bio'), ...changed('city'), dto.headline ?? '', ...newInterests);
+    await this.contentFilter.assertAllowed(...changed('displayName'), ...changed('bio'), ...changed('city'), ...changed('headline'), ...newInterests);
     const data: any = {};
     if (dto.displayName !== undefined) data.displayName = dto.displayName;
+    if (dto.headline !== undefined) data.headline = dto.headline?.trim() || null;
     if (dto.bio !== undefined) data.bio = dto.bio;
     if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
     if (dto.coverUrl !== undefined) data.coverUrl = dto.coverUrl;
@@ -918,7 +923,8 @@ export class SocialService {
     if (params.search) {
       where.OR = [
         { displayName: { contains: params.search, mode: 'insensitive' } },
-        { city: { contains: params.search, mode: 'insensitive' } },
+        // A city is only a match for people whose profile everyone may see.
+        { profileVisibility: 'PUBLIC', city: { contains: params.search, mode: 'insensitive' } },
       ];
     }
     const people = await this.prisma.socialAccount.findMany({
@@ -926,7 +932,7 @@ export class SocialService {
       take: limit,
       orderBy: [{ followerCount: 'desc' }, { createdAt: 'asc' }],
       select: {
-        id: true, userId: true, type: true, displayName: true, bio: true, avatarUrl: true,
+        id: true, userId: true, type: true, displayName: true, headline: true, bio: true, avatarUrl: true, profileVisibility: true,
         city: true, nationality: true, travelInterests: true, isVerified: true,
         followerCount: true, postCount: true,
       },
@@ -947,10 +953,13 @@ export class SocialService {
       }),
     ]);
     const followedIds = new Set(follows.map((f) => f.followedId));
-    return people.map((p) => {
+    return people.map(({ profileVisibility, ...p }) => {
       const c = connections.find((x) => x.requesterId === p.userId || x.recipientId === p.userId);
+      // "My connections" keeps the person findable by name; the profile itself is for connections.
+      const profileHidden = profileVisibility !== 'PUBLIC' && c?.status !== 'ACCEPTED';
       return {
         ...p,
+        ...(profileHidden ? { headline: null, bio: null, city: null, nationality: null, travelInterests: [] } : {}),
         // live follower count (the column may be stale)
         followerCount: followerCounts.find((g) => g.followedId === p.id)?._count._all ?? 0,
         isFollowing: followedIds.has(p.id),
@@ -966,7 +975,7 @@ export class SocialService {
 
   async discoverGroups(params: { limit?: number; search?: string } = {}) {
     const limit = Math.min(50, Math.max(1, Number(params.limit ?? 12)));
-    const where: Prisma.TripGroupWhereInput = { visibility: 'PUBLIC' };
+    const where: Prisma.TripGroupWhereInput = { visibility: 'PUBLIC', ...(await openOrganizationGroupsWhere(this.prisma)) };
     if (params.search) where.name = { contains: params.search, mode: 'insensitive' };
     return this.prisma.tripGroup.findMany({
       where,

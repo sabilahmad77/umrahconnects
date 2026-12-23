@@ -1,9 +1,6 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
-import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
-  Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { FileCheck2, FolderOpen, Plus, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ErrorState, ListState, num, RequireModule, useRefresh } from '@/components/States';
@@ -19,6 +16,8 @@ import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
 import { VISA_STATUS_TONE as STATUS_TONE } from './visa/[id]';
 import { REQUEST_TONE } from './visa-request/[id]';
+import { FormScroll, SheetBody } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 const VISA_STATUSES = ['NOT_STARTED', 'DOCUMENTS_COLLECTING', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED'];
 
@@ -193,7 +192,7 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
     if (!pilgrimId) return Alert.alert('Select a pilgrim');
     try {
       await createM.mutateAsync({
-        pilgrimId, visaType, country, regulatorySystem: system,
+        pilgrimId, visaType, destinationCountry: country.trim() || undefined, regulatorySystem: system,
       });
       onClose();
       Alert.alert('Visa application created');
@@ -204,24 +203,24 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.gray50 }}>
+      <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>New visa application</Text>
-          <Pressable onPress={submit} disabled={createM.isPending}>
+          <Pressable onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save visa application" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
           <View>
             <Text style={s.fieldLabel}>Pilgrim *</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               {pilgrimList.length === 0 ? (
-                <Text style={s.meta}>{pilgrims.isLoading ? 'Loading…' : 'No pilgrims yet — add one first.'}</Text>
+                <Text style={s.meta}>{pilgrims.isLoading ? 'Loading…' : pilgrims.isError ? 'Your pilgrims could not be loaded. Close this form and try again.' : 'No pilgrims yet — add one first.'}</Text>
               ) : pilgrimList.map(p => {
                 const name = `${p.firstNameEn ?? p.firstName ?? ''} ${p.lastNameEn ?? p.lastName ?? ''}`.trim() || 'Unnamed';
                 return (
-                  <Pressable key={p.id} onPress={() => setPilgrimId(p.id)} style={[s.chip, pilgrimId === p.id && s.chipActive]}>
+                  <Pressable key={p.id} accessibilityRole="button" accessibilityState={{ selected: pilgrimId === p.id }} onPress={() => setPilgrimId(p.id)} style={[s.chip, pilgrimId === p.id && s.chipActive]}>
                     <Text style={[s.chipText, pilgrimId === p.id && s.chipTextActive]} numberOfLines={1}>{name}</Text>
                   </Pressable>
                 );
@@ -232,7 +231,7 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
             <Text style={s.fieldLabel}>Visa type</Text>
             <View style={{ flexDirection: 'row', gap: 6 }}>
               {['UMRAH', 'HAJJ', 'TOURIST', 'BUSINESS'].map(t => (
-                <Pressable key={t} onPress={() => setVisaType(t)} style={[s.chip, visaType === t && s.chipActive]}>
+                <Pressable key={t} accessibilityRole="button" accessibilityState={{ selected: visaType === t }} onPress={() => setVisaType(t)} style={[s.chip, visaType === t && s.chipActive]}>
                   <Text style={[s.chipText, visaType === t && s.chipTextActive]}>{t}</Text>
                 </Pressable>
               ))}
@@ -241,21 +240,21 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <View style={{ width: 100 }}>
               <Text style={s.fieldLabel}>Country</Text>
-              <TextInput value={country} onChangeText={setCountry} autoCapitalize="characters" style={s.input} />
+              <TextInput accessibilityLabel="Country" value={country} onChangeText={setCountry} autoCapitalize="characters" style={s.input} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.fieldLabel}>System</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                 {['NUSUK_MASAR', 'SISKOPATUH', 'NAHCON', 'DIYANET', 'TABUNG_HAJI', 'MOTAC'].map(opt => (
-                  <Pressable key={opt} onPress={() => setSystem(opt)} style={[s.chip, system === opt && s.chipActive]}>
+                  <Pressable key={opt} accessibilityRole="button" accessibilityState={{ selected: system === opt }} onPress={() => setSystem(opt)} style={[s.chip, system === opt && s.chipActive]}>
                     <Text style={[s.chipText, system === opt && s.chipTextActive]}>{opt.replace('_', ' ')}</Text>
                   </Pressable>
                 ))}
               </ScrollView>
             </View>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScroll>
+      </SheetBody>
     </Modal>
   );
 }

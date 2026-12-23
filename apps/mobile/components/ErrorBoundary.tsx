@@ -1,7 +1,8 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { AlertTriangle, RefreshCcw } from 'lucide-react-native';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { Text } from '@/components/Type';
 
 type Props = { children: React.ReactNode };
 type State = { error: Error | null };
@@ -45,7 +46,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
           </Text>
         </View>
 
-        <TouchableOpacity onPress={this.reset} style={s.btn} activeOpacity={0.85}>
+        <TouchableOpacity accessibilityRole="button" onPress={this.reset} style={s.btn} activeOpacity={0.85}>
           <RefreshCcw color={colors.white} size={16} />
           <Text style={s.btnText}>Retry</Text>
         </TouchableOpacity>

@@ -37,7 +37,10 @@ function ResetForm() {
     setError('');
     const problem = passwordProblem(password) || (password !== confirm ? 'The passwords do not match.' : '');
     setFieldError(problem);
-    if (problem) return;
+    if (problem) {
+      document.getElementById('reset-password')?.focus();
+      return;
+    }
     setBusy(true);
     try {
       await apiClient.post('/auth/reset-password', { token, password });
@@ -91,7 +94,7 @@ function ResetForm() {
               <label htmlFor="reset-password" className="mb-2 block text-sm font-medium">
                 New password
               </label>
-              <Input id="reset-password" aria-describedby="reset-password-hint" autoComplete="new-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={!!fieldError} />
+              <Input id="reset-password" aria-describedby={fieldError ? 'reset-error reset-password-hint' : 'reset-password-hint'} autoComplete="new-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={!!fieldError} />
               <p id="reset-password-hint" className="mt-1 text-xs text-gray-600">
                 {PASSWORD_HINT}
               </p>
@@ -100,9 +103,9 @@ function ResetForm() {
               <label htmlFor="reset-confirm" className="mb-2 block text-sm font-medium">
                 Confirm new password
               </label>
-              <Input id="reset-confirm" autoComplete="new-password" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={!!fieldError} />
+              <Input id="reset-confirm" aria-describedby={fieldError ? 'reset-error' : undefined} autoComplete="new-password" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={!!fieldError} />
             </div>
-            {fieldError && <p className="text-sm text-red-700">{fieldError}</p>}
+            {fieldError && <p id="reset-error" role="alert" className="text-sm text-red-700">{fieldError}</p>}
             {error && <Alert title="Password not updated">{error}</Alert>}
             <Button type="submit" busy={busy} className="w-full">
               Save new password

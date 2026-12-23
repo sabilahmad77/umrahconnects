@@ -12,6 +12,8 @@ import { Payment, PaymentStatus, PaymentWebhookEvent, Prisma } from '@prisma/cli
 import { randomBytes, randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { currentDbContext, SystemScoped } from '../../prisma/db-context';
+import { formatMoney } from '../../common/display';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuditService } from '../audit/audit.service';
 import {
   adjustBookingPaid,
@@ -19,6 +21,8 @@ import {
   inPaymentLocks,
   liveCustomerInvoiceWhere,
   lockBookingMoney,
+  NET_SUM,
+  netCents,
 } from '../bookings/booking-money';
 import { IDEMPOTENCY_RETENTION_MS } from '../../common/idempotency/idempotency.interceptor';
 import { requireId } from '../../common/tenant-scope';
@@ -115,6 +119,8 @@ function countsTowardsTarget(p: Pick<Payment, 'status' | 'gatewayStatus' | 'paid
   return p.status !== PaymentStatus.DISPUTED || (p.gatewayStatus === 'DISPUTE_OPEN' && !!p.paidAt);
 }
 
+type RedactableCustomer = { id: string; provider: string; providerCustomerId: string; livemode: boolean };
+
 /** Raised inside a serialised section when a provider refuses to cancel an open attempt. */
 class AttemptStillLive extends Error {
   constructor(
@@ -175,6 +181,7 @@ export class PaymentsService {
     private prisma: PrismaService,
     private config: ConfigService,
     private audit: AuditService,
+    private notifications: NotificationsService,
   ) {
     // The sandbox gateway never exists in production: it settles without moving money.
     if (
@@ -541,9 +548,9 @@ export class PaymentsService {
   private async received(db: Db, where: Prisma.PaymentWhereInput): Promise<bigint> {
     const agg = await db.payment.aggregate({
       where: receivedWhere(where),
-      _sum: { amountCents: true, refundedCents: true },
+      _sum: NET_SUM,
     });
-    const v = BigInt(agg._sum.amountCents ?? 0) - BigInt(agg._sum.refundedCents ?? 0);
+    const v = netCents(agg._sum);
     return v < BigInt(0) ? BigInt(0) : v;
   }
 
@@ -603,6 +610,13 @@ export class PaymentsService {
     const idempotencyKey = clientKey ?? `intent_${randomUUID()}`;
 
     const created = await this.prisma.$transaction(async (tx) => {
+      // The booking first, then its invoice (R2): an attempt on either reserves the same
+      // money, so both kinds are opened one at a time.
+      const billed =
+        target.kind === 'invoice'
+          ? await tx.invoice.findFirst({ where: { id: target.id, tenantId }, select: { bookingId: true } })
+          : null;
+      if (billed?.bookingId) await lockBookingMoney(tx, billed.bookingId);
       await this.lockKey(tx, `pay:${target.kind}:${target.id}`);
       if (clientKey) {
         const raced = await tx.payment.findUnique({ where: { idempotencyKey: clientKey } });
@@ -616,6 +630,9 @@ export class PaymentsService {
       if (target.kind === 'invoice') {
         const inv = await tx.invoice.findFirst({ where: { id: target.id, tenantId } });
         if (!inv) throw new NotFoundException('Invoice not found');
+        if (inv.bookingId !== (billed?.bookingId ?? null)) {
+          throw new ConflictException('This invoice changed meanwhile. Refresh and try again.');
+        }
         if (['DRAFT', 'VOID', 'CANCELLED', 'PAID'].includes(String(inv.status))) {
           throw new BadRequestException(`Invoice is ${inv.status} and cannot take payments`);
         }
@@ -654,8 +671,11 @@ export class PaymentsService {
       const pending = await this.reserved(
         tx,
         target.kind === 'invoice'
-          ? { invoiceId: target.id, tenantId }
-          : { bookingId, invoiceId: null, tenantId },
+          ? {
+              tenantId,
+              OR: [{ invoiceId: target.id }, ...(bookingId ? [{ bookingId, invoiceId: null }] : [])],
+            }
+          : { bookingId, tenantId },
       );
       outstanding -= pending;
       if (outstanding <= BigInt(0)) {
@@ -1138,6 +1158,7 @@ export class PaymentsService {
           amountCents: Number(expected),
         },
       });
+      await this.announceRefundRequired(updated, expected, `It was paid after its record was closed.`);
       return { payment: updated, outcome: `held: captured after ${result.heldBecause}` };
     }
     if (!result.claimed) return { payment: updated, outcome: 'already settled' };
@@ -1145,6 +1166,7 @@ export class PaymentsService {
       this.logger.warn(
         `Payment ${id} over-collected ${result.overpaid} ${payment.currency}; refund required`,
       );
+      await this.announceRefundRequired(updated, result.overpaid, 'More was paid than was outstanding.');
     }
     await this.audit.log({
       tenantId: payment.tenantId,
@@ -1157,7 +1179,45 @@ export class PaymentsService {
       afterState: { status: updated.status },
       metadata: { providerRef, overpaidCents: Number(result.overpaid) },
     });
+    await this.announceCapture(updated, expected);
     return { payment: updated, outcome: 'captured' };
+  }
+
+  /** Money that arrived through a provider: the organization hears of it, and a marketplace customer gets a receipt. */
+  private async announceCapture(payment: Payment, amountCents: bigint) {
+    try {
+      const amount = formatMoney(payment.currency, amountCents);
+      if (payment.listingBookingId) {
+        const booking = await this.prisma.listingBooking.findUnique({
+          where: { id: payment.listingBookingId },
+          select: { id: true, listingId: true, customerUserId: true, listing: { select: { name: true } } },
+        });
+        if (!booking) return;
+        const about = { type: 'PAYMENT_RECEIVED', data: { listingBookingId: booking.id, paymentId: payment.id } };
+        await this.notifications.notifyTeam(payment.tenantId, 'marketplace:listing:manage', {
+          ...about, title: 'Payment received', body: `${amount} received for a booking of "${booking.listing.name}".`, link: `/marketplace/${booking.listingId}`,
+        });
+        await this.notifications.notifyUser(booking.customerUserId, {
+          ...about, title: 'Your payment was received', body: `${amount} for "${booking.listing.name}".`, link: '/my-bookings',
+        });
+      } else if (payment.invoiceId) {
+        const invoice = await this.prisma.invoice.findUnique({ where: { id: payment.invoiceId }, select: { invoiceRef: true, createdBy: true } });
+        if (!invoice) return;
+        await this.notifications.notifyMember(payment.tenantId, invoice.createdBy, 'finance:payment:read', {
+          type: 'PAYMENT_RECEIVED', title: 'Payment received', body: `${amount} received for invoice ${invoice.invoiceRef}.`,
+          link: `/finance/invoices/${payment.invoiceId}`, data: { paymentId: payment.id },
+        });
+      }
+    } catch (error) {
+      this.logger.warn(`payment notice for ${payment.id} failed: ${(error as Error).message}`);
+    }
+  }
+
+  private announceRefundRequired(payment: Payment, amountCents: bigint, why: string) {
+    return this.notifications.notifyTeam(payment.tenantId, 'finance:payment:read', {
+      type: 'SYSTEM', title: 'A payment must be refunded',
+      body: `${formatMoney(payment.currency, amountCents)}. ${why}`, link: '/finance-payments', data: { paymentId: payment.id },
+    });
   }
 
   /**
@@ -1332,7 +1392,7 @@ export class PaymentsService {
       });
       const reserved = BigInt(open._sum.amountCents ?? 0);
       assertRefundBalanceUnchanged(already + reserved, expectedRefundedCents);
-      const remaining = BigInt(payment.amountCents) - already - reserved;
+      const remaining = netCents(payment) - reserved;
       if (remaining <= BigInt(0))
         throw new BadRequestException('Payment is already fully refunded');
       const requested = amount != null ? BigInt(Math.round(Number(amount) * 100)) : remaining;
@@ -1534,7 +1594,7 @@ export class PaymentsService {
       const heldAfterCancel = isCapturedAfterCancel(payment);
       const refunded = res.refundedCents;
       const total = BigInt(payment.refundedCents) + refunded;
-      const full = total >= BigInt(payment.amountCents);
+      const full = total + BigInt(payment.chargebackCents) >= BigInt(payment.amountCents);
       const row = await tx.payment.update({
         where: { id },
         data: {
@@ -1783,11 +1843,11 @@ export class PaymentsService {
       return { redacted: 0, failed: 0, skipped: 0, scopeDenied: true };
     }
     const out = { redacted: 0, failed: 0, skipped: 0 };
-    let customers: { provider: string; providerCustomerId: string; livemode: boolean }[];
+    let customers: RedactableCustomer[];
     try {
       customers = await this.prisma.paymentCustomer.findMany({
         where: { userId },
-        select: { provider: true, providerCustomerId: true, livemode: true },
+        select: { id: true, provider: true, providerCustomerId: true, livemode: true },
       });
     } catch (err) {
       this.logger.error(
@@ -1795,30 +1855,66 @@ export class PaymentsService {
       );
       return { ...out, failed: 1 };
     }
-    for (const c of customers) {
-      const provider = this.providers.get(c.provider.toLowerCase());
-      // A Stripe customer lives in one mode; the configured key cannot reach the other.
-      const reachable =
-        provider?.isConfigured() &&
-        (provider !== this.stripe || c.livemode === !this.stripe.testMode);
-      if (!provider || !reachable) {
-        out.skipped++;
-        this.logger.warn(
-          `Customer redaction skipped: ${c.provider} customer ${c.providerCustomerId} (livemode ${c.livemode}) is not reachable with the current configuration`,
-        );
-        continue;
-      }
-      try {
-        await provider.redactCustomer(c.providerCustomerId);
-        out.redacted++;
-        this.logger.log(`Redacted ${c.provider} customer ${c.providerCustomerId}`);
-      } catch (err) {
-        out.failed++;
-        this.logger.error(
-          `Customer redaction failed for ${c.provider} customer ${c.providerCustomerId}: ${redact((err as Error).message)}`,
-        );
-      }
+    for (const c of customers) out[await this.redactOne(c)]++;
+    return out;
+  }
+
+  /** One customer at the provider. A success is recorded; anything else stays due for retry. */
+  private async redactOne(c: RedactableCustomer): Promise<'redacted' | 'failed' | 'skipped'> {
+    const provider = this.providers.get(c.provider.toLowerCase());
+    // A Stripe customer lives in one mode; the configured key cannot reach the other.
+    const reachable =
+      provider?.isConfigured() &&
+      (provider !== this.stripe || c.livemode === !this.stripe.testMode);
+    if (!provider || !reachable) {
+      this.logger.warn(
+        `Customer redaction skipped: ${c.provider} customer ${c.providerCustomerId} (livemode ${c.livemode}) is not reachable with the current configuration`,
+      );
+      return 'skipped';
     }
+    try {
+      await provider.redactCustomer(c.providerCustomerId);
+    } catch (err) {
+      this.logger.error(
+        `Customer redaction failed for ${c.provider} customer ${c.providerCustomerId}: ${redact((err as Error).message)}`,
+      );
+      return 'failed';
+    }
+    this.logger.log(`Redacted ${c.provider} customer ${c.providerCustomerId}`);
+    try {
+      await this.prisma.paymentCustomer.update({ where: { id: c.id }, data: { redactedAt: new Date() } });
+    } catch (err) {
+      // Done at the provider; the retry repeats it, which is harmless.
+      this.logger.warn(`Recording the redaction of customer ${c.providerCustomerId} failed: ${redact((err as Error).message)}`);
+    }
+    return 'redacted';
+  }
+
+  /**
+   * Finish the redactions that deleting an account could not: the provider was down, its key
+   * was missing, or the process stopped between closing the account and calling it. Every
+   * customer of a deleted user without `redacted_at` is due. Claiming one moves its next
+   * attempt on (15 minutes, doubling to a day), so instances never work on the same one and a
+   * lasting failure is retried daily rather than dropped.
+   */
+  @SystemScoped('jobs.maintenance')
+  async retryCustomerRedactions(limit = 50) {
+    const due = await this.prisma.$queryRaw<RedactableCustomer[]>`
+      UPDATE plugin_finance.payment_customers c
+         SET redaction_attempts = c.redaction_attempts + 1,
+             redaction_next_at = now() + LEAST(interval '15 minutes' * power(2, LEAST(c.redaction_attempts, 7)), interval '1 day')
+       WHERE c.id IN (
+         SELECT d.id FROM plugin_finance.payment_customers d
+           JOIN core.users u ON u.id = d.user_id
+          WHERE d.redacted_at IS NULL
+            AND u.deleted_at < now() - interval '2 minutes'
+            AND (d.redaction_next_at IS NULL OR d.redaction_next_at <= now())
+          ORDER BY u.deleted_at
+          LIMIT ${limit}
+          FOR UPDATE OF d SKIP LOCKED)
+      RETURNING c.id, c.provider, c.provider_customer_id AS "providerCustomerId", c.livemode`;
+    const out = { redacted: 0, failed: 0, skipped: 0 };
+    for (const c of due) out[await this.redactOne(c)]++;
     return out;
   }
 
@@ -2191,7 +2287,7 @@ export class PaymentsService {
           refundedCents: newTotal,
           refundedAt: new Date(),
           status:
-            newTotal >= BigInt(p.amountCents)
+            newTotal + BigInt(p.chargebackCents) >= BigInt(p.amountCents)
               ? PaymentStatus.REFUNDED
               : PaymentStatus.PARTIALLY_REFUNDED,
         },
@@ -2212,21 +2308,29 @@ export class PaymentsService {
     // Under the money locks: an invoice being made for the booking either sees the dispute and
     // is refused, or has already taken the payment.
     const before = await this.inMoneyLocks(payment.id, async (tx, p) => {
-      if (p.status === PaymentStatus.DISPUTED) return null;
+      const open = p.status === PaymentStatus.DISPUTED && p.gatewayStatus === 'DISPUTE_OPEN';
+      if (p.status === PaymentStatus.DISPUTED && !(open && ev.disputeRef)) return 'ignored: already on hold';
+      // Events can arrive twice or out of order: a dispute already opened or closed here is not opened again.
+      if (ev.disputeRef) {
+        const seen = await this.disputes(tx, p.id);
+        if (seen.opened.has(ev.disputeRef)) return 'ignored: already on hold';
+        if (seen.closed.has(ev.disputeRef)) return 'ignored: dispute already closed';
+      }
       await tx.payment.update({
         where: { id: p.id },
         data: { status: PaymentStatus.DISPUTED, gatewayStatus: 'DISPUTE_OPEN' },
       });
       await this.record(tx, p.tenantId, p.id, providerName, 'DISPUTE_OPENED', {
-        amountCents: BigInt(p.amountCents),
+        amountCents: ev.amountCents ?? BigInt(p.amountCents),
         currency: p.currency,
         providerRef: ev.providerRef,
         status: 'DISPUTED',
         message: 'the payer opened a dispute; the payment is on hold',
+        payload: ev.disputeRef ? { disputeRef: ev.disputeRef } : undefined,
       });
       return p;
     });
-    if (!before) return 'ignored: already on hold';
+    if (typeof before === 'string') return before;
     await this.audit.log({
       tenantId: payment.tenantId,
       action: 'UPDATE',
@@ -2240,50 +2344,76 @@ export class PaymentsService {
     return before.paidAt ? 'disputed' : 'disputed (capture not recorded)';
   }
 
+  /** The provider's ids of the disputes the ledger holds as opened and as closed. */
+  private async disputes(tx: Tx, paymentId: string) {
+    const rows = await tx.paymentTransaction.findMany({
+      where: { paymentId, type: { startsWith: 'DISPUTE_' } },
+      select: { type: true, payload: true },
+    });
+    const opened = new Set<string>();
+    const closed = new Set<string>();
+    for (const r of rows) {
+      const ref = (r.payload as Record<string, unknown> | null)?.disputeRef;
+      if (typeof ref === 'string') (r.type === 'DISPUTE_OPENED' ? opened : closed).add(ref);
+    }
+    return { opened, closed };
+  }
+
   /**
-   * Only `lost` takes the money. `warning_closed` (an inquiry that never became a chargeback)
-   * and `prevented` leave it with the merchant, as `won` returns it.
+   * Only `lost` takes money, and only the part that was disputed. `warning_closed` (an inquiry
+   * that never became a chargeback) and `prevented` leave it with the merchant, as `won`
+   * returns it. The hold ends when the payment's last open dispute closes.
    */
   private async closeDispute(providerName: string, payment: Payment, ev: WebhookVerification) {
-    if (payment.status !== PaymentStatus.DISPUTED || payment.gatewayStatus !== 'DISPUTE_OPEN')
-      return 'ignored';
     const lost = ev.disputeStatus === 'lost';
     if (!lost && !['won', 'warning_closed', 'prevented'].includes(ev.disputeStatus ?? '')) {
-      this.logger.warn(`Dispute event ${ev.eventId} closed with unknown status "${ev.disputeStatus}"; payment ${payment.id} stays on hold`);
+      this.logger.warn(`Dispute event ${ev.eventId} closed with unknown status "${ev.disputeStatus}"; payment ${payment.id} is left as it is`);
       return 'ignored: unknown dispute outcome';
     }
     const outcome = lost ? 'DISPUTE_LOST' : ev.disputeStatus === 'won' ? 'DISPUTE_WON' : 'DISPUTE_CLOSED';
     return this.inMoneyLocks(payment.id, async (tx, p) => {
-      if (p.status !== PaymentStatus.DISPUTED || p.gatewayStatus !== 'DISPUTE_OPEN')
-        return 'ignored';
-      if (!lost && p.paidAt) {
-        const refunded = BigInt(p.refundedCents);
-        await tx.payment.update({
-          where: { id: p.id },
-          data: {
-            status:
-              refunded >= BigInt(p.amountCents)
-                ? PaymentStatus.REFUNDED
-                : refunded > BigInt(0)
-                  ? PaymentStatus.PARTIALLY_REFUNDED
-                  : PaymentStatus.COMPLETED,
-            gatewayStatus: outcome,
-          },
-        });
-      } else {
-        await tx.payment.update({
-          where: { id: p.id },
-          data: { gatewayStatus: outcome },
-        });
-        // A lost chargeback: the money is gone, so it stops counting towards what it paid for.
-        if (lost && p.paidAt)
-          await this.reconcileTargets(tx, p, -(BigInt(p.amountCents) - BigInt(p.refundedCents)));
+      const onHold = p.status === PaymentStatus.DISPUTED && p.gatewayStatus === 'DISPUTE_OPEN';
+      // The closing event can overtake the opening one: a captured payment is settled from it.
+      if (!onHold && !(ev.disputeRef && SETTLED.includes(p.status))) return 'ignored';
+      const seen = await this.disputes(tx, p.id);
+      if (ev.disputeRef && seen.closed.has(ev.disputeRef)) return 'ignored: dispute already closed';
+      const amount = BigInt(p.amountCents);
+      const refunded = BigInt(p.refundedCents);
+      const remaining = amount - refunded - BigInt(p.chargebackCents);
+      // An amount in another currency cannot be compared, so the whole rest is taken off.
+      const disputed =
+        ev.amountCents != null && (!ev.currency || ev.currency === p.currency) ? ev.amountCents : remaining;
+      const taken = lost && p.paidAt ? (disputed < remaining ? disputed : remaining) : BigInt(0);
+      const chargeback = BigInt(p.chargebackCents) + taken;
+      const stillOpen = [...seen.opened].some((ref) => ref !== ev.disputeRef && !seen.closed.has(ref));
+
+      let status: PaymentStatus = PaymentStatus.COMPLETED;
+      let gatewayStatus = outcome;
+      if (stillOpen && ev.disputeRef) {
+        status = PaymentStatus.DISPUTED;
+        gatewayStatus = 'DISPUTE_OPEN';
+      } else if (!p.paidAt) {
+        status = PaymentStatus.DISPUTED;
+      } else if (chargeback >= amount) {
+        status = PaymentStatus.DISPUTED;
+        gatewayStatus = 'DISPUTE_LOST';
+      } else if (refunded + chargeback >= amount) {
+        status = PaymentStatus.REFUNDED;
+      } else if (refunded > BigInt(0)) {
+        status = PaymentStatus.PARTIALLY_REFUNDED;
       }
+      await tx.payment.update({
+        where: { id: p.id },
+        data: { status, gatewayStatus, chargebackCents: chargeback },
+      });
+      // A lost chargeback: that money is gone, so it stops counting towards what it paid for.
+      if (taken > BigInt(0)) await this.reconcileTargets(tx, p, -taken);
       await this.record(tx, p.tenantId, p.id, providerName, outcome, {
-        amountCents: BigInt(p.amountCents),
+        amountCents: lost ? taken : disputed,
         currency: p.currency,
         providerRef: ev.providerRef,
         status: ev.disputeStatus,
+        payload: ev.disputeRef ? { disputeRef: ev.disputeRef } : undefined,
       });
       return lost ? 'dispute lost' : ev.disputeStatus === 'won' ? 'dispute won' : 'dispute closed without a chargeback';
     });

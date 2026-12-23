@@ -62,12 +62,11 @@ export function VisaDocumentsView() {
         )}>
           <HardDrive className="h-4 w-4 mt-0.5 shrink-0" />
           <p>
-            <span className="font-semibold">Storage: {storage.driver}</span>
             {storage.ephemeral
-              ? ' — files are written to the local server disk. They survive only as long as that disk does; production uses private object storage (STORAGE_DRIVER=r2).'
+              ? 'Files on this system are kept in temporary storage and can be lost. Keep your own copy of every document.'
               : storage.configured
-                ? ' — durable object storage is configured.'
-                : ` — not configured. Missing: ${(storage.missing ?? []).join(', ')}.`}
+                ? 'Files are kept in private, permanent storage.'
+                : 'File storage is not set up yet, so documents cannot be uploaded. Contact Umrah Connect support.'}
           </p>
         </div>
       )}

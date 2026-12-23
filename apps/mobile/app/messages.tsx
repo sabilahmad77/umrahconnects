@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
-import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
-  Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { MessageSquare, MoreHorizontal, Plus, Send, X } from 'lucide-react-native';
 import { GreenHeader } from '@/components/brand';
 import { ErrorState, ListState, RequireModule, useRefresh } from '@/components/States';
@@ -14,6 +11,8 @@ import {
 import { describeApiError } from '@/lib/api';
 import { BLOCKED_MESSAGE, conversationName, isBlockedError } from '@/lib/pure/moderation';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { ChatScreen, useBarInset } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 const initial = (n?: string) => (n ?? 'C').trim().slice(0, 2).toUpperCase();
 
@@ -31,7 +30,7 @@ function MessagesScreen() {
 
   if (activeId) {
     const conv = items.find((c) => c.id === activeId);
-    return <Thread conversationId={activeId} title={conversationName(conv)} onBack={() => setActiveId(null)} />;
+    return <Thread conversationId={activeId} title={conversationName(conv)} other={conv?.other} onBack={() => setActiveId(null)} />;
   }
 
   return (
@@ -39,14 +38,14 @@ function MessagesScreen() {
       <GreenHeader
         title="Messages"
         onBack={router.canGoBack() ? () => router.back() : undefined}
-        right={<Pressable onPress={() => setComposeOpen(true)} hitSlop={8}><Plus color={colors.white} size={22} /></Pressable>}
+        right={<Pressable onPress={() => setComposeOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="New message"><Plus color={colors.white} size={22} /></Pressable>}
       />
       <FlatList
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: 120 }}
         data={items}
         keyExtractor={(c) => c.id}
         renderItem={({ item }) => (
-          <Pressable style={s.row} onPress={() => setActiveId(item.id)}>
+          <Pressable style={s.row} onPress={() => setActiveId(item.id)} accessibilityRole="button" accessibilityLabel={`Conversation with ${conversationName(item)}${item.unreadCount > 0 ? `, ${item.unreadCount} unread` : ''}${item.latest?.body ? `. ${item.latest.body}` : ''}`}>
             <View style={s.avatar}><Text style={s.avatarTxt}>{initial(conversationName(item))}</Text></View>
             <View style={{ flex: 1 }}>
               <Text style={s.name} numberOfLines={1}>{conversationName(item)}</Text>
@@ -70,15 +69,24 @@ function MessagesScreen() {
   );
 }
 
-function Thread({ conversationId, title, onBack }: { conversationId: string; title: string; onBack: () => void }) {
+function Thread({ conversationId, title, other, onBack }: {
+  conversationId: string; title: string; other?: { userId?: string; displayName?: string } | null; onBack: () => void;
+}) {
   const msgs = useMessages(conversationId);
   const send = useSendMessage();
+  const barInset = useBarInset();
   const [text, setText] = useState('');
   const [modTarget, setModTarget] = useState<ModerationTarget | null>(null);
   const listRef = useRef<FlatList>(null);
   const items: any[] = (Array.isArray(msgs.data) ? msgs.data : msgs.data?.items) ?? [];
 
   useEffect(() => { setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 300); }, [items.length]);
+
+  // A conversation is not its own route, so Android's Back would leave Messages instead of closing it.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onBack(); return true; });
+    return () => sub.remove();
+  }, [onBack]);
 
   const submit = async () => {
     if (!text.trim()) return;
@@ -91,10 +99,21 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.gray50 }}>
-      <GreenHeader title={title} onBack={onBack} />
+    <ChatScreen>
+      <GreenHeader
+        title={title}
+        onBack={onBack}
+        right={other?.userId ? (
+          <Pressable onPress={() => setModTarget({ type: 'user', id: other.userId!, name: other.displayName, item: other })} hitSlop={8}
+            accessibilityRole="button" accessibilityLabel={`Report or block ${other.displayName ?? 'this person'}`}>
+            <MoreHorizontal color={colors.white} size={22} />
+          </Pressable>
+        ) : undefined}
+      />
       <FlatList
         ref={listRef}
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm }}
         data={items}
         keyExtractor={(m, i) => String(m.id ?? i)}
@@ -103,15 +122,18 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
           const mine = item.isMine === true;
           return (
             <View style={[s.bubbleWrap, mine && { alignItems: 'flex-end' }]}>
-              {/* Long-press someone else's message to report it or block them. */}
-              <Pressable
-                disabled={mine || !item.id}
-                onLongPress={() => setModTarget({ type: 'message', id: String(item.id), name: item.sender?.displayName, item })}
-                accessibilityHint={mine ? undefined : 'Long press to report or block'}
-                style={[s.bubble, mine ? s.bubbleMine : s.bubbleTheirs]}>
+              <View style={[s.bubble, mine ? s.bubbleMine : s.bubbleTheirs]}>
                 <Text style={[s.bubbleTxt, mine && { color: colors.white }]}>{item.body ?? item.content}</Text>
-              </Pressable>
-              <Text style={s.bubbleTime}>{item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</Text>
+              </View>
+              <View style={s.bubbleFoot}>
+                <Text style={s.bubbleTime}>{item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</Text>
+                {mine || !item.id ? null : (
+                  <Pressable onPress={() => setModTarget({ type: 'message', id: String(item.id), name: item.sender?.displayName, item })} hitSlop={10}
+                    accessibilityRole="button" accessibilityLabel="Report this message">
+                    <Text style={s.report}>Report</Text>
+                  </Pressable>
+                )}
+              </View>
             </View>
           );
         }}
@@ -119,17 +141,17 @@ function Thread({ conversationId, title, onBack }: { conversationId: string; tit
           <Text style={{ textAlign: 'center', color: colors.gray400, fontFamily: font.body, marginTop: 30 }}>No messages yet — say salaam 👋</Text>
         )}
       />
-      <View style={s.composer}>
+      <View style={[s.composer, { paddingBottom: spacing.sm + barInset }]}>
         <TextInput
           value={text} onChangeText={setText}
-          placeholder="Type a message…" placeholderTextColor={colors.gray400} style={s.input}
+          accessibilityLabel="Message" placeholder="Type a message…" placeholderTextColor={colors.gray400} style={s.input}
         />
-        <Pressable onPress={submit} disabled={send.isPending || !text.trim()} style={s.sendBtn}>
+        <Pressable onPress={submit} disabled={send.isPending || !text.trim()} style={s.sendBtn} accessibilityRole="button" accessibilityLabel="Send message" accessibilityState={{ disabled: send.isPending || !text.trim(), busy: send.isPending }}>
           {send.isPending ? <ActivityIndicator color={colors.white} size="small" /> : <Send color={colors.white} size={18} />}
         </Pressable>
       </View>
       <ModerationSheet target={modTarget} onClose={() => setModTarget(null)} />
-    </KeyboardAvoidingView>
+    </ChatScreen>
   );
 }
 
@@ -154,13 +176,14 @@ function NewMessage({ onClose, onOpened }: { onClose: () => void; onOpened: (id:
         <View style={s.modalCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md }}>
             <Text style={s.modalTitle}>New message</Text>
-            <Pressable onPress={onClose}><X color={colors.gray500} size={20} /></Pressable>
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X color={colors.gray500} size={20} /></Pressable>
           </View>
-          {people.isLoading ? <ActivityIndicator color={colors.brand500} /> :
+          {people.isLoading ? <ActivityIndicator color={colors.brand500} accessibilityLabel="Loading people" /> :
+            people.isError ? <ErrorState error={people.error} onRetry={() => void people.refetch()} compact /> :
             items.length === 0 ? <Text style={{ color: colors.gray400, fontFamily: font.body }}>No one to message yet.</Text> :
-            items.map((p: any) => (
+            <ScrollView>{items.map((p: any) => (
               <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Pressable style={[s.personRow, { flex: 1 }]} onPress={() => start(p)} disabled={open.isPending}>
+                <Pressable accessibilityRole="button" style={[s.personRow, { flex: 1 }]} onPress={() => start(p)} disabled={open.isPending}>
                   <View style={s.avatar}><Text style={s.avatarTxt}>{initial(p.displayName ?? p.name)}</Text></View>
                   <Text style={s.name}>{p.displayName ?? p.name ?? 'Member'}</Text>
                 </Pressable>
@@ -172,7 +195,7 @@ function NewMessage({ onClose, onOpened }: { onClose: () => void; onOpened: (id:
                   </Pressable>
                 ) : null}
               </View>
-            ))}
+            ))}</ScrollView>}
         </View>
       </View>
       <ModerationSheet target={modTarget} onClose={() => setModTarget(null)} />
@@ -187,21 +210,23 @@ const s = StyleSheet.create({
   name: { fontSize: fontSize.sm, fontFamily: font.headingSemi, color: colors.gray900 },
   meta: { fontSize: 12, color: colors.gray500, fontFamily: font.body, marginTop: 2 },
   unread: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.gold500, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
-  unreadTxt: { color: colors.white, fontSize: 11, fontFamily: font.bodySemi },
+  unreadTxt: { color: colors.brand700, fontSize: 11, fontFamily: font.bodySemi },
 
   bubbleWrap: { width: '100%' },
   bubble: { maxWidth: '80%', borderRadius: radius.xl, paddingHorizontal: spacing.md, paddingVertical: 10 },
   bubbleMine: { backgroundColor: colors.brand500, borderBottomRightRadius: 4 },
   bubbleTheirs: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray100, borderBottomLeftRadius: 4 },
   bubbleTxt: { fontSize: fontSize.sm, color: colors.gray800, fontFamily: font.body, lineHeight: 20 },
-  bubbleTime: { fontSize: 10, color: colors.gray400, fontFamily: font.body, marginTop: 2, marginHorizontal: 4 },
+  bubbleFoot: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 2, marginHorizontal: 4 },
+  bubbleTime: { fontSize: 10, color: colors.gray400, fontFamily: font.body },
+  report: { fontSize: 11, color: colors.gray500, fontFamily: font.bodySemi },
 
   composer: { flexDirection: 'row', gap: 8, padding: spacing.sm, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.gray100 },
   input: { flex: 1, backgroundColor: colors.gray100, borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: 11, fontSize: fontSize.sm, fontFamily: font.body, color: colors.gray900 },
   sendBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.brand500, alignItems: 'center', justifyContent: 'center' },
 
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
-  modalCard: { backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg, width: '100%', maxWidth: 420 },
+  modalCard: { backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg, width: '100%', maxWidth: 420, maxHeight: '80%' },
   modalTitle: { fontSize: fontSize.base, fontFamily: font.heading, color: colors.gray900 },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10 },
 });

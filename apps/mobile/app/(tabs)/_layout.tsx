@@ -1,6 +1,7 @@
 import { Tabs, useRouter } from 'expo-router';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { Bell, Home, Plus, ShoppingBag, User } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
 import { colors, shadow } from '@/lib/theme';
@@ -20,7 +21,8 @@ function CenterButton() {
     options.push({ text: 'Messages', onPress: () => router.push('/messages' as any) });
   }
   if (options.length === 0) return <View style={{ flex: 1 }} />;
-  const onPress = () => Alert.alert('Quick actions', undefined, [...options, { text: 'Cancel', style: 'cancel' }] as any);
+  // Android shows at most three buttons, so Cancel can be dropped there: Back or a tap outside must close it.
+  const onPress = () => Alert.alert('Quick actions', undefined, [...options, { text: 'Cancel', style: 'cancel' }] as any, { cancelable: true });
   return (
     <View style={s.centerWrap} pointerEvents="box-none">
       <Pressable style={s.center} onPress={onPress} accessibilityRole="button" accessibilityLabel="Quick actions">
@@ -32,6 +34,8 @@ function CenterButton() {
 
 export default function TabsLayout() {
   const profile = useAuthStore((st) => st.profile);
+  // Room for the home indicator or the Android navigation buttons.
+  const bottom = Math.max(useSafeAreaInsets().bottom, 10);
   return (
     <Tabs
       screenOptions={{
@@ -41,8 +45,8 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: colors.white,
           borderTopColor: colors.gray100,
-          height: 84,
-          paddingBottom: 24,
+          height: 60 + bottom,
+          paddingBottom: bottom,
           paddingTop: 10,
         },
         tabBarLabelStyle: { fontSize: 11, fontFamily: 'Inter_600SemiBold' },

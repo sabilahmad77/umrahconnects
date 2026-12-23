@@ -18,6 +18,7 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { PILGRIM_STATUSES } from '@/lib/statuses';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { plural } from '@/components/social/social-utils';
+import { downloadCsv } from '@/components/dashboard/csv';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; dot: string; icon: any }> = {
   LEAD:                { label: 'Lead',          color: 'bg-gray-100 text-gray-600',    dot: 'bg-gray-400',   icon: Clock },
@@ -87,22 +88,13 @@ export function PilgrimList() {
             onClick={() => {
               const rows = items;
               if (!rows.length) { toast('Nothing to export'); return; }
-              const header = ['firstNameEn', 'lastNameEn', 'email', 'phone', 'passportNumber', 'passportExpiry', 'nationality', 'status', 'createdAt'];
-              const csv = [
-                header.join(','),
-                ...rows.map((r: any) => header.map((k) => {
-                  const v = r[k];
-                  const s = v == null ? '' : v instanceof Date ? v.toISOString() : String(v);
-                  return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
-                }).join(',')),
-              ].join('\n');
-              const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `pilgrims-${new Date().toISOString().slice(0, 10)}.csv`;
-              a.click();
-              URL.revokeObjectURL(url);
+              downloadCsv(`pilgrims-${new Date().toISOString().slice(0, 10)}.csv`, [
+                ['First name', 'Last name', 'Email', 'Phone', 'Passport number', 'Passport expiry', 'Nationality', 'Status', 'Created'],
+                ...rows.map((r: any) => [
+                  r.firstNameEn, r.lastNameEn, r.email, r.phone, r.passportNumber, r.passportExpiry,
+                  r.nationality, r.status, r.createdAt,
+                ]),
+              ]);
               toast.success(`Exported ${plural(rows.length, 'pilgrim')}`);
             }}
             className="flex items-center gap-2 text-sm px-3 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors"
@@ -204,7 +196,7 @@ export function PilgrimList() {
                   <tr>
                     <td colSpan={5} className="py-20 text-center">
                       <Users className="h-10 w-10 mx-auto mb-3 text-gray-300" />
-                      <p className="text-sm text-gray-600">No pilgrims found</p>
+                      <p className="text-sm text-gray-600">{search || statusFilter !== 'ALL' ? 'No pilgrims match your search or filter' : 'No pilgrims yet'}</p>
                     </td>
                   </tr>
                 ) : items.map((pilgrim: any) => {
@@ -247,6 +239,7 @@ export function PilgrimList() {
                           <Button variant="quiet" type="button"
                             onClick={(e) => { e.stopPropagation(); setViewPilgrim(pilgrim); }}
                             title="View"
+                            aria-label={`View ${name}`}
                             className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"
                           >
                             <Eye className="h-3.5 w-3.5 text-gray-600" />
@@ -254,6 +247,7 @@ export function PilgrimList() {
                           <Button variant="quiet" type="button"
                             onClick={(e) => { e.stopPropagation(); setEditPilgrim(pilgrim); }}
                             title="Edit"
+                            aria-label={`Edit ${name}`}
                             className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"
                           >
                             <Edit className="h-3.5 w-3.5 text-gray-600" />
@@ -266,10 +260,11 @@ export function PilgrimList() {
                                 await deletePilgrim.mutateAsync(pilgrim.id);
                                 toast.success('Pilgrim archived');
                               } catch (e: any) {
-                                toast.error(apiErrorMessage(e, 'Failed'));
+                                toast.error(apiErrorMessage(e, 'The pilgrim could not be archived. Try again.'));
                               }
                             }}
                             title="Archive"
+                            aria-label={`Archive ${name}`}
                             className="p-1.5 hover:bg-red-50 hover:text-red-700 rounded-lg transition-colors"
                           >
                             <Trash2 className="h-3.5 w-3.5 text-gray-600" />
@@ -306,7 +301,7 @@ export function PilgrimList() {
               setShowCreate(false);
               refetch();
             } catch (e: any) {
-              toast.error(apiErrorMessage(e, 'Failed'));
+              toast.error(apiErrorMessage(e, 'The pilgrim could not be added. Try again.'));
             }
           }}
           pending={createPilgrim.isPending}
@@ -325,7 +320,7 @@ export function PilgrimList() {
               setEditPilgrim(null);
               refetch();
             } catch (e: any) {
-              toast.error(apiErrorMessage(e, 'Failed'));
+              toast.error(apiErrorMessage(e, 'The changes could not be saved. Try again.'));
             }
           }}
           pending={updatePilgrim.isPending}
@@ -376,7 +371,7 @@ function PilgrimFormModal({
   const [lastName, setLastName]   = useState(initial?.lastNameEn ?? '');
   const [email, setEmail]         = useState(initial?.email ?? '');
   const [phone, setPhone]         = useState(initial?.phone ?? '');
-  const [nationality, setNationality] = useState(initial?.nationality ?? 'SA');
+  const [nationality, setNationality] = useState(initial?.nationality?.trim() ?? '');
   const [passportNumber, setPassportNumber] = useState(initial?.passportNumber ?? '');
   const [passportExpiry, setPassportExpiry] = useState(
     initial?.passportExpiry ? new Date(initial.passportExpiry).toISOString().slice(0, 10) : ''
@@ -384,24 +379,26 @@ function PilgrimFormModal({
   const [dateOfBirth, setDateOfBirth] = useState(
     initial?.dateOfBirth ? new Date(initial.dateOfBirth).toISOString().slice(0, 10) : ''
   );
-  const [gender, setGender]       = useState(initial?.gender ?? 'MALE');
+  const [gender, setGender]       = useState(initial?.gender ?? '');
   const [status, setStatus]       = useState(initial?.status ?? 'LEAD');
   const [notes, setNotes]         = useState(initial?.notes ?? '');
 
   const submit = async () => {
     if (!firstName.trim() || !lastName.trim()) return;
+    // Editing: a blank field clears the saved value. Adding: it is simply not given.
+    const blank = mode === 'edit' ? null : undefined;
     await onSubmit({
       firstName: firstName.trim(),
       lastName: lastName.trim(),
-      email: email.trim() || undefined,
-      phone: phone.trim() || undefined,
-      nationality,
-      passportNumber: passportNumber.trim() || undefined,
-      passportExpiry: passportExpiry ? new Date(passportExpiry).toISOString() : undefined,
-      dateOfBirth: dateOfBirth ? new Date(dateOfBirth).toISOString() : undefined,
-      gender,
+      email: email.trim() || blank,
+      phone: phone.trim() || blank,
+      nationality: nationality || blank,
+      passportNumber: passportNumber.trim() || blank,
+      passportExpiry: passportExpiry ? new Date(passportExpiry).toISOString() : blank,
+      dateOfBirth: dateOfBirth ? new Date(dateOfBirth).toISOString() : blank,
+      gender: gender || blank,
       status,
-      notes: notes.trim() || undefined,
+      notes: notes.trim() || blank,
     });
   };
 
@@ -427,11 +424,14 @@ function PilgrimFormModal({
           </Field>
           <Field label="Nationality">
             <Select aria-label="Nationality" value={nationality} onChange={(e) => setNationality(e.target.value)} className={inputCls}>
+              <option value="">Not given</option>
+              {nationality && !COUNTRIES.some((c) => c.code === nationality) && <option value={nationality}>{nationality}</option>}
               {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
             </Select>
           </Field>
           <Field label="Gender">
             <Select aria-label="Gender" value={gender} onChange={(e) => setGender(e.target.value)} className={inputCls}>
+              <option value="">Not given</option>
               <option value="MALE">Male</option>
               <option value="FEMALE">Female</option>
             </Select>

@@ -3,6 +3,7 @@ import {
   ArrayMaxSize, IsArray, IsDateString, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID,
   IsNotEmpty, IsObject, Matches, Max, MaxLength, Min,
 } from 'class-validator';
+import { IsSafeLink } from '../../../common/validators/safe-link';
 import { HotelContractType } from '@prisma/client';
 
 /*
@@ -51,7 +52,7 @@ class HotelFieldsDto {
   @IsOptional() @IsNumber() @Min(0) @Max(1_000_000) distanceToHaram?: number | null;
   @IsOptional() @IsArray() @ArrayMaxSize(100) @IsString({ each: true }) @MaxLength(100, { each: true }) amenities?: string[];
   @IsOptional() @IsArray() @ArrayMaxSize(50) @IsString({ each: true }) @MaxLength(2048, { each: true }) images?: string[];
-  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsString({ each: true }) @MaxLength(2048, { each: true }) imageUrls?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsSafeLink({ each: true }) imageUrls?: string[];
   @IsOptional() @IsString() @MaxLength(10000) description?: string;
   @IsOptional() @IsString() @MaxLength(150) contactPerson?: string;
   @IsOptional() @IsString() @MaxLength(40) phone?: string;

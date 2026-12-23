@@ -1,8 +1,5 @@
 import { useState } from 'react';
-import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
-  Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Building2, MapPin, Plus, Star, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
@@ -14,6 +11,8 @@ import { hasCapability } from '@/lib/pure/access';
 import { countLabel, searchParam } from '@/lib/pure/lists';
 import { useCreateHotel, useHotelStats, usePagedList } from '@/hooks/use-api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { FormScroll, SheetBody } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 export default function HotelsRoute() {
   return <RequireModule module="hotels"><HotelsScreen /></RequireModule>;
@@ -109,7 +108,6 @@ function AddHotelModal({ open, onClose }: { open: boolean; onClose: () => void }
   const [city, setCity] = useState('Makkah');
   const [country, setCountry] = useState('SA');
   const [starRating, setStarRating] = useState('5');
-  const [totalRooms, setTotalRooms] = useState('');
   const [area, setArea] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [contactPerson, setContactPerson] = useState('');
@@ -127,19 +125,18 @@ function AddHotelModal({ open, onClose }: { open: boolean; onClose: () => void }
         city: city.trim() || undefined,
         country: country.trim() || 'SA',
         starRating: Number(starRating) || undefined,
-        totalRooms: Number(totalRooms) || undefined,
         area: area.trim() || undefined,
         postalCode: postalCode.trim() || undefined,
         contactPerson: contactPerson.trim() || undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
-        distanceToHaramMeters: distance ? Number(distance) : undefined,
+        distanceToHaram: Number(distance.replace(/,/g, '')) || undefined,
       });
       // reset
-      setName(''); setTotalRooms(''); setArea(''); setPostalCode('');
+      setName(''); setArea(''); setPostalCode('');
       setContactPerson(''); setPhone(''); setEmail(''); setDistance('');
       onClose();
-      Alert.alert('Hotel added', 'Your hotel is now visible across the platform.');
+      Alert.alert('Hotel added', 'Add its rooms from the web workspace.');
     } catch (e) {
       Alert.alert('Could not create hotel', describeApiError(e).message);
     }
@@ -147,24 +144,21 @@ function AddHotelModal({ open, onClose }: { open: boolean; onClose: () => void }
 
   return (
     <Modal visible={open} animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.gray50 }}>
+      <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>Add hotel</Text>
-          <Pressable onPress={submit} disabled={createM.isPending}>
+          <Pressable onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save hotel" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
           <Field label="Hotel name *" value={name} onChangeText={setName} placeholder="Hilton Makkah" />
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <View style={{ flex: 1 }}><Field label="City" value={city} onChangeText={setCity} placeholder="Makkah" /></View>
             <View style={{ width: 80 }}><Field label="Country" value={country} onChangeText={setCountry} placeholder="SA" autoCapitalize="characters" /></View>
           </View>
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <View style={{ flex: 1 }}><Field label="Star rating" value={starRating} onChangeText={setStarRating} keyboardType="numeric" /></View>
-            <View style={{ flex: 1 }}><Field label="Total rooms" value={totalRooms} onChangeText={setTotalRooms} keyboardType="numeric" /></View>
-          </View>
+          <Field label="Star rating" value={starRating} onChangeText={setStarRating} keyboardType="numeric" />
           <Field label="Area / neighborhood" value={area} onChangeText={setArea} placeholder="Ajyad" />
           <Field label="Postal code" value={postalCode} onChangeText={setPostalCode} keyboardType="numeric" />
           <Field label="Contact person" value={contactPerson} onChangeText={setContactPerson} />
@@ -173,8 +167,8 @@ function AddHotelModal({ open, onClose }: { open: boolean; onClose: () => void }
             <View style={{ flex: 1 }}><Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" /></View>
           </View>
           <Field label="Distance to Haram (meters)" value={distance} onChangeText={setDistance} keyboardType="numeric" />
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScroll>
+      </SheetBody>
     </Modal>
   );
 }
@@ -184,7 +178,7 @@ function Field({ label, ...rest }: any) {
   return (
     <View>
       <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput {...rest} placeholderTextColor={colors.gray400} style={s.input} />
+      <TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} />
     </View>
   );
 }

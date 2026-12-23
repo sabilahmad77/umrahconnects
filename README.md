@@ -20,7 +20,7 @@ central Super Admin.
 
 | Path | What |
 |---|---|
-| `apps/web` | Next.js 14 App Router frontend (TanStack Query, Tailwind) |
+| `apps/web` | Next.js 16 App Router frontend (TanStack Query, Tailwind) |
 | `platform/api` | NestJS 10 API (Prisma 5 + Prisma Migrate, PostgreSQL 13-schema multiSchema, capability RBAC) |
 | `infrastructure/kvm` | Production stack for Hostinger KVM 8 (Docker Compose, Caddy, PostgreSQL 16, backups) |
 | `apps/mobile` | Expo app (not yet at parity) |

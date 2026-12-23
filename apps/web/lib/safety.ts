@@ -16,7 +16,7 @@ export const REPORTS_PATH = '/social/reports';
 export const BLOCKS_PATH = '/social/blocks';
 export const MAX_REPORT_NOTE = 1000;
 
-export type ReportTargetType = 'post' | 'comment' | 'message' | 'user';
+export type ReportTargetType = 'post' | 'comment' | 'message' | 'user' | 'group_post' | 'group_comment';
 export type ReportReason = 'spam' | 'abuse' | 'inappropriate' | 'impersonation' | 'other';
 
 export const REPORT_REASONS: { value: ReportReason; label: string }[] = [
@@ -27,7 +27,7 @@ export const REPORT_REASONS: { value: ReportReason; label: string }[] = [
   { value: 'other', label: 'Something else' },
 ];
 
-export const TARGET_NOUN: Record<ReportTargetType, string> = { post: 'post', comment: 'comment', message: 'message', user: 'profile' };
+export const TARGET_NOUN: Record<ReportTargetType, string> = { post: 'post', comment: 'comment', message: 'message', user: 'profile', group_post: 'post', group_comment: 'comment' };
 
 export interface BlockedAccount {
   userId: string;

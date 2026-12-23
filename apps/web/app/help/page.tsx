@@ -1,24 +1,29 @@
 import Link from 'next/link';
 import { UserRound, Building2, CreditCard, FileCheck2, ShoppingBag, MessagesSquare, ArrowRight } from 'lucide-react';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata = { title: 'Help Center — Umrah Connect' };
+export const metadata = pageMetadata({
+  title: 'Help center',
+  description: 'Answers to common questions about accounts, bookings, payments and provider verification on Umrah Connect.',
+  path: '/help',
+});
 
 const CATEGORIES = [
   { Icon: UserRound, t: 'Getting started', d: 'Create an account, pick your role and set up your workspace.' },
   { Icon: ShoppingBag, t: 'Marketplace & booking', d: 'Browsing listings, sending requests and confirming bookings.' },
-  { Icon: CreditCard, t: 'Payments & invoices', d: 'Paying, invoices, refunds and reconciliation.' },
+  { Icon: CreditCard, t: 'Payments & invoices', d: 'Paying, invoices and refunds.' },
   { Icon: FileCheck2, t: 'Visa & compliance', d: 'Visa applications, documents and approval statuses.' },
   { Icon: Building2, t: 'For providers', d: 'Listings, CRM, inventory, fleet and finance.' },
   { Icon: MessagesSquare, t: 'Social Hub & community', d: 'Posts, groups, connections and messaging.' },
 ];
 
 const FAQS = [
-  { q: 'Is Umrah Connect free for travelers?', a: 'Yes. Travelers can browse the marketplace, manage bookings and join the community for free. Providers use tailored plans.' },
+  { q: 'Is Umrah Connect free for travelers?', a: 'Yes. Travelers can browse the marketplace, manage bookings and join the community for free. Providers get a quote.' },
   { q: 'Do I need an account to browse the marketplace?', a: 'No. You can browse hotels, transport, visa services and packages as a guest. You only need to sign in to book, contact a provider or perform protected actions.' },
-  { q: 'How do providers get verified?', a: 'Providers complete a KYC verification reviewed by platform governance before they can transact on the marketplace.' },
-  { q: 'Which roles does the platform support?', a: 'Travelers, Operators/Agencies, Hotels, Transport, Visa Agencies, Finance Managers and Super Admin governance.' },
-  { q: 'How do I contact support?', a: 'Use the Contact page to reach our team — submissions go straight to our support inbox.' },
+  { q: 'How do providers get verified?', a: 'They send us business and licence documents. We review them, and the organization can trade on Umrah Connect only after we approve it.' },
+  { q: 'Which roles does the platform support?', a: 'Travelers, Umrah operators and agencies, hotels, transport companies, visa agencies and finance managers.' },
+  { q: 'How do I contact support?', a: 'Use the contact page. It goes to our team, who reply by email.' },
 ];
 
 export default function HelpPage() {

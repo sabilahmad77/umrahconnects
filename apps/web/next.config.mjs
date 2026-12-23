@@ -85,6 +85,9 @@ const contentSecurityPolicy = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // `next dev` would otherwise write an AGENTS.md into the working tree.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   // Same-origin proxy: the browser calls the web origin and Next forwards to the
   // API server-side, so there is no cross-origin cookie or CORS problem and the
   // API host can change without a client rebuild.
@@ -93,6 +96,10 @@ const nextConfig = {
       { source: '/proxy-api/:path*', destination: `${API_ORIGIN}/api/v1/:path*` },
       { source: '/uploads/:path*', destination: `${API_ORIGIN}/uploads/:path*` },
     ];
+  },
+  async redirects() {
+    // The old page only announced an API that does not exist yet.
+    return [{ source: '/api-docs', destination: '/integrations', permanent: false }];
   },
   images: {
     remotePatterns: [

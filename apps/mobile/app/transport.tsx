@@ -1,20 +1,21 @@
 import { useState } from 'react';
-import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
-  Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Bus, MapPin, Plus, UserCircle, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { countLabel, searchParam } from '@/lib/pure/lists';
+import { plainAmount } from '@/lib/pure/numbers';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import {
   useCreateDriver, useCreateRoute, useCreateVehicle, usePagedList, useTransportStats,
 } from '@/hooks/use-api';
+import { isIsoDate } from '@/lib/pure/documents';
 import { describeApiError } from '@/lib/api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { FormScroll, SheetBody } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 type Tab = 'vehicles' | 'drivers' | 'routes';
 
@@ -73,6 +74,8 @@ function TransportScreen() {
               {(['vehicles', 'drivers', 'routes'] as Tab[]).map(t => (
                 <Pressable
                   key={t}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: tab === t }}
                   onPress={() => setTab(t)}
                   style={[s.tab, tab === t && s.tabActive]}
                 >
@@ -171,13 +174,14 @@ function AddVehicleModal({ onClose }: { onClose: () => void }) {
   const createM = useCreateVehicle();
 
   const submit = async () => {
-    if (!make.trim() || !model.trim() || !plateNumber.trim()) {
-      return Alert.alert('Required', 'Make, model and plate number are required.');
+    const seats = Number(plainAmount(capacity));
+    if (!make.trim() || !model.trim() || !plateNumber.trim() || !seats) {
+      return Alert.alert('Required', 'Make, model, capacity and plate number are required.');
     }
     try {
       await createM.mutateAsync({
         make: make.trim(), model: model.trim(), year: Number(year) || undefined,
-        plateNumber: plateNumber.trim(), capacity: Number(capacity) || undefined, type,
+        plateNumber: plateNumber.trim(), capacity: seats, type,
       });
       onClose();
       Alert.alert('Vehicle added');
@@ -192,7 +196,7 @@ function AddVehicleModal({ onClose }: { onClose: () => void }) {
       <Field label="Model *" value={model} onChangeText={setModel} placeholder="Sprinter" />
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <View style={{ flex: 1 }}><Field label="Year" value={year} onChangeText={setYear} keyboardType="numeric" /></View>
-        <View style={{ flex: 1 }}><Field label="Capacity" value={capacity} onChangeText={setCapacity} keyboardType="numeric" /></View>
+        <View style={{ flex: 1 }}><Field label="Capacity *" value={capacity} onChangeText={setCapacity} keyboardType="numeric" /></View>
       </View>
       <Field label="Plate number *" value={plateNumber} onChangeText={setPlateNumber} autoCapitalize="characters" />
       <PickerRow label="Type" value={type} options={['VAN', 'BUS', 'CAR', 'COASTER']} onChange={setType} />
@@ -205,17 +209,18 @@ function AddDriverModal({ onClose }: { onClose: () => void }) {
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
-  const [licenseExpiry, setLicenseExpiry] = useState('2030-12-31');
+  const [licenseExpiry, setLicenseExpiry] = useState('');
   const createM = useCreateDriver();
 
   const submit = async () => {
     if (!firstName.trim() || !lastName.trim() || !phone.trim() || !licenseNumber.trim()) {
-      return Alert.alert('Required', 'All fields are required.');
+      return Alert.alert('Required', 'Name, phone and license number are required.');
     }
+    if (licenseExpiry && !isIsoDate(licenseExpiry)) return Alert.alert('Check the date', 'Use the format YYYY-MM-DD for the license expiry.');
     try {
       await createM.mutateAsync({
         firstName: firstName.trim(), lastName: lastName.trim(),
-        phone: phone.trim(), licenseNumber: licenseNumber.trim(), licenseExpiry,
+        phone: phone.trim(), licenseNumber: licenseNumber.trim(), licenseExpiry: licenseExpiry || undefined,
       });
       onClose();
       Alert.alert('Driver added');
@@ -232,7 +237,7 @@ function AddDriverModal({ onClose }: { onClose: () => void }) {
       </View>
       <Field label="Phone *" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+966500000000" />
       <Field label="License number *" value={licenseNumber} onChangeText={setLicenseNumber} autoCapitalize="characters" />
-      <Field label="License expiry (YYYY-MM-DD)" value={licenseExpiry} onChangeText={setLicenseExpiry} />
+      <Field label="License expiry (YYYY-MM-DD)" keyboardType="numbers-and-punctuation" value={licenseExpiry} onChangeText={setLicenseExpiry} />
     </FormModal>
   );
 }
@@ -247,13 +252,16 @@ function AddRouteModal({ onClose }: { onClose: () => void }) {
 
   const submit = async () => {
     if (!name.trim()) return Alert.alert('Route name required');
+    const distance = distanceKm.trim() ? Number(plainAmount(distanceKm)) : undefined;
+    const minutes = estimatedDuration.trim() ? Number(plainAmount(estimatedDuration)) : undefined;
+    if (Number.isNaN(distance) || Number.isNaN(minutes)) return Alert.alert('Check the numbers', 'Enter the distance and duration as plain numbers.');
     try {
       await createM.mutateAsync({
         name: name.trim(),
         originCity: originCity.trim() || undefined,
         destCity: destCity.trim() || undefined,
-        distanceKm: Number(distanceKm) || undefined,
-        estimatedDuration: Number(estimatedDuration) || undefined,
+        distanceKm: distance || undefined,
+        estimatedDuration: minutes || undefined,
       });
       onClose();
       Alert.alert('Route added');
@@ -282,18 +290,18 @@ function FormModal({
 }: { title: string; onClose: () => void; onSave: () => void; loading: boolean; children: any }) {
   return (
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.gray50 }}>
+      <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>{title}</Text>
-          <Pressable onPress={onSave} disabled={loading}>
+          <Pressable onPress={onSave} disabled={loading} accessibilityRole="button" accessibilityLabel="Save" accessibilityState={{ disabled: loading, busy: loading }}>
             {loading ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
           {children}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScroll>
+      </SheetBody>
     </Modal>
   );
 }
@@ -302,7 +310,7 @@ function Field({ label, ...rest }: any) {
   return (
     <View>
       <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput {...rest} placeholderTextColor={colors.gray400} style={s.input} />
+      <TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} />
     </View>
   );
 }
@@ -313,7 +321,7 @@ function PickerRow({ label, value, options, onChange }: { label: string; value: 
       <Text style={s.fieldLabel}>{label}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {options.map(opt => (
-          <Pressable key={opt} onPress={() => onChange(opt)} style={[s.pickerChip, value === opt && s.pickerChipActive]}>
+          <Pressable key={opt} accessibilityRole="button" accessibilityState={{ selected: value === opt }} onPress={() => onChange(opt)} style={[s.pickerChip, value === opt && s.pickerChipActive]}>
             <Text style={[s.pickerText, value === opt && s.pickerTextActive]}>{opt}</Text>
           </Pressable>
         ))}

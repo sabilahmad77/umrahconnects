@@ -5,6 +5,8 @@
  *
  * Pure (no React Native imports) so it can be unit tested with node.
  */
+import { plainAmount } from './numbers.ts';
+
 export interface ListingBookingLike {
   status?: string;
   paymentStatus?: string;
@@ -87,8 +89,27 @@ export function formatMoney(cents: unknown, currency?: string | null): string {
 
 /** A positive amount in major units, as minor units; null when it is not one. */
 export function toCents(input: string): number | null {
-  const text = input.trim();
+  const text = plainAmount(input);
   if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
   const cents = Math.round(Number(text) * 100);
   return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+}
+
+/** A one-line draft invoice. The server totals `subtotalCents` and never adds up the lines, so both are sent. */
+export function draftInvoiceBody(clientName: string, description: string, amountCents: number) {
+  return {
+    clientName: clientName.trim(),
+    currency: 'SAR',
+    subtotalCents: amountCents,
+    lineItems: [{ description: description.trim() || 'Service', quantity: 1, unitPriceCents: amountCents }],
+  };
+}
+
+/** An invoice line's amount in cents, whichever of the API's accepted line shapes it was saved in. Null when unknown. */
+export function lineTotalCents(line: any): number | null {
+  const num = (v: unknown) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  const total = num(line?.totalCents) ?? (num(line?.total) === null ? null : Math.round(Number(line.total) * 100));
+  if (total !== null) return total;
+  const unit = num(line?.unitPriceCents) ?? (num(line?.unitPrice) === null ? null : Number(line.unitPrice) * 100);
+  return unit === null ? null : Math.round(unit * (num(line?.qty) ?? num(line?.quantity) ?? 1));
 }

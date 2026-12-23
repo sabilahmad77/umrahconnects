@@ -7,6 +7,7 @@ import compression from 'compression';
 import * as express from 'express';
 import { randomUUID } from 'crypto';
 import { HttpExceptionFilter } from '../common/filters/http-exception.filter';
+import { StorableTextPipe } from '../common/pipes/storable-text.pipe';
 import { AuditInterceptor } from '../common/interceptors/audit.interceptor';
 import { IdempotencyInterceptor } from '../common/idempotency/idempotency.interceptor';
 import { resolveLocalStorageRoot } from '../modules/storage/storage.service';
@@ -107,6 +108,7 @@ export function configureApp(app: INestApplication) {
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
 
   app.useGlobalPipes(
+    new StorableTextPipe(),
     new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,

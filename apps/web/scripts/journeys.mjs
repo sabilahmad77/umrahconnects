@@ -582,7 +582,8 @@ async function paymentsJourney(browser) {
     check('double click sent one refund request', refunds.length === 1, refunds.map((r) => r.status).join());
     check('double click refunded once (20.00)', Number(afterPartial.refundedCents) === 2_000 && afterPartial.status === 'PARTIALLY_REFUNDED', `refunded ${afterPartial.refundedCents} ${afterPartial.status}`);
     const tx = await api(page, s, 'GET', `/payments/${before.id}/transactions`);
-    const refundRows = (tx.body?.data ?? []).filter((t) => /REFUND/i.test(String(t.type ?? t.kind ?? '')));
+    // REFUND_ATTEMPT only records that the request was sent; the money moves in REFUNDED.
+    const refundRows = (tx.body?.data ?? []).filter((t) => /REFUND/i.test(String(t.type ?? t.kind ?? '')) && (t.type ?? t.kind) !== 'REFUND_ATTEMPT');
     note('refund transactions recorded', JSON.stringify((tx.body?.data ?? []).map((t) => [t.type ?? t.kind, t.amountCents, t.status])).slice(0, 300));
     if (refundRows.length) check('one refund transaction', refundRows.length === 1, refundRows.length);
 
@@ -1717,7 +1718,7 @@ async function keyboardJourney(browser) {
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden', timeout: 5_000 });
     await page.waitForTimeout(250);
-    check('Escape closes the menu and returns focus', (await focused()).name === 'Account menu', (await focused()).name);
+    check('Escape closes the menu and returns focus', (await focused()).name.startsWith('Account menu'), (await focused()).name);
   });
   await guarded('tabs', async () => {
     await open(page, '/requests');

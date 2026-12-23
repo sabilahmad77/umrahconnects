@@ -194,7 +194,7 @@ function CommentItem({ comment, postId, canWrite, isReply = false }: { comment: 
               </div>
             </div>
           ) : (
-            <p className="mt-0.5 whitespace-pre-line break-words text-xs text-gray-700">{comment.body}</p>
+            <p dir="auto" className="mt-0.5 whitespace-pre-line break-words text-xs text-gray-700">{comment.body}</p>
           )}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[11px] text-gray-600">

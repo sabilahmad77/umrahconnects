@@ -232,7 +232,7 @@ function CreateBudgetPlanModal({ onClose, onCreated }: { onClose: () => void; on
       toast.success('Budget plan created');
       onCreated();
     } catch (e: any) {
-      toast.error(apiErrorMessage(e, 'Failed'));
+      toast.error(apiErrorMessage(e, 'The budget plan could not be saved. Try again.'));
     }
   };
 

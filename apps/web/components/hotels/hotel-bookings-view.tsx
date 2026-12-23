@@ -37,9 +37,10 @@ export function HotelBookingsView() {
   const [exporting, setExporting] = useState(false);
   // Search runs on the server, a moment after the last key press.
   useEffect(() => {
+    if (search.trim() === q) return;
     const timer = setTimeout(() => { setQ(search.trim()); setPage(1); }, 350);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, q]);
   const filter = { hotelId: hotelFilter, status: statusFilter !== 'ALL' ? statusFilter : undefined, search: q || undefined };
   const { data, isLoading, isFetching, error, refetch } = useHotelBookings({ ...filter, page, limit: 50 });
   const bookings = data?.items ?? [];

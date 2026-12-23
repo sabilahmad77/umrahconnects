@@ -8,12 +8,14 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { useAccountProfile, useGoogleSignInStatus, usePreferences } from '@/hooks/use-auth';
 import { googleErrorMessage, type GoogleMessage } from '@/lib/google-sign-in';
 import { formatInTimeZone } from '@/lib/preferences';
+import { humanizeStatus } from '@/lib/statuses';
 import { Alert, Badge, Card, LoadingState, PageHeader, QueryFailure } from '@/components/ui/system';
 import { ChangePasswordForm, SetPasswordPanel, SignOutEverywhere } from '@/components/settings/security-section';
 import { LinkedAccounts } from '@/components/settings/linked-accounts';
 import { PreferencesSection } from '@/components/settings/preferences-section';
 import { DeleteAccountSection } from '@/components/settings/delete-account';
 import { BlockedAccountsSection } from '@/components/settings/blocked-accounts';
+import { canOpenRoute } from '@/lib/workspace-access';
 
 const COMMUNITY_SLUG = 'umrah-connect-travelers';
 
@@ -93,8 +95,8 @@ export default function SettingsPage() {
           {[
             ['Account', user?.email],
             ['Workspace', user?.tenantName],
-            ['Workspace type', user?.tenantType],
-            ['Account role', user?.dashboardType],
+            ['Workspace type', user?.tenantType && humanizeStatus(user.tenantType)],
+            ['Account role', user?.dashboardType && humanizeStatus(user.dashboardType)],
           ].map(([label, value]) => (
             <div key={label}>
               <dt className="text-xs font-medium text-gray-600">{label}</dt>
@@ -102,6 +104,11 @@ export default function SettingsPage() {
             </div>
           ))}
         </dl>
+        {ready && canOpenRoute(user, '/team') && (
+          <Link href="/team" className="uc-button uc-button-secondary mr-3 mt-5">
+            Team and invitations
+          </Link>
+        )}
         {ready && can('core:tenant:update') && (
           <Link href="/onboarding" className="uc-button uc-button-secondary mt-5">
             Organization profile and verification

@@ -1,6 +1,6 @@
 # API quality gate: typecheck, lint, unit + security e2e tests against PostgreSQL,
-# provider contract tests against the official stand-ins, production build and
-# container build. Deployments must only use commits that pass.
+# provider contract tests against the official stand-ins, and a rehearsal of the
+# production server. Uses no secret. Deployments must only use commits that pass.
 name: api-ci
 
 on:
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   api:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -31,7 +31,6 @@ jobs:
           --health-cmd "pg_isready -U umrah -d umrah_connects_test"
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      TEST_DATABASE_URL: postgresql://umrah:ci-only-password@localhost:5432/umrah_connects_test
       DATABASE_URL: postgresql://umrah:ci-only-password@localhost:5432/umrah_connects_test
       PRISMA_HIDE_UPDATE_MESSAGE: "1"
     steps:
@@ -55,10 +54,65 @@ jobs:
       - run: pnpm --filter @umrah-connects/api typecheck
       - run: pnpm --filter @umrah-connects/api lint
       - run: pnpm --filter @umrah-connects/api exec vitest run
-      - run: pnpm --filter @umrah-connects/api exec vitest run --config vitest.e2e.config.ts
       - run: pnpm --filter @umrah-connects/api build
-      - name: Production container builds
-        run: docker build -t umrah-connect-api:ci .
+
+  # The whole API over HTTP against PostgreSQL, in four parts with a database each. The API under test connects
+  # as the restricted runtime login, as in production, so Row-Level Security applies to every request.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: umrah
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: umrah_connects_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U umrah -d umrah_connects_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://umrah:ci-only-password@localhost:5432/umrah_connects_test
+      TEST_APP_DATABASE_URL: postgresql://uc_app:ci-only-app-password@localhost:5432/umrah_connects_test
+      PRISMA_HIDE_UPDATE_MESSAGE: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+        with:
+          version: 9.12.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @umrah-connects/api...
+      - run: pnpm --filter @umrah-connects/api exec prisma generate
+      - name: Create the API's restricted database login
+        working-directory: platform/api
+        env:
+          UC_RUNTIME_LOGIN: uc_app
+          UC_RUNTIME_PASSWORD: ci-only-app-password
+        run: |
+          DATABASE_URL="$TEST_DATABASE_URL" npx prisma migrate deploy
+          psql "$TEST_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f prisma/rls/runtime-role.sql
+      - run: pnpm --filter @umrah-connects/api exec vitest run --config vitest.e2e.config.ts --shard=${{ matrix.part }}/4
+
+  # The production stack exactly as the server runs it (image, settings check, migrations, restricted login, HTTPS
+  # proxy, readiness, backup, restore check), with throwaway secrets. Deploys nothing.
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: infrastructure/kvm/scripts/rehearse.sh
 
   # Provider code paths (Stripe SDK, S3/R2 storage driver, SMTP mail) against the
   # pinned stand-ins. They live outside the e2e job because they need containers

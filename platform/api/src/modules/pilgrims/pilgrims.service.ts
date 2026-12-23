@@ -1,10 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreatePilgrimDto } from './dto/create-pilgrim.dto';
 import { UpdatePilgrimDto } from './dto/update-pilgrim.dto';
 import { QueryPilgrimDto } from './dto/query-pilgrim.dto';
 import { AddDocumentDto } from './dto/add-document.dto';
 import { assertOwnedIfPresent, requireId } from '../../common/tenant-scope';
+import { assertBookingOpen } from '../groups/group-enrolment';
 
 @Injectable()
 export class PilgrimsService {
@@ -89,6 +90,7 @@ export class PilgrimsService {
 
   async create(tenantId: string, dto: CreatePilgrimDto, createdBy: string | null) {
     await assertOwnedIfPresent(this.prisma.familyGroup, dto.familyGroupId, tenantId, 'Family group');
+    await this.assertMahram(tenantId, dto.mahramId);
     return this.prisma.pilgrim.create({
       data: {
         tenantId,
@@ -98,14 +100,15 @@ export class PilgrimsService {
         lastNameEn: dto.lastName,
         firstNameAr: dto.firstNameAr,
         lastNameAr: dto.lastNameAr,
-        gender: (dto.gender as any) ?? 'MALE',
+        // Whatever is not known yet stays empty: these go on visa applications.
+        gender: dto.gender,
         phone: dto.phone,
         email: dto.email,
         passportNumber: dto.passportNumber,
         passportExpiry: dto.passportExpiry ? new Date(dto.passportExpiry) : undefined,
-        nationality: dto.nationality ?? 'SA',
-        country: (dto as any).country ?? 'SA',
-        dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : new Date('1990-01-01'),
+        nationality: dto.nationality,
+        dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : undefined,
+        mahramId: dto.mahramId,
         address: dto.address,
         familyGroupId: dto.familyGroupId,
         notes: dto.notes,
@@ -122,8 +125,17 @@ export class PilgrimsService {
     if (dto.firstNameAr !== undefined) data.firstNameAr = dto.firstNameAr;
     if (dto.lastNameAr !== undefined) data.lastNameAr = dto.lastNameAr;
     if (dto.passportNumber !== undefined) data.passportNumber = dto.passportNumber;
-    if (dto.passportExpiry) data.passportExpiry = new Date(dto.passportExpiry);
-    if (dto.dateOfBirth) data.dateOfBirth = new Date(dto.dateOfBirth);
+    // Null clears a value.
+    if (dto.passportExpiry !== undefined) data.passportExpiry = dto.passportExpiry ? new Date(dto.passportExpiry) : null;
+    if (dto.dateOfBirth !== undefined) data.dateOfBirth = dto.dateOfBirth ? new Date(dto.dateOfBirth) : null;
+    if (dto.nationality !== undefined) data.nationality = dto.nationality || null;
+    if (dto.gender !== undefined) data.gender = dto.gender;
+    if (dto.address !== undefined) data.address = dto.address;
+    if (dto.mahramId !== undefined) {
+      if (dto.mahramId === id) throw new BadRequestException('A traveler cannot be their own mahram');
+      await this.assertMahram(tenantId, dto.mahramId);
+      data.mahramId = dto.mahramId || null;
+    }
     if (dto.phone !== undefined) data.phone = dto.phone;
     if (dto.email !== undefined) data.email = dto.email;
     if (dto.notes !== undefined) data.notes = dto.notes;
@@ -134,6 +146,11 @@ export class PilgrimsService {
       data.familyGroupId = dto.familyGroupId || null;
     }
     return this.prisma.pilgrim.update({ where: { id }, data });
+  }
+
+  /** The mahram is another traveler record of the same organization. */
+  private assertMahram(tenantId: string, mahramId?: string | null) {
+    return assertOwnedIfPresent(this.prisma.pilgrim, mahramId, tenantId, 'Mahram', { deletedAt: null });
   }
 
   // ── Assignment helpers ──────────────────────────────────────────────
@@ -154,6 +171,7 @@ export class PilgrimsService {
     if (!booking) throw new NotFoundException('Booking not found');
     const existing = await this.prisma.bookingPilgrim.findFirst({ where: { bookingId, pilgrimId } });
     if (existing) return existing;
+    assertBookingOpen(booking.status);
     return this.prisma.bookingPilgrim.create({ data: { tenantId, bookingId, pilgrimId } });
   }
 

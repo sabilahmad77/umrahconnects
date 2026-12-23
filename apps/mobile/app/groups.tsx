@@ -1,12 +1,10 @@
 import { useState } from 'react';
-import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
-  Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { CalendarDays, Plus, UsersRound, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
+import { isIsoDate } from '@/lib/pure/documents';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
@@ -14,6 +12,8 @@ import { hasCapability } from '@/lib/pure/access';
 import { searchParam } from '@/lib/pure/lists';
 import { useCreateGroup, useGroupStats, usePagedList } from '@/hooks/use-api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
+import { FormScroll, SheetBody } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 const STATUS_TONE: Record<string, any> = {
   PLANNING: 'gray', CONFIRMED: 'green', IN_PROGRESS: 'brand', COMPLETED: 'purple', CANCELLED: 'red',
@@ -122,6 +122,12 @@ function AddGroupModal({ onClose }: { onClose: () => void }) {
 
   const submit = async () => {
     if (!name.trim()) return Alert.alert('Group name required');
+    if ((departureDate && !isIsoDate(departureDate)) || (returnDate && !isIsoDate(returnDate))) {
+      return Alert.alert('Check the dates', 'Use the format YYYY-MM-DD.');
+    }
+    if (departureDate && returnDate && returnDate < departureDate) {
+      return Alert.alert('Check the dates', 'The return date must be on or after the departure date.');
+    }
     try {
       await createM.mutateAsync({
         name: name.trim(),
@@ -140,46 +146,46 @@ function AddGroupModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.gray50 }}>
+      <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>New group</Text>
-          <Pressable onPress={submit} disabled={createM.isPending}>
+          <Pressable onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save group" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
           <Field label="Group name *" value={name} onChangeText={setName} placeholder="Eid Umrah 2026" />
           <View>
             <Text style={s.fieldLabel}>Type</Text>
             <View style={{ flexDirection: 'row', gap: 6 }}>
               {['UMRAH', 'HAJJ', 'ZIYARAT', 'OTHER'].map(t => (
-                <Pressable key={t} onPress={() => setType(t)} style={[s.chip, type === t && s.chipActive]}>
+                <Pressable key={t} accessibilityRole="button" accessibilityState={{ selected: type === t }} onPress={() => setType(t)} style={[s.chip, type === t && s.chipActive]}>
                   <Text style={[s.chipText, type === t && s.chipTextActive]}>{t}</Text>
                 </Pressable>
               ))}
             </View>
           </View>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <View style={{ flex: 1 }}><Field label="Departure (YYYY-MM-DD)" value={departureDate} onChangeText={setDepartureDate} /></View>
-            <View style={{ flex: 1 }}><Field label="Return (YYYY-MM-DD)" value={returnDate} onChangeText={setReturnDate} /></View>
+            <View style={{ flex: 1 }}><Field label="Departure (YYYY-MM-DD)" keyboardType="numbers-and-punctuation" value={departureDate} onChangeText={setDepartureDate} /></View>
+            <View style={{ flex: 1 }}><Field label="Return (YYYY-MM-DD)" keyboardType="numbers-and-punctuation" value={returnDate} onChangeText={setReturnDate} /></View>
           </View>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <View style={{ flex: 1 }}><Field label="Capacity" value={capacity} onChangeText={setCapacity} keyboardType="numeric" /></View>
             <View style={{ flex: 1 }}>
               <Text style={s.fieldLabel}>Visibility</Text>
               <View style={{ flexDirection: 'row', gap: 6 }}>
-                <Pressable onPress={() => setIsPublic(true)} style={[s.chip, isPublic && s.chipActive]}>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: isPublic }} onPress={() => setIsPublic(true)} style={[s.chip, isPublic && s.chipActive]}>
                   <Text style={[s.chipText, isPublic && s.chipTextActive]}>Public</Text>
                 </Pressable>
-                <Pressable onPress={() => setIsPublic(false)} style={[s.chip, !isPublic && s.chipActive]}>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: !isPublic }} onPress={() => setIsPublic(false)} style={[s.chip, !isPublic && s.chipActive]}>
                   <Text style={[s.chipText, !isPublic && s.chipTextActive]}>Private</Text>
                 </Pressable>
               </View>
             </View>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScroll>
+      </SheetBody>
     </Modal>
   );
 }
@@ -188,7 +194,7 @@ function Field({ label, ...rest }: any) {
   return (
     <View>
       <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput {...rest} placeholderTextColor={colors.gray400} style={s.input} />
+      <TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} />
     </View>
   );
 }

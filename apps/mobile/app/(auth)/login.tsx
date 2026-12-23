@@ -1,21 +1,21 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable,
-  ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertTriangle, Eye, EyeOff, Info, Lock, Mail } from 'lucide-react-native';
 import { useLogin } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { API_URL } from '@/lib/config';
-import { fetchGoogleAvailability, signInWithGoogle } from '@/lib/google';
+import { fetchGoogleAvailability, GOOGLE_HIDDEN, signInWithGoogle } from '@/lib/google';
 import { GOOGLE_TERMS_MESSAGE, googleButtonDisabled, type GoogleAvailability } from '@/lib/pure/google-callback';
+import { signInErrorMessage } from '@/lib/pure/sign-in';
 import { PrimaryButton } from '@/components/brand';
 import { PRODUCT_OF } from '@/lib/pure/company';
 import { TermsCheckbox } from '@/components/TermsCheckbox';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { FormScreen, FormScroll } from '@/components/Keyboard';
+import { Text, TextInput } from '@/components/Type';
 
 const LOGO = require('../../assets/logo-mark.png');
 
@@ -72,7 +72,7 @@ export default function LoginScreen() {
           return;
         }
       }
-      setError(info.kind === 'unauthorized' && !info.code?.startsWith('ACCOUNT') ? 'Email or password is incorrect.' : info.message);
+      setError(signInErrorMessage(info));
     }
   };
 
@@ -99,8 +99,8 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={s.container} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+      <FormScreen>
+        <FormScroll contentContainerStyle={s.scroll}>
           <View style={s.hero}>
             <View style={s.logoTile}><Image source={LOGO} style={{ width: 54, height: 54 }} resizeMode="contain" /></View>
             <Text style={s.brand}>Umrah Connect</Text>
@@ -135,7 +135,7 @@ export default function LoginScreen() {
                 </Pressable>
               ))}
               {login.isPending ? <ActivityIndicator color={colors.brand500} /> : null}
-              <Pressable onPress={() => setWorkspaces([])}><Text style={s.forgot}>Use a different email</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => setWorkspaces([])}><Text style={s.forgot}>Use a different email</Text></Pressable>
             </View>
           ) : (
             <View style={{ gap: spacing.md }}>
@@ -152,7 +152,7 @@ export default function LoginScreen() {
               <View>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Text style={s.label}>Password</Text>
-                  <Pressable onPress={() => router.push({ pathname: '/(auth)/forgot-password', params: { email: email.trim() } } as any)}>
+                  <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/(auth)/forgot-password', params: { email: email.trim() } } as any)}>
                     <Text style={s.forgot}>Forgot password?</Text>
                   </Pressable>
                 </View>
@@ -162,7 +162,7 @@ export default function LoginScreen() {
                     textContentType="password" autoComplete="password" onSubmitEditing={() => submit()}
                     placeholder="Your password" placeholderTextColor={colors.gray400} style={s.input}
                     accessibilityLabel="Password" />
-                  <Pressable onPress={() => setShowPw((v) => !v)} hitSlop={10} accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
+                  <Pressable accessibilityRole="button" onPress={() => setShowPw((v) => !v)} hitSlop={10} accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
                     {showPw ? <EyeOff color={colors.gray400} size={18} /> : <Eye color={colors.gray400} size={18} />}
                   </Pressable>
                 </View>
@@ -170,32 +170,38 @@ export default function LoginScreen() {
 
               <PrimaryButton title="Log In" loading={login.isPending} onPress={() => submit()} style={{ marginTop: 4 }} />
 
-              {google?.kind === 'available' ? <TermsCheckbox checked={googleTerms} onChange={setGoogleTerms} /> : null}
-              <Pressable
-                style={[s.google, (googleDisabled || googleBusy) && { opacity: 0.55 }]}
-                onPress={continueWithGoogle}
-                disabled={googleDisabled || googleBusy}
-                accessibilityRole="button"
-              >
-                {googleBusy ? <ActivityIndicator color={colors.gray600} /> : <View style={s.gMark}><Text style={s.gG}>G</Text></View>}
-                <Text style={s.googleTxt}>{googleStub ? 'Continue with Google (local test stub)' : 'Continue with Google'}</Text>
-              </Pressable>
-              {google?.kind === 'disabled' ? <Text style={s.hint}>Google sign-in isn&apos;t available on this server.</Text> : null}
-              {google?.kind === 'web-only' ? <Text style={s.hint}>Google sign-in isn&apos;t available in the app yet. Use your email and password here, or sign in with Google on the website.</Text> : null}
-              {google?.kind === 'unknown' ? <Text style={s.hint}>Couldn&apos;t check whether Google sign-in is available. Check your connection.</Text> : null}
-              {googleStub ? <Text style={s.hint}>This server uses a local stand-in for Google. It is not a real Google login.</Text> : null}
+              {GOOGLE_HIDDEN ? (
+                <Text style={s.hint}>Joined with Google? Tap “Forgot password?” to set a password by email, then log in with your email and that password.</Text>
+              ) : (
+                <>
+                  {google?.kind === 'available' ? <TermsCheckbox checked={googleTerms} onChange={setGoogleTerms} /> : null}
+                  <Pressable
+                    style={[s.google, (googleDisabled || googleBusy) && { opacity: 0.55 }]}
+                    onPress={continueWithGoogle}
+                    disabled={googleDisabled || googleBusy}
+                    accessibilityRole="button"
+                  >
+                    {googleBusy ? <ActivityIndicator color={colors.gray600} /> : <View style={s.gMark}><Text style={s.gG}>G</Text></View>}
+                    <Text style={s.googleTxt}>{googleStub ? 'Continue with Google (local test stub)' : 'Continue with Google'}</Text>
+                  </Pressable>
+                  {google?.kind === 'disabled' ? <Text style={s.hint}>Google sign-in isn&apos;t available on this server.</Text> : null}
+                  {google?.kind === 'web-only' ? <Text style={s.hint}>Google sign-in isn&apos;t available in the app yet. Use your email and password here, or sign in with Google on the website.</Text> : null}
+                  {google?.kind === 'unknown' ? <Text style={s.hint}>Couldn&apos;t check whether Google sign-in is available. Check your connection.</Text> : null}
+                  {googleStub ? <Text style={s.hint}>This server uses a local stand-in for Google. It is not a real Google login.</Text> : null}
+                </>
+              )}
 
               <View style={s.signupRow}>
                 <Text style={s.signupHint}>Don&apos;t have an account? </Text>
-                <Pressable onPress={() => router.push('/(auth)/signup' as any)}><Text style={s.signupLink}>Sign up</Text></Pressable>
+                <Pressable accessibilityRole="link" onPress={() => router.push('/(auth)/signup' as any)}><Text style={s.signupLink}>Sign up</Text></Pressable>
               </View>
             </View>
           )}
 
           <Text style={s.copyright}>© 2026 Umrah Connect · {PRODUCT_OF}</Text>
           {__DEV__ ? <Text style={s.devServer}>Development server: {API_URL}</Text> : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScroll>
+      </FormScreen>
     </SafeAreaView>
   );
 }
@@ -217,7 +223,7 @@ const s = StyleSheet.create({
   bannerText: { flex: 1, fontSize: fontSize.sm, fontFamily: font.bodyMedium, lineHeight: 19 },
 
   label: { fontSize: 12, fontFamily: font.bodySemi, color: colors.gray600, marginBottom: 6 },
-  forgot: { fontSize: 12, fontFamily: font.bodySemi, color: colors.gold600 },
+  forgot: { fontSize: 12, fontFamily: font.bodySemi, color: colors.gold700 },
   inputWrap: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: spacing.md, backgroundColor: colors.white, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.gray200 },
   input: { flex: 1, paddingVertical: 14, fontSize: fontSize.sm, color: colors.gray900, fontFamily: font.body },
 

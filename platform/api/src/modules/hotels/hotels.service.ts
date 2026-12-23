@@ -705,7 +705,12 @@ export class HotelsService {
           { checkIn, checkOut, guests: data.guests ?? existing.guests },
           { excludeBookingId: existing.id, checkingIn: nextStatus === 'CHECKED_IN' });
       }
-      await tx.hotelBooking.update({ where: { id: existing.id }, data });
+      // Conditional on the status and room the checks above were made for.
+      const saved = await tx.hotelBooking.updateMany({
+        where: { id: existing.id, tenantId, status: existing.status, roomId: previousRoomId },
+        data,
+      });
+      if (!saved.count) throw new ConflictException('This booking changed meanwhile. Refresh and try again.');
       // Room status follows the booking — only rooms of the caller's tenant are ever touched.
       await this.syncRoomOccupancy(tx, tenantId, roomId);
       if (roomChanged) await this.syncRoomOccupancy(tx, tenantId, previousRoomId);

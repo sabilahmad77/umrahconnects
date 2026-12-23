@@ -5,6 +5,7 @@ import {
   IsEnum,
   IsNumber,
   IsArray,
+  ArrayMaxSize,
   IsDateString,
   IsInt,
   Min,
@@ -20,13 +21,6 @@ export enum PackageType {
   CUSTOM = 'CUSTOM',
 }
 
-export enum PackageStatus {
-  DRAFT = 'DRAFT',
-  ACTIVE = 'ACTIVE',
-  FULL = 'FULL',
-  ARCHIVED = 'ARCHIVED',
-}
-
 export class CreatePackageDto {
   @ApiProperty()
   @IsString()
@@ -37,7 +31,14 @@ export class CreatePackageDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(255)
   nameAr?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
+  description?: string;
 
   @ApiProperty({ enum: PackageType })
   @IsEnum(PackageType)
@@ -47,22 +48,18 @@ export class CreatePackageDto {
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(365)
   durationDays?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsString()
-  departureCity?: string;
+  @IsDateString()
+  departureDate?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsDateString()
-  departureDateFrom?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsDateString()
-  departureDateTo?: string;
+  returnDate?: string;
 
   @ApiProperty({ description: 'Price per adult in major units (SAR)' })
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -72,36 +69,24 @@ export class CreatePackageDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsNumber()
-  @Min(0)
-  priceChild?: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  priceInfant?: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(100_000)
   maxCapacity?: number;
 
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(100)
   @IsString({ each: true })
+  @MaxLength(300, { each: true })
   inclusions?: string[];
 
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(100)
   @IsString({ each: true })
+  @MaxLength(300, { each: true })
   exclusions?: string[];
-
-  @ApiPropertyOptional({ enum: PackageStatus })
-  @IsOptional()
-  @IsEnum(PackageStatus)
-  status?: PackageStatus;
 }

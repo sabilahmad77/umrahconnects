@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Button, Drawer, Input  } from '@/components/ui/system';
 import {
-  ArrowRight, ChevronDown, Mail, Menu, Linkedin, Youtube, Twitter, Instagram, Facebook,
-  Building2, Hotel, Bus, FileCheck2, Wallet, UserRound, Shield,
-  BookOpen, LifeBuoy, Code2, Map,
+  ArrowRight, ChevronDown, Mail, Menu,
+  Building2, Hotel, Bus, FileCheck2, Wallet, UserRound,
+  BookOpen, LifeBuoy, Map,
 } from 'lucide-react';
 import { COMPANY } from '@/lib/company';
 
@@ -39,14 +39,12 @@ const SOLUTIONS = [
   { label: 'Transport / Logistics', href: '/solutions#transport', Icon: Bus },
   { label: 'Visa Services', href: '/solutions#visa', Icon: FileCheck2 },
   { label: 'Finance / Payments', href: '/solutions#finance', Icon: Wallet },
-  { label: 'Super Admin / Governance', href: '/solutions#admin', Icon: Shield },
 ];
 
 const RESOURCES = [
   { label: 'Blogs', href: '/resources#blogs', Icon: BookOpen },
   { label: 'Guides', href: '/resources#guides', Icon: Map },
   { label: 'Help Center', href: '/help', Icon: LifeBuoy },
-  { label: 'API Docs', href: '/api-docs', Icon: Code2 },
 ];
 
 function Dropdown({ label, items }: { label: string; items: typeof SOLUTIONS }) {
@@ -59,20 +57,10 @@ export function PublicHeader() {
  return <header className="sticky top-0 z-30 border-b border-sandstone/70 bg-ivory"><a href="#public-main" className="skip-link">Skip to content</a><div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8"><Brandmark shrinkable /><nav aria-label="Main navigation" className="hidden items-center gap-5 lg:flex"><Dropdown label="Solutions" items={SOLUTIONS} /><Link href="/marketplace-preview" className="uc-menu-item">Marketplace</Link><Dropdown label="Resources" items={RESOURCES} /><Link href="/pricing" className="uc-menu-item">Pricing</Link><Link href="/about" className="uc-menu-item">About Us</Link></nav><div className="flex shrink-0 items-center gap-2"><Link href="/login" className="uc-button uc-button-secondary hidden sm:inline-flex">Log in</Link><Link href="/signup" className="uc-button uc-button-primary px-3">Get Started</Link><Button variant="quiet" onClick={() => setOpen(true)} aria-label="Open navigation" className="lg:hidden px-2"><Menu className="h-5 w-5" /></Button></div></div><Drawer open={open} onOpenChange={setOpen} title="Umrah Connect navigation"><nav aria-label="Mobile navigation" className="space-y-1">{links.map(([label,href]) => <Link key={href} href={href} onClick={() => setOpen(false)} className="uc-menu-item">{label}</Link>)}</nav></Drawer></header>;
 }
 
-// FIX-08: real social handles go here when available (set href to the URL).
-// null href renders an intentionally-disabled placeholder — never a dead link.
-const SOCIALS: { Icon: any; label: string; href: string | null }[] = [
-  { Icon: Linkedin, label: 'LinkedIn', href: null },
-  { Icon: Youtube, label: 'YouTube', href: null },
-  { Icon: Twitter, label: 'X (Twitter)', href: null },
-  { Icon: Instagram, label: 'Instagram', href: null },
-  { Icon: Facebook, label: 'Facebook', href: null },
-];
-
 const FOOTER_COLS = [
-  { h: 'Platform', items: [['Solutions', '/solutions'], ['How It Works', '/workflow'], ['Security', '/security'], ['Integrations', '/integrations']] },
+  { h: 'Platform', items: [['Solutions', '/solutions'], ['How It Works', '/workflow'], ['Security', '/security'], ['Integrations', '/integrations'], ['Social Hub', '/social-preview']] },
   { h: 'Marketplace', items: [['Hotels', '/marketplace-preview?category=hotels'], ['Transport', '/marketplace-preview?category=transport'], ['Visa Services', '/marketplace-preview?category=visa'], ['Packages', '/marketplace-preview?category=packages']] },
-  { h: 'Resources', items: [['Blogs', '/resources#blogs'], ['Guides', '/resources#guides'], ['Help Center', '/help'], ['API Docs', '/api-docs']] },
+  { h: 'Resources', items: [['Blogs', '/resources#blogs'], ['Guides', '/resources#guides'], ['Help Center', '/help']] },
   { h: 'Company', items: [['About Us', '/about'], ['Careers', '/careers'], ['Partners', '/partners'], ['Contact Us', '/contact']] },
 ];
 
@@ -101,11 +89,11 @@ export function PublicFooter() {
               <Mail className="h-5 w-5 text-gold-400" />
               <div>
                 <p className="font-semibold text-sm">Stay updated with Umrah Connect</p>
-                <p className="text-[12px] text-white/60">Get the latest updates, offers and insights.</p>
+                <p className="text-[12px] text-white/60">Product news and new guides by email.</p>
               </div>
             </div>
             {done ? (
-              <p className="text-[13px] text-gold-300 font-medium">Thank you — you&apos;re subscribed.</p>
+              <p role="status" className="text-[13px] text-gold-300 font-medium">Thank you — you&apos;re subscribed.</p>
             ) : (
               <div className="flex flex-wrap gap-2 max-w-sm">
                 <Input
@@ -138,34 +126,12 @@ export function PublicFooter() {
         </p>
         <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-            <span className="text-[12px] text-white/55">© 2026 Umrah Connect. All rights reserved.</span>
+            <span className="text-[12px] text-white/55">© 2026 {COMPANY.legalName}. All rights reserved.</span>
             <Link href="/privacy" className="text-[12px] text-white/55 hover:text-white">Privacy Policy</Link>
             <Link href="/terms" className="text-[12px] text-white/55 hover:text-white">Terms of Service</Link>
             <Link href="/account/delete" className="text-[12px] text-white/55 hover:text-white">Delete account</Link>
           </div>
-          {/* Wraps below ~360 px so the wordmark and the social row do not push
-              the page sideways (WCAG 1.4.10 reflow at 320 px). */}
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Brandmark light />
-            {/* FIX-08: social profiles not live yet — rendered as intentionally
-                disabled placeholders (no dead href="#"). Swap `href` in SOCIALS
-                for the real handles when available. */}
-            <div className="flex items-center gap-2.5 sm:ml-3">
-              {SOCIALS.map(({ Icon, label, href }) => (
-                href ? (
-                  <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={label}
-                    className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors">
-                    <Icon className="h-3.5 w-3.5 text-white/80" />
-                  </a>
-                ) : (
-                  <span key={label} aria-disabled="true" title={`${label} — coming soon`}
-                    className="w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center cursor-default">
-                    <Icon className="h-3.5 w-3.5 text-white/30" />
-                  </span>
-                )
-              ))}
-            </div>
-          </div>
+          <Brandmark light />
         </div>
       </div>
     </footer>

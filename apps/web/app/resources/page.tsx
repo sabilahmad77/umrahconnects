@@ -1,22 +1,27 @@
 import Link from 'next/link';
-import { BookOpen, Map, LifeBuoy, Code2, ArrowRight } from 'lucide-react';
+import { BookOpen, Map, LifeBuoy, ArrowRight } from 'lucide-react';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata = { title: 'Resources — Umrah Connect' };
+export const metadata = pageMetadata({
+  title: 'Resources',
+  description: 'Guides for travelers preparing for Umrah and for the operators, hotels and transport companies that serve them.',
+  path: '/resources',
+});
 
-// Each card links to a real, fully-written article (lib/articles.ts) — no dead ends.
+// Each card opens an article in lib/articles.ts.
 const BLOGS = [
-  { t: 'Best times to visit the Rawdah in Madinah', c: 'Travel guidance', slug: 'best-times-to-visit-rawdah' },
+  { t: 'Visiting the Rawdah in Madinah: permits and hours', c: 'Travel guidance', slug: 'best-times-to-visit-rawdah' },
   { t: 'A complete packing checklist for Umrah', c: 'Pilgrim tips', slug: 'umrah-packing-checklist' },
-  { t: 'How operators cut booking errors with one connected CRM', c: 'For operators', slug: 'operators-reduce-booking-errors' },
-  { t: 'Understanding Nusuk & Masar visa requirements', c: 'Visa & compliance', slug: 'nusuk-masar-visa-requirements' },
+  { t: 'Fewer booking errors with one record for each pilgrim', c: 'For operators', slug: 'operators-reduce-booking-errors' },
+  { t: 'Umrah visas, Nusuk and Masar: what to prepare', c: 'Visa & compliance', slug: 'nusuk-masar-visa-requirements' },
 ];
 
 const GUIDES = [
   { t: 'Getting started as an operator on Umrah Connect', c: 'Onboarding', slug: 'operator-onboarding-guide' },
   { t: 'Listing your hotel on the marketplace', c: 'Hotels', slug: 'hotel-listing-guide' },
   { t: 'Managing fleet, drivers and routes', c: 'Transport', slug: 'fleet-management-guide' },
-  { t: 'Invoices, payments and reconciliation', c: 'Finance', slug: 'invoices-payments-reconciliation' },
+  { t: 'Invoices, payments and refunds', c: 'Finance', slug: 'invoices-payments-reconciliation' },
 ];
 
 function Cards({ id, title, Icon, items }: { id: string; title: string; Icon: any; items: { t: string; c: string; slug: string }[] }) {
@@ -42,17 +47,13 @@ function Cards({ id, title, Icon, items }: { id: string; title: string; Icon: an
 export default function ResourcesPage() {
   return (
     <PublicShell>
-      <PublicHero eyebrow="RESOURCES" title="Guides, insights and help for your journey." subtitle="Everything you need to get the most out of Umrah Connect — for travelers and providers alike." />
+      <PublicHero eyebrow="RESOURCES" title="Guides for your journey and your business." subtitle="Preparing for Umrah, and running trips, hotels and transport on Umrah Connect." />
       <Cards id="blogs" title="Blog & insights" Icon={BookOpen} items={BLOGS} />
       <Cards id="guides" title="Guides & how-tos" Icon={Map} items={GUIDES} />
-      <section className="max-w-6xl mx-auto px-6 lg:px-8 pb-16 grid sm:grid-cols-2 gap-4">
+      <section className="max-w-6xl mx-auto px-6 lg:px-8 pb-16">
         <Link href="/help" className="bg-white rounded-2xl border border-sandstone/60 p-6 flex items-center gap-4 hover:shadow-lg hover:shadow-brand-900/5 transition-all">
           <div className="w-12 h-12 rounded-xl bg-brand-50 flex items-center justify-center"><LifeBuoy className="h-6 w-6 text-brand-600" /></div>
           <div><p className="font-heading font-bold text-gray-900">Help Center</p><p className="text-[13px] text-gray-600 mt-0.5">Browse FAQs and get support.</p></div>
-        </Link>
-        <Link href="/api-docs" className="bg-white rounded-2xl border border-sandstone/60 p-6 flex items-center gap-4 hover:shadow-lg hover:shadow-brand-900/5 transition-all">
-          <div className="w-12 h-12 rounded-xl bg-brand-50 flex items-center justify-center"><Code2 className="h-6 w-6 text-brand-600" /></div>
-          <div><p className="font-heading font-bold text-gray-900">API Docs</p><p className="text-[13px] text-gray-600 mt-0.5">Partner & integration docs (coming soon).</p></div>
         </Link>
       </section>
       <CTASection />

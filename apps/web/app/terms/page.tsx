@@ -1,7 +1,12 @@
 import { PublicShell } from '@/components/public/public-chrome';
 import { COMPANY } from '@/lib/company';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata = { title: 'Terms of Service — Umrah Connect' };
+export const metadata = pageMetadata({
+  title: 'Terms of Service',
+  description: 'The terms that apply when you use Umrah Connect.',
+  path: '/terms',
+});
 
 type Section = { h: string; b: string; list?: string[]; after?: string };
 
