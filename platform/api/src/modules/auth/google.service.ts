@@ -68,7 +68,7 @@ interface StatePayload {
   verifier: string;
   returnTo: string;
   linkUserId?: string;
-  /** The person ticked "I accept the Terms" before starting (google/start?acceptTerms=true). */
+  /** The answer to "I accept the Terms" before starting (google/start?acceptTerms=true); absent when it was not asked. */
   acceptTerms?: boolean;
   /** Set by the signer: when the flow started (seconds). */
   iat?: number;
@@ -232,7 +232,7 @@ export class GoogleAuthService {
   }
 
   /** Builds the Google authorization URL and the signed state cookie value. */
-  async start(returnTo: unknown, linkIntent?: string, acceptTerms = false): Promise<{ url: string; stateCookie: string }> {
+  async start(returnTo: unknown, linkIntent?: string, acceptTerms?: boolean): Promise<{ url: string; stateCookie: string }> {
     const flow = GoogleAuthService.flowFor(returnTo, linkIntent);
     if (!this.configured) throw new GoogleSignInError('google_unavailable', undefined, flow);
 
@@ -254,7 +254,7 @@ export class GoogleAuthService {
       verifier,
       returnTo: GoogleAuthService.safeReturnTo(returnTo),
       linkUserId,
-      ...(acceptTerms ? { acceptTerms: true } : {}),
+      ...(acceptTerms === undefined ? {} : { acceptTerms }),
     };
     const stateCookie = await this.jwt.signAsync(payload, { expiresIn: '10m', audience: 'umrah-connects-oauth' });
 
@@ -321,7 +321,7 @@ export class GoogleAuthService {
     let outcome: GoogleOutcome | undefined;
     let ticket: string;
     try {
-      ({ userId, outcome } = await this.resolveUser(profile, { acceptTerms: saved.acceptTerms === true }));
+      ({ userId, outcome } = await this.resolveUser(profile, { acceptTerms: saved.acceptTerms }));
       ticket = await this.auth.issueOAuthTicket(userId);
     } catch (err) {
       throw this.inFlow(err, flow);
@@ -436,14 +436,14 @@ export class GoogleAuthService {
 
     // A new account, and only a new one, must accept the terms (item 9). Existing and
     // linked accounts sign in as before.
-    if (opts.acceptTerms !== true) throw new GoogleSignInError('google_terms_required');
+    const terms = this.auth.termsForNewAccount(opts.acceptTerms);
+    if (!terms) throw new GoogleSignInError('google_terms_required');
 
     const tenantId = await this.auth.communityTenantId();
     const user = await this.prisma.user.create({
       data: {
         tenantId,
-        termsAcceptedAt: new Date(),
-        termsVersion: this.auth.termsVersion,
+        ...terms,
         email: profile.email,
         firstName: (profile.givenName ?? profile.email.split('@')[0]).slice(0, 100),
         lastName: (profile.familyName ?? '').slice(0, 100),

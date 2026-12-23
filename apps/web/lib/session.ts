@@ -14,6 +14,7 @@ export async function loadSessionUser(): Promise<StoredUser> {
     roles: profile.roles, dashboardType: inferDashboardType(profile.roles),
     displayName: [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.email?.split('@')[0] || 'Account',
     permissions: profile.permissions, emailVerified: profile.emailVerified === true, tenantStatus: profile.tenant?.status, hasPassword: profile.hasPassword,
+    termsRequired: profile.termsRequired === true,
   };
   setStoredUser(user);
   return user;

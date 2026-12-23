@@ -1,3 +1,5 @@
+import { switchoverProblem } from '../modules/auth/terms-switchover';
+
 /**
  * Fail-fast production configuration check. Runs before Nest boots so an unsafe
  * deployment never starts serving traffic. Reports variable NAMES only.
@@ -32,6 +34,9 @@ export function productionConfigProblems(env: Record<string, string | undefined>
   if (env.THROTTLE_DISABLED === 'true') {
     problems.push('THROTTLE_DISABLED=true is not allowed in production');
   }
+
+  const switchover = switchoverProblem(env.TERMS_SWITCHOVER_UNTIL);
+  if (switchover) problems.push(switchover);
 
   const payment = (env.PAYMENT_PROVIDER ?? 'none').toLowerCase();
   if (!['none', 'stripe'].includes(payment)) {

@@ -26,6 +26,7 @@ import { OtpLoginDto } from './dto/otp-login.dto';
 import { ACCESS_TOKEN_TYPE } from './strategies/jwt.strategy';
 import { passwordResetEmail, verificationEmail } from './auth-emails';
 import type { Principal } from './principal';
+import { switchoverEndsAt, TERMS_PENDING } from './terms-switchover';
 
 export interface JwtPayload {
   sub: string;
@@ -118,14 +119,17 @@ export class AuthService {
     return (this.config.get<string>('TERMS_VERSION') ?? DEFAULT_TERMS_VERSION).trim().slice(0, 40) || DEFAULT_TERMS_VERSION;
   }
 
-  /** Item 9: every new account must accept the terms. Stable code for the web and mobile forms. */
-  static assertTermsAccepted(accepted: unknown) {
-    if (accepted !== true) {
-      throw new BadRequestException({
-        code: 'TERMS_REQUIRED',
-        message: 'Accept the Terms of Service and Privacy Policy to create an account.',
-      });
-    }
+  /**
+   * Item 9: every new account must accept the terms. Returns what to store about it, or null when
+   * the account may not be created. During the release switch-over (terms-switchover.ts) a sign-up
+   * that does not mention the terms is let through and marked, so that the person is asked later.
+   */
+  termsForNewAccount(accepted: boolean | null | undefined): { termsAcceptedAt: Date | null; termsVersion: string } | null {
+    if (accepted === true) return { termsAcceptedAt: new Date(), termsVersion: this.termsVersion };
+    const unasked = accepted === undefined || accepted === null;
+    if (unasked && switchoverEndsAt(this.config.get<string>('TERMS_SWITCHOVER_UNTIL')))
+      return { termsAcceptedAt: null, termsVersion: TERMS_PENDING };
+    return null;
   }
 
   get refreshTtlSeconds(): number {
@@ -183,7 +187,13 @@ export class AuthService {
    * The client cannot choose an organization, a role or a status.
    */
   async register(dto: RegisterDto, ctx: SessionContext = {}): Promise<AuthTokens> {
-    AuthService.assertTermsAccepted(dto.acceptTerms);
+    const terms = this.termsForNewAccount(dto.acceptTerms);
+    if (!terms) {
+      throw new BadRequestException({
+        code: 'TERMS_REQUIRED',
+        message: 'Accept the Terms of Service and Privacy Policy to create an account.',
+      });
+    }
     const tenantId = await this.communityTenantId();
     const email = dto.email.trim().toLowerCase();
 
@@ -205,8 +215,7 @@ export class AuthService {
         firstName: dto.firstName.trim(),
         lastName: dto.lastName.trim(),
         status: 'PENDING_VERIFICATION',
-        termsAcceptedAt: new Date(),
-        termsVersion: this.termsVersion,
+        ...terms,
       },
     });
     await this.rbac.grantSystemRole(user.id, 'PILGRIM');
@@ -502,21 +511,38 @@ export class AuthService {
       where: { id: principal.sub },
       select: {
         id: true, email: true, phone: true, firstName: true, lastName: true, avatarUrl: true, status: true,
-        emailVerifiedAt: true, locale: true, timezone: true, createdAt: true, passwordHash: true,
+        emailVerifiedAt: true, locale: true, timezone: true, createdAt: true, passwordHash: true, termsVersion: true,
         tenant: { select: { id: true, name: true, slug: true, type: true, status: true } },
         identities: { select: { provider: true, email: true, createdAt: true } },
       },
     });
     if (!user) throw new NotFoundException('User not found');
     const permissions = await this.rbac.getUserPermissions(principal.sub, principal.tenantId);
-    const { passwordHash, ...rest } = user;
+    const { passwordHash, termsVersion, ...rest } = user;
     return {
       ...principal,
       ...rest,
       hasPassword: !!passwordHash,
       emailVerified: !!user.emailVerifiedAt,
+      /** The website and app ask for the terms before anything else. */
+      termsRequired: termsVersion === TERMS_PENDING,
       permissions,
     };
+  }
+
+  /** The answer of somebody who joined during the switch-over. Changes nothing for anybody else. */
+  async acceptTerms(principal: Principal) {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: principal.sub, termsVersion: TERMS_PENDING },
+      data: { termsAcceptedAt: new Date(), termsVersion: this.termsVersion },
+    });
+    if (count) {
+      await this.audit.log({
+        tenantId: principal.tenantId, actorId: principal.sub, action: 'UPDATE', namespace: 'core',
+        resource: 'user_terms', resourceId: principal.sub, metadata: { termsVersion: this.termsVersion },
+      });
+    }
+    return { termsRequired: false };
   }
 
   /**
