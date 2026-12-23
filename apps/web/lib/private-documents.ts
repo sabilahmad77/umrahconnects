@@ -12,38 +12,6 @@ import { apiErrorMessage } from './api-error';
  * holds a dead link: nothing signed is ever put in an `href`.
  */
 
-/**
- * Opens an empty tab synchronously, inside the click, so the browser does not
- * treat it as an unsolicited popup once the link arrives asynchronously.
- *
- * `window.open(url, '_blank', 'noopener')` returns `null` by specification,
- * which is why documents used to replace the current page: the code never had
- * a handle on the tab it opened. So the tab is opened WITHOUT `noopener` and
- * its `opener` is cut immediately afterwards — the same isolation `noopener`
- * gives, but with a handle we can navigate.
- */
-export function openBlankTab(win: Window): Window | null {
-  let tab: Window | null = null;
-  try {
-    tab = win.open('', '_blank');
-  } catch {
-    tab = null;
-  }
-  if (!tab) return null;
-  try {
-    tab.opener = null;
-  } catch {
-    // Some browsers make `opener` read-only on a blank tab; it is still same-origin and harmless.
-  }
-  try {
-    tab.document.title = 'Opening document…';
-    tab.document.body.textContent = 'Opening document…';
-  } catch {
-    // Cosmetic only.
-  }
-  return tab;
-}
-
 /** What the server accepts. It checks the type again from the file's bytes. */
 const DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
 export const DOCUMENT_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.heic,.tif,.tiff';
@@ -55,23 +23,29 @@ export function documentFileProblem(file: { name: string; size: number }): strin
   return null;
 }
 
+/**
+ * Every stored file is sent with `Content-Disposition: attachment`, so the browser saves it and no
+ * page ever shows it. It is therefore fetched from the current page: a tab opened for it would stay
+ * behind, empty, and on a phone the person would be left there. The `download` attribute keeps this
+ * page in place even when the file can no longer be sent.
+ */
+function startDownload(url: string) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = '';
+  link.hidden = true;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
 async function openSigned(path: string, onError?: (message: string) => void) {
-  const win = typeof window === 'undefined' ? null : window;
-  const tab = win ? openBlankTab(win) : null;
   try {
     const { data } = await apiClient.get(path);
     const url = data?.data?.url as string | undefined;
     if (!url) throw new Error('The server did not return a download link');
-    if (tab && !tab.closed) {
-      // replace(): the blank placeholder does not stay in the new tab's history.
-      tab.location.replace(url);
-    } else if (win) {
-      // Popup blocked. The signed URL answers with Content-Disposition: attachment,
-      // so navigating this tab downloads the file and the page itself stays put.
-      win.location.assign(url);
-    }
+    startDownload(url);
   } catch (e: any) {
-    if (tab && !tab.closed) tab.close();
     const message = apiErrorMessage(e, 'Could not open this document');
     if (onError) onError(message);
     else throw e;
@@ -102,3 +76,17 @@ export function openKycDocument(kycId: string, index: number, onError?: (message
 export function hasStoredFile(url?: string | null): boolean {
   return typeof url === 'string' && url.length > 0;
 }
+
+/**
+ * After an upload without an answer: whether the server has the file after all. `before` is what
+ * the record held when the upload began, `now` what it holds, or nothing when that is unknown.
+ */
+export function travelerUploadLanded(
+  before: readonly LandedDocument[], now: readonly LandedDocument[] | undefined, sent: { name: string; type: string; replacesId?: string },
+): boolean {
+  if (!now) return false;
+  const added = now.filter((doc) => doc.type === sent.type && !before.some((old) => old.id === doc.id));
+  if (sent.replacesId) return added.length > 0 && !now.some((doc) => doc.id === sent.replacesId);
+  return added.some((doc) => doc.fileName === sent.name);
+}
+type LandedDocument = { id: string; type: string; fileName?: string | null };

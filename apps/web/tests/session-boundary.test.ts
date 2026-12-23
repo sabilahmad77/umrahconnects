@@ -79,6 +79,7 @@ describe('session boundaries empty per-account data', () => {
     // Same attempt, same key, until the session ends.
     expect(idempotencyKeyFor('post', '/pilgrims', { firstName: 'Sara', passportNumber: 'P1234567' })).toBe(key);
     clearAuth();
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 15_000); // nobody signs out, in again and refills a form faster
     expect(Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((n) => n?.startsWith('uc:idem:'))).toHaveLength(0);
     expect(idempotencyKeyFor('post', '/pilgrims', { firstName: 'Sara', passportNumber: 'P1234567' })).not.toBe(key);
   });

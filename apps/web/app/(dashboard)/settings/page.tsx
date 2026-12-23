@@ -52,13 +52,15 @@ export default function SettingsPage() {
         </Alert>
       )}
 
-      <Card>
-        <h2 className="text-lg font-semibold">Profile</h2>
-        <p className="mt-2 text-sm text-gray-600">Manage your name, photo, contact details and profile privacy using your saved profile.</p>
-        <Link href="/profile" className="uc-button uc-button-primary mt-5">
-          Edit profile
-        </Link>
-      </Card>
+      {ready && canOpenRoute(user, '/profile') && (
+        <Card>
+          <h2 className="text-lg font-semibold">Profile</h2>
+          <p className="mt-2 text-sm text-gray-600">Manage your name, photo, contact details and profile privacy using your saved profile.</p>
+          <Link href="/profile" className="uc-button uc-button-primary mt-5">
+            Edit profile
+          </Link>
+        </Card>
+      )}
 
       <Card className="space-y-8">
         <div>

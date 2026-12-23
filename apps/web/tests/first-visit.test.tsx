@@ -15,6 +15,11 @@ import {
   signupInterest,
 } from '@/lib/signup-interest';
 
+const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
+vi.mock('@/components/providers/auth-provider', () => ({
+  useAuthContext: () => ({ user: { permissions: auth.permissions, tenantType: 'VENDOR_HOTEL', tenantSlug: 'a-hotel', tenantStatus: 'ACTIVE', dashboardType: 'hotel' }, isLoaded: true }),
+}));
+
 describe('the choice made at sign-up', () => {
   beforeEach(() => {
     const store = new Map<string, string>();
@@ -53,6 +58,7 @@ describe('the choice made at sign-up', () => {
 
 describe('getting started', () => {
   it('links every step and marks the finished ones in words', () => {
+    auth.permissions = ['hotel:allotment:read'];
     const html = renderToStaticMarkup(
       <GettingStarted title="Set up your hotel" steps={[
         { title: 'Add your hotel', detail: 'Its name.', href: withNewForm('/hotels'), done: true },
@@ -61,6 +67,18 @@ describe('getting started', () => {
     );
     expect(html).toContain('href="/hotels?new=1"');
     expect(html.match(/· done/g)).toHaveLength(1);
+  });
+
+  it('leaves out a step whose page the person may not open', () => {
+    auth.permissions = ['hotel:allotment:read'];
+    const html = renderToStaticMarkup(
+      <GettingStarted title="Set up your hotel" steps={[
+        { title: 'Add your hotel', detail: 'Its name.', href: '/hotels' },
+        { title: 'Invite your colleagues', detail: 'Their own accounts.', href: '/team' },
+      ]} />,
+    );
+    expect(html).toContain('Add your hotel');
+    expect(html).not.toContain('Invite your colleagues');
   });
 });
 

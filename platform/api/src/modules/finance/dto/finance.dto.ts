@@ -116,6 +116,8 @@ export class RecordPaymentDto {
   @IsOptional() @IsString() @MaxLength(200) gatewayRef?: string;
   @IsOptional() @IsDateString() paidAt?: string;
   @IsOptional() @IsString() @MaxLength(200) idempotencyKey?: string;
+  @ApiPropertyOptional({ description: 'The paid amount the person saw. The payment is refused (409) once that has changed.' })
+  @IsOptional() @IsInt() @Min(0) @Max(MAX_CENTS) expectedPaidCents?: number;
 }
 
 /** Kept for backwards compatibility with earlier imports. */
