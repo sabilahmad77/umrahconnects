@@ -196,18 +196,23 @@ function build() {
   for (const mark of marks) fs.writeFileSync(mark, `${version} ${buildId()}`);
 }
 
-function prepareDatabase(owner, psql, settings) {
-  const server = withDatabase(owner, 'postgres');
-  const sql = (url, ...args) => [url, '-X', '-q', '-v', 'ON_ERROR_STOP=1', ...args];
-  const query = spawnSync(psql, [...sql(server), '-At', '-c', `SELECT count(*) FROM pg_database WHERE datname = '${DATABASE}'`], { encoding: 'utf8' });
-  if (query.status !== 0) {
-    fail(`PostgreSQL on ${owner.hostname}:${owner.port || 5432} did not accept the login.\n${query.stderr.trim()}\nStart PostgreSQL, or set REVIEW_DATABASE_URL to a login that may create databases.`);
+const sql = (url, ...args) => [url, '-X', '-q', '-v', 'ON_ERROR_STOP=1', ...args];
+
+/** Before the build, so that a PostgreSQL that is not running is noticed at once. Returns whether the database exists. */
+function checkDatabase(owner, psql, settings) {
+  const query = `SELECT count(*) FROM pg_database WHERE datname = '${DATABASE}'`;
+  const run = spawnSync(psql, sql(withDatabase(owner, 'postgres'), '-At', '-c', query), { encoding: 'utf8' });
+  if (run.status !== 0) {
+    fail(`PostgreSQL on ${owner.hostname}:${owner.port || 5432} did not accept the login.\n${run.stderr.trim()}\nStart PostgreSQL, or set REVIEW_DATABASE_URL to a login that may create databases.`);
   }
-  const exists = query.stdout.trim() === '1';
-  if (exists && !settings.seeded && !settings.created && !RESET) {
+  const exists = run.stdout.trim() === '1';
+  if (exists && !settings.created && !RESET) {
     fail(`There is already a database ${DATABASE}, but .review/ no longer has its logins. Run: pnpm review:start --reset`);
   }
+  return exists;
+}
 
+function prepareDatabase(owner, psql, settings, exists) {
   const url = withDatabase(owner, DATABASE);
   const env = {
     NODE_ENV: 'development', DATABASE_URL: url, MIGRATE_DATABASE_URL: url, DEMO_PASSWORD: settings.password,
@@ -218,7 +223,7 @@ function prepareDatabase(owner, psql, settings) {
     saveSettings(Object.assign(settings, { created: true, seeded: false }));
     fs.rmSync(FILES.storage, { recursive: true, force: true });
     fs.rmSync(FILES.emails, { force: true });
-    step('create an empty database', psql, sql(server, '-c', `DROP DATABASE IF EXISTS "${DATABASE}" WITH (FORCE)`, '-c', `CREATE DATABASE "${DATABASE}"`));
+    step('create an empty database', psql, sql(withDatabase(owner, 'postgres'), '-c', `DROP DATABASE IF EXISTS "${DATABASE}" WITH (FORCE)`, '-c', `CREATE DATABASE "${DATABASE}"`));
   }
   step('bring the database up to date', 'npx', ['prisma', 'migrate', 'deploy'], { env });
   step('create the restricted database login', psql, sql(url, '-f', 'prisma/rls/runtime-role.sql'), {
@@ -300,8 +305,9 @@ async function main() {
   const settings = readSettings() ?? { password: password(), databasePassword: secret(), jwt: secret(), refresh: secret() };
   const owner = ownerUrl();
   const psql = findPsql();
+  const exists = checkDatabase(owner, psql, settings);
   build();
-  const databaseUrl = prepareDatabase(owner, psql, settings);
+  const databaseUrl = prepareDatabase(owner, psql, settings, exists);
   writeLogins(settings);
 
   const proxySecret = secret();
