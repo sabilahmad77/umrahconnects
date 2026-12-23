@@ -5,7 +5,7 @@ import { apiClient } from '@/lib/api';
 
 // ─── Pilgrims ────────────────────────────────────────────────────────────────
 
-export function usePilgrims(params?: { page?: number; limit?: number; search?: string; status?: string }) {
+export function usePilgrims(params?: { page?: number; limit?: number; search?: string; status?: string; archived?: boolean }) {
   return useQuery({
     queryKey: ['pilgrims', params],
     queryFn: async () => {
@@ -52,6 +52,28 @@ export function useDeletePilgrim() {
   return useMutation({
     mutationFn: async (id: string) => {
       await apiClient.delete(`/pilgrims/${id}`);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['pilgrims'] }),
+  });
+}
+
+/** Brings an archived traveler record back. */
+export function useRestorePilgrim() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await apiClient.post(`/pilgrims/${id}/restore`);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['pilgrims'] }),
+  });
+}
+
+/** Erases the personal data of an archived traveler record. It cannot be undone. */
+export function useErasePilgrim() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await apiClient.delete(`/pilgrims/${id}/permanent`);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['pilgrims'] }),
   });
