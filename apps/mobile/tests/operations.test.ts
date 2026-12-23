@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applicantBody, applicantDraft,
-  bookingEditBody, bookingMoves, centsField, centsOrZero, driverBody, hotelBody, hotelDraft, licenseWarning, scheduleBody, invoiceEditBody, invoiceMoves, newBookingBody,
-  newBookingTotal, newTravelerBody, packageBody, packageDraft, paymentBody, roomBody, stayBody, travelerBody, tripBody, vehicleBody, wholeNumber, groupPlacesLeft,
+  bookingEditBody, bookingMoves, centsField, centsOrZero, departureChanged, driverBody, hotelBody, hotelDraft, licenseWarning, scheduleBody, invoiceEditBody, invoiceMoves, newBookingBody,
+  newBookingTotal, newTravelerBody, packageBody, packageDraft, paymentBody, roomBody, routeSeatsText, seatsLeft, stayBody, travelerBody, tripBody, vehicleBody, wholeNumber, groupPlacesLeft,
   groupTakesPeople, leftText, packageSeatsLeft, seatsTakenText, tripTimesOn,
 } from '../lib/pure/operations.ts';
 
@@ -107,11 +107,43 @@ const trip = {
 test('a trip fits its vehicle and the seats left on its route', () => {
   assert.equal(body(tripBody(trip)).passengerCount, 4);
   problem(tripBody({ ...trip, passengers: '11' }));
-  const route = { id: 'r1', totalSeats: 10, bookedSeats: 8 };
+  const route = { id: 'r1', totalSeats: 10, bookedSeats: 8, departureAt: '2027-01-10T11:30:00.000Z' };
   problem(tripBody({ ...trip, route }));
   // The trip being edited already holds three of the booked seats.
   body(tripBody({ ...trip, route }, { status: 'SCHEDULED', routeId: 'r1', passengerCount: 3 }));
   assert.ok(!('vehicleId' in body(tripBody(trip, { status: 'IN_PROGRESS' }))));
+});
+
+test('a route without a departure time has all its seats on every departure', () => {
+  const route = { id: 'r1', totalSeats: 10, bookedSeats: 400, departureAt: null };
+  assert.equal(seatsLeft(route), null);
+  assert.equal(routeSeatsText(route), '10 seats each departure');
+  assert.equal(body(tripBody({ ...trip, route, passengers: '10' })).passengerCount, 10);
+  problem(tripBody({ ...trip, vehicle: { ...trip.vehicle, capacity: 50 }, route, passengers: '11' }));
+  assert.equal(routeSeatsText({ ...route, departureAt: '2027-01-10T11:30:00.000Z', bookedSeats: 8 }), '2 seats left');
+  assert.equal(routeSeatsText({ id: 'r2', totalSeats: null }), null);
+});
+
+test('the whole departure is changed only when asked and only when something shared changed', () => {
+  const opened = { status: 'SCHEDULED', routeId: 'r1', vehicleId: 'v1', driverId: null, passengerCount: 4, scheduledAt: new Date(2027, 0, 10, 14, 30).toISOString() };
+  const draft = { ...trip, route: { id: 'r1' } };
+  assert.equal(departureChanged(draft, opened), false);
+  assert.ok(!('wholeDeparture' in body(tripBody(draft, opened, true))));
+  const later = { ...draft, time: '15:00' };
+  assert.equal(departureChanged(later, opened), true);
+  assert.equal(body(tripBody(later, opened, true)).wholeDeparture, true);
+  assert.ok(!('wholeDeparture' in body(tripBody(later, opened))));
+  assert.equal(departureChanged({ ...later, route: null }, opened), false);
+  assert.equal(departureChanged(later, { ...opened, status: 'IN_PROGRESS' }), false);
+});
+
+test('a booking gives up a seat when somebody drops out, but never below the travelers listed', () => {
+  const same = { departure: '', ret: '', notes: '' };
+  const current = { travelerCount: 3, pilgrims: [{}, {}] };
+  assert.ok(!('travelerCount' in body(bookingEditBody({ ...same, travelers: '3' }, current))));
+  assert.equal(body(bookingEditBody({ ...same, travelers: '2' }, current)).travelerCount, 2);
+  problem(bookingEditBody({ ...same, travelers: '1' }, current));
+  problem(bookingEditBody({ ...same, travelers: '' }, current));
 });
 
 test('fleet status is sent only when someone changed it', () => {
@@ -147,7 +179,10 @@ test('scheduling an accepted transport offer needs a vehicle, a time and room', 
   assert.match(problem(scheduleBody({ ...d, vehicle: null })), /vehicle/);
   assert.match(problem(scheduleBody({ ...d, time: '' })), /time/);
   assert.match(problem(scheduleBody({ ...d, passengers: '31' })), /seats 30/);
-  assert.match(problem(scheduleBody({ ...d, route: { id: 'r1', totalSeats: 20, bookedSeats: 15 } })), /5 seats/);
+  assert.match(problem(scheduleBody({ ...d, route: { id: 'r1', totalSeats: 20, bookedSeats: 15, departureAt: '2027-01-01T08:00:00.000Z' } })), /5 seats/);
+  // A route without a departure time repeats: its seats are free again on every departure.
+  assert.ok('body' in scheduleBody({ ...d, route: { id: 'r1', totalSeats: 20, bookedSeats: 15 } }));
+  assert.match(problem(scheduleBody({ ...d, route: { id: 'r1', totalSeats: 5, bookedSeats: 0 } })), /5 seats on each departure/);
 });
 
 test('a license is mentioned only when it has expired or soon will', () => {

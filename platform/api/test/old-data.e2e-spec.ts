@@ -152,6 +152,19 @@ describe('clean-up of data from older versions', () => {
     expect(opened.status, JSON.stringify(opened.body)).toBe(200);
   });
 
+  it('gives a file only to the case it was uploaded for, not to a record that names its address', async () => {
+    const [typed, owner] = [await oldDocument(null, { storageKey: null }), await oldDocument()];
+    // The record that borrows the address comes first, so it is looked at first.
+    const first = '00000000-0000-4000-8000-000000000001';
+    await ctx.prisma.visaDocumentVersion.update({ where: { id: typed.version.id }, data: { id: first, url: owner.doc.url! } });
+    const { documents } = await files({ apply: true });
+    expect(documents.moved).toEqual([owner.key]);
+    expect(documents.failed).toEqual([{ item: `document ${typed.doc.id}`, error: 'its address belongs to another case' }]);
+    expect((await documentRow(owner.doc.id)).url).toBe(`private:${owner.key}`);
+    expect((await documentRow(typed.doc.id)).versions[0]).toMatchObject({ url: owner.doc.url, storageKey: null });
+    await ctx.prisma.visaDocument.delete({ where: { id: typed.doc.id } });
+  });
+
   describe('stopped halfway, the next run finishes', () => {
     const stop = () => { throw new Error('stopped'); };
 

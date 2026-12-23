@@ -56,7 +56,7 @@ describe('F14: offer conversion uses the hotel / transport availability checks',
       van = await ok(w.transportA, 'post', '/transport/vehicles', { type: 'VAN', plateNumber: `F14V-${uniq()}`, capacity: 4 });
       bus = await ok(w.transportA, 'post', '/transport/vehicles', { type: 'BUS', plateNumber: `F14B-${uniq()}`, capacity: 12 });
       route = await ok(w.transportA, 'post', '/transport/routes', {
-        name: `F14 JED → MAK ${uniq()}`, originCity: 'JEDDAH', destCity: 'MAKKAH', totalSeats: 5, durationMins: 90, vehicleId: bus.id,
+        name: `F14 JED → MAK ${uniq()}`, originCity: 'JEDDAH', destCity: 'MAKKAH', totalSeats: 5, durationMins: 90, vehicleId: bus.id, departureAt: at(14, 7),
       });
     });
 

@@ -91,6 +91,24 @@ describe('waiting emails', () => {
     expect(await ctx.prisma.waitingEmail.count()).toBe(0);
   });
 
+  it('a person waiting for an account email is not kept behind a long line of notices', async () => {
+    const other = await signUp();
+    await ctx.prisma.user.update({ where: { id: other.id }, data: { status: 'ACTIVE', emailVerifiedAt: new Date() } });
+    sent = [];
+    answer = down;
+    const { id, email } = await signUp();
+    await due(id, { nextAttemptAt: new Date(1000) });
+    const notices = await Promise.all(Array.from({ length: 30 }, (_, i) =>
+      ctx.prisma.notification.create({ data: { recipientId: other.id, type: 'SYSTEM', title: `N${i}`, data: { email: 'booking-confirmed' } } })));
+    await ctx.prisma.waitingEmail.createMany({ data: notices.map((n) => ({ userId: other.id, kind: 'NOTICE', reference: n.id, nextAttemptAt: new Date(0) })) });
+
+    answer = () => new Promise((resolve) => setTimeout(resolve, 5));
+    await anotherProcess().drain();
+    expect(sent).toHaveLength(31);
+    // Five are sent at a time, so it is in the first handful.
+    expect(sent.findIndex((m) => m.to === email)).toBeLessThan(5);
+  });
+
   it('gives up after the last try, says so in the log and keeps the record without the address', async () => {
     const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     answer = down;

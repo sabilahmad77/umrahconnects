@@ -1,7 +1,7 @@
 import { RecordPicker } from '@/components/RecordPicker';
 import { countLabel } from '@/lib/pure/lists';
 import { humanize } from '@/lib/pure/documents';
-import { driverUsable, groupPlacesLeft, groupTakesPeople, leftText, routeBookable, seatsLeft, VEHICLE_TYPES, vehicleUsable } from '@/lib/pure/operations';
+import { driverUsable, groupPlacesLeft, groupTakesPeople, leftText, routeBookable, routeSeatsText, VEHICLE_TYPES, vehicleUsable } from '@/lib/pure/operations';
 
 interface PickProps { value: any | null; onChange: (item: any | null) => void; disabled?: boolean; label?: string }
 
@@ -20,10 +20,7 @@ export const DriverPicker = (p: PickProps) => (
 
 export const RoutePicker = (p: PickProps) => (
   <RecordPicker {...p} label={p.label ?? 'Route'} path="/transport/routes" searchable usable={routeBookable} noneLabel="Private transfer (no route)" empty="No routes open for booking"
-    describe={(r) => {
-      const left = seatsLeft(r);
-      return { title: r.name ?? 'Route', detail: [[r.originCity, r.destCity].filter(Boolean).join(' to '), leftText(left, 'seat')].filter(Boolean).join(' · ') };
-    }} />
+    describe={(r) => ({ title: r.name ?? 'Route', detail: [[r.originCity, r.destCity].filter(Boolean).join(' to '), routeSeatsText(r)].filter(Boolean).join(' · ') })} />
 );
 
 export const TravelerPicker = (p: PickProps & { exclude?: string[] }) => (

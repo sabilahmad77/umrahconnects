@@ -13,7 +13,7 @@ const source = (file: string) => readFileSync(join(__dirname, '..', file), 'utf8
 
 /** The edit forms of each file: every full save must carry the version the form was opened with. */
 const EDIT_FORMS: Record<string, number> = {
-  'components/bookings/booking-detail.tsx': 1,
+  'components/bookings/booking-detail.tsx': 2,
   'components/groups/group-detail.tsx': 1,
   'components/hotels/hotel-bookings-view.tsx': 1,
   'components/hotels/hotel-detail.tsx': 4,
