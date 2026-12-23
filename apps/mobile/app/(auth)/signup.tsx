@@ -10,6 +10,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { tokensFromResponse } from '@/lib/session';
 import { PrimaryButton } from '@/components/brand';
 import { PRODUCT_OF } from '@/lib/pure/company';
+import { testId } from '@/lib/pure/test-id';
 import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { FormScreen, FormScroll } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
@@ -64,7 +65,7 @@ export default function SignupScreen() {
               <Text style={s.label}>Password</Text>
               <View style={s.inputWrap}>
                 <Lock color={colors.gray400} size={18} />
-                <TextInput accessibilityLabel="Password" value={password} onChangeText={setPassword} secureTextEntry={!showPw} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" textContentType="newPassword" placeholder="Create a password" placeholderTextColor={colors.gray400} style={s.input} />
+                <TextInput testID="signup-password" accessibilityLabel="Password" value={password} onChangeText={setPassword} secureTextEntry={!showPw} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" textContentType="newPassword" placeholder="Create a password" placeholderTextColor={colors.gray400} style={s.input} />
                 <Pressable onPress={() => setShowPw(v => !v)} hitSlop={10} accessibilityRole="button" accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
                   {showPw ? <EyeOff color={colors.gray400} size={18} /> : <Eye color={colors.gray400} size={18} />}
                 </Pressable>
@@ -73,7 +74,7 @@ export default function SignupScreen() {
 
             <TermsCheckbox checked={acceptedTerms} onChange={setAcceptedTerms} />
 
-            <PrimaryButton title="Create account" loading={busy} disabled={!acceptedTerms} onPress={submit} style={{ marginTop: 4 }} />
+            <PrimaryButton testID="signup-submit" title="Create account" loading={busy} disabled={!acceptedTerms} onPress={submit} style={{ marginTop: 4 }} />
 
             <View style={s.row}>
               <Text style={s.hint}>Already have an account? </Text>
@@ -92,7 +93,7 @@ function Field({ label, icon, ...rest }: any) {
   return (
     <View>
       <Text style={s.label}>{label}</Text>
-      <View style={s.inputWrap}>{icon}<TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} /></View>
+      <View style={s.inputWrap}>{icon}<TextInput testID={testId('signup', label)} accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} /></View>
     </View>
   );
 }

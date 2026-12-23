@@ -25,7 +25,7 @@ function CenterButton() {
   const onPress = () => Alert.alert('Quick actions', undefined, [...options, { text: 'Cancel', style: 'cancel' }] as any, { cancelable: true });
   return (
     <View style={s.centerWrap} pointerEvents="box-none">
-      <Pressable style={s.center} onPress={onPress} accessibilityRole="button" accessibilityLabel="Quick actions">
+      <Pressable testID="tab-quick-actions" style={s.center} onPress={onPress} accessibilityRole="button" accessibilityLabel="Quick actions">
         <Plus color={colors.white} size={26} />
       </Pressable>
     </View>
@@ -54,11 +54,11 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="index"
-        options={{ title: 'Home', tabBarIcon: ({ color, size }) => <Home color={color} size={size} /> }}
+        options={{ tabBarButtonTestID: 'tab-home', title: 'Home', tabBarIcon: ({ color, size }) => <Home color={color} size={size} /> }}
       />
       <Tabs.Screen
         name="market"
-        options={{ href: canOpen(profile, 'marketplace') ? undefined : null, title: 'Marketplace', tabBarIcon: ({ color, size }) => <ShoppingBag color={color} size={size} /> }}
+        options={{ tabBarButtonTestID: 'tab-marketplace', href: canOpen(profile, 'marketplace') ? undefined : null, title: 'Marketplace', tabBarIcon: ({ color, size }) => <ShoppingBag color={color} size={size} /> }}
       />
       <Tabs.Screen
         name="create"
@@ -69,11 +69,11 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="alerts"
-        options={{ title: 'Alerts', tabBarIcon: ({ color, size }) => <Bell color={color} size={size} /> }}
+        options={{ tabBarButtonTestID: 'tab-alerts', title: 'Alerts', tabBarIcon: ({ color, size }) => <Bell color={color} size={size} /> }}
       />
       <Tabs.Screen
         name="more"
-        options={{ title: 'Profile', tabBarIcon: ({ color, size }) => <User color={color} size={size} /> }}
+        options={{ tabBarButtonTestID: 'tab-profile', title: 'Profile', tabBarIcon: ({ color, size }) => <User color={color} size={size} /> }}
       />
 
       {/* Hidden routes still reachable via navigation from Home/Profile */}

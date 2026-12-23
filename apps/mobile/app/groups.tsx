@@ -13,6 +13,7 @@ import { dayRange, typedDay } from '@/lib/pure/dates';
 import { groupStatusLabel } from '@/components/groups/Manage';
 import { searchParam } from '@/lib/pure/lists';
 import { useCreateGroup, useGroupStats, usePagedList } from '@/hooks/use-api';
+import { testId } from '@/lib/pure/test-id';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { FormScroll, SheetBody } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
@@ -106,7 +107,7 @@ function GroupsScreen() {
       />
 
       {canManage ? (
-        <Pressable style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Create group">
+        <Pressable testID="add" style={s.fab} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Create group">
           <Plus color={colors.white} size={24} />
         </Pressable>
       ) : null}
@@ -153,9 +154,9 @@ function AddGroupModal({ onClose }: { onClose: () => void }) {
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
       <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable testID="sheet-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>New group</Text>
-          <Pressable onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save group" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
+          <Pressable testID="sheet-submit" onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save group" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
@@ -199,7 +200,7 @@ function Field({ label, ...rest }: any) {
   return (
     <View>
       <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} />
+      <TextInput testID={testId('field', label)} accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} />
     </View>
   );
 }

@@ -1,0 +1,170 @@
+appId: com.umrahconnects.mobile
+name: Every role signs in to its own workspace
+tags:
+  - smoke
+  - sign-in
+---
+# Traveler
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- tapOn:
+    id: tab-profile
+- assertVisible:
+    id: profile-role
+    text: "Traveler"
+- scrollUntilVisible:
+    element:
+      id: row-my-trips
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    timeout: 30000
+- assertNotVisible:
+    id: row-finance
+# Operator / Agency
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_ADMIN_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_ADMIN_A_PASSWORD}"
+- tapOn:
+    id: tab-profile
+- assertVisible:
+    id: profile-role
+    text: "Operator / Agency"
+- scrollUntilVisible:
+    element:
+      id: row-finance
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    timeout: 30000
+# Operator / Agency
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_STAFF_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_STAFF_A_PASSWORD}"
+- tapOn:
+    id: tab-profile
+- assertVisible:
+    id: profile-role
+    text: "Operator / Agency"
+- scrollUntilVisible:
+    element:
+      id: row-bookings
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    timeout: 30000
+# Finance
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_FINANCE_A_EMAIL}"
+      PASSWORD: "${MAESTRO_FINANCE_A_PASSWORD}"
+- tapOn:
+    id: tab-profile
+- assertVisible:
+    id: profile-role
+    text: "Finance"
+- scrollUntilVisible:
+    element:
+      id: row-finance
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    timeout: 30000
+- assertNotVisible:
+    id: row-transport
+# Hotel
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_HOTEL_A_EMAIL}"
+      PASSWORD: "${MAESTRO_HOTEL_A_PASSWORD}"
+- tapOn:
+    id: tab-profile
+- assertVisible:
+    id: profile-role
+    text: "Hotel"
+- scrollUntilVisible:
+    element:
+      id: row-hotels
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    timeout: 30000
+- assertNotVisible:
+    id: row-transport
+# Transport
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRANSPORT_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRANSPORT_A_PASSWORD}"
+- tapOn:
+    id: tab-profile
+- assertVisible:
+    id: profile-role
+    text: "Transport"
+- scrollUntilVisible:
+    element:
+      id: row-transport
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    timeout: 30000
+- assertNotVisible:
+    id: row-hotels
+# Visa & Compliance
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_VISA_A_EMAIL}"
+      PASSWORD: "${MAESTRO_VISA_A_PASSWORD}"
+- tapOn:
+    id: tab-profile
+- assertVisible:
+    id: profile-role
+    text: "Visa & Compliance"
+- scrollUntilVisible:
+    element:
+      id: row-visa-compliance
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    timeout: 30000
+- assertNotVisible:
+    id: row-hotels
+# Platform administrator
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_SUPER_ADMIN_EMAIL}"
+      PASSWORD: "${MAESTRO_SUPER_ADMIN_PASSWORD}"
+- tapOn:
+    id: tab-profile
+- assertVisible:
+    id: profile-role
+    text: "Platform administrator"
+- scrollUntilVisible:
+    element:
+      id: row-profile-settings
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    timeout: 30000
+- assertNotVisible:
+    id: row-finance

@@ -1,0 +1,70 @@
+appId: com.umrahconnects.mobile
+name: Create and edit a traveler
+tags:
+  - records
+env:
+  LAST: "Tester${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_ADMIN_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_ADMIN_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-pilgrims-crm"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-first-name"
+      TEXT: "Maryam"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-last-name"
+      TEXT: "${LAST}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-passport-number"
+      TEXT: "E2${MAESTRO_RUN}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-date-of-birth"
+      TEXT: "1990-05-20"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-nationality"
+      TEXT: "PK"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "option-gender-female"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${LAST}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-edit"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-phone"
+      TEXT: "+966500000123"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: ".*966500000123.*"
+    timeout: 30000

@@ -1,0 +1,10 @@
+# Scrolls to something and taps it. ID
+appId: com.umrahconnects.mobile
+---
+- scrollUntilVisible:
+    element:
+      id: ${ID}
+    speed: 30
+    timeout: 30000
+- tapOn:
+    id: ${ID}
