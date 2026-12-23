@@ -33,7 +33,7 @@ export function AcceptTerms() {
 
   return (
     <SafeAreaView style={s.screen}>
-      <ScrollView contentContainerStyle={s.content}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
         <Text style={s.title} accessibilityRole="header">Before you continue</Text>
         <Text style={s.body}>
           Your account was created without asking you to accept our Terms of Service and Privacy Policy. Please read them and accept them to use Umrah Connect.
