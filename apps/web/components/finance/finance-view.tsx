@@ -99,7 +99,7 @@ export function FinanceView() {
           <SummaryCard
             tone="brand"
             icon={CheckCircle2}
-            label="Collected"
+            label="Collected on invoices"
             loading={stats.isLoading}
             value={summary ? formatAmount(summary.paid?.amountCents, currency) : '—'}
             sub={summary ? `${plural(summary.paid?.count ?? 0, 'invoice')} paid in full` : 'Unavailable'}
@@ -126,6 +126,7 @@ export function FinanceView() {
         </div>
       )}
       <OtherCurrencies currency={currency} others={summary?.otherCurrencies} />
+      {canReport && <p className="text-xs text-gray-600">Deposits on bookings that have no invoice yet are listed under Payments and are not counted here.</p>}
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <label className="flex w-full items-center gap-2 rounded-xl border border-gray-500 bg-white px-3 py-2.5 sm:w-72">

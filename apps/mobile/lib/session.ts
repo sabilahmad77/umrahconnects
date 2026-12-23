@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { parseProfile, type Profile } from './pure/access';
+import type { SavedAttempts } from './pure/attempts';
 
 /**
  * The only place session data is stored.
@@ -15,6 +16,8 @@ const REFRESH_KEY = 'uc.session.refreshToken';
 const PROFILE_KEY = 'uc.session.profile';
 /** Written on the first start of an install. AsyncStorage goes away with the app; the iOS Keychain does not. */
 const INSTALL_KEY = 'uc.install';
+/** Keys of saves whose answer never came (lib/pure/attempts.ts): fingerprints only, no details. */
+const ATTEMPTS_KEY = 'uc.attempts';
 
 /** Keys written by earlier builds (tokens in plain AsyncStorage, a client-side persona, an API override). */
 const LEGACY_ASYNC_KEYS = ['umrah.accessToken', 'umrah.refreshToken', 'umrah.currentUser', 'uc.apiBaseUrl'];
@@ -110,6 +113,23 @@ export async function saveCachedProfile(profile: Profile): Promise<void> {
   }
 }
 
+export async function loadAttempts(): Promise<SavedAttempts | null> {
+  try {
+    const raw = await AsyncStorage.getItem(ATTEMPTS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One write after the other, so an older state never lands on top of a newer one. */
+let writing: Promise<unknown> = Promise.resolve();
+export function saveAttempts(state: SavedAttempts): void {
+  const text = JSON.stringify(state);
+  // If it cannot be stored, it still counts until the app is closed.
+  writing = writing.then(() => AsyncStorage.setItem(ATTEMPTS_KEY, text)).catch(() => undefined);
+}
+
 let generation = 0;
 
 /** Changes whenever the session is cleared or replaced: a refresh started before that must not save its tokens. */
@@ -121,6 +141,17 @@ export function sessionGeneration(): number {
 export async function replaceTokens(tokens: Tokens): Promise<void> {
   generation += 1;
   await saveTokens(tokens);
+}
+
+/** The server ended this session: its tokens go, and nothing is sent in its name until the person signs in again. */
+export async function dropTokens(): Promise<void> {
+  generation += 1;
+  memory = null;
+  loaded = true;
+  await Promise.allSettled([
+    SecureStore.deleteItemAsync(ACCESS_KEY, SECURE_OPTIONS),
+    SecureStore.deleteItemAsync(REFRESH_KEY, SECURE_OPTIONS),
+  ]);
 }
 
 /** Deletes every secret and cached profile. Safe to call repeatedly. */

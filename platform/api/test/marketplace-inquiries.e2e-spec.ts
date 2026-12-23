@@ -51,6 +51,25 @@ describe('F4: inquiries from signed-in users are attributed', () => {
     const res = await inquire({}, { fromUserId: w.travelerB.id });
     expect(res.status).toBe(400);
   });
+
+  it('the same question sent again after a lost answer reaches the seller once', async () => {
+    const question = { message: `Still free? ${uniq()}`, partySize: 2, startDate: '2027-03-01' };
+    const first = await inquire(bearer(w.travelerA), question);
+    const again = await inquire(bearer(w.travelerA), question);
+    expect([first.status, again.status]).toEqual([201, 201]);
+    expect(again.body.data.id).toBe(first.body.data.id);
+    const notices = await ctx.prisma.notification.count({ where: { type: 'REQUEST_OFFER', body: question.message } });
+    // Another detail, or another person, is another question.
+    const other = await inquire(bearer(w.travelerA), { ...question, partySize: 3 });
+    const someoneElse = await inquire(bearer(w.travelerB), question);
+    expect(new Set([first, other, someoneElse].map((r) => r.body.data.id)).size).toBe(3);
+    expect(await ctx.prisma.listingInquiry.count({ where: { message: question.message } })).toBe(3);
+    // One round of notices for the first two sends, one each for the other two.
+    expect(await ctx.prisma.notification.count({ where: { type: 'REQUEST_OFFER', body: question.message } })).toBe(notices * 3);
+    // Once it is answered, asking the same again is a new question.
+    await ctx.http().put(api(`/marketplace/inquiries/${first.body.data.id}`)).set(bearer(w.transportB)).send({ response: 'Yes.' });
+    expect((await inquire(bearer(w.travelerA), question)).body.data.id).not.toBe(first.body.data.id);
+  });
 });
 
 describe('a seller’s reply reaches the person who asked', () => {

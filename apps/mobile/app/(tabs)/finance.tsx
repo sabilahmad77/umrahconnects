@@ -70,7 +70,7 @@ function FinanceScreen() {
                   <View style={s.heroCard}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                       <CheckCircle2 color={colors.white} size={18} />
-                      <Text style={s.heroLabel}>Collected</Text>
+                      <Text style={s.heroLabel}>Collected on invoices</Text>
                     </View>
                     <Text style={s.heroValue}>{stats.isLoading ? '…' : formatMoney(stats.data?.paid?.amountCents, stats.data?.currency)}</Text>
                     <Text style={s.heroSub}>{countLabel(stats.data?.paid?.count, 'invoice')} paid in full</Text>
@@ -212,10 +212,10 @@ function AddInvoiceModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
+    <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={() => { if (!createM.isPending) onClose(); }}>
       <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable testID="sheet-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable testID="sheet-close" onPress={onClose} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>New invoice</Text>
           <Pressable testID="sheet-submit" onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save invoice" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}

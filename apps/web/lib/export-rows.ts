@@ -1,4 +1,4 @@
-import { keptCents } from '@/components/finance/refund-dialog';
+import { isHeldForRefund, keptCents, refundableCents } from '@/components/finance/refund-dialog';
 import { saudiDateTime } from './dates';
 
 /**
@@ -16,12 +16,14 @@ export const bookingRows = (bookings: any[]): unknown[][] => [
 
 export const paymentRows = (payments: any[], counterparty: (p: any) => string): unknown[][] => [
   [
-    'Reference', 'Invoice', 'Counterparty', 'Method', 'Direction', 'Currency', 'Amount', 'Refunded', 'Lost in dispute', 'Kept',
-    'Captured', 'Captured currency', 'Status', 'Paid at (Saudi time)',
+    'Reference', 'Invoice', 'Counterparty', 'Method', 'Direction', 'Currency', 'Amount', 'Kept',
+    'Refunded', 'Lost in dispute', 'Held for refund', 'Refund currency', 'Captured', 'Captured currency', 'Status', 'Paid at (Saudi time)',
   ],
   ...payments.map((p) => [
     p.gatewayRef ?? '', p.invoice?.invoiceRef ?? '', counterparty(p), p.gateway ?? '', isOutgoing(p) ? 'Paid out' : 'Received',
-    p.currency ?? '', major(p.amountCents), major(p.refundedCents), major(p.chargebackCents), major(keptCents(p)),
+    p.currency ?? '', major(p.amountCents), major(keptCents(p)),
+    // These move in the currency the provider took, which can differ from the one asked for.
+    major(p.refundedCents), major(p.chargebackCents), major(isHeldForRefund(p) ? refundableCents(p) : 0), p.capturedCurrency ?? p.currency ?? '',
     p.capturedCents == null ? '' : major(p.capturedCents), p.capturedCents == null ? '' : (p.capturedCurrency ?? p.currency ?? ''),
     p.status, saudiDateTime(p.paidAt),
   ]),

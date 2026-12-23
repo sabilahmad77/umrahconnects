@@ -202,9 +202,9 @@ describe('business figures', () => {
     const rows = res.text.replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => line.split(',').map((c) => c.replace(/^"|"$/g, '')));
     expect(rows[0]).toEqual(['Section', 'Metric', 'Value', 'Currency']);
     for (const row of [
-      ['Finance', 'Collected', '1350.50', 'SAR'], ['Finance', 'Still owed', '800.00', 'SAR'], ['Finance', 'Open invoices', '3', 'SAR'],
+      ['Finance', 'Collected on invoices', '1350.50', 'SAR'], ['Finance', 'Still owed', '800.00', 'SAR'], ['Finance', 'Open invoices', '3', 'SAR'],
       ['Finance', 'Invoices paid in full', '1000.00', 'SAR'], ['Finance', 'Drafts', '33.33', 'EUR'],
-      ['Finance', 'Collected', '830.00', 'USD'], ['Finance', 'Still owed', '180.00', 'USD'],
+      ['Finance', 'Collected on invoices', '830.00', 'USD'], ['Finance', 'Still owed', '180.00', 'USD'],
     ]) expect(rows).toContainEqual(row);
     expect(res.text).not.toMatch(/Cents/);
   });
@@ -255,5 +255,28 @@ describe('business figures', () => {
     expect(revenue.currency).toBe('SAR');
     expect([revenue.collectedCents - statsBefore.collectedCents, revenue.outstandingCents - statsBefore.outstandingCents]).toEqual([135_050, 80_000]);
     expect(revenue.otherCurrencies.find((c: any) => c.currency === 'USD')).toBeTruthy();
+  });
+
+  it('commission follows the plan it was agreed on, to the cent', async () => {
+    const send = async (method: 'post' | 'put', path: string, body: object) => {
+      const res = await ctx.http()[method](api(path)).set(bearer(accounts.empty)).send(body);
+      if (res.status >= 300) throw new Error(`${path} → ${res.status} ${JSON.stringify(res.body)}`);
+      return res.body.data;
+    };
+    const make = (body: object) => send('post', '/finance/budget-plans', { clientName: 'Client', ...body });
+    const edit = async (body: object, change: object) => {
+      const plan = await send('put', `/finance/budget-plans/${(await make(body)).id}`, change);
+      return [plan.totalBudgetCents, plan.commissionCents];
+    };
+    // 1234.57 at 7.5% is 92.59275; 30.00 at 0.35% is 0.105, half a cent, rounded up.
+    expect((await make({ totalBudget: 1234.57, commissionRate: 7.5 })).commissionCents).toBe(9_259);
+    expect((await make({ totalBudget: 30, commissionRate: 0.35 })).commissionCents).toBe(11);
+    // 1000 + 200 becomes 1000 + 500: the total was their sum, so it and the 10% follow.
+    expect(await edit({ hotelBudget: 1000, visaBudget: 200, commissionRate: 10 }, { visaBudget: 500 })).toEqual([150_000, 15_000]);
+    // A total typed in by hand is not the sum of the parts and stays.
+    expect(await edit({ totalBudget: 5000, hotelBudget: 1000, commissionRate: 10 }, { hotelBudget: 2000 })).toEqual([500_000, 50_000]);
+    // A commission agreed as an amount has no rate and survives a new total.
+    expect(await edit({ totalBudget: 1000, commission: 75 }, { totalBudget: 2000 })).toEqual([200_000, 7_500]);
+    expect(await edit({ totalBudget: 1000, commissionRate: 10 }, { commissionRate: null })).toEqual([100_000, 0]);
   });
 });

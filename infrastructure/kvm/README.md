@@ -115,8 +115,10 @@ single API container; move the throttler storage to Redis before ever running se
 **On a server that already runs another product**, first write down what is there (users, containers, networks, ports,
 nginx sites, timers, free memory and disk) and make sure a snapshot or backup from the last day exists. Then:
 
-- The user is `umrah`, not `deploy`; steps 2 to 4 are skipped, except for a missing `git` or `rclone`. No reboot, no
-  system upgrade, no firewall change.
+- The user is `umrah`, not `deploy`; of steps 2 to 4 only Docker and a missing `git` or `rclone` are installed. No
+  reboot, no system upgrade, no firewall change.
+- On Ubuntu 24.04 installing a package can restart other services by itself. Install with
+  `sudo env NEEDRESTART_SUSPEND=1 apt-get install …`, after `apt-get install --simulate` shows only new packages.
 - If 4180 is taken, set another `HOST_PROXY_PORT`, also in the nginx site. If the network ranges of Docker clash, stop.
 - Run step 7 as `sudo DEPLOY_USER=umrah scripts/host-setup.sh`.
 - Add the nginx site only after the first deployment is healthy, then `certbot --nginx -d api.umrahconnect.io`.
