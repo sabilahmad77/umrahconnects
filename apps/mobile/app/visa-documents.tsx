@@ -62,7 +62,7 @@ function DocumentRegister() {
           <Card>
             <Pressable
               onPress={() => router.push({ pathname: '/visa/[id]', params: { id: item.applicationId } } as any)}
-              accessibilityRole="button" accessibilityLabel={`Open the application for ${item.name}`}
+              accessibilityRole="button" accessibilityHint="Opens the application"
             >
               <View style={s.head}>
                 <View style={{ flex: 1 }}>
