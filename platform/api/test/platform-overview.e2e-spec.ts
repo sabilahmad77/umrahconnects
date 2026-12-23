@@ -73,6 +73,8 @@ describe('platform bookings and money totals; traveler export', () => {
     await pay('SAR', 9999, 'FAILED');
     await pay('SAR', 9999, 'PENDING');
     await pay('USD', 700, 'COMPLETED');
+    // Recorded as SAR 40.00, but the provider really took USD 30.00.
+    await pay('SAR', 4000, 'DISPUTED', { capturedCents: BigInt(3000), capturedCurrency: 'USD' });
     await invoice('SAR', 1000, 400, 'PARTIALLY_PAID');
     await invoice('SAR', 5000, 0, 'DRAFT');
     await invoice('USD', 50, 0, 'SENT');
@@ -85,7 +87,7 @@ describe('platform bookings and money totals; traveler export', () => {
     expect(after.outstandingCents - sar.outstandingCents).toBe(600);
     expect(after.openInvoices - sar.openInvoices).toBe(1);
     const dollars = await totals('USD');
-    expect(dollars.receivedCents - usd.receivedCents).toBe(700);
+    expect(dollars.receivedCents - usd.receivedCents).toBe(3700);
     expect(dollars.outstandingCents - usd.outstandingCents).toBe(50);
   });
 

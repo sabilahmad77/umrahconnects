@@ -1,6 +1,6 @@
 import { lockUserSessions, retireOAuthCodes } from '../auth/session-lock';
 import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
-import { BookingStatus, Prisma, TenantStatus, UserStatus } from '@prisma/client';
+import { BookingStatus, PaymentStatus, Prisma, TenantStatus, UserStatus } from '@prisma/client';
 import { ASSIGNABLE_ROLES_BY_TENANT_TYPE, COMMUNITY_TENANT_SLUG } from '../rbac/catalog';
 import { REGISTRY_SOURCES } from './dto/admin.dto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -956,15 +956,21 @@ export class AdminService {
   /**
    * Money across every organization, one row per currency (amounts in different currencies are
    * never added together): payments received, what was given back (refunds and lost disputes),
-   * and what open invoices still wait for.
+   * and what open invoices still wait for. A capture held because it differs from its record counts
+   * as what the provider really took, in the currency it was taken in.
    */
   async getFinanceSummary() {
-    const [payments, openInvoices] = await Promise.all([
+    const settled = { in: ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'DISPUTED'] satisfies PaymentStatus[] };
+    const [recorded, held, openInvoices] = await Promise.all([
       this.prisma.payment.groupBy({
         by: ['currency'],
-        where: { status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'DISPUTED'] } },
+        where: { status: settled, capturedCents: null },
         _sum: { amountCents: true, refundedCents: true, chargebackCents: true },
         _count: { _all: true },
+      }),
+      this.prisma.payment.findMany({
+        where: { status: settled, capturedCents: { not: null } },
+        select: { currency: true, capturedCurrency: true, capturedCents: true, refundedCents: true, chargebackCents: true },
       }),
       this.prisma.invoice.groupBy({
         by: ['currency'],
@@ -973,24 +979,41 @@ export class AdminService {
         _count: { _all: true },
       }),
     ]);
-    const currencies = [...new Set([...payments, ...openInvoices].map((r) => r.currency))]
-      .sort((x, y) => Number(y === 'SAR') - Number(x === 'SAR') || x.localeCompare(y));
+    const totals = new Map<string, { received: bigint; returned: bigint; payments: number; owed: bigint; openInvoices: number }>();
+    const of = (currency: string) => {
+      const row = totals.get(currency) ?? { received: 0n, returned: 0n, payments: 0, owed: 0n, openInvoices: 0 };
+      totals.set(currency, row);
+      return row;
+    };
+    for (const { currency, _sum, _count } of recorded) {
+      const row = of(currency);
+      row.received += _sum.amountCents ?? 0n;
+      row.returned += (_sum.refundedCents ?? 0n) + (_sum.chargebackCents ?? 0n);
+      row.payments += _count._all;
+    }
+    for (const p of held) {
+      const row = of(p.capturedCurrency ?? p.currency);
+      row.received += p.capturedCents ?? 0n;
+      row.returned += p.refundedCents + p.chargebackCents;
+      row.payments += 1;
+    }
+    for (const { currency, _sum, _count } of openInvoices) {
+      const row = of(currency);
+      row.owed += (_sum.totalCents ?? 0n) - (_sum.paidCents ?? 0n);
+      row.openInvoices += _count._all;
+    }
     return {
-      currencies: currencies.map((currency) => {
-        const paid = payments.find((r) => r.currency === currency);
-        const open = openInvoices.find((r) => r.currency === currency);
-        const receivedCents = Number(paid?._sum.amountCents ?? 0);
-        const returnedCents = Number(paid?._sum.refundedCents ?? 0) + Number(paid?._sum.chargebackCents ?? 0);
-        return {
+      currencies: [...totals]
+        .sort(([x], [y]) => Number(y === 'SAR') - Number(x === 'SAR') || x.localeCompare(y))
+        .map(([currency, t]) => ({
           currency,
-          receivedCents,
-          returnedCents,
-          netCents: receivedCents - returnedCents,
-          payments: paid?._count._all ?? 0,
-          outstandingCents: Math.max(0, Number(open?._sum.totalCents ?? 0) - Number(open?._sum.paidCents ?? 0)),
-          openInvoices: open?._count._all ?? 0,
-        };
-      }),
+          receivedCents: Number(t.received),
+          returnedCents: Number(t.returned),
+          netCents: Number(t.received - t.returned),
+          payments: t.payments,
+          outstandingCents: Math.max(0, Number(t.owed)),
+          openInvoices: t.openInvoices,
+        })),
     };
   }
 

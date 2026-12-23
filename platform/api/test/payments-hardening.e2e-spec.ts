@@ -295,7 +295,7 @@ describe('payments hardening: webhooks, ordering, manipulation, concurrency', ()
       const refund = evt('charge.refunded', {
         id: `ch_${uniq()}`,
         payment_intent: piId,
-        amount_refunded: 100,
+        amount_refunded: 60,
         amount_captured: 100,
         captured: true,
         currency: 'sar',

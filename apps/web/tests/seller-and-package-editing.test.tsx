@@ -34,4 +34,10 @@ describe('editing what was already created', () => {
     expect(renderToStaticMarkup(<InquiryList query={query} canManage showListing />)).toContain('href="/marketplace/l1"');
     expect(renderToStaticMarkup(<InquiryList query={query} canManage />)).not.toContain('Family room');
   });
+
+  it('tells the seller when the sender has no account and will not see the response', () => {
+    const query = (fromUserId: string | null) => ({ data: [{ id: 'q1', message: 'Hello', status: 'NEW', fromUserId }], isLoading: false, error: null, refetch: vi.fn() });
+    expect(renderToStaticMarkup(<InquiryList query={query(null)} canManage />)).toContain('also reply by email or phone');
+    expect(renderToStaticMarkup(<InquiryList query={query('u1')} canManage />)).not.toContain('also reply by email or phone');
+  });
 });

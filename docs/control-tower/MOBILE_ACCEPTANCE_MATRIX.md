@@ -45,7 +45,7 @@ Branch `closure/claude-experience`, 2026-11-05. App `com.umrahconnects.mobile` 0
 
 ## Changed after the runs above (2026-12-23), not yet run on a device or simulator
 
-Checked by type check, lint, 118 unit tests and release JavaScript bundles for both platforms. "Browser" means the app's web export in Chromium against a local API.
+Checked by type check, lint, 154 unit tests and release JavaScript bundles for both platforms. "Browser" means the app's web export in Chromium against a local API.
 
 | Check | Result so far | Look for on a device |
 |---|---|---|
@@ -58,10 +58,28 @@ Checked by type check, lint, 118 unit tests and release JavaScript bundles for b
 | Brand font | Browser only | Inter in body text |
 | Reinstall on iPhone | NOT RUN | Delete the app while signed in, reinstall: it opens on sign-in |
 | Numbers | Unit tests | Arabic digits in amount, date and count fields |
+| New booking, invoice and recorded payment | Browser: package, traveler, booking, invoice, issue, payment, cancel | Same, with the keyboard open in each form |
+| Trips, hotel stays, rooms, fleet, packages | Browser: a trip and a stay created. Editing vehicles, drivers, routes, hotels, rooms NOT RUN | Create and edit one of each |
+| Pickers inside a form (package, traveler, vehicle) | Browser | A second sheet opens over the first and closes back to it, on iPhone and iPad especially |
+| Marketplace listings, inquiries and quotes; group planning; connections; posts and comments | Type check, lint and screens opened | Create, edit and answer one of each |
+| Password change, email confirmation, sign out everywhere | Type check, lint | All three, with a real mailbox |
+| No connection, server error, no data, slow answer | Browser: forced on every main screen | Airplane mode with a screen open: the strip "Could not refresh" appears and "Try again" clears it |
+| Same form sent twice after a lost answer | Browser: one traveler and one payment stored | Same, with a weak connection |
+| Session ends while in use | Browser: back to sign-in with the reason | Same |
+| Tablet | Browser at 1024 px wide: centred column | iPad and an Android tablet, portrait and landscape |
 
 **Not exercised on either platform:** visa approve, reject, cancel and status moves; ticket notes, resolve, escalate, close, reopen and assign; sending an offer; received bookings and My trips with real data; load-more; tapping a notification; opening an old version; expired-link retry.
 
 **Why Android stops here:** with other projects running on this Mac (load average 30 to 170, swap up to 24 GB), the emulator repeatedly stopped responding, and twice disk fell below 1 GB and it had to be shut down. The last attempt hung for over 11 minutes on `adb install`.
+
+## Left on the website on purpose
+
+| Who | What |
+|---|---|
+| Everyone | Registering an organization and sending its verification papers |
+| Travelers | Opening a trip invitation link (the email opens the website); a provider's public page |
+| Organizations | Members and roles, budget plans, refunds and card payments, traveler access links, hotel contracts, Tasreeh permits, report export |
+| Platform admins | All administration and moderation |
 
 ## Owner run on real devices (after the KVM API is live)
 

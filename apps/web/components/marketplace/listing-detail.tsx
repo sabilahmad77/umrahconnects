@@ -382,6 +382,7 @@ export function InquiryList({ query, canManage, showListing = false }: {
           </div>
           <p className="whitespace-pre-wrap text-sm text-gray-700">{q.message}</p>
           {q.response && <p className="mt-2 rounded-lg bg-brand-50 p-3 text-sm text-gray-700"><strong className="block text-xs text-brand-700">Your response</strong>{q.response}</p>}
+          {canManage && !q.fromUserId && <p className="mt-2 text-xs text-gray-600">Sent without an account: your response is kept here, so also reply by email or phone.</p>}
           {canManage &&
             (active === q.id ? (
               <div className="mt-3 flex gap-2">
@@ -392,7 +393,7 @@ export function InquiryList({ query, canManage, showListing = false }: {
                   onClick={async () => {
                     try {
                       await respond.mutateAsync({ id: q.id, response: text.trim() });
-                      toast.success('Response sent');
+                      toast.success(q.fromUserId ? 'Response sent' : 'Response saved');
                       setText('');
                       setActive(null);
                     } catch (e) {
@@ -400,7 +401,7 @@ export function InquiryList({ query, canManage, showListing = false }: {
                     }
                   }}
                 >
-                  Send
+                  {q.fromUserId ? 'Send' : 'Save'}
                 </Button>
               </div>
             ) : (

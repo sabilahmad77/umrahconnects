@@ -9,8 +9,8 @@ import { usePagedList } from '@/hooks/use-api';
 import { ListState, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, useDebounced } from '@/components/ListControls';
 import { marketCategoryOf, marketFiltersLocally, marketListingParams, type MarketCategory } from '@/lib/pure/lists';
-import { sellerOrganization, sellerScore } from '@/lib/pure/payments';
-import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
+import { formatMoney, sellerOrganization, sellerScore } from '@/lib/pure/payments';
+import { colors, font, fontSize, page, radius, shadow, spacing } from '@/lib/theme';
 import { Text, TextInput } from '@/components/Type';
 
 type Cat = MarketCategory;
@@ -23,8 +23,6 @@ function catIcon(cat: Exclude<Cat, 'all'>, color: string, size = 28) {
   if (cat === 'visa') return <FileCheck2 color={color} size={size} />;
   return <Package color={color} size={size} />;
 }
-const fmtSar = (cents?: number | null) =>
-  cents != null && Number(cents) > 0 ? `SAR ${Math.round(Number(cents) / 100).toLocaleString()}` : 'On request';
 const UNIT: Record<string, string> = { PER_PERSON: '/person', PER_NIGHT: '/night', PER_TRIP: '/trip', PER_GROUP: '/group' };
 
 export default function MarketRoute() {
@@ -53,7 +51,7 @@ function MarketScreen() {
         id: l.id,
         title: l.name ?? 'Listing',
         sub: `${l.attributes?.city ?? l.city ?? 'Saudi Arabia'}${l.starRating ? ` · ${l.starRating}★` : ''}`,
-        price: fmtSar(priceCents), unit,
+        price: Number(priceCents) > 0 ? formatMoney(priceCents, l.currency) : 'On request', unit,
         rating: sellerScore(l.vendor),
         seller: l.vendor?.name ?? null,
         organization: sellerOrganization(l.vendor),
@@ -88,7 +86,7 @@ function MarketScreen() {
         keyExtractor={(s) => s.id}
         numColumns={2}
         columnWrapperStyle={{ gap: spacing.md, paddingHorizontal: spacing.lg }}
-        contentContainerStyle={{ paddingBottom: 120, gap: spacing.md }}
+        contentContainerStyle={{ ...page, paddingBottom: 120, gap: spacing.md }}
         ListHeaderComponent={
           <View style={{ gap: spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, marginBottom: spacing.xs }}>
             <View style={s.search}>
@@ -103,7 +101,7 @@ function MarketScreen() {
               <CategoryTile label="Visa"      tone="navy"    active={cat === 'visa'}      onPress={() => setCat(cat === 'visa' ? 'all' : 'visa')}           icon={catIcon('visa', colors.navy, 26)} />
               <CategoryTile label="Packages"  tone="gold"    active={cat === 'packages'}  onPress={() => setCat(cat === 'packages' ? 'all' : 'packages')}   icon={catIcon('packages', colors.gold600, 26)} />
             </View>
-            <SectionHeader title={cat === 'all' ? 'Featured Services' : cat[0].toUpperCase() + cat.slice(1)} action={localFilter || typeof listings.total !== 'number' ? `${services.length}${hasNextPage ? '+' : ''}` : `${listings.total}`} />
+            <SectionHeader title={cat === 'all' ? 'Featured Services' : cat[0].toUpperCase() + cat.slice(1)} action={listings.data === undefined ? undefined : localFilter || typeof listings.total !== 'number' ? `${services.length}${hasNextPage ? '+' : ''}` : `${listings.total}`} />
           </View>
         }
         renderItem={({ item }) => (
