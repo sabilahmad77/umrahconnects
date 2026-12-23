@@ -10,7 +10,8 @@ import { apiClient } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-error';
 import { loadSessionUser } from '@/lib/session';
 import { OrganizationForm } from './organization-form';
-import { KycPanel, useKycHistory } from './kyc-panel';
+import { KycPanel, SubmissionItem, useKycHistory } from './kyc-panel';
+import { OrganizationDetails } from './organization-details';
 import { submissionState } from './organization-rules';
 
 /**
@@ -65,7 +66,7 @@ export function OnboardingWorkspace() {
   }
 
   return (
-    <Page title="Organization verification" description="The verification record of your organization.">
+    <Page title="Organization profile and verification" description="Your organization’s details and their verification record.">
       <VerifiedOrganization homeHref={landingPath ?? '/settings'} />
     </Page>
   );
@@ -159,27 +160,41 @@ function VerifiedOrganization({ homeHref }: { homeHref: string }) {
   const { user } = useAuthContext();
   const { can } = useCapabilities();
   const history = useKycHistory(can('core:tenant:read'), false);
-  const approved = (history.data ?? []).find((record) => submissionState(record) === 'approved');
+  // The first approval verified the organization; later ones only changed its details.
+  const approved = (history.data ?? []).find((record) => submissionState(record) === 'approved' && !record.requestedChanges);
 
   return (
-    <Card>
-      <h2 className="text-lg font-semibold">{user?.tenantName} is verified</h2>
-      <p className="mt-2 text-sm text-gray-600">
-        {approved?.verifiedAt
-          ? `Umrah Connect approved its verification on ${new Date(approved.verifiedAt).toLocaleString()}.`
-          : 'The organization is active on Umrah Connect.'}
-      </p>
-      {history.error && (
-        <div className="mt-4">
-          <QueryFailure error={history.error} onRetry={() => void history.refetch().catch(() => toast.error('Try again.'))} />
-        </div>
+    <>
+      <Card>
+        <h2 className="text-lg font-semibold">{user?.tenantName} is verified</h2>
+        <p className="mt-2 text-sm text-gray-600">
+          {approved?.verifiedAt
+            ? `Umrah Connect approved its verification on ${new Date(approved.verifiedAt).toLocaleString()}.`
+            : 'The organization is active on Umrah Connect.'}
+        </p>
+        {history.error && (
+          <div className="mt-4">
+            <QueryFailure error={history.error} onRetry={() => void history.refetch().catch(() => toast.error('Try again.'))} />
+          </div>
+        )}
+        {!history.error && history.data?.length === 0 && (
+          <EmptyState title="No verification record" description="This organization was set up by the platform team." />
+        )}
+        <Link href={homeHref} className="uc-button uc-button-primary mt-5">
+          Go to your workspace
+        </Link>
+      </Card>
+      {can('core:tenant:read') && <OrganizationDetails history={history.data} onChanged={() => void history.refetch()} />}
+      {(history.data?.length ?? 0) > 0 && (
+        <Card>
+          <h2 className="text-lg font-semibold">Verification history</h2>
+          <ol className="mt-4 space-y-4">
+            {history.data!.map((record) => (
+              <SubmissionItem key={record.id} record={record} />
+            ))}
+          </ol>
+        </Card>
       )}
-      {!history.error && history.data?.length === 0 && (
-        <EmptyState title="No verification record" description="This organization was set up by the platform team." />
-      )}
-      <Link href={homeHref} className="uc-button uc-button-primary mt-5">
-        Go to your workspace
-      </Link>
-    </Card>
+    </>
   );
 }

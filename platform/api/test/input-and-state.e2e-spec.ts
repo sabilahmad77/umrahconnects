@@ -71,6 +71,11 @@ describe('input checks, stored fields and concurrent changes', () => {
   });
 
   describe('what is accepted is stored', () => {
+    it('lets everyone who has a profile page save it, also without posting rights', async () => {
+      const saved = await ok(w.financeA, 'put', '/social/accounts/me', { headline: 'Accounts' });
+      expect(saved.headline).toBe('Accounts');
+    });
+
     it('saves, shows and clears the profile headline', async () => {
       const headline = `Guide ${uniq()}`;
       await ok(w.travelerA, 'put', '/social/accounts/me', { headline: `  ${headline} `, profileVisibility: 'PUBLIC' });
