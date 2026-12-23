@@ -65,7 +65,7 @@ export function BookingsTable({
                   <p className="text-xs text-gray-600">{b.customerEmail ?? b.customerPhone ?? ''}</p>
                 </td>
                 {withListing && (
-                  <td className="p-3">
+                  <td className="min-w-[12rem] p-3">
                     <Link href={`/marketplace/${b.listing.id}`} className="font-medium text-brand-700 underline">{b.listing.name}</Link>
                   </td>
                 )}

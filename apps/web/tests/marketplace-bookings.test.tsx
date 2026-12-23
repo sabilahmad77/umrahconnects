@@ -37,7 +37,7 @@ describe('bookings an organization received through the marketplace', () => {
 describe('small screens', () => {
   it('keeps tab names readable and long values inside their column', () => {
     const css = readFileSync(new URL('../app/globals.css', import.meta.url), 'utf8');
-    expect(css).toContain("[role='tablist'] > [role='tab'] { flex-shrink: 0; white-space: nowrap; }");
+    expect(css).toContain("[role='tablist'] > [role='tab'], .overflow-x-auto > button { flex-shrink: 0; white-space: nowrap; }");
     expect(css).toContain('dd { overflow-wrap: anywhere; }');
   });
 });

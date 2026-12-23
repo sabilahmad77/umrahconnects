@@ -37,7 +37,7 @@ const STATUS: Record<string, { label: string; color: string; dot: string }> = {
 
 const FILTERS = ['ALL', 'DRAFT', 'CONFIRMED', 'PARTIALLY_PAID', 'FULLY_PAID', 'VISA_PROCESSING', 'TRAVELING', 'COMPLETED', 'CANCELLED', 'REFUNDED'];
 
-function StatCard({ label, value, color, Icon }: { label: string; value: number; color: string; Icon?: any }) {
+function StatCard({ label, value, color, Icon }: { label: string; value: number | string; color: string; Icon?: any }) {
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4">
       <p className="text-2xl font-bold text-gray-900">{value.toLocaleString()}</p>
@@ -119,14 +119,12 @@ export function BookingList() {
       </div>
 
       {/* Stats */}
-      {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <StatCard label="Confirmed" Icon={CheckCircle2} value={stats.byStatus?.CONFIRMED ?? 0} color="text-green-800" />
-          <StatCard label="Partially paid" Icon={Clock}   value={stats.byStatus?.PARTIALLY_PAID ?? 0} color="text-yellow-800" />
-          <StatCard label="Draft"     Icon={FileEdit}     value={stats.byStatus?.DRAFT ?? 0}     color="text-gray-600" />
-          <StatCard label="Cancelled" Icon={XCircle}      value={stats.byStatus?.CANCELLED ?? 0} color="text-red-700" />
-        </div>
-      )}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <StatCard label="Confirmed" Icon={CheckCircle2} value={stats ? stats.byStatus?.CONFIRMED ?? 0 : '–'} color="text-green-800" />
+        <StatCard label="Partially paid" Icon={Clock}   value={stats ? stats.byStatus?.PARTIALLY_PAID ?? 0 : '–'} color="text-yellow-800" />
+        <StatCard label="Draft"     Icon={FileEdit}     value={stats ? stats.byStatus?.DRAFT ?? 0 : '–'}     color="text-gray-600" />
+        <StatCard label="Cancelled" Icon={XCircle}      value={stats ? stats.byStatus?.CANCELLED ?? 0 : '–'} color="text-red-700" />
+      </div>
 
       {/* Search + Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
