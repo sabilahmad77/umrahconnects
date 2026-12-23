@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import type { Principal } from '../auth/principal';
 import { StorageService } from '../storage/storage.service';
+import { travelerFolder } from './traveler-documents.service';
 
 const FINISHED_BOOKINGS: BookingStatus[] = ['COMPLETED', 'CANCELLED', 'REFUNDED'];
 const OPEN_VISA_CASES: VisaStatus[] = ['NOT_STARTED', 'DOCUMENTS_COLLECTING', 'SUBMITTED', 'UNDER_REVIEW'];
@@ -111,8 +112,8 @@ export class TravelerErasureService {
 
       // Last: files cannot be rolled back. If one stays behind the record stays too, to try again.
       let files = 0;
-      for (const c of caseIds) {
-        const { removed, failed } = await this.storage.removePrivateFolder(`visa-documents/${c}`);
+      for (const folder of [travelerFolder(id), ...caseIds.map((c) => `visa-documents/${c}`)]) {
+        const { removed, failed } = await this.storage.removePrivateFolder(folder);
         if (failed) {
           throw new ServiceUnavailableException('Some stored documents could not be deleted, so the record was kept. Try again later.');
         }

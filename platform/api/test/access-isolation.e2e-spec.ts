@@ -66,7 +66,7 @@ describe('records of another organization or person', () => {
     const url = path.replace(/:\w+/g, () => c.ids[i++]);
     if (method === 'GET') return send(c[who], 'get', url).query(c.body ?? {});
     const req = send(c[who], method.toLowerCase() as Method, url, c.file ? undefined : c.body);
-    return c.file ? req.attach('file', PDF, 'file.pdf') : req;
+    return c.file ? req.field({ ...c.body }).attach('file', PDF, 'file.pdf') : req;
   };
 
   /** One digest per table, without the logs that a refused call may still write. */
@@ -101,6 +101,12 @@ describe('records of another organization or person', () => {
     const archived = await A('post', '/pilgrims', { firstName: 'Archived', lastName: 'Record' });
     const toErase = await A('post', '/pilgrims', { firstName: 'Erased', lastName: 'Record' });
     for (const p of [archived, toErase]) await A('delete', `/pilgrims/${p.id}`);
+    const paper = async () => {
+      const res = await ctx.http().post(api(`/pilgrims/${pilgrim.id}/documents`)).set(bearer(w.opA)).field('type', 'PASSPORT').attach('file', PDF, 'p.pdf');
+      expect(res.status).toBe(201);
+      return res.body.data;
+    };
+    const [openPaper, sparePaper] = [await paper(), await paper()];
     const pkg = await A('post', '/packages', { name: `Package ${uniq()}`, type: 'UMRAH', priceAdult: 1000 });
     const booking = await A('post', '/bookings', { packageId: pkg.id, pilgrimIds: [pilgrim.id] });
     const loose = await A('post', '/bookings', { packageId: pkg.id });
@@ -112,7 +118,9 @@ describe('records of another organization or person', () => {
       'DELETE /pilgrims/:id': [[spare.id]],
       'POST /pilgrims/:id/restore': [[archived.id], {}],
       'DELETE /pilgrims/:id/permanent': [[toErase.id]],
-      'POST /pilgrims/:id/documents': [[pilgrim.id], { type: 'PASSPORT', fileUrl: 'https://files.test/p.pdf', fileName: 'p.pdf' }],
+      'POST /pilgrims/:id/documents': [[pilgrim.id], { type: 'PASSPORT' }, 'pdf'],
+      'DELETE /pilgrims/:id/documents/:docId': [[pilgrim.id, sparePaper.id]],
+      'GET /documents/traveler/:docId/url': [[openPaper.id]],
       'PUT /pilgrims/:id/family-group': [[pilgrim.id], { familyGroupId: null }],
       'POST /pilgrims/:id/bookings': [[spare.id], { bookingId: loose.id }],
       'GET /pilgrims/:pilgrimId/account-links': [[pilgrim.id]],

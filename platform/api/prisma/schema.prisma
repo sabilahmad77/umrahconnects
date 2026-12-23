@@ -678,7 +678,11 @@ model PilgrimDocument {
 
   type          String    @db.VarChar(50) // passport, visa, vaccination, mahram_cert, photo
   fileName      String    @map("file_name")
-  fileUrl       String    @map("file_url") // S3 key
+  /// `private:<key>` for an uploaded file; an older row can hold a web link instead.
+  fileUrl       String    @map("file_url")
+  /// Null for an older row that is only a web link.
+  storageKey    String?   @map("storage_key")
+  driver        String?   @db.VarChar(20)
   mimeType      String    @map("mime_type")
   fileSizeBytes Int       @map("file_size_bytes")
   ocrData       Json?     @map("ocr_data") @db.JsonB

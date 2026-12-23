@@ -141,6 +141,7 @@ export const ROLES: Record<string, string> = {
   'POST /pilgrims/:id/restore': 'admin',
   'DELETE /pilgrims/:id/permanent': 'admin',
   'POST /pilgrims/:id/documents': 'admin staff visa',
+  'DELETE /pilgrims/:id/documents/:docId': 'admin staff visa',
   'PUT /pilgrims/:id/family-group': 'admin staff visa',
   'POST /pilgrims/:id/bookings': 'admin staff visa',
   'GET /pilgrims/:pilgrimId/account-links': 'admin staff visa',
@@ -323,6 +324,7 @@ export const ROLES: Record<string, string> = {
   'DELETE /finance/budget-plans/:id': 'admin finance hotel transport',
 
   'GET /documents/visa/:docId/url': 'admin staff visa',
+  'GET /documents/traveler/:docId/url': 'admin staff visa',
   'POST /documents/kyc': 'admin hotel transport visa',
 
   'GET /compliance/visas': 'admin staff visa',
