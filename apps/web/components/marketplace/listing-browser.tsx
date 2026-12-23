@@ -149,7 +149,7 @@ export function ListingBrowser({ hrefFor, initialCategory = '' }: { hrefFor: (li
       </div>
 
       {showFilters && (
-        <div className="grid gap-3 rounded-xl border border-gray-200 bg-white p-3 sm:grid-cols-3">
+        <div data-not-work className="grid gap-3 rounded-xl border border-gray-200 bg-white p-3 sm:grid-cols-3">
           <label className="block text-xs font-semibold text-gray-600">
             City
             <Input className="mt-1" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Makkah" />

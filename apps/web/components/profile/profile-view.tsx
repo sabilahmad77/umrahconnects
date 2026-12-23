@@ -135,7 +135,7 @@ export function ProfileView() {
 
 
   return (
-    <div className="space-y-5 pb-10 max-w-4xl">
+    <div data-work className="space-y-5 pb-10 max-w-4xl">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">My profile</h1>
         <p className="text-sm text-gray-600 mt-0.5">Update your photo, contact info, travel interests, and privacy.</p>
