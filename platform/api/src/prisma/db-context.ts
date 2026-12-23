@@ -34,7 +34,7 @@ export const SYSTEM_SCOPE_REASONS = [
   'payments.traveler-checkout',
   /** A traveler reads/answers links to pilgrim records held by an operator organization. */
   'travelers.linked-records',
-  /** A person outside the organization previews/answers an invitation to join its team. */
+  /** A person outside the organization previews/answers an invitation to join its team, or deletes the account it was sent to. */
   'organizations.invitations',
   /** Honour ANOTHER user's notification preferences when notifying them. */
   'notifications.recipient-preferences',

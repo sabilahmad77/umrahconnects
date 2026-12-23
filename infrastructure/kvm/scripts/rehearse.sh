@@ -66,6 +66,7 @@ log "database, migrations and the API's own login"
 compose up -d --wait --wait-timeout 120 uc-postgres
 compose run --rm -T uc-migrate
 apply_runtime_role "$WORK"
+ensure_invoice_index
 log "starting the API behind the HTTPS proxy"
 compose up -d --wait --wait-timeout 180
 compose cp uc-caddy:/data/caddy/pki/authorities/local/root.crt ca.crt > /dev/null

@@ -36,6 +36,27 @@ application_tables() {
     -c "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')"
 }
 
+# One live customer invoice per booking. The migration that adds this index skips it, with only a warning, when the
+# data already breaks the rule. Creates it if it is missing; otherwise prints the bookings to correct and fails.
+INVOICE_INDEX=invoices_one_live_customer_per_booking
+ensure_invoice_index() {
+  local db db_user duplicates
+  db="$(env_get POSTGRES_DB)"
+  db_user="$(env_get POSTGRES_USER)"
+  owner_sql() { compose exec -T uc-postgres psql -X -q -At -v ON_ERROR_STOP=1 -U "${db_user:-umrah}" -d "${db:-umrah_connects}" -c "$1"; }
+  duplicates="$(owner_sql "SELECT 'organization ' || tenant_id || ', booking ' || booking_id || ': ' || string_agg(invoice_ref, ', ' ORDER BY invoice_ref)
+    FROM plugin_finance.invoices
+    WHERE booking_id IS NOT NULL AND type = 'CUSTOMER' AND status NOT IN ('VOID', 'CANCELLED')
+    GROUP BY tenant_id, booking_id HAVING count(*) > 1")" || return 1
+  if [ -n "$duplicates" ]; then
+    warn "these bookings have more than one live customer invoice, so index $INVOICE_INDEX cannot exist:"
+    printf '%s\n' "$duplicates" >&2
+    return 1
+  fi
+  owner_sql "SET client_min_messages = warning; CREATE UNIQUE INDEX IF NOT EXISTS $INVOICE_INDEX ON plugin_finance.invoices (tenant_id, booking_id)
+    WHERE booking_id IS NOT NULL AND type = 'CUSTOMER' AND status NOT IN ('VOID', 'CANCELLED')"
+}
+
 # SHA-256 helpers. The .sha256 file names the dump by basename, so a copy can be verified wherever it
 # lives (weekly directory, a download from the off-site bucket, another server).
 if command -v sha256sum >/dev/null 2>&1; then SHA256="sha256sum"; else SHA256="shasum -a 256"; fi

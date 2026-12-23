@@ -246,7 +246,10 @@ so it complements the provider monitor rather than replacing it.
    migration left behind (a migration without its own `BEGIN`/`COMMIT` normally leaves nothing), then record it as rolled
    back and deploy a commit with the corrected migration:
    `docker compose --env-file .env.production run --rm uc-migrate ./node_modules/.bin/prisma migrate resolve --rolled-back <migration name>`.
-5. Never run `prisma migrate reset` or `db push --accept-data-loss` in production.
+5. **More than one live customer invoice for a booking** (the deploy lists the bookings and stops after migrating; the
+   running API was not touched): in each organization's Finance screen, void the extra invoices, keeping the one that
+   holds the payments. Then run the same deploy again; it adds the missing database rule itself.
+6. Never run `prisma migrate reset` or `db push --accept-data-loss` in production.
 
 ## 10. External configuration
 

@@ -199,25 +199,26 @@ export class MarketplaceRequestsService {
     if (!priceCents || priceCents <= 0) {
       throw new BadRequestException('Offer price must be greater than zero.');
     }
-    const offer = await this.prisma.requestOffer.create({
-      data: {
-        requestId,
-        providerId: providerUserId,
-        vendorId,
-        title: dto.title?.trim() || `Offer for ${req.title}`,
-        description: dto.description,
-        priceCents: BigInt(Math.round(priceCents)),
-        currency: dto.currency ?? req.currency,
-        validUntil: dto.validUntil ? new Date(dto.validUntil) : null,
-      },
-    });
-    // Move request to negotiation on first offer
-    if (req.status === 'OPEN') {
-      await this.prisma.marketplaceRequest.update({
-        where: { id: requestId },
-        data: { status: 'IN_NEGOTIATION' as any },
+    const offer = await this.prisma.$transaction(async (tx) => {
+      // The request as it is now: closing it at this moment must not be undone by a new offer.
+      await tx.$queryRaw`SELECT id FROM marketplace.marketplace_requests WHERE id = ${requestId}::uuid FOR UPDATE`;
+      const { status } = await tx.marketplaceRequest.findUniqueOrThrow({ where: { id: requestId }, select: { status: true } });
+      if (!ACCEPTING_OFFERS.includes(status)) throw new BadRequestException('This request is no longer accepting offers');
+      // Move request to negotiation on first offer
+      if (status === 'OPEN') await tx.marketplaceRequest.update({ where: { id: requestId }, data: { status: 'IN_NEGOTIATION' } });
+      return tx.requestOffer.create({
+        data: {
+          requestId,
+          providerId: providerUserId,
+          vendorId,
+          title: dto.title?.trim() || `Offer for ${req.title}`,
+          description: dto.description,
+          priceCents: BigInt(Math.round(priceCents)),
+          currency: dto.currency ?? req.currency,
+          validUntil: dto.validUntil ? new Date(dto.validUntil) : null,
+        },
       });
-    }
+    });
     // Notify traveler
     await this.notifications.fire({
       tenantId: req.tenantId,

@@ -73,6 +73,8 @@ API_IMAGE="$TAG" compose run --rm uc-migrate ||
 log "runtime database login"
 apply_runtime_role "$REPO" ||
   die "the runtime database login could not be set up; the running API was not touched (the migrations are applied — README: Rollback)"
+ensure_invoice_index ||
+  die "the database cannot yet guarantee one live customer invoice per booking; the running API was not touched (README: Rollback, \"More than one live customer invoice\")"
 
 log "starting $TAG"
 if API_IMAGE="$TAG" compose up -d --wait --wait-timeout 180 &&
