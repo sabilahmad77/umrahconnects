@@ -10,13 +10,14 @@ import {
   useGiveMemberRole,
   useInviteMember,
   useOrganizationMembers,
+  useRemoveMember,
   useTakeMemberRole,
   useWithdrawMemberInvitation,
   type MemberInvitation,
   type MemberRole,
   type OrganizationMember,
 } from '@/hooks/use-members';
-import { canTakeRole, rolesToGive } from './team-presentation';
+import { canRemoveMember, canTakeRole, rolesToGive } from './team-presentation';
 
 /** The organization's people: who is an administrator, what each can do, and invitations to join. */
 export function TeamView() {
@@ -137,9 +138,10 @@ function MemberRow({
 }) {
   const give = useGiveMemberRole();
   const take = useTakeMemberRole();
+  const remove = useRemoveMember();
   const confirm = useConfirm();
   const [adding, setAdding] = useState('');
-  const busy = give.isPending || take.isPending;
+  const busy = give.isPending || take.isPending || remove.isPending;
   const available = canManage ? rolesToGive(member, roles) : [];
   const administrator = available.find((role) => role.name === administratorRole);
 
@@ -174,6 +176,21 @@ function MemberRow({
       toast.success(`Role removed from ${member.name}`);
     } catch (e) {
       toast.error(apiErrorMessage(e, 'The role was not removed. Try again.'));
+    }
+  };
+
+  const removeMember = async () => {
+    const ok = await confirm.ask({
+      title: `Remove ${member.name} from your organization?`,
+      body: 'They are signed out everywhere and lose access at once. Their account becomes a traveler account. Records they made stay with your organization, their offers move to you, and invitations they sent stop working.',
+      cta: 'Remove from organization',
+    });
+    if (!ok) return;
+    try {
+      await remove.mutateAsync(member.id);
+      toast.success(`${member.name} was removed from your organization`);
+    } catch (e) {
+      toast.error(apiErrorMessage(e, 'The member was not removed. Try again.'));
     }
   };
 
@@ -230,6 +247,11 @@ function MemberRow({
             Add<span className="sr-only"> the chosen role to {member.name}</span>
           </Button>
         </div>
+      )}
+      {canManage && canRemoveMember(member, roles) && (
+        <Button variant="quiet" className="text-red-700" disabled={busy} onClick={() => { void removeMember(); }}>
+          Remove from organization<span className="sr-only">: {member.name}</span>
+        </Button>
       )}
     </li>
   );

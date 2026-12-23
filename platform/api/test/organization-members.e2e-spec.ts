@@ -173,6 +173,131 @@ describe('organization members and invitations', () => {
     expect((await call(w.opA, 'post', '/organization/members/invitations', { email: `b-${uniq()}@x.test`, roleId: await role('SUPER_ADMIN') })).status).toBe(403);
   });
 
+  const join = async (by: Actor, roleName: string): Promise<Actor> => {
+    const person = await traveler();
+    const { token } = await invite(by, person.email, roleName);
+    expect((await answer(person, 'accept', token)).status).toBe(200);
+    const res = await login(person.email);
+    const cookie = [res.headers['set-cookie']].flat().join(';');
+    return { ...person, tenantId: by.tenantId, token: res.body.data.accessToken, refreshToken: res.body.data.refreshToken ?? cookie };
+  };
+  const remove = (by: Actor, id: string) => call(by, 'delete', `/organization/members/${id}`);
+
+  it('removing a member ends their access and sessions at once and is audited', async () => {
+    const member = await join(w.opA, 'OPERATOR_STAFF');
+    expect((await call(member, 'get', '/pilgrims')).status).toBe(200);
+    const res = await remove(w.opA, member.id);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+
+    expect((await call(member, 'get', '/pilgrims')).status).toBe(401);
+    expect(await ctx.prisma.refreshToken.count({ where: { userId: member.id, revokedAt: null } })).toBe(0);
+    expect((await list(w.opA)).members.map((m: any) => m.id)).not.toContain(member.id);
+
+    // They sign in again as a traveler, with nothing left of the organization.
+    const again = { ...member, token: (await login(member.email)).body.data.accessToken };
+    expect((await call(again, 'get', '/pilgrims')).status).toBe(403);
+    expect(await ctx.app.get(RbacService).getUserPermissions(member.id, w.tenants.community)).not.toContain('crm:pilgrim:read');
+    const roles = await ctx.prisma.userRole.findMany({ where: { userId: member.id }, include: { role: true } });
+    expect(roles.map((r) => r.role.name)).toEqual(['PILGRIM']);
+
+    const audit = await ctx.prisma.auditLog.findMany({ where: { resourceId: member.id, resource: 'organization_member' } });
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ tenantId: w.tenants.opA, actorId: w.opA.id, action: 'DELETE', metadata: { event: 'MEMBER_REMOVED' } });
+
+    // Removed is not banned: a new invitation works.
+    const { token } = await invite(w.opA, member.email, 'OPERATOR_STAFF');
+    expect((await answer(again, 'accept', token)).status).toBe(200);
+  });
+
+  it('records stay with the organization and nothing of it leaves with the person', async () => {
+    const member = await join(w.opA, 'OPERATOR_ADMIN');
+    const db = ctx.prisma;
+    const pilgrim = await db.pilgrim.create({ data: { tenantId: w.tenants.opA, firstNameEn: 'Kept', lastNameEn: 'Record', gender: 'MALE', dateOfBirth: new Date('1990-01-01'), nationality: 'SA', country: 'SA', createdBy: member.id } });
+    const group = await db.tripGroup.create({ data: { tenantId: w.tenants.opA, name: 'Kept group', capacity: 10, enrolledCount: 1 } });
+    await db.groupMember.create({ data: { groupId: group.id, userId: member.id } });
+    const post = await db.groupPost.create({ data: { groupId: group.id, authorId: member.id, body: 'Kept post' } });
+    const request = await db.marketplaceRequest.create({
+      data: { tenantId: w.tenants.community, travelerId: w.travelerA.id, serviceType: 'TRANSPORT', title: 'Trip' } as any,
+    });
+    const offer = await db.requestOffer.create({ data: { requestId: request.id, providerId: member.id, title: 'Offer', priceCents: 100n } });
+    const ticket = (status: 'OPEN' | 'CLOSED') =>
+      db.visaServiceRequest.create({
+        data: { tenantId: w.tenants.opA, ticketNumber: `T-${uniq()}`, subject: 'S', status, assigneeId: member.id, assigneeName: 'Joining Person' } as any,
+      });
+    const [open, closed] = [await ticket('OPEN'), await ticket('CLOSED')];
+    const image = (key: string) =>
+      db.mediaObject.create({
+        data: { tenantId: w.tenants.opA, ownerUserId: member.id, storageKey: key, url: `/m/${key}`, driver: 'local', mimeType: 'image/png', sizeBytes: 1, checksum: 'x' },
+      });
+    const [shown, own] = [await image(`a-${uniq()}`), await image(`b-${uniq()}`)];
+    await db.tripGroup.update({ where: { id: group.id }, data: { coverUrl: shown.url } });
+    await db.notification.create({ data: { recipientId: member.id, type: 'POST_COMMENT', title: 'About a customer' } as any });
+    await db.socialAccount.create({ data: { userId: member.id, type: 'OPERATOR', displayName: 'Joining Person', isVerified: true } });
+    const outsider = await traveler();
+    const sent = await invite(member, outsider.email, 'OPERATOR_STAFF');
+
+    const res = await remove(w.opA, member.id);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+
+    expect(await db.pilgrim.findUniqueOrThrow({ where: { id: pilgrim.id } })).toMatchObject({ tenantId: w.tenants.opA, createdBy: member.id, deletedAt: null });
+    expect(await db.groupPost.findUniqueOrThrow({ where: { id: post.id } })).toMatchObject({ authorId: member.id, body: 'Kept post' });
+    expect((await db.tripGroup.findUniqueOrThrow({ where: { id: group.id } })).enrolledCount).toBe(0);
+    expect((await db.requestOffer.findUniqueOrThrow({ where: { id: offer.id } })).providerId).toBe(w.opA.id);
+    expect((await db.visaServiceRequest.findUniqueOrThrow({ where: { id: open.id } })).assigneeId).toBeNull();
+    expect((await db.visaServiceRequest.findUniqueOrThrow({ where: { id: closed.id } })).assigneeName).toBe('Joining Person');
+    expect((await db.mediaObject.findUniqueOrThrow({ where: { id: shown.id } })).ownerUserId).toBe(w.opA.id);
+    expect((await db.mediaObject.findUniqueOrThrow({ where: { id: own.id } })).ownerUserId).toBe(member.id);
+    expect(await db.notification.count({ where: { recipientId: member.id } })).toBe(0);
+    expect(await db.socialAccount.findUniqueOrThrow({ where: { userId: member.id } })).toMatchObject({ type: 'PILGRIM', isVerified: false });
+    expect((await answer(outsider, 'accept', sent.token)).status).toBe(404);
+
+    const again = { ...member, token: (await login(member.email)).body.data.accessToken };
+    expect((await call(again, 'get', `/groups/${group.id}/posts`)).status).toBe(404);
+  });
+
+  it('the last administrator stays, whoever asks', async () => {
+    // A custom role with every capability of the administrator can manage, but is not one.
+    const manager = await join(w.opB, 'OPERATOR_STAFF');
+    const adminRole = await role('OPERATOR_ADMIN');
+    const wide = await ctx.prisma.role.create({ data: { tenantId: w.tenants.opB, name: `Wide ${uniq()}` } });
+    const perms = await ctx.prisma.rolePermission.findMany({ where: { roleId: adminRole } });
+    await ctx.prisma.rolePermission.createMany({ data: perms.map((p) => ({ roleId: wide.id, permissionId: p.permissionId })) });
+    await ctx.prisma.userRole.create({ data: { userId: manager.id, roleId: wide.id } });
+
+    const refused = await remove(manager, w.opB.id);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect(refused.body.error.code).toBe('LAST_ADMINISTRATOR');
+    expect((await call(manager, 'delete', `/organization/members/${w.opB.id}/roles/${adminRole}`)).status).toBe(409);
+    expect((await call(manager, 'delete', `/rbac/assign/${w.opB.id}/${adminRole}`)).status).toBe(409);
+    expect((await call(w.opB, 'get', '/organization/members')).status).toBe(200);
+    expect((await remove(w.opB, manager.id)).status).toBe(200);
+  });
+
+  it('two administrators removing each other leave exactly one', async () => {
+    const [a, b] = [await join(w.opA, 'OPERATOR_ADMIN'), await join(w.opA, 'OPERATOR_ADMIN')];
+    const statuses = (await Promise.all([remove(a, b.id), remove(b, a.id)])).map((r) => r.status);
+    expect(statuses.filter((s) => s === 200)).toHaveLength(1);
+    expect(await ctx.prisma.user.count({ where: { id: { in: [a.id, b.id] }, tenantId: w.tenants.opA } })).toBe(1);
+  });
+
+  it('only an administrator removes, never themselves, someone wider, or another organization’s member', async () => {
+    const [staff, other] = [await join(w.opA, 'OPERATOR_STAFF'), await join(w.opA, 'OPERATOR_STAFF')];
+    const hotel = await join(w.opA, 'HOTEL_MANAGER');
+    expect((await remove(staff, other.id)).status).toBe(403);
+    expect((await remove(hotel, w.opA.id)).status).toBe(403);
+    expect((await remove(w.opA, w.opA.id)).status).toBe(400);
+    expect((await remove(w.opB, staff.id)).status).toBe(404);
+    expect((await remove(w.travelerA, staff.id)).status).toBe(403);
+  });
+
+  it('a traveler account registered with the same email meanwhile does not block the removal', async () => {
+    const member = await join(w.opA, 'OPERATOR_STAFF');
+    const twin = await ctx.prisma.user.create({ data: { tenantId: w.tenants.community, email: member.email, firstName: 'Same', lastName: 'Email', status: 'ACTIVE' } });
+    expect((await remove(w.opA, member.id)).status).toBe(200);
+    expect(await ctx.prisma.user.findUniqueOrThrow({ where: { id: member.id } })).toMatchObject({ tenantId: w.tenants.community, email: null });
+    expect((await ctx.prisma.user.findUniqueOrThrow({ where: { id: twin.id } })).email).toBe(member.email);
+  });
+
   it('travelers have no member list, and organizations never see or change each other', async () => {
     expect((await call(w.travelerA, 'get', '/organization/members')).status).toBe(403);
     expect((await list(w.opB)).members.map((m: any) => m.id)).not.toContain(w.opA.id);

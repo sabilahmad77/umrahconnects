@@ -12,6 +12,7 @@ vi.mock('../hooks/use-members', () => ({
   useWithdrawMemberInvitation: () => mutation,
   useGiveMemberRole: () => mutation,
   useTakeMemberRole: () => mutation,
+  useRemoveMember: () => mutation,
   usePreviewMemberInvitation: () => mutation,
   useAnswerMemberInvitation: () => mutation,
 }));
@@ -19,7 +20,7 @@ vi.mock('../components/providers/auth-provider', () => ({ useAuthContext: () => 
 
 import { TeamView } from '../components/team/team-view';
 import { JoinDetails } from '../components/team/join-organization';
-import { canTakeRole, joinProblem, rolesToGive } from '../components/team/team-presentation';
+import { canRemoveMember, canTakeRole, joinProblem, rolesToGive } from '../components/team/team-presentation';
 import { canOpenRoute, navigationFor } from '../lib/workspace-access';
 import { signInNotice } from '../lib/session';
 
@@ -51,6 +52,15 @@ describe('team page', () => {
     expect(html).toContain('Bilal');
     expect(html).not.toContain('<button');
     expect(html).not.toContain('<form');
+  });
+
+  it('offers removal for other members only, and never beyond the roles you could give', () => {
+    const html = view();
+    expect(html).toContain('Remove from organization<span class="sr-only">: Bilal</span>');
+    expect(html).not.toContain('Remove from organization<span class="sr-only">: Amina</span>');
+    expect(canRemoveMember(you, [admin, agent])).toBe(false);
+    expect(canRemoveMember({ ...other, roles: [admin, agent] }, [agent])).toBe(false);
+    expect(canRemoveMember({ ...other, roles: [] }, [])).toBe(true);
   });
 
   it('says when an invitation has expired', () => {
