@@ -120,6 +120,8 @@ final class Driver: XCTestCase {
   func step(_ st: String) -> Bool {
     let i = st.firstIndex(of: ":"); let op = i.map { String(st[..<$0]) } ?? st; let arg = i.map { String(st[st.index(after: $0)...]) } ?? ""
     func miss() -> Bool { say("FAIL \(st)"); dump(); shot("fail-\(Int(Date().timeIntervalSince1970))"); return false }
+    // Before the window size is read: the flows close the app first, and asking a closed app for its frame ends the test.
+    if op == "launch" { app.launch(); Thread.sleep(forTimeInterval: 5); return true }
     let w = app.frame.width, h = app.frame.height
     switch op {
     case "tap": guard let n = reach(arg, contains: false, fields: false) else { return miss() }; tap(CGPoint(x: n.f.midX, y: n.f.midY))
@@ -157,7 +159,6 @@ final class Driver: XCTestCase {
     case "dump": say("--"); dump()
     case "shot": shot(arg)
     case "open": XCUIDevice.shared.system.open(URL(string: arg)!); Thread.sleep(forTimeInterval: 3)
-    case "launch": app.launch(); Thread.sleep(forTimeInterval: 5)
     case "land": XCUIDevice.shared.orientation = .landscapeLeft; Thread.sleep(forTimeInterval: 2)
     case "port": XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 2)
     default: say("unknown \(st)"); return false
