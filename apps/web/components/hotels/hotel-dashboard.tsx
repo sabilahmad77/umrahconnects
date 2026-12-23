@@ -11,6 +11,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useHotelOwnerStats } from '@/hooks/use-hotels';
 import { useCapabilities } from '@/hooks/use-capabilities';
+import { calendarDate } from '@/lib/dates';
 
 export function HotelDashboard() {
   const { data: stats, isLoading, error, refetch } = useHotelOwnerStats();
@@ -96,7 +97,7 @@ export function HotelDashboard() {
                         <p className="font-medium text-gray-900 truncate">{c.guestName}</p>
                         <p className="text-xs text-gray-600 truncate">{c.hotel ?? ''}</p>
                       </div>
-                      <span className="text-xs text-gray-600 shrink-0">{new Date(c.checkIn).toLocaleDateString()}</span>
+                      <span className="text-xs text-gray-600 shrink-0">{calendarDate(c.checkIn)}</span>
                     </li>
                   ))}
                 </ul>

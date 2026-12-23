@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type PilgrimDocument } from '@prisma/client';
+import { calendarDay } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { auditDetails } from '../audit/audit-details';
@@ -50,7 +51,7 @@ export class TravelerDocumentsService {
             fileName: fileName(file.originalname),
             fileUrl: stored.url, storageKey: stored.storageKey, driver: stored.driver,
             mimeType: stored.mimeType, fileSizeBytes: stored.sizeBytes,
-            expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : undefined,
+            expiresAt: dto.expiresAt ? calendarDay(dto.expiresAt) : undefined,
             version: (replaced?.version ?? 0) + 1,
             createdBy: actor.sub,
           },

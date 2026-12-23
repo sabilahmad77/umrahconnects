@@ -1,0 +1,18 @@
+# Searches the open list and waits for the record. NAME
+appId: com.umrahconnects.mobile
+---
+- scrollUntilVisible:
+    element:
+      id: search
+    timeout: 30000
+- tapOn:
+    id: search
+- eraseText: 60
+- inputText: ${NAME}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      text: ".*${NAME}.*"
+      below:
+        id: search
+    timeout: 30000

@@ -1,0 +1,55 @@
+appId: com.umrahconnects.mobile
+name: Post a request for a service, open it and close it
+tags:
+  - records
+env:
+  TITLE: "E2E room ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-requests"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-title"
+      TEXT: "${TITLE}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-city"
+      TEXT: "Makkah"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-travelers"
+      TEXT: "2"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: ".*${TITLE}.*"
+    timeout: 30000
+- tapOn: ".*${TITLE}.*"
+- scrollUntilVisible:
+    element: "Close this request"
+    timeout: 30000
+- tapOn: Close this request
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Providers can no longer send offers.*"
+      BUTTON: "Close request"
+- extendedWaitUntil:
+    visible: "Closed|Cancelled"
+    timeout: 30000
