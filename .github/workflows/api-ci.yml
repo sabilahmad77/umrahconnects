@@ -153,6 +153,11 @@ jobs:
           docker run -d --rm --name uc-mailpit -p 127.0.0.1:11025:1025 -p 127.0.0.1:18025:8025 \
             -e MP_SMTP_AUTH_ACCEPT_ANY=1 -e MP_SMTP_AUTH_ALLOW_INSECURE=1 \
             axllent/mailpit@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
+      # This image starts MinIO once to set it up, stops it, and starts it again.
+      - name: Wait for MinIO's final start
+        run: |
+          timeout 60 sh -c 'until docker logs uc-minio 2>&1 | grep -q "\*\* Starting MinIO \*\*" \
+            && curl -fsS -o /dev/null http://127.0.0.1:19000/minio/health/live; do sleep 1; done'
       - run: pnpm --filter @umrah-connects/api test:providers
       - name: Stop the provider stand-ins
         if: always()

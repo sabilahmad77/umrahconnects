@@ -76,6 +76,8 @@ services:
       context: ../..
       dockerfile: Dockerfile
     restart: unless-stopped
+    # Longer than the slowest request (a payment waiting for its provider, 25 s) and the drain before it (main.ts).
+    stop_grace_period: 35s
     env_file: .env.production
     environment:
       NODE_ENV: production

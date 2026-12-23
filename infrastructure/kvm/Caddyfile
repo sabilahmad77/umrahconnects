@@ -30,10 +30,10 @@
 
 	reverse_proxy umrah-connect-api:4000 {
 		header_up X-Request-Id {http.request.uuid}
-		# Active health check: the API leaves rotation within seconds when it stops being ready and
+		# Active health check (2 s: the API waits longer than that before it stops, DRAIN_MS in main.ts): it leaves rotation within seconds when it stops being ready and
 		# rejoins within seconds after a deploy recreated it.
 		health_uri /api/v1/health/ready
-		health_interval 5s
+		health_interval 2s
 		health_timeout 3s
 		# While the single API container restarts (deploys), hold requests up to 20 s until it answers
 		# instead of returning 502/503. Caddy retries only requests that never reached the API, so

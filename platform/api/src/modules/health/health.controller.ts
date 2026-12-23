@@ -22,6 +22,8 @@ export class HealthController {
   private readonly release = (process.env.UC_RELEASE ?? '').trim().slice(0, 12) || 'unknown';
   /** Last role state logged, so a misconfiguration is logged once per change, not on every probe. */
   private lastRoleReport: string | undefined;
+  /** Set by main.ts when this process is about to stop. */
+  stopping = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -55,6 +57,7 @@ export class HealthController {
     summary: 'Readiness probe (503 when the database is unreachable or, in production, the database role bypasses RLS)',
   })
   async ready() {
+    if (this.stopping) throw new ServiceUnavailableException('This server is stopping');
     let role: DatabaseRoleState | undefined;
     try {
       [role] = await this.prisma.$queryRaw<DatabaseRoleState[]>(DATABASE_ROLE_QUERY);

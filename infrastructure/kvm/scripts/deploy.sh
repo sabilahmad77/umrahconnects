@@ -89,6 +89,7 @@ if API_IMAGE="$TAG" compose up -d --wait --wait-timeout 180 &&
     docker tag umrah-connect-api:current umrah-connect-api:previous
   fi
   docker tag "$TAG" umrah-connect-api:current
+  apply_proxy_config
   # Keep the five newest release images plus :current and :previous (rmi of a tag only untags a shared image).
   docker images umrah-connect-api --format '{{.Tag}}' | grep -E '^[0-9a-f]{12}$' | tail -n +6 |
     while read -r old; do docker rmi "umrah-connect-api:$old" > /dev/null 2>&1 || true; done

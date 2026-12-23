@@ -26,6 +26,7 @@ if API_IMAGE="$RELEASE" compose up -d --no-deps --wait --wait-timeout 180 uc-api
   # The timers run scripts from this checkout: keep it on the running release.
   if git -C "$REPO" rev-parse --verify --quiet "$TO^{commit}" > /dev/null; then
     git -C "$REPO" checkout --quiet --detach "$TO"
+    apply_proxy_config
   else
     warn "commit $TO is not in this checkout; it stays at $(git -C "$REPO" rev-parse --short HEAD)"
   fi

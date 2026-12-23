@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException, BadRequestException, ConflictExc
 import { VisaDocumentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { auditStates } from '../audit/audit-details';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StorageService } from '../storage/storage.service';
 
@@ -82,8 +83,7 @@ export class VisaDocumentsService {
       namespace: 'visa',
       resource: 'visa_document',
       resourceId: docId,
-      beforeState: before,
-      afterState: after,
+      ...auditStates('visa_document', before, after),
       metadata,
     });
   }
@@ -312,7 +312,7 @@ export class VisaDocumentsService {
       });
     }
 
-    await this.trail(tenantId, actor, 'DOCUMENT_UPLOAD', doc.id, undefined, doc, { applicationId, name });
+    await this.trail(tenantId, actor, 'DOCUMENT_UPLOAD', doc.id, undefined, doc, { applicationId });
     return this.decorate(doc);
   }
 
@@ -516,7 +516,7 @@ export class VisaDocumentsService {
       verifiedAt: null,
       verifiedBy: null,
     });
-    await this.trail(tenantId, actor, 'VISA_STATUS_CHANGE', docId, before, doc, { applicationId, decision: 'REJECTED', reason: clean });
+    await this.trail(tenantId, actor, 'VISA_STATUS_CHANGE', docId, before, doc, { applicationId, decision: 'REJECTED' });
     await this.notifyOwner(
       tenantId, app.createdBy, actor, `Document rejected: ${doc.name}`, clean,
       `/compliance/${applicationId}`, { applicationId, documentId: docId },

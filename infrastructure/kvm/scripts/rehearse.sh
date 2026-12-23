@@ -20,6 +20,7 @@ export COMPOSE_PROJECT_NAME="uc-rehearsal-$$"
 mkdir -p "$WORK/infrastructure" "$WORK/platform/api/prisma"
 cp -R "$KVM" "$WORK/infrastructure/kvm"
 cp -R "$REPO/platform/api/prisma/rls" "$WORK/platform/api/prisma/rls"
+cp -R "$REPO/scripts" "$WORK/scripts"
 cd "$WORK/infrastructure/kvm"
 
 secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }

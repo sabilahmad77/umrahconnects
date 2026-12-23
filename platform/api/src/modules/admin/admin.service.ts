@@ -5,6 +5,7 @@ import { ASSIGNABLE_ROLES_BY_TENANT_TYPE, COMMUNITY_TENANT_SLUG } from '../rbac/
 import { REGISTRY_SOURCES } from './dto/admin.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { auditDetails } from '../audit/audit-details';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MODERATION_CLEAR, MODERATION_TAKEN_DOWN } from '../marketplace/listing-rules';
 import { DocumentAccessService } from '../storage/document-access.service';
@@ -1030,7 +1031,14 @@ export class AdminService {
       this.prisma.auditLog.findMany({ where, skip, take: +limit, orderBy: { occurredAt: 'desc' } }),
       this.prisma.auditLog.count({ where }),
     ]);
-    return { items, total, page: +page, limit: +limit, totalPages: Math.ceil(total / +limit) };
+    // Rows written before the log left out what records say about travelers still hold it.
+    const shown = items.map((row) => ({
+      ...row,
+      beforeState: auditDetails(row.resource, row.beforeState),
+      afterState: auditDetails(row.resource, row.afterState),
+      metadata: auditDetails(row.resource, row.metadata),
+    }));
+    return { items: shown, total, page: +page, limit: +limit, totalPages: Math.ceil(total / +limit) };
   }
 
   // ── Platform settings (read-only overview) ──────────────────────────
