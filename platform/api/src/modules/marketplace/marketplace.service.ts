@@ -590,7 +590,8 @@ export class MarketplaceService {
       orderBy: { createdAt: 'desc' },
       include: { listing: { select: { id: true, name: true, type: true, vendorId: true } } },
     });
-    return items.map((b: any) => ({ ...b, totalAmountCents: Number(b.totalAmountCents) }));
+    const money = await this.payments.listingBookingMoney(items.map((b) => b.id));
+    return items.map((b: any) => ({ ...b, totalAmountCents: Number(b.totalAmountCents), ...money.get(b.id) }));
   }
 
   async updateBooking(tenantId: string, id: string, dto: UpdateListingBookingDto, actor?: Principal) {

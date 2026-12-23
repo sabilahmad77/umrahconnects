@@ -6,7 +6,7 @@ import { ListState, RequireModule, useRefresh } from '@/components/States';
 import { PayOnWebsite } from '@/components/PayOnWebsite';
 import { useCancelMyListingBooking, useMyListingBookings } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
-import { canPayListingBooking, customerMayCancel, formatMoney, webPages } from '@/lib/pure/payments';
+import { canPayListingBooking, customerMayCancel, formatMoney, listingBookingPaymentLabel, webPages } from '@/lib/pure/payments';
 import { colors, fontSize, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
@@ -59,7 +59,7 @@ function MyBookings() {
           <Text style={s.title} numberOfLines={2}>{item.listing?.name ?? 'Marketplace service'}</Text>
           <View style={s.badges}>
             <StatusBadge label={item.status} tone={STATUS_TONE[item.status] ?? 'gray'} />
-            <StatusBadge label={`Payment: ${item.paymentStatus}`} tone={PAYMENT_TONE[item.paymentStatus] ?? 'gray'} />
+            <StatusBadge label={`Payment: ${listingBookingPaymentLabel(item)}`} tone={PAYMENT_TONE[item.paymentStatus] ?? 'gray'} />
           </View>
           <View style={s.foot}>
             <Text style={s.amount}>{formatMoney(item.totalAmountCents, item.currency)}</Text>
@@ -68,6 +68,16 @@ function MyBookings() {
               {item.startDate ? ` · ${new Date(item.startDate).toLocaleDateString()}` : ''}
             </Text>
           </View>
+          {Number(item.heldCents ?? 0) > 0 ? (
+            <Text style={s.meta}>
+              A payment of {formatMoney(item.heldCents, item.heldCurrency ?? item.currency)} is on hold until the provider refunds it. Do not pay again.
+            </Text>
+          ) : Number(item.refundedCents ?? 0) > 0 || item.paymentStatus === 'PARTIAL' ? (
+            <Text style={s.meta}>
+              Paid {formatMoney(item.paidCents, item.currency)}
+              {Number(item.refundedCents ?? 0) > 0 ? ` · Refunded ${formatMoney(item.refundedCents, item.currency)}` : ''}
+            </Text>
+          ) : null}
           {canPayListingBooking(item) ? (
             <View style={{ marginTop: spacing.md }}>
               <PayOnWebsite

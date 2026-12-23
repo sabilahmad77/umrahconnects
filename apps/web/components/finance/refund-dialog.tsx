@@ -25,6 +25,28 @@ const UNKNOWN_OUTCOME =
 export const isGatewayPayment = (p: { gateway?: string | null }) =>
   PROVIDER_GATEWAYS.includes(String(p?.gateway ?? '').toLowerCase());
 
+/** Why the money kept differs from the amount asked for: a lost dispute, or a different capture. */
+export function PaymentDifferences({ payment: p, fallbackCurrency = 'SAR' }: { payment: any; fallbackCurrency?: string }) {
+  const currency = p.capturedCurrency ?? p.currency ?? fallbackCurrency;
+  const captured = p.capturedCents == null ? null : Number(p.capturedCents);
+  const lost = Number(p.chargebackCents ?? 0);
+  const differs = captured !== null && (captured !== Number(p.amountCents) || currency !== (p.currency ?? currency));
+  return (
+    <>
+      {differs && (
+        <span className="block text-xs font-normal text-orange-800">
+          {formatAmount(captured, currency)} actually taken
+        </span>
+      )}
+      {lost > 0 && (
+        <span className="block text-xs font-normal text-red-700">
+          −{formatAmount(lost, currency)} lost in a dispute
+        </span>
+      )}
+    </>
+  );
+}
+
 /**
  * Money captured after its booking or invoice was closed (F1), or in another amount than the
  * payment asked for: held, never counted, and waiting for exactly one thing — its refund.
@@ -172,7 +194,7 @@ export function RefundDialog({
       <form onSubmit={submit} className="space-y-4" noValidate>
         <p className="text-sm text-gray-700">
           Refundable: <span className="font-semibold">{formatAmount(refundable, currency)}</span> of{' '}
-          {formatAmount(payment.amountCents, currency)}
+          {formatAmount(payment.capturedCents ?? payment.amountCents, currency)}
         </p>
         <label className="block space-y-1 text-sm font-medium text-gray-700">
           <span>Amount ({currency})</span>
