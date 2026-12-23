@@ -1,0 +1,57 @@
+appId: com.umrahconnects.mobile
+name: Create and edit a package
+tags:
+  - records
+env:
+  NAME: "E2E package ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_ADMIN_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_ADMIN_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-packages"
+- extendedWaitUntil:
+    visible:
+      id: button-new-package
+    timeout: 30000
+- tapOn:
+    id: button-new-package
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-name"
+      TEXT: "${NAME}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-price-per-adult-in-sar"
+      TEXT: "1500"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-length-in-days"
+      TEXT: "10"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-most-travelers"
+      TEXT: "20"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: ".*${NAME}.*"
+    timeout: 30000
+- tapOn: ".*${NAME}.*"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-price-per-adult-in-sar"
+      TEXT: "1750.50"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: ".*1,750\\.50.*"
+    timeout: 30000

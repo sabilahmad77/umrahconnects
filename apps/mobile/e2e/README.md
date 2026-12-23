@@ -1,0 +1,54 @@
+# Device tests
+
+Fifteen flows that use the real app on an Android emulator or an iPhone simulator, against an API on the same computer. They run with [Maestro](https://github.com/mobile-dev-inc/maestro) (open source, Apache 2.0). It is a separate program, not a package of this app, and it needs no account.
+
+**Status, 2026-12-23: NOT RUN on an emulator, a simulator or a phone.** Every flow was run in a browser against the app's web export, which checks the steps, the ids and the API calls. It does not check anything native: keyboards, system alerts, sheets, the Back button or safe areas.
+
+```sh
+cd apps/mobile
+npm run e2e -- android             # every flow
+npm run e2e -- ios --tags smoke    # the short set
+npm run e2e -- ios --only 09       # flows with "09" in the file name
+npm run e2e -- android --no-seed   # leave the test accounts as they are
+npm run e2e -- ios --device <id>   # when more than one device is running
+npm run e2e:check                  # checks the files only, no device needed
+```
+
+The report (`report.xml`, JUnit), logs and failure screenshots go to `.project/local/e2e/<platform>-<run>/`, which git ignores.
+
+## Before the first run
+
+1. **Install Maestro** 2.14.0 and Java 17 or newer. Download `maestro.zip` from [the release page](https://github.com/mobile-dev-inc/maestro/releases/tag/cli-2.14.0), unpack it and put its `bin` folder on `PATH`, or in `~/.maestro/bin`. If anything asks you to sign in or accept an agreement, stop: none of this needs it.
+2. **Start the API** with Postgres and Redis, as in `docs/control-tower/LOCAL_TEST_GUIDE.md`. Set `THROTTLE_DISABLED=true` if sign-ins start to be refused with "too many attempts": a full run signs in about 25 times.
+3. **Check the database.** The command first runs `platform/api/prisma/scripts/seed-qa-identities.ts`, which resets the test accounts' passwords. It refuses a production or remote database, and a database named exactly `umrah_connects` unless `QA_SEED_ALLOW_DATABASE=umrah_connects` is set. It needs the same `DATABASE_URL` as the API. The passwords land in `.project/local/qa-credentials.json`; never commit that file.
+4. **Install the app** on the device. The API address is fixed when the app is built: `EXPO_PUBLIC_API_URL=http://10.0.2.2:4000/api/v1` for the Android emulator, `http://localhost:4000/api/v1` for the iPhone simulator. Use a build that includes its own JavaScript, not one that waits for a development server.
+5. **iPhone simulator:** turn off Settings, General, AutoFill & Passwords, "AutoFill Passwords and Passkeys". Otherwise the "strong password" panel can cover the sign-up form. Hiding the software keyboard is not needed.
+
+## The flows
+
+| File | What it does | Tags |
+|---|---|---|
+| 01 | Signs in as each role and checks its menu | smoke, sign-in |
+| 02 | A wrong password is refused; sign out ends the session, also after a restart | smoke, sign-in |
+| 03 | Package: create, edit | records |
+| 04 | Traveler: create, edit | records |
+| 05 | Trip group: create, edit | records |
+| 06 | Hotel, room type, room and hotel booking: create, edit | records |
+| 07 | Vehicle, driver, route and trip: create, edit | records |
+| 08 | Visa application; service request: create, move on | records |
+| 09 | Booking, invoice, issue, part payment | smoke, money |
+| 10 | Draft invoice: create, edit, cancel | money |
+| 11 | Marketplace request: create, open, close | records |
+| 12 | Marketplace listing: create, edit | records |
+| 13 | Two travelers message; one reports and blocks, then unblocks | smoke, safety |
+| 14 | Post and comment: create, edit, report, block, delete | smoke, safety |
+| 15 | Sign up, then delete the account; signing in again is refused | smoke, account |
+
+Each run gives its records a new name, so runs do not disturb each other and nothing has to be cleaned up.
+
+## Changing a screen or a flow
+
+- Elements are found by `testID`. Ids are built from the visible label with `testId()` in `lib/pure/test-id.ts`: the field "Star rating" is `field-star-rating`, the row "Packages" is `row-packages`. Changing a label changes its id, so search `e2e/` for the old one.
+- `steps/` holds the shared parts: `sign-in`, `open-row` (restarts the app and opens a row of the Profile tab, so a flow never depends on the Back button), `fill`, `pick`, `save`, `find-and-open`, `answer` (alerts).
+- Write numbers and dates in quotes, or YAML changes them.
+- Do not use `maestro cloud`, `maestro login`, `maestro record` or `--analyze`. They send screens to a hosted service. `run.mjs` already turns off usage statistics.

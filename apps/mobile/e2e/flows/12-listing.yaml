@@ -1,0 +1,54 @@
+appId: com.umrahconnects.mobile
+name: Create and edit a marketplace listing
+tags:
+  - records
+env:
+  TITLE: "E2E listing ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_HOTEL_A_EMAIL}"
+      PASSWORD: "${MAESTRO_HOTEL_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-my-listings-and-quotes"
+- extendedWaitUntil:
+    visible:
+      id: button-new-listing
+    timeout: 30000
+- tapOn:
+    id: button-new-listing
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-title"
+      TEXT: "${TITLE}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-price-in-sar"
+      TEXT: "400"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-city"
+      TEXT: "Makkah"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible:
+      id: button-edit-listing
+    timeout: 30000
+- tapOn:
+    id: button-edit-listing
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-price-in-sar"
+      TEXT: "450"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: ".*450.*"
+    timeout: 30000
