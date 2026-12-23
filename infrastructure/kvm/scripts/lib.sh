@@ -27,6 +27,14 @@ image_revision() { # <image>
   docker image inspect "$1" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null || true
 }
 
+# The proxy keeps the Caddyfile it started with: apply this checkout's, without dropping a connection. It comes
+# through stdin because the container still sees the file that a checkout has since replaced.
+apply_proxy_config() {
+  case "$(env_get COMPOSE_FILE)" in *bundled-proxy*) ;; *) return 0 ;; esac
+  compose exec -T uc-caddy caddy reload --config - --adapter caddyfile < Caddyfile > /dev/null 2>&1 ||
+    warn "the proxy did not accept the new Caddyfile and keeps its old settings: check it with scripts/validate-blueprint.sh"
+}
+
 # Number of application tables in the configured database; 0 on a new, still empty server.
 application_tables() {
   local db db_user

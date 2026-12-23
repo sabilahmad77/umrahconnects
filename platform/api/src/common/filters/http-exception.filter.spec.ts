@@ -1,5 +1,6 @@
 import { ArgumentsHost, HttpException, HttpStatus } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
+import { Prisma } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 import { HttpExceptionFilter } from './http-exception.filter';
 
@@ -8,6 +9,7 @@ function render(exception: unknown) {
   const sent: { status?: number; body?: any } = {};
   const response = {
     headersSent: false,
+    setHeader() {},
     status(code: number) {
       sent.status = code;
       return this;
@@ -56,5 +58,24 @@ describe('HttpExceptionFilter — 429 (F5)', () => {
   it('a plain 429 without a body of its own keeps its message and the standard code', () => {
     const { body } = render(new HttpException('Slow down: 3 uploads per minute', HttpStatus.TOO_MANY_REQUESTS));
     expect(body.error).toMatchObject({ code: 'TOO_MANY_REQUESTS', message: 'Slow down: 3 uploads per minute' });
+  });
+});
+
+describe('HttpExceptionFilter — database unavailable', () => {
+  const known = (code: string, message = 'x') => new Prisma.PrismaClientKnownRequestError(message, { code, clientVersion: 'test' });
+
+  it.each([
+    ['unreachable', new Prisma.PrismaClientInitializationError("Can't reach database server", 'test')],
+    ['connection closed', known('P1017')],
+    ['no free connection', known('P2024')],
+    ['shutting down', known('P2010', 'Raw query failed. Code: `57P01`. Message: `terminating connection`')],
+  ])('%s is 503, to be tried again', (_name, error) => {
+    const { status, body } = render(error);
+    expect(status).toBe(503);
+    expect(body.error.code).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('a fault of ours stays 500', () => {
+    expect(render(known('P2010', 'Raw query failed. Code: `42P01`')).status).toBe(500);
   });
 });

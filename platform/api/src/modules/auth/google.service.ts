@@ -169,6 +169,7 @@ export class GoogleAuthService {
       clientId: this.config.get<string>('GOOGLE_CLIENT_ID'),
       clientSecret: this.config.get<string>('GOOGLE_CLIENT_SECRET'),
       redirectUri: this.config.get<string>('GOOGLE_REDIRECT_URI'),
+      transporterOptions: { timeout: 8_000 },
     };
     if (this.stubIssuer) {
       options.endpoints = {
