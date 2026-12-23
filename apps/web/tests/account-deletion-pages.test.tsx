@@ -102,6 +102,7 @@ describe('privacy policy states what is collected (C13)', () => {
   });
   it('names the company, its address and a privacy contact', () => {
     for (const fact of [COMPANY.legalName, COMPANY.address, COMPANY.email, COMPANY.playDeveloper]) expect(html()).toContain(fact);
+    for (const page of ['app/privacy/page.tsx', 'app/account/delete/page.tsx', 'app/terms/page.tsx', 'app/contact/page.tsx']) expect(read(page)).not.toContain('[FOUNDER');
     expect(html()).not.toContain('through the Contact page');
   });
 });
