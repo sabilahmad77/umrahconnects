@@ -12,6 +12,7 @@ import {
   ForbiddenException,
   ServiceUnavailableException,
   HttpException,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -28,7 +29,9 @@ import { ChangePasswordDto, ForgotPasswordDto, OAuthTicketDto, ResetPasswordDto,
 import { Public } from '../../common/decorators/public.decorator';
 import { AllowPendingTenant, AnyAuthenticated } from '../../common/decorators/access.decorator';
 import { CurrentUser } from '../../common/decorators/tenant.decorator';
-import { clearCookie, isNativeClient, readCookie, refreshCookieName, setCookie } from './session-cookie';
+import { clearCookie, deliverSession, readCookie, refreshCookieName, setCookie } from './session-cookie';
+import { SameSiteGuard } from './same-site.guard';
+import { REFRESH_PER_IP_LIMIT, REFRESH_PER_TOKEN_LIMIT, REFRESH_WINDOW_MS, refreshTracker } from './refresh-throttle';
 import type { Principal } from './principal';
 
 const MIN = 60_000;
@@ -56,22 +59,19 @@ export class AuthController {
   }
 
   private issue(req: Request, res: Response, tokens: AuthTokens) {
-    const native = isNativeClient(req);
-    if (!native) {
-      setCookie(res, refreshCookieName(this.secureCookies), tokens.refreshToken, {
-        maxAgeMs: this.authService.refreshTtlSeconds * 1000,
-        secure: this.secureCookies,
-      });
-    }
-    const body: Partial<AuthTokens> = { accessToken: tokens.accessToken, expiresIn: tokens.expiresIn };
-    if (native || this.refreshInBody) body.refreshToken = tokens.refreshToken;
-    return { success: true, data: body };
+    const data = deliverSession(req, res, tokens, {
+      secure: this.secureCookies,
+      refreshTtlSeconds: this.authService.refreshTtlSeconds,
+      refreshInBody: this.refreshInBody,
+    });
+    return { success: true, data };
   }
 
   // ── Email + password ───────────────────────────────────────────────────
 
   @Public()
   @Post('register')
+  @UseGuards(SameSiteGuard)
   @Throttle({ default: { limit: 5, ttl: 10 * MIN } })
   @ApiOperation({ summary: 'Create a traveler account (community organization, Traveler role)' })
   async register(@Body() dto: RegisterDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -80,6 +80,7 @@ export class AuthController {
 
   @Public()
   @Post('login')
+  @UseGuards(SameSiteGuard)
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 30, ttl: 5 * MIN }, account: { limit: 8, ttl: 5 * MIN } })
   @ApiOperation({ summary: 'Sign in with email + password' })
@@ -89,8 +90,14 @@ export class AuthController {
 
   @Public()
   @Post('refresh')
+  @UseGuards(SameSiteGuard)
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 60, ttl: 5 * MIN } })
+  // R7: per IP + refresh token at the old rate, with a much higher per-IP ceiling, so people
+  // sharing one address (hotel Wi-Fi, carrier NAT) no longer share a single refresh budget.
+  @Throttle({
+    default: { limit: REFRESH_PER_IP_LIMIT, ttl: REFRESH_WINDOW_MS },
+    account: { limit: REFRESH_PER_TOKEN_LIMIT, ttl: REFRESH_WINDOW_MS, getTracker: refreshTracker },
+  })
   @ApiOperation({ summary: 'Rotate the refresh token (httpOnly cookie or body)' })
   async refresh(@Body() dto: RefreshTokenDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const token = dto?.refreshToken ?? readCookie(req, refreshCookieName(this.secureCookies));
@@ -108,6 +115,7 @@ export class AuthController {
 
   @Public()
   @Post('logout')
+  @UseGuards(SameSiteGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Revoke the current refresh token (cookie or body)' })
   async logout(@Body() dto: RefreshTokenDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -204,14 +212,15 @@ export class AuthController {
   async googleStart(
     @Query('returnTo') returnTo: string,
     @Query('intent') intent: string,
+    @Query('acceptTerms') acceptTerms: string,
     @Res() res: Response,
   ) {
     try {
-      const { url, stateCookie } = await this.google.start(returnTo, intent || undefined);
+      const { url, stateCookie } = await this.google.start(returnTo, intent || undefined, acceptTerms === 'true');
       setCookie(res, GOOGLE_STATE_COOKIE, stateCookie, { maxAgeMs: 10 * MIN, secure: this.google.secureCookies });
       return res.redirect(302, url);
     } catch (err) {
-      return res.redirect(302, this.google.errorUrl(err));
+      return res.redirect(302, this.google.errorUrl(err, GoogleAuthService.flowFor(returnTo, intent || undefined)));
     }
   }
 
@@ -235,6 +244,7 @@ export class AuthController {
 
   @Public()
   @Post('google/exchange')
+  @UseGuards(SameSiteGuard)
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 20, ttl: 5 * MIN } })
   @ApiOperation({ summary: 'Exchange the one-time sign-in ticket for a session' })

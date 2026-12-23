@@ -19,7 +19,7 @@ describe('account verification and settings actions', () => {
   afterAll(async () => ctx?.close());
 
   const register = async (email: string, password = 'Traveler-2026') => {
-    const res = await ctx.http().post(api('/auth/register')).send({ email, password, firstName: 'Vera', lastName: 'Fication' });
+    const res = await ctx.http().post(api('/auth/register')).send({ email, password, firstName: 'Vera', lastName: 'Fication', acceptTerms: true });
     expect(res.status).toBe(201);
     return res.body.data.accessToken as string;
   };

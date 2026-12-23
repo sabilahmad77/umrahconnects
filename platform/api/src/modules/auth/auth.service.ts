@@ -53,6 +53,8 @@ export interface SessionContext {
 type UserWithRoles = Prisma.UserGetPayload<{ include: { userRoles: { include: { role: true } }; tenant: true } }>;
 
 const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
+/** Version recorded when TERMS_VERSION is unset. Bump it (or set the variable) when the terms change. */
+export const DEFAULT_TERMS_VERSION = '2026-12';
 const opaqueToken = () => randomBytes(32).toString('base64url');
 // A real bcrypt hash (cost 12) so an unknown email costs the same as a wrong password.
 let dummyHash: string | undefined;
@@ -111,6 +113,21 @@ export class AuthService {
     return parseDuration(this.config.get<string>('JWT_EXPIRES_IN', '15m'), 900);
   }
 
+  /** The terms of service a new account accepts (TERMS_VERSION; default the current published version). */
+  get termsVersion(): string {
+    return (this.config.get<string>('TERMS_VERSION') ?? DEFAULT_TERMS_VERSION).trim().slice(0, 40) || DEFAULT_TERMS_VERSION;
+  }
+
+  /** Item 9: every new account must accept the terms. Stable code for the web and mobile forms. */
+  static assertTermsAccepted(accepted: unknown) {
+    if (accepted !== true) {
+      throw new BadRequestException({
+        code: 'TERMS_REQUIRED',
+        message: 'Accept the Terms of Service and Privacy Policy to create an account.',
+      });
+    }
+  }
+
   get refreshTtlSeconds(): number {
     return parseDuration(this.config.get<string>('JWT_REFRESH_EXPIRES_IN', '7d'), 7 * 86400);
   }
@@ -166,6 +183,7 @@ export class AuthService {
    * The client cannot choose an organization, a role or a status.
    */
   async register(dto: RegisterDto, ctx: SessionContext = {}): Promise<AuthTokens> {
+    AuthService.assertTermsAccepted(dto.acceptTerms);
     const tenantId = await this.communityTenantId();
     const email = dto.email.trim().toLowerCase();
 
@@ -187,6 +205,8 @@ export class AuthService {
         firstName: dto.firstName.trim(),
         lastName: dto.lastName.trim(),
         status: 'PENDING_VERIFICATION',
+        termsAcceptedAt: new Date(),
+        termsVersion: this.termsVersion,
       },
     });
     await this.rbac.grantSystemRole(user.id, 'PILGRIM');
@@ -289,11 +309,54 @@ export class AuthService {
 
   // ── Tokens & sessions ──────────────────────────────────────────────────
 
+  /**
+   * Issues a session for `user`, as it was read when the sign-in was checked.
+   *
+   * With `familyId` (a refresh) the caller already holds the user's session lock. Without it
+   * (a new sign-in: login, register, Google, OTP, onboarding) the family is created under the
+   * same lock every revocation takes, after re-reading the account (R8): a password change,
+   * reset, sign-out-everywhere or suspension that committed after the account was read wins,
+   * and the sign-in is refused instead of leaving a session the revocation never saw. One that
+   * commits after this returns revokes the new family like any other.
+   */
   async generateTokens(
     user: UserWithRoles,
     ctx: SessionContext = {},
     familyId?: string,
     db: Pick<Prisma.TransactionClient, 'refreshToken'> = this.prisma,
+  ): Promise<AuthTokens> {
+    if (familyId) return this.mintTokens(user, ctx, familyId, db);
+    return this.prisma.$transaction(async (tx) => {
+      await lockUserSessions(tx, user.id);
+      const now = await tx.user.findUnique({
+        where: { id: user.id },
+        select: { passwordHash: true, sessionsRevokedAt: true, status: true, deletedAt: true },
+      });
+      const revokedSince =
+        !!now?.sessionsRevokedAt &&
+        (!user.sessionsRevokedAt || now.sessionsRevokedAt.getTime() > user.sessionsRevokedAt.getTime());
+      if (
+        !now ||
+        now.deletedAt ||
+        now.passwordHash !== user.passwordHash ||
+        revokedSince ||
+        now.status === 'LOCKED' ||
+        now.status === 'INACTIVE'
+      ) {
+        throw new UnauthorizedException({
+          code: 'SIGN_IN_SUPERSEDED',
+          message: 'Your account changed while you were signing in. Please sign in again.',
+        });
+      }
+      return this.mintTokens({ ...user, sessionsRevokedAt: now.sessionsRevokedAt }, ctx, undefined, tx);
+    });
+  }
+
+  private async mintTokens(
+    user: UserWithRoles,
+    ctx: SessionContext,
+    familyId: string | undefined,
+    db: Pick<Prisma.TransactionClient, 'refreshToken'>,
   ): Promise<AuthTokens> {
     const payload: JwtPayload = {
       sub: user.id,
@@ -370,7 +433,10 @@ export class AuthService {
         data: { revokedAt: now, rotatedAt: now },
       });
       if (rotated.count === 0) throw refused();
-      return this.generateTokens(user, ctx, stored.familyId, tx);
+      // R13: the cut-off as it stands under the lock. Another device's reuse can move it after
+      // `user` was read, and an access token issued before it would be born revoked.
+      const cutoff = await tx.user.findUnique({ where: { id: stored.userId }, select: { sessionsRevokedAt: true } });
+      return this.generateTokens({ ...user, sessionsRevokedAt: cutoff?.sessionsRevokedAt ?? null }, ctx, stored.familyId, tx);
     });
   }
 

@@ -45,6 +45,14 @@ import { currentDbContext } from '../../prisma/db-context';
 export const IDEMPOTENCY_RETENTION_MS = 24 * 60 * 60 * 1000;
 /** How long a loser waits for the winner's answer before giving up with a 409. */
 const WAIT_FOR_WINNER_MS = 30_000;
+/**
+ * Longer than any handler can run (the longest, a refund, holds its transaction for at most
+ * 10 s wait + 45 s run). A claim this old with no answer belongs to a request that died, or
+ * whose answer could not be stored, so a retry may take it over instead of being refused for
+ * the rest of the 24-hour window (R12). Refunds are re-checked first: see claimStale.
+ */
+export const STALE_CLAIM_MS = 60_000;
+const REFUND_PATH = /^(?:\/finance)?\/payments\/([^/]+)\/refund$/;
 const POLL_INTERVAL_MS = 40;
 /** Sweep the caller's own expired keys on roughly one claim in fifty. */
 const SWEEP_PROBABILITY = 0.02;
@@ -187,7 +195,10 @@ export class IdempotencyInterceptor implements NestInterceptor {
 
       const existing = await this.prisma.idempotencyKey.findUnique({
         where: { userId_key: { userId, key } },
-        select: { id: true, method: true, path: true, requestHash: true, response: true, completedAt: true, expiresAt: true },
+        select: {
+          id: true, method: true, path: true, requestHash: true, response: true,
+          completedAt: true, createdAt: true, expiresAt: true,
+        },
       });
       // Gone, or long past its window: claim it afresh.
       if (!existing) continue;
@@ -202,6 +213,10 @@ export class IdempotencyInterceptor implements NestInterceptor {
         });
       }
       if (existing.completedAt) return { id: existing.id, replayed: true, response: existing.response };
+      if (Date.now() - existing.createdAt.getTime() > STALE_CLAIM_MS) {
+        if (await this.claimStale(existing.id, existing.createdAt, path)) return { id: existing.id, replayed: false };
+        continue;
+      }
       if (Date.now() >= deadline) {
         throw new ConflictException({
           code: 'IDEMPOTENT_REQUEST_IN_PROGRESS',
@@ -210,6 +225,36 @@ export class IdempotencyInterceptor implements NestInterceptor {
       }
       await sleep(POLL_INTERVAL_MS);
     }
+  }
+
+  /**
+   * Take over a claim whose request is gone (R12). The update only matches while the claim is
+   * still unanswered and still stale (not `createdAt = claimedAt`: Postgres keeps microseconds,
+   * Prisma reads milliseconds), so of several retries exactly one takes it over and the rest
+   * wait for that one's answer.
+   *
+   * A refund is the one write where "the answer was lost" and "nothing happened" must not be
+   * confused: the first attempt may have refunded and then failed to store its answer. If the
+   * payment has been refunded at all since the claim was made, the takeover is refused and the
+   * caller must reload the payment and decide again.
+   */
+  private async claimStale(id: string, claimedAt: Date, path: string): Promise<boolean> {
+    const refund = REFUND_PATH.exec(path);
+    if (refund) {
+      const payment = await this.prisma.payment.findUnique({ where: { id: refund[1] }, select: { refundedAt: true } }).catch(() => null);
+      if (payment?.refundedAt && payment.refundedAt.getTime() >= claimedAt.getTime()) {
+        throw new ConflictException({
+          code: 'REFUND_BALANCE_CHANGED',
+          message: 'This payment was refunded after the first attempt started. Reload it before refunding again.',
+        });
+      }
+    }
+    const { count } = await this.prisma.idempotencyKey.updateMany({
+      where: { id, completedAt: null, createdAt: { lt: new Date(Date.now() - STALE_CLAIM_MS) } },
+      data: { createdAt: new Date() },
+    });
+    if (count === 1) this.logger.warn(`Took over a stale idempotency claim on ${path}`);
+    return count === 1;
   }
 
   private async complete(id: string, statusCode: number, payload: unknown) {

@@ -52,7 +52,7 @@ case "$MODE_FILE" in
 esac
 
 # 3. Required values and their shape (names only in the output).
-required="POSTGRES_PASSWORD APP_DB_USER APP_DB_PASSWORD JWT_SECRET API_DOMAIN WEB_URL CORS_ORIGINS OFFSITE_REMOTE AUTH_REFRESH_TOKEN_IN_BODY"
+required="POSTGRES_PASSWORD APP_DB_USER APP_DB_PASSWORD JWT_SECRET API_DOMAIN WEB_URL CORS_ORIGINS OFFSITE_REMOTE AUTH_REFRESH_TOKEN_IN_BODY PROXY_SHARED_SECRET"
 [ "$MODE" = bundled ] && required="$required ACME_EMAIL"
 for k in $required; do
   check "$k is set" [ -n "$(env_get "$k")" ]
@@ -66,6 +66,9 @@ check "APP_DB_USER is a plain role name (a-z 0-9 _), not POSTGRES_USER, postgres
 check "APP_DB_PASSWORD is URL-safe, at least 24 characters and not the owner password (openssl rand -hex 32)" \
   eval 'p="$(env_get APP_DB_PASSWORD)"; printf "%s" "$p" | grep -Eq "^[A-Za-z0-9._~-]{24,}$" && [ "$p" != "$(env_get POSTGRES_PASSWORD)" ]'
 check "JWT_SECRET is at least 32 characters" eval '[ "$(env_get JWT_SECRET | wc -c)" -gt 32 ]'
+# R1: without it the API can't trust the web tier's forwarded client IP, so every browser user
+# shares one rate-limit bucket. The web tier must send the same value (openssl rand -hex 32).
+check "PROXY_SHARED_SECRET is at least 32 characters" eval '[ "$(env_get PROXY_SHARED_SECRET | wc -c)" -gt 32 ]'
 check "no template placeholder (<…>) is left in a value" eval '! grep -E "^[A-Z0-9_]+=.*<[a-z-]+>" "$ENV_FILE" >/dev/null'
 check "no setting points at Render (onrender.com / render.com) — Render is retired" \
   eval '! grep -Ei "^[A-Z0-9_]+=.*(onrender\.com|[./@]render\.com)" "$ENV_FILE" >/dev/null'

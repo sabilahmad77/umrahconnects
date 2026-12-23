@@ -6,12 +6,17 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { GoogleAuthService } from './google.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
+import { AccountController } from './account.controller';
+import { AccountDeletionService } from './account-deletion.service';
 import { AuditModule } from '../audit/audit.module';
+import { PaymentsModule } from '../payments/payments.module';
 
 @Module({
   imports: [
     PassportModule,
     AuditModule,
+    // B29: account deletion redacts the person's payment-provider customers.
+    PaymentsModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -26,8 +31,10 @@ import { AuditModule } from '../audit/audit.module';
       }),
     }),
   ],
-  controllers: [AuthController],
-  providers: [AuthService, GoogleAuthService, JwtStrategy],
+  controllers: [AuthController, AccountController],
+  // AccountDeletionService uses StorageService from the @Global StorageModule (which imports
+  // this module), so it is resolved from the global scope rather than imported here.
+  providers: [AuthService, GoogleAuthService, JwtStrategy, AccountDeletionService],
   exports: [AuthService, JwtModule],
 })
 export class AuthModule {}

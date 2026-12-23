@@ -7,7 +7,7 @@ import { AnyAuthenticated } from '../../common/decorators/access.decorator';
 import { CurrentUser } from '../../common/decorators/tenant.decorator';
 import { OnboardingService } from './onboarding.service';
 import { CreateOrganizationDto } from './dto/onboarding.dto';
-import { refreshCookieName, setCookie } from '../auth/session-cookie';
+import { deliverSession } from '../auth/session-cookie';
 import { AuthService } from '../auth/auth.service';
 import type { Principal } from '../auth/principal';
 
@@ -32,23 +32,17 @@ export class OnboardingController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.onboarding.createOrganization(user, dto, { ip: req.ip, userAgent: req.headers['user-agent'] });
-    const secure = this.config.get<string>('NODE_ENV') === 'production';
-    setCookie(res, refreshCookieName(secure), result.tokens.refreshToken, {
-      maxAgeMs: this.auth.refreshTtlSeconds * 1000,
-      secure,
+    const result = await this.onboarding.createOrganization(user, dto, {
+      ip: (req as any).clientIp ?? req.ip,
+      userAgent: req.headers['user-agent'],
     });
-    const inBody = this.config.get<string>('AUTH_REFRESH_TOKEN_IN_BODY', 'true') !== 'false';
-    return {
-      success: true,
-      data: {
-        ...result,
-        tokens: {
-          accessToken: result.tokens.accessToken,
-          expiresIn: result.tokens.expiresIn,
-          ...(inBody ? { refreshToken: result.tokens.refreshToken } : {}),
-        },
-      },
-    };
+    // R10: the same delivery as every other sign-in — a native app gets the refresh token in
+    // the body and no cookie; a browser gets only the httpOnly cookie in production.
+    const tokens = deliverSession(req, res, result.tokens, {
+      secure: this.config.get<string>('NODE_ENV') === 'production',
+      refreshTtlSeconds: this.auth.refreshTtlSeconds,
+      refreshInBody: this.config.get<string>('AUTH_REFRESH_TOKEN_IN_BODY', 'true') !== 'false',
+    });
+    return { success: true, data: { ...result, tokens } };
   }
 }

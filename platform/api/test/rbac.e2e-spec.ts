@@ -152,7 +152,7 @@ describe('role architecture, platform separation and privilege escalation', () =
     it('traveler → verified email → hotel organization (pending) → KYC → approval → active hotel manager', async () => {
       const email = `founder.${uniq()}@people.test`;
       ctx.mails.length = 0;
-      const reg = await ctx.http().post(api('/auth/register')).send({ email, password: 'Founder-2026', firstName: 'F', lastName: 'H', roleInterest: 'hotel' });
+      const reg = await ctx.http().post(api('/auth/register')).send({ email, password: 'Founder-2026', firstName: 'F', lastName: 'H', roleInterest: 'hotel', acceptTerms: true });
       let token = reg.body.data.accessToken as string;
       const auth = () => ({ Authorization: `Bearer ${token}` });
       const org = { type: 'VENDOR_HOTEL', name: 'Zamzam View Hotel', country: 'SA' };

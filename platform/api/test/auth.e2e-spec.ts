@@ -16,9 +16,28 @@ describe('authentication & sessions', () => {
   afterAll(async () => ctx?.close());
 
   const signup = (email: string, extra: Record<string, unknown> = {}) =>
-    ctx.http().post(api('/auth/register')).send({ email, password: 'Traveler-2026', firstName: 'New', lastName: 'Traveler', ...extra });
+    ctx.http().post(api('/auth/register')).send({ email, password: 'Traveler-2026', firstName: 'New', lastName: 'Traveler', acceptTerms: true, ...extra });
 
   describe('registration', () => {
+    it('refuses a sign-up without the terms accepted: 400 TERMS_REQUIRED, nothing created (item 9)', async () => {
+      for (const acceptTerms of [undefined, false]) {
+        const email = `terms.${uniq()}@people.test`;
+        const res = await signup(email, { acceptTerms });
+        expect(res.status, String(acceptTerms)).toBe(400);
+        expect(res.body.error.code).toBe('TERMS_REQUIRED');
+        expect(await ctx.prisma.user.count({ where: { email } })).toBe(0);
+      }
+    });
+
+    it('records when, and which version of, the terms a new account accepted (item 9)', async () => {
+      const email = `terms.ok.${uniq()}@people.test`;
+      const before = Date.now();
+      expect((await signup(email)).status).toBe(201);
+      const user = await ctx.prisma.user.findFirstOrThrow({ where: { email } });
+      expect(user.termsAcceptedAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+      expect(user.termsVersion).toBe(process.env.TERMS_VERSION ?? '2026-12');
+    });
+
     it('creates a Traveler in the community organization with an httpOnly refresh cookie', async () => {
       const email = `signup.${uniq()}@people.test`;
       const res = await signup(email, { roleInterest: 'hotel' });

@@ -39,7 +39,7 @@ describe('provider onboarding + KYC lifecycle', () => {
     const email = `founder.${uniq()}@people.test`;
     ctx.mails.length = 0;
     const reg = await ctx.http().post(api('/auth/register')).send({
-      email, password: 'Founder-2026', firstName: 'Fatima', lastName: 'Founder', roleInterest: 'transport',
+      email, password: 'Founder-2026', firstName: 'Fatima', lastName: 'Founder', roleInterest: 'transport', acceptTerms: true,
     });
     expect(reg.status).toBe(201);
     token = reg.body.data.accessToken;

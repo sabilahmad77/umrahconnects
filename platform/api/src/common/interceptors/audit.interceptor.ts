@@ -4,19 +4,35 @@ import {
   ExecutionContext,
   CallHandler,
   Logger,
+  SetMetadata,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { AuditService } from '../../modules/audit/audit.service';
+
+export const SKIP_AUTO_AUDIT_KEY = 'audit:skipAuto';
+/**
+ * Opts one route out of the automatic row below, which records the caller's email, IP and
+ * user agent. Only for a route that writes its own audit row instead and must not leave that
+ * personal data behind (account deletion, DELETE /auth/me).
+ */
+export const SkipAutoAudit = () => SetMetadata(SKIP_AUTO_AUDIT_KEY, true);
 
 // Automatically emits audit events for write operations (POST, PUT, PATCH, DELETE)
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
   private readonly logger = new Logger(AuditInterceptor.name);
 
-  constructor(private readonly auditService: AuditService) {}
+  constructor(
+    private readonly auditService: AuditService,
+    private readonly reflector: Reflector,
+  ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
+    if (this.reflector.getAllAndOverride<boolean>(SKIP_AUTO_AUDIT_KEY, [context.getHandler(), context.getClass()])) {
+      return next.handle();
+    }
     const request = context.switchToHttp().getRequest();
     const { method, url, user, ip, headers } = request;
 

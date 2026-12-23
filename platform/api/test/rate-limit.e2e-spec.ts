@@ -73,7 +73,7 @@ describe('red team: rate limiting (throttling enabled)', () => {
     const statuses: number[] = [];
     for (let i = 0; i < 6; i++) {
       const res = await ctx.http().post(api('/auth/register')).send({
-        email: `burst.${uniq()}@people.test`, password: 'Burst-Signup-2026', firstName: 'Burst', lastName: String(i),
+        email: `burst.${uniq()}@people.test`, password: 'Burst-Signup-2026', firstName: 'Burst', lastName: String(i), acceptTerms: true,
       });
       statuses.push(res.status);
     }
@@ -100,5 +100,20 @@ describe('red team: rate limiting (throttling enabled)', () => {
     expect(results.filter((s) => s !== 200)).toEqual([]);
     const burst = await Promise.all(Array.from({ length: 25 }, () => ctx.http().get(api('/pilgrims')).set(bearer(w.opA))));
     expect(burst.map((r) => r.status).filter((s) => s !== 200)).toEqual([]);
+  });
+
+  it('refresh is limited per session, not per address: one token is cut off at 61, another on the same IP is not (R7)', async () => {
+    const tokenA = `stolen-or-looping-${uniq()}`.padEnd(40, 'a');
+    const tokenB = `someone-else-on-the-wifi-${uniq()}`.padEnd(40, 'b');
+    const statuses: number[] = [];
+    for (let i = 0; i < 60; i++) {
+      statuses.push((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: tokenA })).status);
+    }
+    expect(statuses.every((s) => s === 401), statuses.join(',')).toBe(true);
+    const cut = await ctx.http().post(api('/auth/refresh')).send({ refreshToken: tokenA });
+    expect(cut.status).toBe(429);
+    expect(Number(cut.headers['retry-after'])).toBeLessThanOrEqual(300);
+    // Same address, different session: still served (401 here only because the token is made up).
+    expect((await ctx.http().post(api('/auth/refresh')).send({ refreshToken: tokenB })).status).toBe(401);
   });
 });
