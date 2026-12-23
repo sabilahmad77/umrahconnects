@@ -53,7 +53,10 @@ const WORKSPACE_BADGE: Record<DashboardType, { label: string; Icon: LucideIcon }
 
 export function Sidebar({ mobile = false }: { mobile?: boolean }) {
   const pathname = usePathname() ?? '/';
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsedOnDesktop, setCollapsed] = useState(false);
+  // The drawer is the whole menu on a phone: it is never collapsed and has no collapse
+  // control (a `hidden` attribute lost to the button's `flex` class and left it showing).
+  const collapsed = !mobile && collapsedOnDesktop;
   const { user, logout } = useAuthContext();
 
   const sections = navigationFor(user);
@@ -183,11 +186,11 @@ export function Sidebar({ mobile = false }: { mobile?: boolean }) {
         </Button>
       </div>
 
-      {/* ── Collapse toggle ── */}
+      {/* ── Collapse toggle (desktop sidebar only) ── */}
+      {!mobile && (
       <Button
         variant="quiet"
         type="button"
-        hidden={mobile}
         aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
         aria-expanded={!collapsed}
         onClick={() => setCollapsed(!collapsed)}
@@ -195,6 +198,7 @@ export function Sidebar({ mobile = false }: { mobile?: boolean }) {
       >
         {collapsed ? <ChevronRight className="h-3 w-3 text-brand-500" /> : <ChevronLeft className="h-3 w-3 text-brand-500" />}
       </Button>
+      )}
     </aside>
   );
 }

@@ -15,7 +15,9 @@
 export function writeOutcomeUnknown(error: unknown): boolean {
   const response = (error as any)?.response;
   if (!response) return true;
-  if (response.data?.error?.code === 'IDEMPOTENT_REQUEST_IN_PROGRESS') return true;
+  const code = response.data?.error?.code;
+  // REFUND_OUTCOME_UNKNOWN (503): the provider gave no definite answer, so the refund is not final.
+  if (code === 'IDEMPOTENT_REQUEST_IN_PROGRESS' || code === 'REFUND_OUTCOME_UNKNOWN') return true;
   return response.status >= 500;
 }
 

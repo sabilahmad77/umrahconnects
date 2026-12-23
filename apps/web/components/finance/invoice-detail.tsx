@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
+import { invoiceWriteProblem } from '@/lib/money-errors';
 import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import {
@@ -722,7 +723,7 @@ function EditTab({ inv, refetch }: { inv: any; refetch: () => void }) {
       toast.success('Invoice saved');
       refetch();
     } catch (e) {
-      setError(apiErrorMessage(e, 'The invoice could not be saved.'));
+      setError(invoiceWriteProblem(e, 'The invoice could not be saved.'));
     }
   };
 

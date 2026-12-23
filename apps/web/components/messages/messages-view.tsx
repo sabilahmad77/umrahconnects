@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Loader2, MessageSquare, Plus, Search, Send, X } from 'lucide-react';
+import { Flag, Loader2, MessageSquare, Plus, Search, Send, ShieldOff, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Input, ModalSurface, QueryFailure } from '@/components/ui/system';
 import { apiErrorMessage } from '@/lib/api-error';
@@ -10,6 +10,8 @@ import { cn } from '@/lib/utils';
 import { useConversations, useMessages, useOpenConversation, useSendMessage } from '@/hooks/use-platform';
 import { useDiscoverPeople } from '@/hooks/use-social';
 import { formatTimeAgo, initialsOf } from '@/components/social/social-utils';
+import { useSafetyActions } from '@/components/social/safety-actions';
+import { BLOCKED_MESSAGE, isBlockedRefusal, sendFailureMessage } from '@/lib/safety';
 
 export function MessagesView() {
   const router = useRouter();
@@ -96,7 +98,7 @@ export function MessagesView() {
 
         <section aria-label="Conversation" className="flex min-h-[50vh] flex-col rounded-xl border border-gray-200 bg-white">
           {active ? (
-            <ChatPane key={active} conversationId={active} title={activeConversation?.other?.displayName} />
+            <ChatPane key={active} conversationId={active} title={activeConversation?.other?.displayName} otherUserId={activeConversation?.other?.userId} />
           ) : (
             <div className="flex flex-1 items-center justify-center text-sm text-gray-600">
               <div className="text-center">
@@ -126,7 +128,7 @@ function NewMessageModal({ onClose, onOpened }: { onClose: () => void; onOpened:
       const conv = await open.mutateAsync(userId);
       onOpened(conv.id);
     } catch (error) {
-      toast.error(apiErrorMessage(error, 'The conversation could not be opened. Try again.'));
+      toast.error(isBlockedRefusal(error) ? BLOCKED_MESSAGE : apiErrorMessage(error, 'The conversation could not be opened. Try again.'));
     }
   };
 
@@ -191,10 +193,13 @@ function NewMessageModal({ onClose, onOpened }: { onClose: () => void; onOpened:
   );
 }
 
-function ChatPane({ conversationId, title }: { conversationId: string; title?: string }) {
+function ChatPane({ conversationId, title, otherUserId }: { conversationId: string; title?: string; otherUserId?: string }) {
   const messages = useMessages(conversationId);
   const send = useSendMessage(conversationId);
+  const safety = useSafetyActions();
   const [text, setText] = useState('');
+  // Set when the server refuses a message because the other person blocked this user.
+  const [blocked, setBlocked] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   // Page 1 is the newest; older pages follow. Oldest first on screen.
   const items = useMemo(() => [...(messages.data?.pages ?? [])].reverse().flatMap((p) => p.items), [messages.data]);
@@ -211,14 +216,36 @@ function ChatPane({ conversationId, title }: { conversationId: string; title?: s
       await send.mutateAsync(body);
       setText('');
     } catch (error) {
-      toast.error(apiErrorMessage(error, 'Your message could not be sent. Try again.'));
+      if (isBlockedRefusal(error)) setBlocked(true);
+      toast.error(sendFailureMessage(error));
     }
   };
 
   if (messages.error) return <QueryFailure error={messages.error} onRetry={() => messages.refetch()} />;
   return (
     <>
-      <div className="border-b border-gray-200 px-4 py-3 text-sm font-semibold text-gray-900">{title ?? 'Conversation'}</div>
+      {safety.dialogs}
+      <div className="flex items-center justify-between gap-2 border-b border-gray-200 px-4 py-2">
+        <p className="truncate py-1 text-sm font-semibold text-gray-900">{title ?? 'Conversation'}</p>
+        {otherUserId && (
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              variant="quiet"
+              onClick={() => safety.openReport({ targetType: 'user', targetId: otherUserId, name: title })}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+            >
+              <Flag aria-hidden="true" className="h-3.5 w-3.5" /> Report
+            </Button>
+            <Button
+              variant="quiet"
+              onClick={() => safety.block(otherUserId, title)}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+            >
+              <ShieldOff aria-hidden="true" className="h-3.5 w-3.5" /> Block
+            </Button>
+          </div>
+        )}
+      </div>
       <div className="max-h-[60vh] flex-1 space-y-2 overflow-y-auto p-4">
         {messages.hasNextPage && (
           <div className="text-center">
@@ -241,12 +268,29 @@ function ChatPane({ conversationId, title }: { conversationId: string; title?: s
               <div className={cn('max-w-md whitespace-pre-line break-words rounded-xl px-3 py-2 text-sm', m.isMine ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-800')}>
                 {m.body}
               </div>
-              <p className="mt-0.5 px-1 text-[11px] text-gray-600">{new Date(m.createdAt).toLocaleString()}</p>
+              <p className="mt-0.5 flex items-center gap-2 px-1 text-[11px] text-gray-600">
+                {new Date(m.createdAt).toLocaleString()}
+                {!m.isMine && (
+                  <button
+                    type="button"
+                    aria-label={`Report message from ${m.sender?.displayName ?? 'this member'}`}
+                    onClick={() => safety.openReport({ targetType: 'message', targetId: m.id, name: m.sender?.displayName })}
+                    className="inline-flex items-center gap-1 font-semibold hover:text-red-700"
+                  >
+                    <Flag aria-hidden="true" className="h-3 w-3" /> Report
+                  </button>
+                )}
+              </p>
             </div>
           ))
         )}
         <div ref={bottomRef} />
       </div>
+      {blocked && (
+        <p role="status" className="border-t border-gray-200 bg-gray-50 px-4 py-2 text-sm text-gray-700">
+          {BLOCKED_MESSAGE}
+        </p>
+      )}
       <div className="flex gap-2 border-t border-gray-200 p-3">
         <Input
           aria-label="Type a message"

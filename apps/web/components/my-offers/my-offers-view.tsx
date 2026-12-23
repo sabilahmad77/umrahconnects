@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useMyRequests, useAcceptOffer, useRejectOffer } from '@/hooks/use-platform';
 import { useConvertOfferToBooking } from '@/hooks/use-marketplace-requests';
+import { plural } from '@/components/social/social-utils';
 
 export function MyOffersView() {
   const { data, isLoading, error, refetch } = useMyRequests();
@@ -34,7 +35,7 @@ export function MyOffersView() {
     <div className="space-y-5 pb-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">My offers received</h1>
-        <p className="text-sm text-gray-600 mt-0.5">{offersCount} offers across {requests.length} requests.</p>
+        <p className="text-sm text-gray-600 mt-0.5">{plural(offersCount, 'offer')} across {plural(requests.length, 'request')}.</p>
       </div>
 
       {requests.length === 0 ? (

@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { useAdminTenants, useAdminExport, useAdminStats } from '@/hooks/use-admin';
 import { TenantStatusActions } from './tenant-status-actions';
 import { TENANT_STATUSES, TENANT_STATUS_META } from '@/lib/statuses';
+import { plural } from '@/components/social/social-utils';
 
 const FILTERS = ['ALL', ...TENANT_STATUSES] as const;
 const PAGE_SIZE = 20;
@@ -97,7 +98,7 @@ export function AdminTenantsView() {
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             aria-label="Search"
             placeholder="Search tenant name…"
-            className="text-sm bg-transparent flex-1 outline-none placeholder:text-gray-600"
+            className="text-sm bg-transparent flex-1 outline-none border-0 p-0 min-h-0 placeholder:text-gray-600"
           />
         </div>
         <div className="flex gap-1.5 flex-wrap">
@@ -173,7 +174,7 @@ export function AdminTenantsView() {
           </div>
           {totalPages > 1 && (
             <div className="flex items-center justify-between px-5 py-3 border-t border-gray-200">
-              <p className="text-xs text-gray-600">Page {page} of {totalPages} · {total} tenants</p>
+              <p className="text-xs text-gray-600">Page {page} of {totalPages} · {plural(total, 'tenant')}</p>
               <div className="flex gap-1.5">
                 <Button variant="quiet" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Prev</Button>
                 <Button variant="quiet" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Next</Button>

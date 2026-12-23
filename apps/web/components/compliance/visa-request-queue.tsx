@@ -20,6 +20,7 @@ import {
   VISA_REQUEST_STATUSES, VISA_REQUEST_STATUS_META, VISA_REQUEST_PRIORITIES,
   VISA_REQUEST_PRIORITY_META, VISA_REQUEST_CATEGORIES, humanizeStatus,
 } from '@/lib/statuses';
+import { plural } from '@/components/social/social-utils';
 
 const STATUS_FILTERS = ['ALL', ...VISA_REQUEST_STATUSES] as const;
 
@@ -107,8 +108,8 @@ export function VisaRequestQueue() {
             value={q}
             onChange={(e) => { setQ(e.target.value); setPage(1); }}
             placeholder="Search ticket, subject or requester..."
-            aria-label="Q"
-            className="text-sm bg-transparent flex-1 outline-none placeholder:text-gray-600"
+            aria-label="Search requests"
+            className="text-sm bg-transparent flex-1 outline-none border-0 p-0 min-h-0 placeholder:text-gray-600"
           />
         </div>
         <div className="flex gap-1.5 flex-wrap items-center">
@@ -220,7 +221,7 @@ export function VisaRequestQueue() {
             </table></div>
             {totalPages > 1 && (
               <div className="flex items-center justify-between px-5 py-3 border-t border-gray-200">
-                <p className="text-xs text-gray-600">Page {page} of {totalPages} · {total} results</p>
+                <p className="text-xs text-gray-600">Page {page} of {totalPages} · {plural(total, 'result')}</p>
                 <div className="flex gap-1.5">
                   <Button variant="quiet" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Prev</Button>
                   <Button variant="quiet" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Next</Button>

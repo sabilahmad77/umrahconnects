@@ -130,10 +130,11 @@ export function PublicFooter() {
           ))}
         </div>
         <div className="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             <span className="text-[12px] text-white/55">© 2026 Umrah Connect. All rights reserved.</span>
             <Link href="/privacy" className="text-[12px] text-white/55 hover:text-white">Privacy Policy</Link>
             <Link href="/terms" className="text-[12px] text-white/55 hover:text-white">Terms of Service</Link>
+            <Link href="/account/delete" className="text-[12px] text-white/55 hover:text-white">Delete account</Link>
           </div>
           {/* Wraps below ~360 px so the wordmark and the social row do not push
               the page sideways (WCAG 1.4.10 reflow at 320 px). */}

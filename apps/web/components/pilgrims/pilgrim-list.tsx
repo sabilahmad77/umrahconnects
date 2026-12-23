@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { PILGRIM_STATUSES } from '@/lib/statuses';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { plural } from '@/components/social/social-utils';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; dot: string; icon: any }> = {
   LEAD:                { label: 'Lead',          color: 'bg-gray-100 text-gray-600',    dot: 'bg-gray-400',   icon: Clock },
@@ -76,7 +77,7 @@ export function PilgrimList() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-gray-900">Pilgrims &amp; CRM</h1>
-          <p className="text-sm text-gray-600 mt-0.5">{total.toLocaleString()} pilgrims total</p>
+          <p className="text-sm text-gray-600 mt-0.5">{total.toLocaleString()} {total === 1 ? 'pilgrim' : 'pilgrims'} total</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="quiet" type="button" aria-label="Refresh information" onClick={() => refetch()} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors">
@@ -102,7 +103,7 @@ export function PilgrimList() {
               a.download = `pilgrims-${new Date().toISOString().slice(0, 10)}.csv`;
               a.click();
               URL.revokeObjectURL(url);
-              toast.success(`Exported ${rows.length} pilgrims`);
+              toast.success(`Exported ${plural(rows.length, 'pilgrim')}`);
             }}
             className="flex items-center gap-2 text-sm px-3 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors"
           >
@@ -149,7 +150,7 @@ export function PilgrimList() {
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Search by name, passport, phone..."
-            className="text-sm bg-transparent flex-1 outline-none placeholder:text-gray-600"
+            className="text-sm bg-transparent flex-1 outline-none border-0 p-0 min-h-0 placeholder:text-gray-600"
           />
         </div>
         <div className="flex gap-1.5 flex-wrap">

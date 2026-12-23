@@ -12,6 +12,8 @@ import { Alert, Badge, Card, LoadingState, PageHeader, QueryFailure } from '@/co
 import { ChangePasswordForm, SetPasswordPanel, SignOutEverywhere } from '@/components/settings/security-section';
 import { LinkedAccounts } from '@/components/settings/linked-accounts';
 import { PreferencesSection } from '@/components/settings/preferences-section';
+import { DeleteAccountSection } from '@/components/settings/delete-account';
+import { BlockedAccountsSection } from '@/components/settings/blocked-accounts';
 
 const COMMUNITY_SLUG = 'umrah-connect-travelers';
 
@@ -114,6 +116,18 @@ export default function SettingsPage() {
           </div>
         )}
       </Card>
+
+      {ready && can('social:post:read') && (
+        <Card>
+          <BlockedAccountsSection />
+        </Card>
+      )}
+
+      {profile.data && (
+        <Card>
+          <DeleteAccountSection hasPassword={!!profile.data.hasPassword} isPlatform={ready && isPlatform} />
+        </Card>
+      )}
     </div>
   );
 }

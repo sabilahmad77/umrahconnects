@@ -15,6 +15,7 @@ import { ModalFooter, ModalHeader, shortDate } from '@/components/dashboard/work
 import { FormField } from '@/components/hotels/hotel-form';
 import { cn } from '@/lib/utils';
 import { VisaFormFields, emptyVisaForm, visaFormErrors, visaPayload, type VisaForm } from './visa-form';
+import { plural } from '@/components/social/social-utils';
 
 const PAGE_SIZE = 20;
 
@@ -130,7 +131,7 @@ export function ComplianceList() {
         )}
         {totalPages > 1 && (
           <div className="flex items-center justify-between px-4 py-3 border-t border-gray-200">
-            <p className="text-xs text-gray-600">Page {page} of {totalPages} · {total} results</p>
+            <p className="text-xs text-gray-600">Page {page} of {totalPages} · {plural(total, 'result')}</p>
             <div className="flex gap-1.5">
               <Button variant="secondary" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1}>Previous</Button>
               <Button variant="secondary" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages}>Next</Button>

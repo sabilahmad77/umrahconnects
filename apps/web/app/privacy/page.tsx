@@ -1,15 +1,94 @@
+import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { PublicShell } from '@/components/public/public-chrome';
 
 export const metadata = { title: 'Privacy Policy — Umrah Connect' };
 
-const SECTIONS = [
-  { h: '1. Information we collect', b: 'We collect information you provide when you create an account, complete bookings, submit website forms, or contact us — such as your name, email, phone number, organization and travel details. For providers, we also collect business and KYC verification information.' },
-  { h: '2. How we use your information', b: 'We use your information to operate the platform: to process bookings and payments, coordinate between travelers and providers, verify provider identity, send notifications, provide support, and improve our services. Operator and pilgrim data is scoped to its tenant.' },
-  { h: '3. Data sharing', b: 'We share booking and coordination data only with the providers and operators directly involved in your journey. We do not sell your personal information. Service providers who help us run the platform are bound by confidentiality obligations.' },
-  { h: '4. Data security', b: 'We protect your data with encrypted authentication, role-based access control, multi-tenant isolation and audit logging. Access to your data is restricted to your role and tenant.' },
-  { h: '5. Data retention', b: 'We retain your information for as long as your account is active or as needed to provide services, comply with legal obligations, resolve disputes and enforce agreements.' },
-  { h: '6. Your rights', b: 'You may request access to, correction of, or deletion of your personal information, subject to legal and operational requirements. Contact us to exercise these rights.' },
-  { h: '7. Contact', b: 'For privacy questions or requests, contact us through the Contact page. We will respond as promptly as we can.' },
+// Every statement here must stay true of the code (C13, Play User Data policy). The
+// [FOUNDER: …] markers are facts only the owner can supply; they are not legal advice.
+type Section = { h: string; p?: string[]; list?: string[]; after?: ReactNode };
+
+const SECTIONS: Section[] = [
+  {
+    h: '1. Who runs Umrah Connect',
+    p: [
+      'Umrah Connect is operated by [FOUNDER: legal entity name], [FOUNDER: registered address]. On Google Play the developer is listed as VentraM Tech.',
+      'Travel operators who use Umrah Connect decide what they record about their own travelers. For those records the operator is responsible for the data, and we process it on their behalf.',
+    ],
+  },
+  {
+    h: '2. Information we collect',
+    list: [
+      'Account details: your name, email address, phone number, password (stored only as a hash), the organization you belong to and your role. If you sign in with Google, we receive your name, email address and profile picture from Google.',
+      'Traveler (pilgrim) records: operator staff enter these on the traveler’s behalf. They can include name, gender, date of birth, nationality, email, phone, passport number, passport expiry and issuing country, national ID number, accessibility needs, medical notes and vaccination status.',
+      'Documents: PDF or image files uploaded for a trip or visa application, such as passport scans, photos, vaccination records, ID cards, birth and marriage certificates, proof of mahram and bank statements.',
+      'Bookings, invoices and payments: what was booked, amounts, invoices, payment and refund records. Card details are entered on the payment processor’s form; we do not receive or store full card numbers.',
+      'Provider and business details: for hotels, transport companies, visa agencies and operators, business and licence details submitted for verification, and for transport companies, driver names, phone numbers and licence numbers.',
+      'Messages and community content: direct messages, posts, comments, group discussions and your public profile (headline and bio).',
+      'Security logs: the IP address and browser or device description used when you sign in and when actions are recorded in our audit log, used to protect accounts and investigate misuse.',
+    ],
+  },
+  {
+    h: '3. How we use your information',
+    p: [
+      'We use this information to run the service: to manage bookings, visas, rooms and transport, to take payments and issue refunds, to verify providers, to send account and trip emails, to provide support and to keep the service secure. Each organization’s records are kept separate from every other organization’s. We do not sell personal information and we do not use it for advertising.',
+    ],
+  },
+  {
+    h: '4. Who can see it',
+    list: [
+      'Your organization: staff of the operator that holds a traveler record see it according to their role.',
+      'Providers in your trip: booking details needed to deliver a service are shared with the hotel, transport company or visa agency involved.',
+      'Travelers: a traveler who accepts an invitation from their operator sees their own booking, group and visa status, never passport, medical, payment or internal details.',
+      'Community content: posts are visible to the audience chosen when posting (everyone, verified accounts, or a chosen group of roles or followers). Direct messages are visible only to the people in the conversation. You can report posts, comments, messages and profiles, and block accounts.',
+    ],
+  },
+  {
+    h: '5. Service providers we use',
+    list: [
+      'Website hosting: Vercel.',
+      'Application server and database: [FOUNDER: hosting provider and region of the API server].',
+      'File storage for uploaded documents and images: Cloudflare R2. Documents are private; each one opens through a link that expires after a few minutes.',
+      'Card payments on the website: Stripe.',
+      'Sign in with Google: Google.',
+      'Email delivery: [FOUNDER: email provider].',
+    ],
+  },
+  {
+    h: '6. Security',
+    p: [
+      'Data travels over encrypted connections (HTTPS). Access is limited by role and organization, and important actions are recorded in an audit log. A document opens only for someone allowed to see it, through a link that expires after a few minutes.',
+    ],
+  },
+  {
+    h: '7. Deleting your account',
+    p: [
+      'You can delete your account yourself: sign in, open Settings, choose “Delete account”, and confirm with your password. Deleting signs you out on every device. If you own an organization, transfer ownership to another member first.',
+    ],
+    after: (
+      <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
+        The steps are also on the <Link href="/account/delete" className="font-medium text-brand-600 underline">account deletion page</Link>, which you can open without signing in.
+        What is kept after deletion, and for how long: [FOUNDER: records kept for legal or accounting reasons, such as invoices and payments, and the retention period].
+        Traveler records that an operator holds about you belong to that operator; ask them to delete or correct them.
+      </p>
+    ),
+  },
+  {
+    h: '8. Retention',
+    p: [
+      'We keep account information while your account exists. Booking, invoice and payment records are kept as needed for accounting and legal obligations: [FOUNDER: retention periods]. Security logs are kept to protect accounts: [FOUNDER: retention period].',
+    ],
+  },
+  {
+    h: '9. Your rights',
+    p: [
+      'You can see and correct your account details in Settings, delete your account as described above, and ask us for a copy of your information or to correct or delete it.',
+    ],
+  },
+  {
+    h: '10. Contact',
+    p: ['For privacy questions or requests, email [FOUNDER: privacy contact address].'],
+  },
 ];
 
 export default function PrivacyPage() {
@@ -18,16 +97,24 @@ export default function PrivacyPage() {
       <section className="max-w-3xl mx-auto px-6 lg:px-8 pt-16 pb-16">
         <p className="text-[11px] font-bold tracking-[0.14em] text-gold-800">LEGAL</p>
         <h1 className="font-heading text-4xl font-extrabold text-brand-600 mt-2">Privacy Policy</h1>
-        <p className="text-[13px] text-gray-600 mt-2">Last updated: June 2026</p>
+        <p className="text-[13px] text-gray-600 mt-2">Last updated: December 2026</p>
         <p className="text-[15px] text-gray-600 mt-6 leading-relaxed">
-          This Privacy Policy explains how Umrah Connect collects, uses and protects information across our platform —
-          for travelers, operators, hotels, transport companies, visa agencies and finance teams.
+          This Privacy Policy explains what Umrah Connect collects, why, who can see it, and how to delete your account —
+          on the website and the mobile app, for travelers, operators, hotels, transport companies, visa agencies and finance teams.
         </p>
         <div className="mt-8 space-y-6">
           {SECTIONS.map((s) => (
             <div key={s.h}>
               <h2 className="font-heading font-bold text-lg text-gray-900">{s.h}</h2>
-              <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">{s.b}</p>
+              {s.p?.map((text) => (
+                <p key={text} className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">{text}</p>
+              ))}
+              {s.list && (
+                <ul className="mt-2 list-disc space-y-1.5 ps-5 text-[14.5px] text-gray-600 leading-relaxed">
+                  {s.list.map((text) => <li key={text}>{text}</li>)}
+                </ul>
+              )}
+              {s.after}
             </div>
           ))}
         </div>

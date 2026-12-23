@@ -18,6 +18,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { centsToMajor, formatAmount, parseMajorToCents } from '@/components/finance/money';
+import { plural } from '@/components/social/social-utils';
 
 // The real BookingStatus enum (prisma/schema.prisma). There is no PENDING state —
 // filtering on it returned 400 and the "Pending" tile always read 0.
@@ -102,7 +103,7 @@ export function BookingList() {
               a.download = `bookings-${new Date().toISOString().slice(0, 10)}.csv`;
               a.click();
               URL.revokeObjectURL(url);
-              toast.success(`Exported ${rows.length} bookings`);
+              toast.success(`Exported ${plural(rows.length, 'booking')}`);
             }}
             className="flex items-center gap-2 text-sm px-4 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors"
           >
@@ -139,7 +140,7 @@ export function BookingList() {
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Search bookings..."
-            className="text-sm bg-transparent flex-1 outline-none placeholder:text-gray-600"
+            className="text-sm bg-transparent flex-1 outline-none border-0 p-0 min-h-0 placeholder:text-gray-600"
           />
         </div>
         <div className="flex gap-1.5 flex-wrap">

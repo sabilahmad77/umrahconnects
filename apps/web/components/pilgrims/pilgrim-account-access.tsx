@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link2, History, Mail, RotateCw, ShieldOff, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge, Button, Card, Dialog, Input, LoadingState, QueryFailure, Textarea } from '@/components/ui/system';
@@ -32,6 +32,19 @@ export function PilgrimAccountAccess({ pilgrim }: { pilgrim: { id: string; email
   const [email, setEmail] = useState('');
   const [revokeTarget, setRevokeTarget] = useState<OrganizationAccountLink | null>(null);
   const [reason, setReason] = useState('');
+  // A double click submits twice before `isPending` re-renders the button as busy. The API
+  // client joins the identical requests into one, so both submits resolve with the same answer
+  // and each would show its own toast. Only the first submit of an action is handled.
+  const acting = useRef(false);
+  const once = async (action: () => Promise<void>) => {
+    if (acting.current) return;
+    acting.current = true;
+    try {
+      await action();
+    } finally {
+      acting.current = false;
+    }
+  };
 
   if (error) return <QueryFailure error={error} onRetry={() => { void refetch(); }} />;
   if (isLoading || !links) return <Card><LoadingState label="Loading traveler access…" /></Card>;
@@ -42,7 +55,7 @@ export function PilgrimAccountAccess({ pilgrim }: { pilgrim: { id: string; email
     setEmail(pilgrim.email ?? '');
     setInviteOpen(true);
   };
-  const sendInvite = async () => {
+  const sendInvite = () => once(async () => {
     const typed = email.trim();
     try {
       const sent = await invite.mutateAsync(typed && typed.toLowerCase() !== (pilgrim.email ?? '').trim().toLowerCase() ? { email: typed } : {});
@@ -51,16 +64,16 @@ export function PilgrimAccountAccess({ pilgrim }: { pilgrim: { id: string; email
     } catch (e) {
       toast.error(apiErrorMessage(e, 'The invitation could not be sent.'));
     }
-  };
-  const resendInvite = async (link: OrganizationAccountLink) => {
+  });
+  const resendInvite = (link: OrganizationAccountLink) => once(async () => {
     try {
       const sent = await resend.mutateAsync(link.id);
       toast.success(`A new invitation link was sent to ${sent.invitedEmail}. The previous link no longer works.`);
     } catch (e) {
       toast.error(apiErrorMessage(e, 'The invitation could not be resent.'));
     }
-  };
-  const confirmRevoke = async () => {
+  });
+  const confirmRevoke = () => once(async () => {
     if (!revokeTarget) return;
     try {
       await revoke.mutateAsync({ linkId: revokeTarget.id, reason: reason.trim() });
@@ -70,7 +83,7 @@ export function PilgrimAccountAccess({ pilgrim }: { pilgrim: { id: string; email
     } catch (e) {
       toast.error(apiErrorMessage(e, 'Access could not be revoked.'));
     }
-  };
+  });
 
   return (
     <div className="space-y-4">

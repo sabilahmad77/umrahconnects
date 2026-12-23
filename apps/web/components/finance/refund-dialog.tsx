@@ -2,7 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { apiErrorMessage, writeOutcomeUnknown, writeRefusedByHandler } from '@/lib/api-error';
+import { writeOutcomeUnknown, writeRefusedByHandler } from '@/lib/api-error';
+import { refundNeedsReload, refundProblem } from '@/lib/money-errors';
 import { getStoredUser } from '@/lib/auth';
 import { heldRefund, holdRefund, idempotencyKeyFor, releaseRefund, type HeldRefund } from '@/lib/idempotency-key';
 import { Alert, Button, Dialog, Input } from '@/components/ui/system';
@@ -19,7 +20,7 @@ import {
 const PROVIDER_GATEWAYS = ['sandbox', 'stripe'];
 
 const UNKNOWN_OUTCOME =
-  'No answer came back, so this refund may or may not have gone through. Trying again is safe: it repeats the same refund and cannot pay twice.';
+  'No definite answer came back, so this refund may or may not have gone through. It is held until there is a definite answer: trying again is safe, because it repeats the same refund and cannot pay twice.';
 
 export const isGatewayPayment = (p: { gateway?: string | null }) =>
   PROVIDER_GATEWAYS.includes(String(p?.gateway ?? '').toLowerCase());
@@ -126,10 +127,10 @@ export function RefundDialog({
       }
       releaseRefund(payment.id);
       setHeld(null);
-      setError(apiErrorMessage(e, 'The refund could not be completed. Nothing was changed.'));
+      setError(refundProblem(e));
       // This dialog's balance is out of date: the list reloads, and reopening starts from the real figure.
-      if ((e as any)?.response?.data?.error?.code === 'REFUND_BALANCE_CHANGED') {
-        toast.info(apiErrorMessage(e));
+      if (refundNeedsReload(e)) {
+        toast.info(refundProblem(e));
         onDone();
         onClose();
       }

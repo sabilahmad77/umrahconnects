@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
+import { invoiceWriteProblem } from '@/lib/money-errors';
 import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import {
@@ -664,7 +665,7 @@ function PaymentTab({
                 toast.success('Draft invoice created from the booking');
                 if (inv?.id) router.push(`/finance/invoices/${inv.id}`);
               } catch (e) {
-                toast.error(apiErrorMessage(e, 'The invoice could not be created.'));
+                toast.error(invoiceWriteProblem(e, 'The invoice could not be created.'));
               }
             }}
           >

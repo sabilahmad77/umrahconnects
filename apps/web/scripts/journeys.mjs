@@ -7,7 +7,7 @@
  *
  * Usage (from apps/web, production build on 3100, API running):
  *
- *   CRAWL_PASSWORD=<demo password> node scripts/journeys.mjs [session payments csp documents email roles forms keyboard]
+ *   CRAWL_PASSWORD=<demo password> node scripts/journeys.mjs [session payments csp documents email roles forms keyboard golden]
  *
  * Environment:
  *   CRAWL_BASE_URL   web origin (default http://localhost:3100)
@@ -1208,6 +1208,161 @@ async function emailJourney(browser) {
   await s.context.close();
 }
 
+// ─── Golden journeys (C12) ────────────────────────────────────────────────────
+// One operator, start to finish, through the screens a person uses: booking →
+// invoice from the booking → sandbox card payment → refund, with the server state
+// read back after each step. Then a traveler invitation followed through the link
+// in the logged mail to an accepted, then revoked, account link. The visa document
+// chain (upload, open, delete) is the `documents` section.
+async function goldenJourney(browser) {
+  section = 'golden';
+  const s = await newSession(browser);
+  const page = await s.context.newPage();
+  const landed = await signIn(page, ADMIN);
+  check('operator signs in through the form', !landed.startsWith('/login'), landed);
+  const stamp = Date.now();
+  const marker = `Golden journey ${stamp}`;
+  let bookingId = null;
+  let invoiceId = null;
+  const booking = async () => (await api(page, s, 'GET', `/bookings/${bookingId}`)).body?.data;
+
+  await guarded('booking', async () => {
+    await open(page, '/bookings');
+    await page.getByRole('button', { name: 'New booking' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Create booking' }).waitFor({ timeout: 20_000 });
+    await dialog.locator('label', { hasText: 'Negotiated total' }).locator('input').fill('1000');
+    await dialog.locator('label', { hasText: /^Status/ }).locator('select').selectOption('CONFIRMED');
+    await dialog.locator('label', { hasText: 'Notes' }).locator('textarea').fill(marker);
+    const created = page.waitForResponse((r) => r.request().method() === 'POST' && /\/proxy-api\/bookings$/.test(r.url()), { timeout: 30_000 });
+    await dialog.getByRole('button', { name: 'Create booking' }).click();
+    const response = await created;
+    const body = await response.json().catch(() => null);
+    bookingId = body?.data?.id ?? null;
+    check('booking created through the form', response.status() < 300 && !!bookingId, `${response.status()} ${bookingId}`);
+    check('the screen confirms the booking', await hasText(page, /Booking created/, 15_000));
+    const b = await booking();
+    check('server holds the booking as entered', b?.status === 'CONFIRMED' && Number(b?.totalAmountCents) === 100_000 && b?.notes === marker, `${b?.status} ${b?.totalAmountCents}`);
+  });
+  if (!bookingId) return s.context.close();
+
+  await guarded('invoice from booking', async () => {
+    await open(page, `/bookings/${bookingId}`);
+    await page.getByRole('tab', { name: /payment/i }).first().click();
+    await page.getByRole('button', { name: 'Create invoice from booking' }).dblclick();
+    await page.waitForURL(/\/finance\/invoices\/[^/]+$/, { timeout: 30_000 });
+    await settle(page);
+    invoiceId = path_(page).split('/').pop();
+    const gen = calls(s, 'POST', /bookings\/[^/]+\/generate-invoice$/);
+    check('double click sent one generate-invoice request', gen.length === 1, gen.map((g) => `${g.status} ${g.url}`).join(' | '));
+    const inv = await invoiceState(page, s, invoiceId);
+    check('draft invoice created from the booking', inv?.status === 'DRAFT' && Number(inv?.totalCents) === 100_000 && (inv?.bookingId ?? inv?.booking?.id) === bookingId, `${inv?.status} ${inv?.totalCents} booking ${inv?.bookingId ?? inv?.booking?.id}`);
+    const list = await api(page, s, 'GET', `/finance/invoices?bookingId=${bookingId}&limit=20`);
+    const items = (list.body?.data?.items ?? list.body?.data ?? []).filter((i) => (i.bookingId ?? i.booking?.id) === bookingId && !['VOID', 'CANCELLED'].includes(i.status));
+    check('double click made one live invoice for the booking', items.length === 1, items.map((i) => `${i.invoiceRef}:${i.status}`).join());
+    await paymentsTab(page);
+    await page.getByRole('button', { name: /^Issue/ }).first().click();
+    const confirm = page.getByRole('dialog');
+    if (await confirm.count()) await confirm.getByRole('button', { name: /Issue/ }).last().click();
+    await settle(page);
+    const issued = await invoiceState(page, s, invoiceId);
+    check('invoice issued', ['SENT', 'ISSUED'].includes(issued?.status), issued?.status);
+  });
+  if (!invoiceId) return s.context.close();
+  const invoicePath = `/finance/invoices/${invoiceId}`;
+
+  await guarded('sandbox payment', async () => {
+    await open(page, invoicePath);
+    await paymentsTab(page);
+    await page.locator('#card-amount').fill('1000');
+    await page.getByRole('button', { name: 'Continue to secure payment' }).click();
+    await page.getByRole('button', { name: /Complete test payment of/ }).waitFor({ timeout: 30_000 });
+    await page.getByRole('button', { name: /Complete test payment of/ }).click();
+    check('the screen confirms the payment', await hasText(page, /Payment confirmed/, 30_000));
+    await shot(page, 'golden-payment-confirmed');
+    const inv = await invoiceState(page, s, invoiceId);
+    check('server: invoice paid in full', Number(inv?.paidCents) === 100_000 && inv?.status === 'PAID', `${inv?.paidCents} ${inv?.status}`);
+    await page.waitForTimeout(1_000);
+    const b = await booking();
+    check('server: the booking follows the invoice', Number(b?.paidAmountCents) === 100_000, `booking paid ${b?.paidAmountCents} ${b?.status} ${b?.paymentStatus ?? ''}`);
+  });
+
+  await guarded('refund', async () => {
+    await open(page, invoicePath);
+    await paymentsTab(page);
+    await page.getByRole('button', { name: /^Refund payment of/ }).first().click();
+    const dialog = page.getByRole('dialog');
+    await dialog.waitFor();
+    await dialog.locator('label', { hasText: 'Amount' }).locator('input').fill('250');
+    await dialog.locator('label', { hasText: 'Reason' }).locator('input').fill('Golden journey partial refund');
+    await dialog.getByRole('button', { name: 'Refund', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
+    await settle(page);
+    await shot(page, 'golden-refunded');
+    const inv = await invoiceState(page, s, invoiceId);
+    const pay = inv?.payments?.find((p) => p.status === 'COMPLETED' || /REFUND/.test(p.status));
+    check('server: 250.00 refunded on the payment', Number(pay?.refundedCents ?? inv?.refundedCents) === 25_000, `payment ${pay?.status} refunded ${pay?.refundedCents}; invoice ${inv?.status}`);
+    await page.waitForTimeout(1_000);
+    const b = await booking();
+    note('booking after the refund', `paid ${b?.paidAmountCents} status ${b?.status} ${b?.paymentStatus ?? ''}`);
+  });
+
+  await guarded('traveler invitation link', async () => {
+    const created = await api(page, s, 'POST', '/pilgrims', { firstName: 'Golden', lastName: `Traveler${stamp}`, email: TRAVELER });
+    const pilgrimId = created.body?.data?.id;
+    if (!pilgrimId) {
+      check('pilgrim record for the invitation', false, JSON.stringify(created.body).slice(0, 200));
+      return;
+    }
+    try {
+      await open(page, `/pilgrims/${pilgrimId}`);
+      await page.getByRole('tab', { name: /access/i }).click();
+      await page.getByRole('button', { name: 'Invite traveler' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.waitFor({ timeout: 15_000 });
+      const offset = logSize();
+      s.traffic.length = 0;
+      await dialog.getByRole('button', { name: 'Send invitation' }).dblclick();
+      const toasts = page.locator('[data-sonner-toast]').filter({ hasText: `Invitation sent to ${TRAVELER}` });
+      await toasts.first().waitFor({ timeout: 20_000 }).catch(() => {});
+      await page.waitForTimeout(1_500);
+      check('double-clicked invite shows one confirmation (C10)', (await toasts.count()) === 1, `${await toasts.count()} toasts`);
+      check('and sends one request', calls(s, 'POST', /account-links$/).length === 1, calls(s, 'POST', /account-links$/).map((c) => c.status).join());
+      if (!API_LOG) {
+        note('API_LOG not set: the mailed link cannot be followed');
+        return;
+      }
+      await page.waitForTimeout(1_000);
+      const mail = logSince(offset);
+      const m = mail.match(/travel-plan\/link\?token=([^\s"'<>]+)/);
+      check('invitation mail logged with a link', !!m, mailsTo(mail, TRAVELER).join('|').slice(0, 160));
+      if (!m) return;
+      const t = await newSession(browser);
+      const tp = await t.context.newPage();
+      await signIn(tp, TRAVELER);
+      await tp.goto(`${BASE}/travel-plan/link?token=${m[1]}`, { waitUntil: 'domcontentloaded', timeout: 90_000 });
+      await settle(tp);
+      check('the link shows the invitation to the traveler', await hasText(tp, /Accept and link my account/, 20_000), (await text(tp)).slice(0, 200));
+      check('the token is removed from the address bar', !new URL(tp.url()).search.includes('token='), tp.url());
+      await tp.getByRole('button', { name: 'Accept and link my account' }).click();
+      check('traveler accepts and the account is linked', await hasText(tp, /Your account is linked/, 20_000));
+      await shot(tp, 'golden-traveler-linked');
+      await open(page, `/pilgrims/${pilgrimId}`);
+      await page.getByRole('tab', { name: /access/i }).click();
+      check('operator sees the link as active', await hasText(page, /Linked to/, 15_000));
+      await page.getByRole('button', { name: 'Revoke access' }).click();
+      const revoke = page.getByRole('dialog');
+      await revoke.locator('#traveler-revoke-reason').fill('Golden journey cleanup');
+      await revoke.getByRole('button', { name: 'Revoke access' }).click();
+      check('operator revokes access', await hasText(page, /Access revoked/, 15_000));
+      await t.context.close();
+    } finally {
+      await api(page, s, 'DELETE', `/pilgrims/${pilgrimId}`);
+    }
+  });
+  await s.context.close();
+}
+
 // ─── Role journeys ────────────────────────────────────────────────────────────
 const ROLES = [
   { email: SUPER, role: 'SUPER_ADMIN', search: ['/admin-users', 'Search'], profile: true },
@@ -1639,6 +1794,7 @@ async function main() {
     if (RUN('roles')) await rolesJourney(browser);
     if (RUN('forms')) await formsJourney(browser);
     if (RUN('keyboard')) await keyboardJourney(browser);
+    if (RUN('golden')) await goldenJourney(browser);
   } finally {
     await browser.close();
   }
