@@ -209,7 +209,10 @@ function prepareDatabase(owner, psql, settings) {
   }
 
   const url = withDatabase(owner, DATABASE);
-  const env = { NODE_ENV: 'development', DATABASE_URL: url, MIGRATE_DATABASE_URL: url, DEMO_PASSWORD: settings.password };
+  const env = {
+    NODE_ENV: 'development', DATABASE_URL: url, MIGRATE_DATABASE_URL: url, DEMO_PASSWORD: settings.password,
+    JWT_SECRET: settings.jwt, JWT_REFRESH_SECRET: settings.refresh, KAFKA_ENABLED: 'false', MAIL_DRIVER: 'log', PAYMENT_PROVIDER: 'sandbox',
+  };
   const fresh = RESET || !exists || !settings.seeded;
   if (fresh) {
     saveSettings(Object.assign(settings, { created: true, seeded: false }));
