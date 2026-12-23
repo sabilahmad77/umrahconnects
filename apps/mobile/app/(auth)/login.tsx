@@ -53,15 +53,15 @@ export default function LoginScreen() {
     return () => { alive = false; };
   }, []);
 
-  const submit = async (tenantId?: string) => {
+  const submit = async (tenantId?: string, typedPassword = password) => {
     setError(null);
     clearNotice();
-    if (!email.trim() || !password) {
+    if (!email.trim() || !typedPassword) {
       setError('Enter your email and password.');
       return;
     }
     try {
-      await login.mutateAsync({ email: email.trim(), password, tenantId });
+      await login.mutateAsync({ email: email.trim(), password: typedPassword, tenantId });
       // The root navigator switches to the signed-in screens; the dashboard comes from GET /auth/me.
     } catch (err) {
       const info = describeApiError(err);
@@ -159,7 +159,9 @@ export default function LoginScreen() {
                 <View style={s.inputWrap}>
                   <Lock color={colors.gray400} size={18} />
                   <TextInput value={password} onChangeText={setPassword} secureTextEntry={!showPw}
-                    textContentType="password" autoComplete="password" onSubmitEditing={() => submit()}
+                    textContentType="password" autoComplete="password" returnKeyType="go"
+                    // The field's own text: on a slow phone Return can arrive before the last letters are in state.
+                    onSubmitEditing={(e) => submit(undefined, e.nativeEvent.text)}
                     placeholder="Your password" placeholderTextColor={colors.gray400} style={s.input}
                     accessibilityLabel="Password" />
                   <Pressable accessibilityRole="button" onPress={() => setShowPw((v) => !v)} hitSlop={10} accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
