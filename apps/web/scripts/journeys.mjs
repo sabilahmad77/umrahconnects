@@ -696,11 +696,12 @@ async function documentsJourney(browser) {
     const found = (docs.body?.data ?? []).find((d) => d.name === uniqueName);
     docId = found?.id;
     check('document record does not expose a storage path', !!found && !/^\/uploads\//.test(found.url ?? ''), String(found?.url ?? '').slice(0, 20));
-    const [popup] = await Promise.all([
-      page.waitForEvent('popup', { timeout: 20_000 }),
+    const [saved] = await Promise.all([
+      page.waitForEvent('download', { timeout: 20_000 }),
       row().getByRole('button', { name: `Open ${uniqueName}` }).click(),
     ]);
-    const response = await popup.waitForEvent('response', { timeout: 20_000 }).catch(() => null);
+    const bytes = fs.readFileSync(await saved.path());
+    check('opening a document saves the file and leaves no empty tab', bytes.subarray(0, 5).toString() === '%PDF-' && s.context.pages().length === 1, `${bytes.length} bytes; ${s.context.pages().length} tab(s)`);
     const signed = await api(page, s, 'GET', `/documents/visa/${docId}/url`);
     const fileUrl = signed.body?.data?.url;
     check('a short-lived signed link is minted', !!fileUrl, String(fileUrl ?? '').replace(/([?&](sig|signature|token|expires)[^&]*)/gi, '').slice(0, 80));
@@ -710,8 +711,6 @@ async function documentsJourney(browser) {
       return { status: r.status, size: buf.length, head: String.fromCharCode(...buf.slice(0, 5)), disposition: r.headers.get('content-disposition') };
     }, fileUrl);
     check('the signed link returns the file that was uploaded', fetched.status === 200 && fetched.head === '%PDF-', JSON.stringify(fetched));
-    void response;
-    await popup.close().catch(() => {});
   });
 
   await guarded('permissions', async () => {
@@ -748,17 +747,12 @@ async function documentsJourney(browser) {
     if (!removed) note('missing object: storage file not located, using a forced 404 for the signed URL request');
     const force = (route) => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: 'This file is no longer available.' } }) });
     if (!removed) await page.route(`**/proxy-api/documents/visa/${docId}/url*`, force);
-    const popupPromise = page.waitForEvent('popup', { timeout: 10_000 }).catch(() => null);
     await row().getByRole('button', { name: `Open ${uniqueName}` }).click();
-    const popup = await popupPromise;
     await page.waitForTimeout(2_500);
     const toastShown = await page.locator('[data-sonner-toast]').filter({ hasText: /no longer|not found|could not open|unavailable|missing/i }).first().isVisible().catch(() => false);
-    const popupStatus = popup ? await popup.evaluate(() => document.body?.innerText?.slice(0, 200) ?? '').catch(() => '(closed)') : '(no popup)';
-    const rawError = /"success":\s*false/.test(popupStatus);
-    check(removed ? 'a missing file is reported in the app, not as a raw error page in a new tab' : 'a refused link closes the placeholder tab and says why', !rawError && (toastShown || popupStatus === '(closed)'), `removed ${removed}; toast ${toastShown}; tab: ${popupStatus}`, removed ? 'real' : 'simulated');
+    const stayed = path_(page) === `/compliance/${visa.id}` && s.context.pages().length === 1;
+    check(removed ? 'a missing file is reported on the page it was opened from' : 'a refused link says why and leaves the page in place', toastShown && stayed, `removed ${removed}; toast ${toastShown}; page kept ${stayed}`, removed ? 'real' : 'simulated');
     await shot(page, 'document-missing');
-    if (popup) await shot(popup, 'document-missing-tab').catch(() => {});
-    if (popup) await popup.close().catch(() => {});
     if (!removed) await page.unroute(`**/proxy-api/documents/visa/${docId}/url*`, force);
   });
 

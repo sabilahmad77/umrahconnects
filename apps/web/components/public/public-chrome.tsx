@@ -9,6 +9,8 @@ import {
   BookOpen, LifeBuoy, Map,
 } from 'lucide-react';
 import { COMPANY } from '@/lib/company';
+import { useAuthContext } from '@/components/providers/auth-provider';
+import { landingPathFor } from '@/lib/workspace-access';
 
 // ── Shared brandmark (identical to landing) ──────────────────────────────────
 /**
@@ -53,8 +55,11 @@ function Dropdown({ label, items }: { label: string; items: typeof SOLUTIONS }) 
 
 export function PublicHeader() {
  const [open, setOpen] = useState(false);
- const links = [['Solutions','/solutions'],['Marketplace','/marketplace-preview'],['Resources','/resources'],['Pricing','/pricing'],['About Us','/about'],['Help center','/help'],['Contact','/contact'],['Log in','/login']];
- return <header className="sticky top-0 z-30 border-b border-sandstone/70 bg-ivory"><a href="#public-main" className="skip-link">Skip to content</a><div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8"><Brandmark shrinkable /><nav aria-label="Main navigation" className="hidden items-center gap-5 lg:flex"><Dropdown label="Solutions" items={SOLUTIONS} /><Link href="/marketplace-preview" className="uc-menu-item">Marketplace</Link><Dropdown label="Resources" items={RESOURCES} /><Link href="/pricing" className="uc-menu-item">Pricing</Link><Link href="/about" className="uc-menu-item">About Us</Link></nav><div className="flex shrink-0 items-center gap-2"><Link href="/login" className="uc-button uc-button-secondary hidden sm:inline-flex">Log in</Link><Link href="/signup" className="uc-button uc-button-primary px-3">Get Started</Link><Button variant="quiet" onClick={() => setOpen(true)} aria-label="Open navigation" className="lg:hidden px-2"><Menu className="h-5 w-5" /></Button></div></div><Drawer open={open} onOpenChange={setOpen} title="Umrah Connect navigation"><nav aria-label="Mobile navigation" className="space-y-1">{links.map(([label,href]) => <Link key={href} href={href} onClick={() => setOpen(false)} className="uc-menu-item">{label}</Link>)}</nav></Drawer></header>;
+ // Somebody who is signed in (the Help center opens from the workspace) gets the way back instead of a sign-in button.
+ const { user } = useAuthContext();
+ const workspace = user ? landingPathFor(user) : null;
+ const links = [['Solutions','/solutions'],['Marketplace','/marketplace-preview'],['Resources','/resources'],['Pricing','/pricing'],['About Us','/about'],['Help center','/help'],['Contact','/contact'],workspace ? ['My workspace', workspace] : ['Log in','/login']];
+ return <header className="sticky top-0 z-30 border-b border-sandstone/70 bg-ivory"><a href="#public-main" className="skip-link">Skip to content</a><div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8"><Brandmark shrinkable /><nav aria-label="Main navigation" className="hidden items-center gap-5 lg:flex"><Dropdown label="Solutions" items={SOLUTIONS} /><Link href="/marketplace-preview" className="uc-menu-item">Marketplace</Link><Dropdown label="Resources" items={RESOURCES} /><Link href="/pricing" className="uc-menu-item">Pricing</Link><Link href="/about" className="uc-menu-item">About Us</Link></nav><div className="flex shrink-0 items-center gap-2">{workspace ? <Link href={workspace} className="uc-button uc-button-primary px-3">My workspace</Link> : <><Link href="/login" className="uc-button uc-button-secondary hidden sm:inline-flex">Log in</Link><Link href="/signup" className="uc-button uc-button-primary px-3">Get Started</Link></>}<Button variant="quiet" onClick={() => setOpen(true)} aria-label="Open navigation" className="lg:hidden px-2"><Menu className="h-5 w-5" /></Button></div></div><Drawer open={open} onOpenChange={setOpen} title="Umrah Connect navigation"><nav aria-label="Mobile navigation" className="space-y-1">{links.map(([label,href]) => <Link key={href} href={href} onClick={() => setOpen(false)} className="uc-menu-item">{label}</Link>)}</nav></Drawer></header>;
 }
 
 const FOOTER_COLS = [

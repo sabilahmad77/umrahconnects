@@ -96,8 +96,8 @@ export function AssignmentsList() {
                     <td className="p-3">{a.route ? <Link href={`/transport/routes/${a.route.id}`} className="text-brand-700 hover:underline">{a.route.name}</Link> : <span className="text-xs text-gray-600">Private transfer</span>}</td>
                     <td className="p-3">{a.vehicle ? <Link href={`/transport/vehicles/${a.vehicle.id}`} className="text-brand-700 hover:underline font-medium">{a.vehicle.plateNumber}</Link> : '—'}</td>
                     <td className="p-3">
-                      {a.driver ? <Link href={`/transport/drivers/${a.driver.id}`} className="text-brand-700 hover:underline">{a.driver.firstName} {a.driver.lastName}</Link> : <span className="text-xs text-orange-800">No driver</span>}
-                      {a.driver?.phone && <a href={`tel:${a.driver.phone.replace(/[^+\d]/g, '')}`} className="block whitespace-nowrap text-xs text-gray-700 hover:underline">{a.driver.phone}</a>}
+                      {a.driver ? <Link href={`/transport/drivers/${a.driver.id}`} className="inline-flex min-h-6 items-center text-brand-700 hover:underline">{a.driver.firstName} {a.driver.lastName}</Link> : <span className="text-xs text-orange-800">No driver</span>}
+                      {a.driver?.phone && <a href={`tel:${a.driver.phone.replace(/[^+\d]/g, '')}`} className="flex min-h-6 w-fit items-center whitespace-nowrap text-xs text-gray-700 hover:underline">{a.driver.phone}</a>}
                     </td>
                     <td className="p-3">{a.passengerCount}</td>
                     <td className="p-3"><TripStatusBadge status={a.status} /></td>
