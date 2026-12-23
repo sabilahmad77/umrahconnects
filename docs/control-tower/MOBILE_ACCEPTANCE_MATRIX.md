@@ -49,7 +49,7 @@ Checked by type check, lint, 154 unit tests and release JavaScript bundles for b
 
 | Check | Result so far | Look for on a device |
 |---|---|---|
-| Repeatable device tests (`apps/mobile/e2e`, `npm run e2e -- android` or `ios`) | Browser stand-in only. NOT RUN on an emulator, simulator or phone | All 27 flows pass on both platforms; record the build and the date here |
+| Repeatable device tests (`apps/mobile/e2e`, `npm run e2e -- android` or `ios`) | Browser stand-in only. NOT RUN on an emulator, simulator or phone | All 28 flows pass on both platforms; record the build and the date here |
 | Social "Following" and "Groups" | Browser: following feed, follow and unfollow, accept and decline an invitation, join. Leave NOT RUN | All of them, plus a full group |
 | Report in a conversation | Browser: a message and a person, both stored by the API | Same |
 | Sign-in refusals | Browser: a locked account shows its reason after the right password; a wrong password never does | Same |
@@ -76,7 +76,7 @@ Checked by type check, lint, 154 unit tests and release JavaScript bundles for b
 
 ## To do by hand, after the device flows
 
-Run the 27 flows first (`apps/mobile/e2e/README.md`): they cover the work of each role, the "are you sure" alerts, the refusals, staying signed in after a force stop and opening a record from Alerts. What follows needs a person, because it depends on the phone itself or on another app. Use the QA test accounts. Record PASS, FAIL or NOT RUN with the build, the device and the date. **None of these rows has been run yet.**
+Run the 28 flows first (`apps/mobile/e2e/README.md`): they cover the work of each role, the "are you sure" alerts, the refusals, staying signed in after a force stop and opening a record from Alerts. What follows needs a person, because it depends on the phone itself or on another app. Use the QA test accounts. Record PASS, FAIL or NOT RUN with the build, the device and the date. **None of these rows has been run yet.**
 
 ### Once per platform, any role
 
@@ -102,7 +102,8 @@ Run the 27 flows first (`apps/mobile/e2e/README.md`): they cover the work of eac
 | Visa agency | Attach a PDF and a photo to an application from the phone's own picker (Files or iCloud; Files or Drive), then open them | The upload finishes and the file opens; cancelling the picker changes nothing | NOT RUN | NOT RUN |
 | Agency staff | Passport scan of a traveler: add, open, replace, remove | The picker opens over the form and returns; the scan opens | NOT RUN | NOT RUN |
 | Agency staff | Edit the same traveler on two devices | The second save is stopped with a message, not silently overwritten | NOT RUN | NOT RUN |
-| Traveler | Open a trip invitation from a real email, then My trips | Dates, group and visa status show; no passport or payment details | NOT RUN | NOT RUN |
+| Traveler | Open a trip invitation from a real email, then My trips | Dates, group and visa status show, and the invoices issued to this traveler with what is paid and due; no passport or medical details, no drafts | NOT RUN | NOT RUN |
+| Traveler | On an invoice under My trips, tap the organizer's phone number and email address | The phone and mail apps open with them filled in; coming back finds the invoice | NOT RUN | NOT RUN |
 | Traveler | Pay a booking | The website opens signed in or asks to sign in, then returns. BLOCKED for a real card until the payment keys exist | NOT RUN | NOT RUN |
 | Everyone | Change the password, confirm an email address, sign out everywhere | All three work with a real mailbox | NOT RUN | NOT RUN |
 

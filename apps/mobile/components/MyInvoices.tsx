@@ -21,7 +21,7 @@ export function MyInvoices({ list }: { list: ReturnType<typeof useMyInvoices> })
         : list.items.map((inv: any) => {
           const status = travelerInvoiceStatus(inv);
           return (
-            <Pressable key={inv.id} style={s.item} accessibilityRole="button" onPress={() => router.push(`/my-invoice/${inv.id}` as any)}>
+            <Pressable key={inv.id} testID="my-invoice-row" style={s.item} accessibilityRole="button" onPress={() => router.push(`/my-invoice/${inv.id}` as any)}>
               <View style={{ flex: 1 }}>
                 <Text style={s.value}>{inv.invoiceRef}</Text>
                 <Text style={s.meta}>{inv.organization?.name ?? 'Organization'} · for {inv.traveler?.name ?? 'you'}</Text>

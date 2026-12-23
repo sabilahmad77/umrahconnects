@@ -1,0 +1,175 @@
+appId: com.umrahconnects.mobile
+name: A traveler opens the invoice issued to them
+tags:
+  - smoke
+  - money
+env:
+  PACKAGE: "E2E invoiced trip ${MAESTRO_RUN}"
+  WHO: "Amina Rahman"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_OPERATOR_ADMIN_A_EMAIL}"
+      PASSWORD: "${MAESTRO_OPERATOR_ADMIN_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-packages"
+- extendedWaitUntil:
+    visible:
+      id: button-new-package
+    timeout: 30000
+- tapOn:
+    id: button-new-package
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-name"
+      TEXT: "${PACKAGE}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-price-per-adult-in-sar"
+      TEXT: "1200"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: ".*${PACKAGE}.*"
+    timeout: 30000
+# Two people travel, so the app cannot know which of them the invoice is for.
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-bookings"
+- extendedWaitUntil:
+    visible:
+      id: button-new-booking
+    timeout: 30000
+- tapOn:
+    id: button-new-booking
+- runFlow:
+    file: ../steps/pick.yaml
+    env:
+      ID: "pick-package"
+      NAME: "${PACKAGE}"
+- runFlow:
+    file: ../steps/pick.yaml
+    env:
+      ID: "pick-lead-traveler"
+      NAME: "${WHO}"
+      SEARCH: "yes"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-number-of-travelers"
+      TEXT: "2"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-create-invoice"
+- scrollUntilVisible:
+    element: "No traveler sees it.*"
+    timeout: 30000
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-choose-traveler"
+- extendedWaitUntil:
+    visible:
+      id: sheet-submit
+    timeout: 15000
+# The id ends in the traveler's own id; the choice of nobody has none.
+- tapOn:
+    id: "option-traveler-.+"
+    index: 0
+- runFlow: ../steps/save.yaml
+- scrollUntilVisible:
+    element: "${WHO} will see it once it is issued.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: button-issue-invoice
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: button-issue-invoice
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "The amounts are fixed once.*"
+      BUTTON: "Issue invoice"
+- extendedWaitUntil:
+    visible:
+      id: button-record-payment
+    timeout: 30000
+- scrollUntilVisible:
+    element: "${WHO} sees it in their own account.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: button-record-payment
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: button-record-payment
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-amount-in-sar"
+      TEXT: "500"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+# The traveler finds it under their trips, newest first, and can read it but change nothing.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-my-trips"
+- scrollUntilVisible:
+    element: ".*1,900.* due.*"
+    timeout: 30000
+- tapOn:
+    id: my-invoice-row
+    index: 0
+- extendedWaitUntil:
+    visible: "Still due"
+    timeout: 30000
+- assertVisible: ".*2,400.*"
+- assertVisible: ".*1,900.*"
+- scrollUntilVisible:
+    element: ".*${PACKAGE}.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "How to pay, or ask about it"
+    timeout: 30000
+- assertNotVisible:
+    id: button-record-payment
+- assertNotVisible:
+    id: button-choose-traveler
+# They were told when it was issued, and the notification opens this same invoice.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: tab-alerts
+    timeout: 60000
+- tapOn:
+    id: tab-alerts
+- extendedWaitUntil:
+    visible: "You have a new invoice.*"
+    timeout: 30000
+- tapOn:
+    text: "You have a new invoice.*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Still due"
+    timeout: 30000
+- scrollUntilVisible:
+    element: ".*${PACKAGE}.*"
+    timeout: 30000
