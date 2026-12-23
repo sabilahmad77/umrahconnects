@@ -6,8 +6,6 @@
 
 | File | What it proves |
 |---|---|
-| `render-inventory-before.txt` | Every Render reference before the change (115 hits in 48 files, 19 `onrender.com`) |
-| `render-inventory-after.txt` | Every remaining mention classified; all runtime/deploy surfaces at 0; no code reads a Render variable |
 | `container-build-smoke.md` | Image build and hardening, Render values refused, migrations from empty, stack in bundled-proxy mode, HTTPS smoke and sign-in, restart window removed |
 | `blueprint-validation.md` | Compose (both proxy modes) + port policy, `caddy validate`, shellcheck, actionlint, `host-setup.sh` idempotency and `systemd-analyze verify` on Ubuntu 24.04 |
 | `deploy-rehearsal.md` | `deploy.sh` end to end in a disposable clone: first deploy on an empty database, routine deploy with backup, `:current`/`:previous` rotation and retention, automatic rollback of an unhealthy release (healthy previous release, checkout restored), main-only guard; three deploy-script defects fixed on the way |

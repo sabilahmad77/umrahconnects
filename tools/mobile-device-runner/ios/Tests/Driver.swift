@@ -31,6 +31,11 @@ final class Driver: XCTestCase {
     }
     return out
   }
+  /// Top of the keyboard including its suggestion bar, which is a separate element.
+  func kbTop(_ ns: [N]) -> CGFloat? {
+    guard let k = ns.first(where: { $0.t == .keyboard })?.f else { return nil }
+    return min(k.minY, ns.first { $0.l == "Typing Predictions" }?.f.minY ?? k.minY)
+  }
   func find(_ text: String, contains: Bool, n: Int = 0, tries: Int = 8, fields: Bool? = nil) -> N? {
     let lo = text.lowercased()
     for _ in 0..<tries {
@@ -38,9 +43,9 @@ final class Driver: XCTestCase {
         if let f = fields, f != isField(x) { return false }
         let l = x.l.lowercased(), v = x.v.lowercased()
         return contains ? (l.contains(lo) || v.contains(lo)) : (l == lo) }
-      let kb = flat().first { $0.t == .keyboard }?.f
+      let kt = kbTop(flat()) ?? app.frame.maxY
       // smallest first inside equal labels keeps the control, not its container
-      let vis = hits.filter { $0.f.midY > 0 && $0.f.midY < app.frame.maxY && !(kb?.contains(CGPoint(x: $0.f.midX, y: $0.f.midY)) ?? false) }
+      let vis = hits.filter { $0.f.midY > 0 && $0.f.midY + 8 < kt }
       let list = vis
       if list.count > n { return list[n] }
       Thread.sleep(forTimeInterval: 0.8)
@@ -80,7 +85,7 @@ final class Driver: XCTestCase {
       let any = flat().first { x in (fields == nil || fields == isField(x)) && (contains ? x.l.lowercased().contains(text.lowercased()) : x.l.lowercased() == text.lowercased()) }
       let top = header ? 0 : topEdge()
       if let n = find(text, contains: contains, tries: i == 0 ? 3 : 1, fields: fields), n.f.minY >= top - 2 || n.f.midY > 230 || (n.t == .button && n.f.minY < 100) { return n }
-      let kb = flat().first { $0.t == .keyboard }?.f.minY ?? h
+      let kb = kbTop(flat()) ?? h
       let up = any.map { $0.f.midY > 230 } ?? true
       drag(CGPoint(x: w * 0.93, y: up ? kb * 0.8 : kb * 0.35), CGPoint(x: w * 0.93, y: up ? kb * 0.45 : kb * 0.85))
     }
@@ -115,6 +120,8 @@ final class Driver: XCTestCase {
   func step(_ st: String) -> Bool {
     let i = st.firstIndex(of: ":"); let op = i.map { String(st[..<$0]) } ?? st; let arg = i.map { String(st[st.index(after: $0)...]) } ?? ""
     func miss() -> Bool { say("FAIL \(st)"); dump(); shot("fail-\(Int(Date().timeIntervalSince1970))"); return false }
+    // Before the window size is read: the flows close the app first, and asking a closed app for its frame ends the test.
+    if op == "launch" { app.launch(); Thread.sleep(forTimeInterval: 5); return true }
     let w = app.frame.width, h = app.frame.height
     switch op {
     case "tap": guard let n = reach(arg, contains: false, fields: false) else { return miss() }; tap(CGPoint(x: n.f.midX, y: n.f.midY))
@@ -131,7 +138,7 @@ final class Driver: XCTestCase {
       if !cur.isEmpty && cur.count < 400 { app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: cur.count + 1)) }
       typeSlow(val)
       Thread.sleep(forTimeInterval: 1)
-      if let f = find(n.l, contains: false, tries: 1, fields: true), let kb = flat().first(where: { $0.t == .keyboard })?.f, f.f.maxY > kb.minY + 2 { say("KEYBOARD COVERS \(lab)") }
+      if let f = flat().first(where: { isField($0) && $0.l == n.l }), let kt = kbTop(flat()), f.f.minY + 20 > kt { say("KEYBOARD COVERS \(lab)") }
     case "type": typeSlow(arg); Thread.sleep(forTimeInterval: 0.6)
     case "typeret": app.typeText(arg + "\n"); Thread.sleep(forTimeInterval: 1)
     case "ret": app.typeText("\n"); Thread.sleep(forTimeInterval: 1)
@@ -152,7 +159,6 @@ final class Driver: XCTestCase {
     case "dump": say("--"); dump()
     case "shot": shot(arg)
     case "open": XCUIDevice.shared.system.open(URL(string: arg)!); Thread.sleep(forTimeInterval: 3)
-    case "launch": app.launch(); Thread.sleep(forTimeInterval: 5)
     case "land": XCUIDevice.shared.orientation = .landscapeLeft; Thread.sleep(forTimeInterval: 2)
     case "port": XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 2)
     default: say("unknown \(st)"); return false

@@ -16,9 +16,9 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHash, randomBytes } from 'crypto';
-import { createReadStream, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from 'fs';
-import { readdir, stat } from 'fs/promises';
-import { isAbsolute, join, normalize, resolve, sep } from 'path';
+import { createReadStream, existsSync, mkdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'fs';
+import { readdir, readFile, stat } from 'fs/promises';
+import { basename, dirname, isAbsolute, join, normalize, resolve, sep } from 'path';
 import type { Readable } from 'stream';
 import { sniffFile, SniffedType } from './file-sniff';
 import { stripImageMetadata, UnreadableImageError } from './image-metadata';
@@ -62,6 +62,7 @@ export const DOCUMENT_TYPES: SniffedType[] = ['pdf', 'jpeg', 'png', 'webp', 'hei
 export const IMAGE_TYPES: SniffedType[] = ['jpeg', 'png', 'webp', 'gif'];
 export const DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+const PUBLIC_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 
 /**
  * Every object this service writes is named `<epoch ms>-<24 hex chars>.<ext>`.
@@ -274,7 +275,7 @@ export class StorageService {
             Key: `media/${name}`,
             Body: buffer,
             ContentType: sniffed.mime,
-            CacheControl: 'public, max-age=31536000, immutable',
+            CacheControl: PUBLIC_CACHE_CONTROL,
           }),
         ),
       );
@@ -318,6 +319,63 @@ export class StorageService {
     const full = normalize(join(root, key));
     if (!full.startsWith(root + sep)) throw new BadRequestException('Invalid storage key');
     return full;
+  }
+
+  /** The bytes of one public media object, for maintenance jobs. Throws when it cannot be read. */
+  async readPublicMedia(storageKey: string, driver: StorageDriver = this.driver): Promise<Buffer> {
+    if (driver === 'local') return readFile(this.localMediaPath(storageKey));
+    const { bucket } = this.publicBucket();
+    const object = await this.client().send(new GetObjectCommand({ Bucket: bucket, Key: storageKey }));
+    return Buffer.from(await object.Body!.transformToByteArray());
+  }
+
+  /**
+   * Replaces the content of an existing public media object; its address stays the same. Readers see
+   * the old file or the new one, never half of one, also when the process stops in between.
+   */
+  async replacePublicMedia(storageKey: string, buffer: Buffer, mimeType: string, driver: StorageDriver = this.driver) {
+    if (driver === 'local') {
+      const full = this.localMediaPath(storageKey);
+      // A leading dot: never served and never listed.
+      const next = join(this.localRoot, `.${basename(full)}.new`);
+      writeFileSync(next, buffer, { mode: 0o644 });
+      renameSync(next, full);
+      return;
+    }
+    const { bucket } = this.publicBucket();
+    await this.client().send(
+      new PutObjectCommand({
+        Bucket: bucket, Key: storageKey, Body: buffer, ContentType: mimeType, CacheControl: PUBLIC_CACHE_CONTROL,
+      }),
+    );
+  }
+
+  /** Stores a private document under a key it already has (moving files between places). */
+  async putPrivateAt(storageKey: string, buffer: Buffer, mimeType: string): Promise<{ checksum: string }> {
+    this.requireReady();
+    const full = this.localPath(storageKey);
+    const checksum = createHash('sha256').update(buffer).digest('hex');
+    if (this.driver === 'local') {
+      mkdirSync(dirname(full), { recursive: true });
+      const next = join(dirname(full), `.${basename(full)}.new`);
+      writeFileSync(next, buffer, { mode: 0o640 });
+      renameSync(next, full);
+    } else {
+      await this.client().send(
+        new PutObjectCommand({
+          Bucket: this.config.get<string>('S3_BUCKET'), Key: storageKey, Body: buffer, ContentType: mimeType,
+          ContentDisposition: 'attachment', ChecksumSHA256: Buffer.from(checksum, 'hex').toString('base64'), Metadata: { sha256: checksum },
+        }),
+      );
+    }
+    return { checksum };
+  }
+
+  /** `media/<name>` as a top-level file of the local root, also for names older versions gave. */
+  private localMediaPath(storageKey: string) {
+    const name = storageKey.replace(/^media\//, '');
+    if (!name || name !== basename(name) || name.startsWith('.')) throw new BadRequestException('Invalid media key');
+    return join(this.localRoot, name);
   }
 
   /** Short-lived URL for a private object (R2/S3). Local objects use the API's signed route instead. */
@@ -451,6 +509,12 @@ export class StorageService {
   }
 
   private async *listLocal(): AsyncGenerator<StoredObjectInfo> {
+    yield* this.listLocalMedia();
+    yield* this.walkLocal(join(this.localRoot, 'private'), '');
+  }
+
+  /** Public media on local disk. They are served from there whichever driver is configured now. */
+  async *listLocalMedia(): AsyncGenerator<StoredObjectInfo> {
     const root = this.localRoot;
     if (!existsSync(root)) return;
     for (const entry of await readdir(root, { withFileTypes: true })) {
@@ -465,7 +529,6 @@ export class StorageService {
         driver: 'local',
       };
     }
-    yield* this.walkLocal(join(root, 'private'), '');
   }
 
   private async *walkLocal(dir: string, rel: string): AsyncGenerator<StoredObjectInfo> {
