@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { OfferStatus, Prisma, RequestServiceType, RequestStatus } from '@prisma/client';
+import { displayName } from '../pilgrims/account-links/link-rules';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SystemScoped } from '../../prisma/db-context';
 import { formatMoney } from '../../common/display';
@@ -492,11 +493,13 @@ export class MarketplaceRequestsService {
             select: { id: true },
           });
         }
+        const customer = await tx.user.findUnique({ where: { id: req.travelerId }, select: { firstName: true, lastName: true } });
         const booking = await tx.listingBooking.create({
           data: {
             listingId: listing.id,
             customerUserId: req.travelerId,
-            customerName: 'Traveler',
+            // Cleared again when the customer deletes their account.
+            customerName: displayName(customer?.firstName, customer?.lastName),
             partySize: req.travelers ?? 1,
             totalAmountCents: BigInt(offer.priceCents),
             currency: offer.currency,

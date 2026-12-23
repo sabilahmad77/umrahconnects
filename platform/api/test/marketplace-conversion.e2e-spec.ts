@@ -120,6 +120,15 @@ describe('F14: offer conversion uses the hotel / transport availability checks',
       vendorId = (await ok(w.hotelA, 'post', '/marketplace/vendors', { name: `F14 hotel ${uniq()}`, type: 'HOTEL' })).id;
     });
 
+    it('the provider finds the booking among its own, with the customer’s name; nobody else sees it', async () => {
+      const { path } = await accepted('HOTEL', 2, w.hotelA);
+      const booking = await ok(w.travelerA, 'post', path, {});
+      const user = await ctx.prisma.user.findUniqueOrThrow({ where: { id: w.travelerA.id } });
+      const received = (await ok(w.hotelA, 'get', '/marketplace/bookings')).find((b: any) => b.id === booking.id);
+      expect(received).toMatchObject({ customerName: `${user.firstName} ${user.lastName}`, status: 'CONFIRMED', listing: { type: 'hotel_room' } });
+      expect((await ok(w.hotelB, 'get', '/marketplace/bookings')).map((b: any) => b.id)).not.toContain(booking.id);
+    });
+
     it('refuses a party larger than the chosen listing holds', async () => {
       const small = await listingFor(`F14 double ${uniq()}`, 2);
       const { path } = await accepted('HOTEL', 3, w.hotelA);
