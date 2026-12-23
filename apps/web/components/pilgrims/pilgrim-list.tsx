@@ -1,6 +1,6 @@
 'use client';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Input, ModalSurface, Select, Textarea , Button , QueryFailure } from '@/components/ui/system';
+import { Button, EmptyState, Input, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
 
 
 import { useState } from 'react';
@@ -20,18 +20,19 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { PILGRIM_STATUSES } from '@/lib/statuses';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { plural } from '@/components/social/social-utils';
-import { calendarDate } from '@/lib/dates';
+import { calendarDate, momentDate } from '@/lib/dates';
+import { useOpenFromLink } from '@/hooks/use-open-from-link';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; dot: string; icon: any }> = {
   LEAD:                { label: 'Lead',          color: 'bg-gray-100 text-gray-600',    dot: 'bg-gray-400',   icon: Clock },
   PROSPECT:            { label: 'Prospect',      color: 'bg-slate-100 text-slate-600',  dot: 'bg-slate-400',  icon: Clock },
   BOOKED:              { label: 'Booked',        color: 'bg-teal-100 text-teal-700',    dot: 'bg-teal-500',   icon: CheckCircle2 },
-  DOCUMENTS_PENDING:   { label: 'Docs Pending',  color: 'bg-yellow-100 text-yellow-700', dot: 'bg-yellow-500', icon: FileText },
-  VISA_PENDING:        { label: 'Visa Pending',  color: 'bg-blue-100 text-blue-700',    dot: 'bg-blue-500',   icon: Clock },
-  VISA_APPROVED:       { label: 'Visa Approved', color: 'bg-green-100 text-green-700',  dot: 'bg-green-500',  icon: CheckCircle2 },
-  VISA_REJECTED:       { label: 'Visa Rejected', color: 'bg-red-100 text-red-700',      dot: 'bg-red-500',    icon: XCircle },
+  DOCUMENTS_PENDING:   { label: 'Documents pending',  color: 'bg-yellow-100 text-yellow-700', dot: 'bg-yellow-500', icon: FileText },
+  VISA_PENDING:        { label: 'Visa pending',  color: 'bg-blue-100 text-blue-700',    dot: 'bg-blue-500',   icon: Clock },
+  VISA_APPROVED:       { label: 'Visa approved', color: 'bg-green-100 text-green-700',  dot: 'bg-green-500',  icon: CheckCircle2 },
+  VISA_REJECTED:       { label: 'Visa rejected', color: 'bg-red-100 text-red-700',      dot: 'bg-red-500',    icon: XCircle },
   TRAVELING:           { label: 'Traveling',     color: 'bg-brand-100 text-brand-700',  dot: 'bg-brand-500',  icon: Plane },
-  IN_KINGDOM:          { label: 'In Kingdom',    color: 'bg-saudi-500/10 text-saudi-600', dot: 'bg-saudi-500', icon: Plane },
+  IN_KINGDOM:          { label: 'In the Kingdom',    color: 'bg-saudi-500/10 text-saudi-600', dot: 'bg-saudi-500', icon: Plane },
   RETURNED:            { label: 'Returned',      color: 'bg-purple-100 text-purple-700', dot: 'bg-purple-500', icon: CheckCircle2 },
   CANCELLED:           { label: 'Cancelled',     color: 'bg-gray-100 text-gray-600',    dot: 'bg-gray-300',   icon: XCircle },
 };
@@ -47,7 +48,7 @@ export function PilgrimList() {
   const { ask, dialog: confirmDialog } = useConfirm();
   // Archiving is a soft delete: the API requires crm:pilgrim:delete, which operator
   // staff do not hold, so the action is not offered to them (A10 DEF-005).
-  const { can } = useCapabilities();
+  const { ready, can } = useCapabilities();
   const canArchive = can('crm:pilgrim:delete');
   const canExport = can('crm:pilgrim:export');
   const [archived, setArchived] = useState(false);
@@ -55,6 +56,7 @@ export function PilgrimList() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
+  useOpenFromLink(ready, () => setShowCreate(true));
   const [editPilgrim, setEditPilgrim] = useState<any | null>(null);
   const [viewPilgrim, setViewPilgrim] = useState<any | null>(null);
 
@@ -122,23 +124,21 @@ export function PilgrimList() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-gray-900">Pilgrims &amp; CRM</h1>
-          <p className="text-sm text-gray-600 mt-0.5">{total.toLocaleString()} {total === 1 ? 'pilgrim' : 'pilgrims'} total</p>
+          <p className="text-sm text-gray-600 mt-0.5">{plural(total, 'pilgrim')} in total</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="quiet" type="button" aria-label="Refresh information" onClick={() => refetch()} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors">
             <RefreshCw className="h-4 w-4" />
           </Button>
-          {canExport && !archived && <Button variant="quiet" type="button"
+          {canExport && !archived && <Button variant="secondary" type="button"
             onClick={exportAll}
             disabled={exporting || total === 0}
-            className="flex items-center gap-2 text-sm px-3 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors"
           >
             <Download className="h-4 w-4" />
             {exporting ? 'Exporting…' : 'Export'}
           </Button>}
-          <Button variant="quiet" type="button"
+          <Button type="button"
             onClick={() => setShowCreate(true)}
-            className="flex items-center gap-2 text-sm px-4 py-2 bg-brand-500 text-white rounded-xl hover:bg-brand-600 transition-colors shadow-sm"
           >
             <Plus className="h-4 w-4" />
             Add Pilgrim
@@ -150,25 +150,25 @@ export function PilgrimList() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white rounded-xl border border-gray-200 p-4">
           <p className="text-2xl font-bold text-gray-900">{stats ? (stats.total ?? 0).toLocaleString() : '–'}</p>
-          <p className="text-xs font-medium text-gray-600 mt-1">👥 Total Pilgrims</p>
+          <p className="text-xs font-medium text-gray-600 mt-1">Total pilgrims</p>
         </div>
         <div className="bg-white rounded-xl border border-gray-200 p-4">
           <p className="text-2xl font-bold text-gray-900">{stats ? (stats.byStatus?.IN_KINGDOM ?? 0).toLocaleString() : '–'}</p>
-          <p className="text-xs font-medium text-saudi-600 mt-1">🕋 In Kingdom</p>
+          <p className="text-xs font-medium text-saudi-600 mt-1">In the Kingdom</p>
         </div>
         <div className="bg-white rounded-xl border border-gray-200 p-4">
           <p className="text-2xl font-bold text-gray-900">{stats ? (stats.byStatus?.VISA_PENDING ?? 0).toLocaleString() : '–'}</p>
-          <p className="text-xs font-medium text-blue-600 mt-1">📋 Visa Pending</p>
+          <p className="text-xs font-medium text-blue-600 mt-1">Visa pending</p>
         </div>
         <div className="bg-white rounded-xl border border-gray-200 p-4">
           <p className="text-2xl font-bold text-gray-900">{stats ? (stats.byStatus?.DOCUMENTS_PENDING ?? 0).toLocaleString() : '–'}</p>
-          <p className="text-xs font-medium text-yellow-800 mt-1">📄 Docs Pending</p>
+          <p className="text-xs font-medium text-yellow-800 mt-1">Documents pending</p>
         </div>
       </div>
 
       {/* Search + Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="flex items-center gap-2 bg-white border border-gray-500 rounded-xl px-3 py-2.5 w-full sm:w-80 focus-within:border-brand-300 transition-colors">
+        <div className="flex items-center gap-2 bg-white border border-gray-500 rounded-xl px-3 py-2.5 w-full sm:w-80 sm:self-start focus-within:border-brand-300 transition-colors">
           <Search className="h-4 w-4 text-gray-600 shrink-0" />
           <Input aria-label="Search"
             value={search}
@@ -190,7 +190,7 @@ export function PilgrimList() {
                   : 'border-gray-200 text-gray-600 hover:border-gray-300 hover:text-gray-700',
               )}
             >
-              {s === 'ALL' ? 'All Pilgrims' : STATUS_CONFIG[s]?.label ?? s}
+              {s === 'ALL' ? 'All pilgrims' : STATUS_CONFIG[s]?.label ?? s}
             </Button>
           ))}
           {canArchive && <Button variant="quiet" type="button"
@@ -238,9 +238,19 @@ export function PilgrimList() {
               <tbody className="divide-y divide-gray-50">
                 {items.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-20 text-center">
-                      <Users className="h-10 w-10 mx-auto mb-3 text-gray-300" />
-                      <p className="text-sm text-gray-600">{search || statusFilter !== 'ALL' ? 'No pilgrims match your search or filter' : archived ? 'No archived pilgrims' : 'No pilgrims yet'}</p>
+                    <td colSpan={5}>
+                      {search || statusFilter !== 'ALL' ? (
+                        <EmptyState icon={Users} title="No pilgrims match your search or filter" description="Clear the search or choose “All pilgrims”." />
+                      ) : archived ? (
+                        <EmptyState icon={Users} title="No archived pilgrims" description="Pilgrims you archive are kept here and can be restored." />
+                      ) : (
+                        <EmptyState
+                          icon={Users}
+                          title="No pilgrims yet"
+                          description="Add the people who travel with you. Their documents, visa and bookings are then kept together."
+                          action={<Button onClick={() => setShowCreate(true)}><Plus aria-hidden="true" className="h-4 w-4" /> Add Pilgrim</Button>}
+                        />
+                      )}
                     </td>
                   </tr>
                 ) : items.map((pilgrim: any) => {
@@ -336,8 +346,8 @@ export function PilgrimList() {
               <div className="flex items-center justify-between px-5 py-3 border-t border-gray-200">
                 <p className="text-xs text-gray-600">Page {page} of {totalPages} · {total.toLocaleString()} results</p>
                 <div className="flex gap-1.5">
-                  <Button variant="quiet" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Prev</Button>
-                  <Button variant="quiet" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Next</Button>
+                  <Button variant="secondary" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1}>Prev</Button>
+                  <Button variant="secondary" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages}>Next</Button>
                 </div>
               </div>
             )}
@@ -513,11 +523,10 @@ function PilgrimFormModal({
           </div>
         </div>
         <div className="flex justify-end gap-2 mt-5">
-          <Button variant="quiet" type="button" onClick={onClose} disabled={pending} className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 disabled:opacity-50">Cancel</Button>
-          <Button variant="quiet" type="button"
+          <Button variant="secondary" type="button" onClick={onClose} disabled={pending}>Cancel</Button>
+          <Button type="button"
             onClick={submit}
             disabled={pending || !firstName.trim() || !lastName.trim()}
-            className="flex items-center gap-2 px-4 py-2 text-sm bg-brand-500 hover:bg-brand-600 text-white rounded-lg disabled:opacity-50 shadow-sm"
           >
             {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             {mode === 'create' ? 'Add pilgrim' : 'Save changes'}
@@ -548,7 +557,7 @@ function PilgrimDetailModal({ pilgrim, onClose, onEdit }: { pilgrim: any; onClos
           <Detail label="Date of birth" value={pilgrim.dateOfBirth ? calendarDate(pilgrim.dateOfBirth) : null} />
           <Detail label="Gender" value={pilgrim.gender} />
           <Detail label="Family group" value={pilgrim.familyGroup?.name} />
-          <Detail label="Created" value={pilgrim.createdAt ? new Date(pilgrim.createdAt).toLocaleDateString() : null} />
+          <Detail label="Created" value={pilgrim.createdAt ? momentDate(pilgrim.createdAt) : null} />
           {pilgrim.notes && (
             <div className="col-span-2 mt-2 pt-3 border-t border-gray-200">
               <p className="text-xs font-bold text-gray-600 uppercase tracking-wide">Notes</p>
@@ -557,8 +566,8 @@ function PilgrimDetailModal({ pilgrim, onClose, onEdit }: { pilgrim: any; onClos
           )}
         </div>
         <div className="flex justify-end gap-2 mt-5">
-          <Button variant="quiet" type="button" onClick={onClose} className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50">Close</Button>
-          <Button variant="quiet" type="button" onClick={onEdit} className="px-4 py-2 text-sm bg-brand-500 hover:bg-brand-600 text-white rounded-lg shadow-sm">Edit</Button>
+          <Button variant="secondary" type="button" onClick={onClose}>Close</Button>
+          <Button type="button" onClick={onEdit}>Edit</Button>
         </div>
       </div>
     </ModalSurface>

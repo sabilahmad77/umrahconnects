@@ -44,7 +44,7 @@ export function SocialHub() {
           <Link href="/social/groups" className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-50">
             <Users2 aria-hidden="true" className="h-4 w-4" /> Groups
           </Link>
-          <Link href="/discover" className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm text-white shadow-sm transition-colors hover:bg-brand-600">
+          <Link href="/discover" className="uc-button uc-button-primary">
             <Globe aria-hidden="true" className="h-4 w-4" /> Discover
           </Link>
         </div>

@@ -11,6 +11,9 @@ import {
 import { cn } from '@/lib/utils';
 import { useVisaDashboardStats } from '@/hooks/use-visa';
 import { useCapabilities } from '@/hooks/use-capabilities';
+import { GettingStarted } from '@/components/dashboard/getting-started';
+import { withNewForm } from '@/hooks/use-open-from-link';
+import { plural } from '@/components/social/social-utils';
 
 export function VisaDashboard() {
   const { data: stats, isLoading, error, refetch } = useVisaDashboardStats();
@@ -32,7 +35,7 @@ export function VisaDashboard() {
             <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
           </Button>
           {canSubmit && (
-            <Link href="/compliance" className="flex items-center gap-2 text-sm px-4 py-2 bg-brand-500 text-white rounded-xl hover:bg-brand-600 shadow-sm">
+            <Link href={withNewForm('/compliance')} className="uc-button uc-button-primary">
               <Plus className="h-4 w-4" /> New application
             </Link>
           )}
@@ -45,13 +48,22 @@ export function VisaDashboard() {
         </div>
       ) : (
         <>
-          <section className="border-l-4 border-brand-500 bg-white p-5"><h2 className="text-base font-semibold text-gray-900">Applications and document review</h2><p className="mt-2 text-sm text-gray-600">Review service requests and outstanding applicant documents before changing application status.</p><Link href="/visa-requests" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700">Open work queue</Link></section>
+          {canSubmit && !stats.total ? (
+            <GettingStarted
+              title="Set up your visa desk"
+              steps={[
+                { title: 'Create your first application', detail: 'The applicant, passport and visa type. Documents are added inside it.', href: withNewForm('/compliance') },
+                ...(canMarketplace ? [{ title: 'Publish a visa service', detail: 'Travelers and agencies find it in the Marketplace.', href: '/marketplace?tab=mine' }] : []),
+                { title: 'Invite your colleagues', detail: 'Each person signs in with their own account.', href: '/team' },
+              ]}
+            />
+          ) : <section className="border-l-4 border-brand-500 bg-white p-5"><h2 className="text-base font-semibold text-gray-900">Applications and document review</h2><p className="mt-2 text-sm text-gray-600">Review service requests and outstanding applicant documents before changing application status.</p><Link href="/visa-requests" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700">Open service tickets</Link></section>}
           {/* Hero KPIs */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <KPI label="Total applications" value={stats.total} sub={`${stats.newRequests} new requests`} icon={FileCheck2} color="bg-brand-50 text-brand-700" href="/compliance" />
             <KPI label="Under review" value={stats.byStatus.UNDER_REVIEW + stats.byStatus.SUBMITTED} sub="submitted + review" icon={FileSearch} color="bg-blue-50 text-blue-700" href="/compliance" />
-            <KPI label="Approved" value={stats.byStatus.APPROVED} sub={`${Math.round((stats.successRate ?? 0) * 100)}% of decided applications approved`} icon={CheckCircle2} color="bg-green-50 text-green-700" href="/compliance" />
-            <KPI label="Open service tickets" value={stats.openTickets} sub={`${stats.documentsToReview} document(s) waiting for verification`} icon={Send} color="bg-saudi-50 text-saudi-700" href="/visa-requests" />
+            <KPI label="Approved" value={stats.byStatus.APPROVED} sub={stats.byStatus.APPROVED + stats.byStatus.REJECTED > 0 ? `${Math.round((stats.successRate ?? 0) * 100)}% of decided applications approved` : 'no decisions yet'} icon={CheckCircle2} color="bg-green-50 text-green-700" href="/compliance" />
+            <KPI label="Open service tickets" value={stats.openTickets} sub={`${plural(stats.documentsToReview, 'document')} waiting for verification`} icon={Send} color="bg-saudi-50 text-saudi-700" href="/visa-requests" />
           </div>
 
           {/* Pipeline tiles */}

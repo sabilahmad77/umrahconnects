@@ -43,6 +43,7 @@ import { RefundDialog, isGatewayPayment, isHeldForRefund, PaymentDifferences, re
 import { amountProblem, centsToInput, formatAmount, parseMajorToCents } from './money';
 import { PrintableInvoice, formatAddress, invoiceDay, printInvoice } from './invoice-document';
 import { tablistKeys } from '@/components/ui/tablist';
+import { momentDateTime } from '@/lib/dates';
 
 // Mirrors INVOICE_TRANSITIONS in the finance service. PAID and PARTIALLY_PAID are
 // derived from recorded payments and are refused as manual moves, so they are
@@ -448,7 +449,7 @@ function PaymentsTab({ inv, refetch }: { inv: any; refetch: () => void }) {
                   return (
                     <tr key={p.id} className="hover:bg-gray-50/60">
                       <td className="px-5 py-3.5 text-sm text-gray-700">
-                        {at ? new Date(at).toLocaleString() : '—'}
+                        {at ? momentDateTime(at) : '—'}
                       </td>
                       <td className="px-5 py-3.5 text-sm capitalize text-gray-700">
                         {String(p.gateway ?? '—').replace(/_/g, ' ')}

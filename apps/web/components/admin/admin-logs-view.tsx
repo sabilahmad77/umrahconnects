@@ -7,6 +7,7 @@ import { FileBarChart, RefreshCw, Loader2, AlertCircle, Search, Download } from 
 import { cn } from '@/lib/utils';
 import { useAdminAuditLogs } from '@/hooks/use-admin';
 import { downloadCsv } from '@/components/dashboard/csv';
+import { momentDateTime } from '@/lib/dates';
 
 const PAGE_SIZE = 50;
 
@@ -48,7 +49,7 @@ export function AdminLogsView() {
           <Button variant="quiet" type="button" aria-label="Refresh information" onClick={() => refetch()} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600">
             <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
           </Button>
-          <Button variant="quiet" type="button" onClick={exportCsv} className="flex items-center gap-2 text-sm px-3 py-2 border border-gray-200 rounded-xl hover:bg-gray-50">
+          <Button variant="secondary" type="button" onClick={exportCsv}>
             <Download className="h-4 w-4" /> Export this page
           </Button>
         </div>
@@ -94,7 +95,7 @@ export function AdminLogsView() {
             <tbody className="divide-y divide-gray-50">
               {items.map((l: any) => (
                 <tr key={l.id} className="hover:bg-gray-50/60">
-                  <td className="p-3 text-xs text-gray-600">{new Date(l.occurredAt).toLocaleString()}</td>
+                  <td className="p-3 text-xs text-gray-600">{momentDateTime(l.occurredAt)}</td>
                   <td className="p-3">
                     <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full',
                       l.action === 'CREATE' ? 'bg-green-50 text-green-700' :

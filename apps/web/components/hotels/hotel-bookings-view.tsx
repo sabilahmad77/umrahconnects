@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Plus, RefreshCw, CalendarCheck2, Download, Search, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Alert, Button, Input, LoadingState, ModalSurface, Pagination, QueryFailure, Select, Textarea } from '@/components/ui/system';
+import { Alert, Button, EmptyState, Input, LoadingState, ModalSurface, Pagination, QueryFailure, Select, Textarea } from '@/components/ui/system';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import {
@@ -134,10 +134,17 @@ export function HotelBookingsView() {
       </div>
 
       {isLoading ? <LoadingState label="Loading bookings…" /> : bookings.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 py-16 text-center">
-          <CalendarCheck2 className="h-12 w-12 mx-auto mb-3 text-gray-300" />
-          <p className="text-sm font-semibold text-gray-700">No bookings match this view</p>
-          {canManage && <p className="text-xs text-gray-600 mt-1">Use “New booking” to record a reservation.</p>}
+        <div className="bg-white rounded-xl border border-gray-200">
+          {statusFilter !== 'ALL' || search ? (
+            <EmptyState icon={CalendarCheck2} title="No bookings match this view" description="Clear the search or choose “All”." />
+          ) : (
+            <EmptyState
+              icon={CalendarCheck2}
+              title="No bookings yet"
+              description="Record a reservation here and follow it from request to check-out."
+              action={canManage ? <Button onClick={() => setCreating(true)}><Plus aria-hidden="true" className="h-4 w-4" /> New booking</Button> : undefined}
+            />
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-gray-200">

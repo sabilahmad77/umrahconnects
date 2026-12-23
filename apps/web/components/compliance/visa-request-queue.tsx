@@ -21,6 +21,7 @@ import {
   VISA_REQUEST_PRIORITY_META, VISA_REQUEST_CATEGORIES, humanizeStatus,
 } from '@/lib/statuses';
 import { plural } from '@/components/social/social-utils';
+import { calendarDate } from '@/lib/dates';
 
 const STATUS_FILTERS = ['ALL', ...VISA_REQUEST_STATUSES] as const;
 
@@ -209,7 +210,7 @@ export function VisaRequestQueue() {
                       <td className="px-5 py-3.5 hidden lg:table-cell">
                         {t.dueAt ? (
                           <span className={cn('text-sm', t.isOverdue ? 'text-red-600 font-semibold' : 'text-gray-600')}>
-                            {new Date(t.dueAt).toLocaleDateString()}
+                            {calendarDate(t.dueAt)}
                             {t.isOverdue && ' · overdue'}
                           </span>
                         ) : <span className="text-sm text-gray-600">—</span>}
@@ -223,8 +224,8 @@ export function VisaRequestQueue() {
               <div className="flex items-center justify-between px-5 py-3 border-t border-gray-200">
                 <p className="text-xs text-gray-600">Page {page} of {totalPages} · {plural(total, 'result')}</p>
                 <div className="flex gap-1.5">
-                  <Button variant="quiet" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Prev</Button>
-                  <Button variant="quiet" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Next</Button>
+                  <Button variant="secondary" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1}>Prev</Button>
+                  <Button variant="secondary" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages}>Next</Button>
                 </div>
               </div>
             )}
@@ -378,7 +379,7 @@ function NewRequestModal({
         </div>
 
         <div className="flex justify-end gap-2 mt-5">
-          <Button variant="quiet" type="button" onClick={onClose} disabled={pending} className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 disabled:opacity-50">Cancel</Button>
+          <Button variant="secondary" type="button" onClick={onClose} disabled={pending}>Cancel</Button>
           <Button type="button" onClick={submit} busy={pending}>
             {!pending && <CheckCircle2 className="h-3.5 w-3.5" />} Create request
           </Button>

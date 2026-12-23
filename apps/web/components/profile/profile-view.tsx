@@ -249,10 +249,9 @@ export function ProfileView() {
       </div>
 
       <div className="flex justify-end">
-        <Button variant="quiet" type="button"
+        <Button type="button"
           onClick={save}
           disabled={update.isPending}
-          className="flex items-center gap-2 px-5 py-2.5 text-sm bg-brand-500 hover:bg-brand-600 text-white rounded-xl shadow-sm disabled:opacity-50"
         >
           {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save profile
         </Button>

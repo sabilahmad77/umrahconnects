@@ -47,7 +47,7 @@ describe('dates in Saudi time', () => {
   });
 
   it('shows a stored day as that day, whatever the time zone of the reader', () => {
-    expect(calendarDate('2027-02-01T00:00:00.000Z')).toBe(new Date(2027, 1, 1).toLocaleDateString());
+    expect(calendarDate('2027-02-01T00:00:00.000Z')).toBe('1 Feb 2027');
   });
 
   it('keeps a driving licence valid through its last day', () => {

@@ -20,6 +20,8 @@ import {
 } from '@/hooks/use-marketplace-requests';
 import { formatMoney, toCents } from '@/components/marketplace/listing-rules';
 import { cn } from '@/lib/utils';
+import { calendarDate } from '@/lib/dates';
+import { useOpenFromLink } from '@/hooks/use-open-from-link';
 
 export const SERVICE_TYPE_META: Record<string, { label: string; Icon: any; tint: string }> = {
   HOTEL: { label: 'Hotel room', Icon: Building2, tint: 'bg-blue-50 text-blue-700' },
@@ -70,7 +72,7 @@ function RequestSummary({ r }: { r: any }) {
           {(r.dateFrom || r.dateTo) && (
             <span className="inline-flex items-center gap-1.5">
               <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-              {r.dateFrom ? new Date(r.dateFrom).toLocaleDateString() : '—'} → {r.dateTo ? new Date(r.dateTo).toLocaleDateString() : '—'}
+              {r.dateFrom ? calendarDate(r.dateFrom) : '—'} → {r.dateTo ? calendarDate(r.dateTo) : '—'}
             </span>
           )}
           {r.travelers != null && (
@@ -386,10 +388,11 @@ type Tab = 'mine' | 'open' | 'sent';
  * (marketplace:listing:manage) also browse open requests and track their offers.
  */
 export function RequestsView() {
-  const { can } = useCapabilities();
+  const { ready, can } = useCapabilities();
   const isProvider = can('marketplace:listing:manage');
   const [tab, setTab] = useState<Tab>('mine');
   const [creating, setCreating] = useState(false);
+  useOpenFromLink(ready, () => setCreating(true));
   const active: Tab = isProvider ? tab : 'mine';
   const tabs: { key: Tab; label: string }[] = [
     { key: 'mine', label: 'My requests' },

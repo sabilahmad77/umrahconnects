@@ -17,6 +17,7 @@ import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { dateTime } from '@/components/dashboard/workflow-ui';
 import { FormField } from '@/components/hotels/hotel-form';
 import { cn } from '@/lib/utils';
+import { calendarDate } from '@/lib/dates';
 
 /** What the server accepts (it re-checks the type from the file's bytes). */
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -130,7 +131,7 @@ export function VisaDocumentPanel({ visaId, locked = false }: { visaId: string; 
                         {d.version > 0 && <span className="text-xs text-gray-600 font-mono">v{d.version}</span>}
                       </div>
                       <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1 text-xs text-gray-600">
-                        {d.expiresAt && <span className={cn('inline-flex items-center gap-1', d.isExpired && 'text-orange-800 font-semibold')}><CalendarClock className="h-3 w-3" />{d.isExpired ? 'expired ' : 'expires '}{new Date(d.expiresAt).toLocaleDateString('en-GB', { timeZone: 'UTC' })}</span>}
+                        {d.expiresAt && <span className={cn('inline-flex items-center gap-1', d.isExpired && 'text-orange-800 font-semibold')}><CalendarClock className="h-3 w-3" />{d.isExpired ? 'expired ' : 'expires '}{calendarDate(d.expiresAt)}</span>}
                         {d.verifiedAt && <span className="text-green-800">verified {dateTime(d.verifiedAt)}</span>}
                         {d.sizeBytes ? <span>{Math.max(1, Math.round(d.sizeBytes / 1024))} KB</span> : null}
                       </div>

@@ -1,6 +1,6 @@
 'use client';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Input, ModalSurface, Select, Textarea , Button , QueryFailure } from '@/components/ui/system';
+import { Button, EmptyState, Input, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
 
 
 import { useRef, useState } from 'react';
@@ -20,7 +20,8 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { centsToMajor, formatAmount, parseMajorToCents } from '@/components/finance/money';
 import { plural } from '@/components/social/social-utils';
 import { downloadCsv } from '@/components/dashboard/csv';
-import { calendarDate } from '@/lib/dates';
+import { calendarDate, momentDate } from '@/lib/dates';
+import { useOpenFromLink } from '@/hooks/use-open-from-link';
 
 // The real BookingStatus enum (prisma/schema.prisma). There is no PENDING state —
 // filtering on it returned 400 and the "Pending" tile always read 0.
@@ -57,6 +58,7 @@ export function BookingList() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
+  useOpenFromLink(can('booking:booking:create'), () => setShowCreate(true));
   const [viewBooking, setViewBooking] = useState<any | null>(null);
 
   const { data, isLoading, error, refetch } = useBookings({
@@ -79,13 +81,13 @@ export function BookingList() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Bookings</h1>
-          <p className="text-sm text-gray-600 mt-0.5">{total.toLocaleString()} total bookings</p>
+          <p className="text-sm text-gray-600 mt-0.5">{plural(total, 'booking')} in total</p>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
           <Button variant="quiet" type="button" aria-label="Refresh information" onClick={() => refetch()} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 hover:text-gray-600 transition-colors">
             <RefreshCw className="h-4 w-4" />
           </Button>
-          <Button variant="quiet" type="button"
+          <Button variant="secondary" type="button"
             onClick={() => {
               const rows = items;
               if (!rows.length) { toast('Nothing to export'); return; }
@@ -102,15 +104,13 @@ export function BookingList() {
               ]);
               toast.success(`Exported ${plural(rows.length, 'booking')}`);
             }}
-            className="flex items-center gap-2 text-sm px-4 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors"
           >
             <Download className="h-4 w-4" />
             Export
           </Button>
           {can('booking:booking:create') && (
-            <Button variant="quiet" type="button"
+            <Button type="button"
               onClick={() => setShowCreate(true)}
-              className="flex items-center gap-2 text-sm px-4 py-2 bg-brand-500 text-white rounded-xl hover:bg-brand-600 transition-colors shadow-sm"
             >
               <Plus className="h-4 w-4" />
               New booking
@@ -151,7 +151,7 @@ export function BookingList() {
                   : 'border-gray-200 text-gray-600 hover:border-gray-300 hover:text-gray-700',
               )}
             >
-              {f === 'ALL' ? 'All Bookings' : STATUS[f]?.label ?? f}
+              {f === 'ALL' ? 'All bookings' : STATUS[f]?.label ?? f}
             </Button>
           ))}
         </div>
@@ -189,9 +189,17 @@ export function BookingList() {
               <tbody className="divide-y divide-gray-50">
                 {items.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-20 text-center">
-                      <BookOpen className="h-10 w-10 mx-auto mb-3 text-gray-300" />
-                      <p className="text-sm text-gray-600">{search || statusFilter !== 'ALL' ? 'No bookings match your search or filter' : 'No bookings yet'}</p>
+                    <td colSpan={6}>
+                      {search || statusFilter !== 'ALL' ? (
+                        <EmptyState icon={BookOpen} title="No bookings match your search or filter" description="Clear the search or choose “All bookings”." />
+                      ) : (
+                        <EmptyState
+                          icon={BookOpen}
+                          title="No bookings yet"
+                          description="A booking joins a package with the travelers on it. Create a package and add travelers first."
+                          action={can('booking:booking:create') ? <Button onClick={() => setShowCreate(true)}><Plus aria-hidden="true" className="h-4 w-4" /> New booking</Button> : undefined}
+                        />
+                      )}
                     </td>
                   </tr>
                 ) : items.map((b: any) => {
@@ -225,7 +233,7 @@ export function BookingList() {
                         <p className="text-sm font-semibold text-gray-800">{amt}</p>
                       </td>
                       <td className="px-5 py-3.5 hidden xl:table-cell">
-                        <p className="text-sm text-gray-600">{b.createdAt ? new Date(b.createdAt).toLocaleDateString() : '—'}</p>
+                        <p className="text-sm text-gray-600">{b.createdAt ? momentDate(b.createdAt) : '—'}</p>
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
@@ -244,8 +252,8 @@ export function BookingList() {
               <div className="flex items-center justify-between px-5 py-3 border-t border-gray-200">
                 <p className="text-xs text-gray-600">Page {page} of {totalPages} · {total.toLocaleString()} results</p>
                 <div className="flex gap-1.5">
-                  <Button variant="quiet" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50 transition-colors">Prev</Button>
-                  <Button variant="quiet" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50 transition-colors">Next</Button>
+                  <Button variant="secondary" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1}>Prev</Button>
+                  <Button variant="secondary" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages}>Next</Button>
                 </div>
               </div>
             )}
@@ -298,7 +306,7 @@ function BookingDetailModal({ booking, onClose }: { booking: any; onClose: () =>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Paid</p><p className="text-gray-800 mt-0.5">{fmt(booking.paidAmountCents)}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Departure</p><p className="text-gray-800 mt-0.5">{booking.departureDate ? calendarDate(booking.departureDate) : '—'}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Return</p><p className="text-gray-800 mt-0.5">{booking.returnDate ? calendarDate(booking.returnDate) : '—'}</p></div>
-          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Created</p><p className="text-gray-800 mt-0.5">{booking.createdAt ? new Date(booking.createdAt).toLocaleDateString() : '—'}</p></div>
+          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Created</p><p className="text-gray-800 mt-0.5">{booking.createdAt ? momentDate(booking.createdAt) : '—'}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Pilgrims</p><p className="text-gray-800 mt-0.5">{booking.pilgrims?.length ?? 0} assigned</p></div>
           {booking.notes && (
             <div className="col-span-2 mt-2 pt-3 border-t border-gray-200">
@@ -308,7 +316,7 @@ function BookingDetailModal({ booking, onClose }: { booking: any; onClose: () =>
           )}
         </div>
         <div className="flex justify-end gap-2 mt-5">
-          <Button variant="quiet" type="button" onClick={onClose} className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50">Close</Button>
+          <Button variant="secondary" type="button" onClick={onClose}>Close</Button>
         </div>
       </div>
     </ModalSurface>
@@ -483,11 +491,10 @@ function NewBookingModal({
           </p>
         )}
         <div className="flex justify-end gap-2 mt-5">
-          <Button variant="quiet" type="button" onClick={onClose} disabled={pending} className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 disabled:opacity-50">Cancel</Button>
-          <Button variant="quiet" type="button"
+          <Button variant="secondary" type="button" onClick={onClose} disabled={pending}>Cancel</Button>
+          <Button type="button"
             onClick={submit}
             disabled={pending || !packageId || !leadPilgrimId}
-            className="flex items-center gap-2 px-4 py-2 text-sm bg-brand-500 hover:bg-brand-600 text-white rounded-lg disabled:opacity-50 shadow-sm"
           >
             {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Create booking

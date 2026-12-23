@@ -13,6 +13,8 @@ import { VISA_STATUS_META } from '@/hooks/use-visa';
 import { humanize, sar } from './workflow-ui';
 import { ReadOnlyNotice } from './read-only-notice';
 import { plural } from '@/components/social/social-utils';
+import { GettingStarted } from './getting-started';
+import { withNewForm } from '@/hooks/use-open-from-link';
 
 /*
  * The operator home. Every widget reads one API area, so each is shown only
@@ -58,15 +60,7 @@ export function OperationsPulse() {
         <Button variant="quiet" type="button" aria-label="Refresh dashboard" onClick={() => qc.invalidateQueries()} className="p-2 border border-gray-200 rounded-lg hover:bg-gray-50 text-gray-600"><RefreshCw className="h-4 w-4" /></Button>
       </div>
 
-      <section className="border-l-4 border-brand-500 bg-white p-5">
-        <h2 className="text-base font-semibold">Operations work queue</h2>
-        <p className="mt-2 text-sm text-gray-600">Review bookings, coordinate group departures and follow up on visa documents.</p>
-        <div className="mt-3 flex flex-wrap gap-4">
-          {can('booking:booking:read') && <Link href="/bookings" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700">Review bookings</Link>}
-          {can('crm:pilgrim:read') && <Link href="/groups" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700">Coordinate groups</Link>}
-          {can('visa:application:read') && <Link href="/compliance" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700">Visa cases</Link>}
-        </div>
-      </section>
+      <FirstSteps />
 
       {reports ? <OverviewKpis /> : ready && <ReadOnlyNotice>Organization figures need the reporting permission.</ReadOnlyNotice>}
 
@@ -95,6 +89,38 @@ export function OperationsPulse() {
         </div>
       </section>
     </div>
+  );
+}
+
+/** The day's work; a new agency, once its list of bookings turns out empty, is walked to its first one instead. */
+function FirstSteps() {
+  const { can } = useCapabilities();
+  const canBook = can('booking:booking:create');
+  const bookings = useBookings({ limit: 5 }, { enabled: canBook });
+  const pilgrims = usePilgrims({ limit: 5 }, { enabled: canBook && can('crm:pilgrim:read') });
+  if (canBook && bookings.data?.total === 0) {
+    return (
+      <GettingStarted
+        title="Get to your first booking"
+        steps={[
+          { title: 'Create a package', detail: 'Its price, dates and what is included.', href: withNewForm('/packages') },
+          { title: 'Add your travelers', detail: 'Names, passports and contact details.', href: withNewForm('/pilgrims'), done: (pilgrims.data?.total ?? 0) > 0 },
+          { title: 'Create a booking', detail: 'Choose the package and the travelers on it.', href: withNewForm('/bookings') },
+          { title: 'Invite your colleagues', detail: 'Each person signs in with their own account.', href: '/team' },
+        ]}
+      />
+    );
+  }
+  return (
+    <section className="border-l-4 border-brand-500 bg-white p-5">
+      <h2 className="text-base font-semibold">Operations work queue</h2>
+      <p className="mt-2 text-sm text-gray-600">Review bookings, coordinate group departures and follow up on visa documents.</p>
+      <div className="mt-3 flex flex-wrap gap-4">
+        {can('booking:booking:read') && <Link href="/bookings" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700">Review bookings</Link>}
+        {can('crm:pilgrim:read') && <Link href="/groups" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700">Coordinate groups</Link>}
+        {can('visa:application:read') && <Link href="/compliance" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700">Visa cases</Link>}
+      </div>
+    </section>
   );
 }
 

@@ -1,6 +1,6 @@
 'use client';
 import { apiErrorMessage } from '@/lib/api-error';
-import { FieldInput as PlanInput } from '@/components/ui/system';
+import { EmptyState, FieldInput as PlanInput } from '@/components/ui/system';
 import { Input, Select, ModalSurface, Textarea , Button , QueryFailure } from '@/components/ui/system';
 
 
@@ -15,6 +15,8 @@ import { useBudgetPlans, useCreateBudgetPlan, useUpdateBudgetPlan, useDeleteBudg
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { formatAmount, parseMajorToCents } from './money';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { calendarDate } from '@/lib/dates';
+import { plural } from '@/components/social/social-utils';
 
 const PLAN_STATUSES = ['DRAFT', 'PROPOSED', 'ACCEPTED', 'COMPLETED', 'CANCELLED'];
 /** Mirrors PLAN_TRANSITIONS in the finance service: COMPLETED and CANCELLED are final. */
@@ -54,14 +56,14 @@ export function BudgetPlansView() {
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Budget plans</h1>
-          <p className="text-sm text-gray-600 mt-0.5">{data?.total ?? 0} client budget plans — hotel, transport, visa &amp; package allocation</p>
+          <p className="text-sm text-gray-600 mt-0.5">{plural(data?.total ?? 0, 'client budget plan')} — hotel, transport, visa &amp; package allocation</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="quiet" type="button" aria-label="Refresh information" onClick={() => refetch()} className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600">
             <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
           </Button>
           {canManage && (
-            <Button variant="quiet" type="button" onClick={() => setShowCreate(true)} className="flex items-center gap-2 text-sm px-4 py-2 bg-brand-500 text-white rounded-xl hover:bg-brand-600 shadow-sm">
+            <Button type="button" onClick={() => setShowCreate(true)}>
               <Plus className="h-4 w-4" /> New budget plan
             </Button>
           )}
@@ -93,9 +95,17 @@ export function BudgetPlansView() {
           <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2" /> Loading…
         </div>
       ) : items.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 py-16 text-center">
-          <ClipboardList className="h-12 w-12 mx-auto mb-3 text-gray-200" />
-          <p className="text-sm text-gray-600">No budget plans yet</p>
+        <div className="bg-white rounded-xl border border-gray-200">
+          {statusFilter !== 'ALL' || search ? (
+            <EmptyState icon={ClipboardList} title="No budget plans match this view" description="Clear the search or choose “All”." />
+          ) : (
+            <EmptyState
+              icon={ClipboardList}
+              title="No budget plans yet"
+              description="Plan what a trip may cost and compare it with what was spent."
+              action={canManage ? <Button onClick={() => setShowCreate(true)}><Plus aria-hidden="true" className="h-4 w-4" /> New budget plan</Button> : undefined}
+            />
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -158,7 +168,7 @@ export function BudgetPlansView() {
                     </div>
                     {(p.dateFrom || p.dateTo) && (
                       <p className="text-xs text-gray-600 mt-2">
-                        {p.dateFrom ? new Date(p.dateFrom).toLocaleDateString() : '?'} → {p.dateTo ? new Date(p.dateTo).toLocaleDateString() : '?'}
+                        {p.dateFrom ? calendarDate(p.dateFrom) : '?'} → {p.dateTo ? calendarDate(p.dateTo) : '?'}
                       </p>
                     )}
                     {p.notes && <p className="text-xs text-gray-600 mt-2">{p.notes}</p>}
@@ -283,8 +293,8 @@ function CreateBudgetPlanModal({ onClose, onCreated }: { onClose: () => void; on
           <span className="text-gray-600">Allocated across categories:</span> <span className="font-bold text-gray-900">{formatAmount(allocatedCents, f.currency)}</span>
         </div>
         <div className="flex justify-end gap-2 mt-4">
-          <Button disabled={create.isPending} variant="quiet" type="button" onClick={onClose} className="px-4 py-2 text-sm border border-gray-200 rounded-lg">Cancel</Button>
-          <Button variant="quiet" type="button" onClick={submit} disabled={create.isPending} className="flex items-center gap-2 px-4 py-2 text-sm bg-brand-500 text-white rounded-lg disabled:opacity-50">
+          <Button disabled={create.isPending} variant="secondary" type="button" onClick={onClose}>Cancel</Button>
+          <Button type="button" onClick={submit} disabled={create.isPending}>
             {create.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Create plan
           </Button>
         </div>

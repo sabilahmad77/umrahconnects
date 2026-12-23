@@ -47,7 +47,7 @@ describe('an invitation waiting for a confirmed email', () => {
   it('survives sign-up: the destination is carried and checked, and ending a session drops the invitation', () => {
     expect(source('app/(auth)/login/page.tsx')).toContain('`/signup?returnTo=${encodeURIComponent(returnTo)}`');
     expect(source('app/signup/page.tsx')).toContain("safeReturnPath(new URLSearchParams(window.location.search).get('returnTo'))");
-    expect(source('app/signup/page.tsx')).toContain('router.push(returnTo ?? landingPathFor(user))');
+    expect(source('app/signup/page.tsx')).toMatch(/const destination = returnTo \?\?[\s\S]*router\.push\(destination \?\?/);
     expect(source('lib/auth.ts')).toContain('forgetInvitation();');
   });
 

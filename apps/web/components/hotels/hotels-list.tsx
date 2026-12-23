@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { Hotel, Plus, RefreshCw, Search, Star, CheckCircle2, X, Globe2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Alert, Button, Input, ModalSurface, QueryFailure, Select } from '@/components/ui/system';
+import { Alert, Button, EmptyState, Input, ModalSurface, QueryFailure, Select } from '@/components/ui/system';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { HOTEL_STATUSES, useCreateHotel, useHotelList, useHotelOwnerStats } from '@/hooks/use-hotels';
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
 import { cn } from '@/lib/utils';
 import { HotelFormFields, emptyHotelForm, hotelFormErrors, hotelPayload, type HotelForm } from './hotel-form';
 import { plural } from '@/components/social/social-utils';
+import { useOpenFromLink } from '@/hooks/use-open-from-link';
 
 const CITIES = ['ALL', 'MAKKAH', 'MADINAH', 'JEDDAH', 'RIYADH', 'TAIF'];
 const PAGE_SIZE = 20;
@@ -24,6 +25,7 @@ export function HotelsList() {
   const [status, setStatus] = useState('ALL');
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
+  useOpenFromLink(canManage, () => setShowCreate(true));
 
   const { data, isLoading, error, refetch } = useHotelList({
     page,
@@ -54,7 +56,7 @@ export function HotelsList() {
             <RefreshCw className="h-4 w-4" />
           </Button>
           {canManage && (
-            <Button variant="quiet" type="button" onClick={() => setShowCreate(true)} className="flex items-center gap-2 text-sm px-4 py-2 bg-brand-500 text-white rounded-xl hover:bg-brand-600 shadow-sm">
+            <Button type="button" onClick={() => setShowCreate(true)}>
               <Plus className="h-4 w-4" /> Add hotel
             </Button>
           )}
@@ -106,10 +108,17 @@ export function HotelsList() {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="py-16 text-center bg-white rounded-xl border border-gray-200">
-          <Hotel className="h-12 w-12 mx-auto mb-3 text-gray-300" />
-          <p className="text-sm font-semibold text-gray-700">No hotels match these filters</p>
-          <p className="text-xs text-gray-600 mt-1">{canManage ? 'Add your first property with “Add hotel”.' : 'Hotels appear here once your organization adds them.'}</p>
+        <div className="bg-white rounded-xl border border-gray-200">
+          {city !== 'ALL' || status !== 'ALL' || search ? (
+            <EmptyState icon={Hotel} title="No hotels match these filters" description="Clear the search, or choose all cities and all statuses." />
+          ) : (
+            <EmptyState
+              icon={Hotel}
+              title="No hotels yet"
+              description="Add your property, then its room types and rooms."
+              action={canManage ? <Button onClick={() => setShowCreate(true)}><Plus aria-hidden="true" className="h-4 w-4" /> Add hotel</Button> : undefined}
+            />
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

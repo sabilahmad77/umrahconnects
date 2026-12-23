@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils';
 import { useHotelOwnerStats } from '@/hooks/use-hotels';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { calendarDate } from '@/lib/dates';
+import { GettingStarted } from '@/components/dashboard/getting-started';
+import { withNewForm } from '@/hooks/use-open-from-link';
 
 export function HotelDashboard() {
   const { data: stats, isLoading, error, refetch } = useHotelOwnerStats();
@@ -33,7 +35,7 @@ export function HotelDashboard() {
             <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
           </Button>
           {canManage && (
-            <Link href="/hotels" className="flex items-center gap-2 text-sm px-4 py-2 bg-brand-500 text-white rounded-xl hover:bg-brand-600 shadow-sm">
+            <Link href={withNewForm('/hotels')} className="uc-button uc-button-primary">
               <Plus className="h-4 w-4" /> Add hotel
             </Link>
           )}
@@ -46,7 +48,17 @@ export function HotelDashboard() {
         </div>
       ) : (
         <>
-          <section className="border-l-4 border-brand-500 bg-white p-5"><h2 className="text-base font-semibold text-gray-900">Arrivals and reservation requests</h2><p className="mt-2 text-sm text-gray-600">Review pending reservations and coordinate upcoming check-ins before updating inventory.</p><Link href="/hotel-bookings" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700">Open work queue</Link></section>
+          {canManage && (!stats.hotels.total || !stats.rooms.total) ? (
+            <GettingStarted
+              title="Set up your hotel"
+              steps={[
+                { title: 'Add your hotel', detail: 'Its name, city and distance to the Haram.', href: withNewForm('/hotels'), done: stats.hotels.total > 0 },
+                { title: 'Add its rooms', detail: 'Open the hotel and add room types, then rooms.', href: '/hotels', done: stats.rooms.total > 0 },
+                ...(canMarketplace ? [{ title: 'Publish a listing', detail: 'Travelers and agencies find it in the Marketplace.', href: '/marketplace?tab=mine', done: stats.marketplace.activeListings > 0 }] : []),
+                { title: 'Invite your colleagues', detail: 'Each person signs in with their own account.', href: '/team' },
+              ]}
+            />
+          ) : <section className="border-l-4 border-brand-500 bg-white p-5"><h2 className="text-base font-semibold text-gray-900">Arrivals and reservation requests</h2><p className="mt-2 text-sm text-gray-600">Review pending reservations and coordinate upcoming check-ins before updating inventory.</p><Link href="/hotel-bookings" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700">Open hotel bookings</Link></section>}
           {/* Hero KPIs */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <KPI label="Own hotels" value={stats.hotels.total} sub={`${stats.hotels.active} active`} icon={Hotel} color="bg-yellow-50 text-yellow-700" href="/hotels" />
@@ -119,7 +131,7 @@ export function HotelDashboard() {
                         <p className="font-medium text-gray-900 truncate">{c.guestName}</p>
                         <p className="text-xs text-gray-600 truncate">{c.hotel ?? ''}</p>
                       </div>
-                      <span className="text-xs text-gray-600 shrink-0">{new Date(c.checkOut).toLocaleDateString()}</span>
+                      <span className="text-xs text-gray-600 shrink-0">{calendarDate(c.checkOut)}</span>
                     </li>
                   ))}
                 </ul>

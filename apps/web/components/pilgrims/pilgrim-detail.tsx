@@ -24,7 +24,7 @@ import { tablistKeys } from '@/components/ui/tablist';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useEditVersion } from '@/hooks/use-edit-version';
-import { calendarDate } from '@/lib/dates';
+import { calendarDate, momentDate } from '@/lib/dates';
 
 type TabKey = 'overview' | 'documents' | 'bookings' | 'access' | 'edit';
 const TAB_LABELS: Record<TabKey, string> = { overview: 'Overview', documents: 'Documents', bookings: 'Bookings', access: 'Traveler access', edit: 'Edit' };
@@ -143,7 +143,7 @@ function Overview({ p, fullName }: { p: any; fullName: string }) {
           <Field label="Email" value={p.email ?? '—'} />
           <Field label="Passport #" value={p.passportNumber ?? '—'} />
           <Field label="Passport expiry" value={p.passportExpiry ? calendarDate(p.passportExpiry) : '—'} />
-          <Field label="Created" value={p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '—'} />
+          <Field label="Created" value={p.createdAt ? momentDate(p.createdAt) : '—'} />
         </dl>
         {(p.tags ?? []).length > 0 && (
           <div className="pt-3 border-t border-gray-50">
@@ -220,7 +220,7 @@ function DocumentsTab({ p, refetch }: { p: any; refetch: () => void }) {
           </label>
         </div>
         <div className="flex justify-end mt-3">
-          <Button variant="quiet" type="button"
+          <Button type="button"
             onClick={async () => {
               if (!form.fileUrl.trim() || !form.fileName.trim()) { toast.error('Enter the file name and its web address.'); return; }
               try {
@@ -239,7 +239,6 @@ function DocumentsTab({ p, refetch }: { p: any; refetch: () => void }) {
               }
             }}
             disabled={add.isPending}
-            className="flex items-center gap-2 px-4 py-2 text-sm bg-brand-500 text-white rounded-lg disabled:opacity-50"
           >
             {add.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add document
           </Button>
@@ -260,7 +259,7 @@ function DocumentsTab({ p, refetch }: { p: any; refetch: () => void }) {
                   <Paperclip className="h-4 w-4 text-brand-500" />
                   <div>
                     <p className="text-sm font-medium text-gray-900">{d.fileName ?? 'document'}</p>
-                    <p className="text-xs text-gray-600">{d.type} · uploaded {new Date(d.createdAt).toLocaleDateString()}{d.expiresAt && ` · expires ${new Date(d.expiresAt).toLocaleDateString()}`}</p>
+                    <p className="text-xs text-gray-600">{d.type} · uploaded {momentDate(d.createdAt)}{d.expiresAt && ` · expires ${calendarDate(d.expiresAt)}`}</p>
                   </div>
                 </a>
               </li>
@@ -294,7 +293,7 @@ function BookingsTab({ p, refetch }: { p: any; refetch: () => void }) {
               <option key={b.id} value={b.id}>{b.bookingRef} — {b.package?.name ?? '—'} ({b.status})</option>
             ))}
           </Select>
-          <Button variant="quiet" type="button"
+          <Button type="button"
             onClick={async () => {
               if (!selected) return;
               try {
@@ -307,7 +306,6 @@ function BookingsTab({ p, refetch }: { p: any; refetch: () => void }) {
               }
             }}
             disabled={!selected || assign.isPending}
-            className="flex items-center gap-2 px-4 py-2.5 text-sm bg-brand-500 text-white rounded-lg disabled:opacity-50"
           >
             {assign.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Attach
           </Button>
@@ -392,7 +390,7 @@ function EditTab({ p, refetch }: { p: any; refetch: () => void }) {
         </label>
       </div>
       <div className="flex justify-end pt-2">
-        <Button variant="quiet" type="button"
+        <Button type="button"
           onClick={async () => {
             try {
               const saved = await update.mutateAsync({
@@ -413,7 +411,6 @@ function EditTab({ p, refetch }: { p: any; refetch: () => void }) {
             }
           }}
           disabled={update.isPending}
-          className="flex items-center gap-2 px-4 py-2 text-sm bg-brand-500 text-white rounded-lg disabled:opacity-50"
         >
           {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save pilgrim
         </Button>

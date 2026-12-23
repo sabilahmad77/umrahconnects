@@ -25,7 +25,7 @@ export function TeamView() {
   const data = team.data;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 pb-10">
+    <div className="max-w-4xl space-y-5 pb-10">
       <PageHeader title="Team" description="The people in your organization and what each of them can do." />
       {team.error ? (
         <QueryFailure error={team.error} onRetry={() => team.refetch()} />

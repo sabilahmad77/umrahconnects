@@ -19,6 +19,8 @@ import { sellerLabel } from '@/components/marketplace/listing-rules';
 import { BookingCheckout, CHECKOUT_PARAM } from './booking-checkout';
 import { mayRateSeller, RateSellerDialog } from './rate-seller';
 import { hasReceipt, ReceiptView } from './receipt';
+import { calendarDate, momentDate } from '@/lib/dates';
+import { plural } from '@/components/social/social-utils';
 
 /** `?receipt=<booking id>` opens that booking's receipt; the receipt email links to it. */
 const RECEIPT_PARAM = 'receipt';
@@ -170,7 +172,7 @@ export function MyBookingsView() {
           if (!open && !cancel.isPending) setCancelling(null);
         }}
         title="Cancel this booking?"
-        description={cancelling ? `${cancelling.listing?.name ?? 'Listing'} · ${cancelling.partySize} pax` : undefined}
+        description={cancelling ? `${cancelling.listing?.name ?? 'Listing'} · ${plural(cancelling.partySize, 'person', 'people')}` : undefined}
       >
         <p className="text-sm text-gray-600">The provider is told that you cancelled. Nothing has been paid, so there is nothing to refund.</p>
         <div className="mt-4 flex justify-end gap-2">
@@ -263,8 +265,8 @@ function BookingCard({ booking: b, onPay, onCancel, onRate, onReceipt }: { booki
             )}
             <p className="text-xs text-gray-600">
               {b.partySize} {b.partySize === 1 ? 'person' : 'people'}
-              {b.startDate && ` · ${new Date(b.startDate).toLocaleDateString()}`}
-              {b.endDate && ` → ${new Date(b.endDate).toLocaleDateString()}`}
+              {b.startDate && ` · ${calendarDate(b.startDate)}`}
+              {b.endDate && ` → ${calendarDate(b.endDate)}`}
             </p>
           </div>
         </div>
@@ -336,7 +338,7 @@ function BookingCard({ booking: b, onPay, onCancel, onRate, onReceipt }: { booki
           <Detail label="Reference" value={String(b.id).slice(0, 8).toUpperCase()} />
           <Detail
             label="Booked on"
-            value={b.createdAt ? new Date(b.createdAt).toLocaleDateString() : '—'}
+            value={b.createdAt ? momentDate(b.createdAt) : '—'}
           />
           <Detail label="Total" value={formatAmount(b.totalAmountCents, b.currency)} />
           <Detail label="Payment" value={paymentLabel(b)} />

@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { sellerLabel } from '@/components/marketplace/listing-rules';
 import { useAdminListings, useApproveListing, useAdminRemoveListing } from '@/hooks/use-admin';
+import { momentDate } from '@/lib/dates';
 
 const STATUSES = ['ALL', 'DRAFT', 'PUBLISHED', 'PAUSED', 'ARCHIVED', 'TAKEN_DOWN'];
 const takenDown = (l: any) => l.moderationStatus === 'TAKEN_DOWN';
@@ -100,7 +101,7 @@ export function AdminListingsView() {
                         accounts do not have; the moderation facts are shown here instead. */}
                     <p className="font-medium text-gray-900">{l.name}</p>
                     {l.description && <p className="mt-0.5 max-w-md text-xs text-gray-600 line-clamp-2">{l.description}</p>}
-                    <p className="text-xs text-gray-600">Created {new Date(l.createdAt).toLocaleDateString()}</p>
+                    <p className="text-xs text-gray-600">Created {momentDate(l.createdAt)}</p>
                   </td>
                   <td className="p-3 text-xs text-gray-600">{l.type?.replace(/_/g, ' ')}</td>
                   <td className="p-3 text-xs text-gray-600">{l.vendor ? sellerLabel(l.vendor) : '—'} <span className="text-xs text-gray-600">{l.vendor?.status}</span></td>

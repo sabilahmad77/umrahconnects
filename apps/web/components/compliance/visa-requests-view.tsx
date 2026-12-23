@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Send, RefreshCw, AlertCircle, Loader2, Inbox, MapPin, Calendar, Users, Wallet, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useOpenRequests } from '@/hooks/use-platform';
+import { calendarDate } from '@/lib/dates';
 
 /**
  * Visa service requests — marketplace requests of type VISA that the agency
@@ -57,7 +58,7 @@ export function VisaRequestsView() {
               <div className="grid grid-cols-2 gap-2 text-xs text-gray-600">
                 {r.city && <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" /> {r.city}</span>}
                 {r.travelers && <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" /> {r.travelers} traveler(s)</span>}
-                {r.dateFrom && <span className="inline-flex items-center gap-1"><Calendar className="h-3 w-3" /> {new Date(r.dateFrom).toLocaleDateString()}</span>}
+                {r.dateFrom && <span className="inline-flex items-center gap-1"><Calendar className="h-3 w-3" /> {calendarDate(r.dateFrom)}</span>}
                 {r.budgetMaxCents != null && (
                   <span className="inline-flex items-center gap-1"><Wallet className="h-3 w-3" /> up to {r.currency} {(Number(r.budgetMaxCents) / 100).toLocaleString()}</span>
                 )}

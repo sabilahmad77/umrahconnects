@@ -120,7 +120,7 @@ export function MyOffersView() {
                           <span className="text-xs text-gray-600">Awaiting the provider&apos;s schedule</span>
                         )}
                         {o.status === 'ACCEPTED' && !r.requirements?._conversion && r.serviceType !== 'TRANSPORT' && (
-                          <Button busy={convert.isPending} variant="quiet" type="button"
+                          <Button busy={convert.isPending} type="button"
                             onClick={async () => {
                               try {
                                 await convert.mutateAsync({ requestId: r.id, offerId: o.id });
@@ -129,7 +129,6 @@ export function MyOffersView() {
                                 toast.error(apiErrorMessage(e, 'The booking could not be created. Try again.'));
                               }
                             }}
-                            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white"
                           >
                             Convert to booking
                           </Button>

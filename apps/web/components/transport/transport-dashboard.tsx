@@ -12,12 +12,16 @@ import {
 import { cn } from '@/lib/utils';
 import { useTransportStatsFull } from '@/hooks/use-transport';
 import { useCapabilities } from '@/hooks/use-capabilities';
+import { momentDate } from '@/lib/dates';
+import { GettingStarted } from '@/components/dashboard/getting-started';
+import { withNewForm } from '@/hooks/use-open-from-link';
 
 export function TransportDashboard() {
   const { data: stats, isLoading, error, refetch } = useTransportStatsFull();
   const { can } = useCapabilities();
   const canDispatch = can('transport:assignment:manage');
   const canFinance = can('finance:invoice:read');
+  const canManageFleet = can('transport:vehicle:manage');
   const canMarketplace = can('marketplace:listing:read');
 
   if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
@@ -34,7 +38,7 @@ export function TransportDashboard() {
             <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
           </Button>
           {canDispatch && (
-            <Link href="/transport/assignments" className="flex items-center gap-2 text-sm px-4 py-2 bg-brand-500 text-white rounded-xl hover:bg-brand-600 shadow-sm">
+            <Link href={withNewForm('/transport/assignments')} className="uc-button uc-button-primary">
               <Plus className="h-4 w-4" /> New trip
             </Link>
           )}
@@ -47,7 +51,18 @@ export function TransportDashboard() {
         </div>
       ) : (
         <>
-          <section className="border-l-4 border-brand-500 bg-white p-5"><h2 className="text-base font-semibold text-gray-900">Assignments and resource availability</h2><p className="mt-2 text-sm text-gray-600">Review scheduled trips and confirm vehicle and driver availability before dispatch.</p><Link href="/transport/assignments" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700">Open work queue</Link></section>
+          {canManageFleet && (!stats.vehicles.total || !stats.drivers.active) ? (
+            <GettingStarted
+              title="Set up your fleet"
+              steps={[
+                { title: 'Add a vehicle', detail: 'Its plate number, type and seats.', href: withNewForm('/transport/vehicles'), done: stats.vehicles.total > 0 },
+                { title: 'Add a driver', detail: 'Their name, phone and licence.', href: withNewForm('/transport/drivers'), done: stats.drivers.active > 0 },
+                { title: 'Add a route', detail: 'Where it goes, when, and the price of a seat.', href: withNewForm('/transport/routes'), done: stats.routes.total > 0 },
+                ...(canMarketplace ? [{ title: 'Publish a listing', detail: 'Travelers and agencies find it in the Marketplace.', href: '/marketplace?tab=mine', done: stats.marketplace.listings > 0 }] : []),
+                { title: 'Invite your colleagues', detail: 'Each person signs in with their own account.', href: '/team' },
+              ]}
+            />
+          ) : <section className="border-l-4 border-brand-500 bg-white p-5"><h2 className="text-base font-semibold text-gray-900">Assignments and resource availability</h2><p className="mt-2 text-sm text-gray-600">Review scheduled trips and confirm vehicle and driver availability before dispatch.</p><Link href="/transport/assignments" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700">Open assignments</Link></section>}
           {/* Hero KPIs */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <KPI label="Vehicles" value={stats.vehicles.total} sub={`${stats.vehicles.available} available`} icon={Bus} color="bg-brand-50 text-brand-700" href="/transport/vehicles" />
@@ -122,7 +137,7 @@ export function TransportDashboard() {
                         <p className="font-medium text-gray-900 truncate">{u.route?.name ?? '—'}</p>
                         <p className="text-xs text-gray-600 truncate">{u.vehicle?.plateNumber ?? '—'}</p>
                       </div>
-                      <p className="text-xs text-gray-600 shrink-0">{new Date(u.scheduledAt).toLocaleDateString()}</p>
+                      <p className="text-xs text-gray-600 shrink-0">{momentDate(u.scheduledAt)}</p>
                     </li>
                   ))}
                 </ul>
