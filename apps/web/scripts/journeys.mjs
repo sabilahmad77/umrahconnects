@@ -1039,6 +1039,9 @@ async function goldenJourney(browser) {
     await page.getByRole('button', { name: 'New booking' }).first().click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Create booking' }).waitFor({ timeout: 20_000 });
+    const lead = dialog.getByLabel('Lead pilgrim *', { exact: true });
+    await lead.locator('option').nth(1).waitFor({ state: 'attached', timeout: 20_000 });
+    await lead.selectOption({ index: 1 });
     await dialog.locator('label', { hasText: 'Negotiated total' }).locator('input').fill('1000');
     await dialog.locator('label', { hasText: /^Status/ }).locator('select').selectOption('CONFIRMED');
     await dialog.locator('label', { hasText: 'Notes' }).locator('textarea').fill(marker);
