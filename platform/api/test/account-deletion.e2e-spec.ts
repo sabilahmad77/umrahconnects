@@ -216,13 +216,14 @@ describe('account deletion', () => {
   });
 
   it('the only administrator of an organization with other members must transfer it first: 409, nothing changed', async () => {
-    const res = await del(w.opA.token, { password: PASSWORD });
+    const { org, people: [only] } = await organization(1);
+    await ctx.prisma.user.create({ data: { tenantId: org.id, email: `colleague.${uniq()}@people.test`, firstName: 'Org', lastName: 'Colleague', status: 'ACTIVE' } });
+    const before = await ctx.prisma.user.findUniqueOrThrow({ where: { id: only.id } });
+    const res = await del(only.token);
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('ORG_OWNER_MUST_TRANSFER');
-    const admin = await ctx.prisma.user.findUniqueOrThrow({ where: { id: w.opA.id } });
-    expect(admin.deletedAt).toBeNull();
-    expect(admin.email).toBe(w.opA.email);
-    expect((await ctx.http().get(api('/auth/me')).set(bearer(w.opA))).status).toBe(200);
+    expect(await ctx.prisma.user.findUniqueOrThrow({ where: { id: only.id } })).toEqual(before);
+    expect((await ctx.http().get(api('/auth/me')).set({ Authorization: `Bearer ${only.token}` })).status).toBe(200);
   });
 
   /** A fresh organization with `admins` administrators, and an access token for each. */
