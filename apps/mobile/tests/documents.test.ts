@@ -2,7 +2,7 @@ import {  test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   classifyLinkStatus, documentActions, documentFileProblem, documentMatches, DOCUMENT_MAX_BYTES, documentUploadPart, isIsoDate, isTransientFailure,
-  uploadLanded, uploadPercent, imageFileProblem
+  travelerDocumentKind, uploadLanded, uploadPercent, imageFileProblem
 } from '../lib/pure/documents.ts';
 
 test('accepts what the server accepts, by extension or declared type', () => {
@@ -111,4 +111,10 @@ test('listing photos: images up to 5 MB, checked before uploading', () => {
   assert.match(imageFileProblem({ name: 'a.pdf', mimeType: 'application/pdf' }) ?? '', /JPEG/);
   assert.match(imageFileProblem({ name: 'a.heic', mimeType: 'image/heic' }) ?? '', /JPEG/);
   assert.match(imageFileProblem({ name: 'a.png', size: 5 * 1024 * 1024 + 1 }) ?? '', /5 MB/);
+});
+
+test('a traveler document without the marker is an older web link', () => {
+  assert.equal(travelerDocumentKind({ linked: false, fileUrl: null }), 'file');
+  assert.equal(travelerDocumentKind({ linked: true, fileUrl: 'https://example.com/a.pdf' }), 'link');
+  assert.equal(travelerDocumentKind({ fileUrl: 'https://example.com/a.pdf' }), 'link');
 });
