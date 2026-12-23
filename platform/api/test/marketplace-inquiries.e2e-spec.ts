@@ -52,3 +52,45 @@ describe('F4: inquiries from signed-in users are attributed', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('a seller’s reply reaches the person who asked', () => {
+  let ctx: TestContext;
+  let w: World;
+  let listing: any;
+  let inquiryId: string;
+
+  const sent = (who: { token: string }) => ctx.http().get(api('/marketplace/inquiries/mine')).set(bearer(who as any));
+
+  beforeAll(async () => {
+    ctx = await createTestApp();
+    w = await buildWorld(ctx);
+    const created = await ctx.http().post(api('/marketplace/listings')).set(bearer(w.transportB))
+      .send({ title: `Reply coach ${uniq()}`, category: 'transport_service', priceFrom: 90 });
+    listing = created.body.data;
+    const asked = await ctx.http().post(api(`/marketplace/listings/${listing.id}/inquiries`)).set(bearer(w.travelerA)).send({ message: 'Is it free on Friday?' });
+    inquiryId = asked.body.data.id;
+  });
+  afterAll(async () => ctx?.close());
+
+  it('the sender reads the reply and is notified; nobody else sees it', async () => {
+    const before = await sent(w.travelerA);
+    expect(before.status).toBe(200);
+    expect(before.body.data.find((i: any) => i.id === inquiryId)).toMatchObject({ listingId: listing.id, response: null, status: 'NEW' });
+
+    const reply = await ctx.http().put(api(`/marketplace/inquiries/${inquiryId}`)).set(bearer(w.transportB)).send({ response: 'Yes, from 9am.' });
+    expect(reply.status).toBe(200);
+
+    const after = await sent(w.travelerA);
+    expect(after.body.data.find((i: any) => i.id === inquiryId)).toMatchObject({ response: 'Yes, from 9am.', status: 'RESPONDED' });
+    const notified = await ctx.prisma.notification.findFirst({ where: { recipientId: w.travelerA.id, link: `/marketplace/${listing.id}` } });
+    expect(notified?.body).toBe('Yes, from 9am.');
+
+    expect((await sent(w.travelerB)).body.data.some((i: any) => i.id === inquiryId)).toBe(false);
+    expect((await ctx.http().get(api('/marketplace/inquiries/mine'))).status).toBe(401);
+  });
+
+  it('another organization cannot reply', async () => {
+    const res = await ctx.http().put(api(`/marketplace/inquiries/${inquiryId}`)).set(bearer(w.opA)).send({ response: 'No.' });
+    expect(res.status).toBe(404);
+  });
+});

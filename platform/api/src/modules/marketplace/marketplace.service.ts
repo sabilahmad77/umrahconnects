@@ -485,18 +485,43 @@ export class MarketplaceService {
     });
   }
 
-  async respondInquiry(tenantId: string, id: string, response: string, status: string = 'RESPONDED') {
+  /** What the sender may read back: their own message and the seller's reply. */
+  async listSentInquiries(userId: string) {
+    return this.prisma.listingInquiry.findMany({
+      where: { fromUserId: requireId(userId, 'User') },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true, listingId: true, message: true, partySize: true, startDate: true, endDate: true,
+        status: true, response: true, respondedAt: true, createdAt: true,
+        listing: { select: { id: true, name: true, type: true } },
+      },
+    });
+  }
+
+  async respondInquiry(tenantId: string, actorUserId: string, id: string, response: string, status: string = 'RESPONDED') {
     const safeId = requireId(id, 'Inquiry');
     if (!tenantId) throw new NotFoundException('Inquiry not found');
     const inquiry = await this.prisma.listingInquiry.findFirst({
       where: { id: safeId, listing: { vendor: { tenantId } } },
-      select: { id: true },
+      select: { id: true, fromUserId: true, listing: { select: { id: true, name: true } } },
     });
     if (!inquiry) throw new NotFoundException('Inquiry not found');
-    return this.prisma.listingInquiry.update({
+    const updated = await this.prisma.listingInquiry.update({
       where: { id: safeId },
       data: { response, status: status ?? 'RESPONDED', respondedAt: new Date() },
     });
+    if (inquiry.fromUserId && response) {
+      await this.notifications.fire({
+        recipientUserId: inquiry.fromUserId,
+        actorUserId,
+        type: 'REQUEST_OFFER',
+        title: `Reply to your inquiry on "${inquiry.listing.name}"`,
+        body: response.slice(0, 200),
+        link: `/marketplace/${inquiry.listing.id}`,
+        data: { listingId: inquiry.listing.id, inquiryId: inquiry.id },
+      });
+    }
+    return updated;
   }
 
   // ── Bookings on a listing ────────────────────────────────────────────────
