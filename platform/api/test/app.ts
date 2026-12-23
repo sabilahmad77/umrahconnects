@@ -7,6 +7,7 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap/configure-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { MailService } from '../src/modules/mail/mail.service';
+import { WaitingMailService } from '../src/modules/mail/waiting-mail.service';
 
 export interface TestContext {
   app: INestApplication;
@@ -49,6 +50,14 @@ export async function createTestApp(
   mail.send = async (m) => {
     mails.push({ to: m.to, subject: m.subject, text: m.text });
     return { delivered: true, driver: 'log' };
+  };
+
+  // Emails sent after the answer are in the inbox by the time a test looks.
+  const waiting = app.get(WaitingMailService);
+  const add = waiting.add.bind(waiting);
+  waiting.add = async (kind, userId) => {
+    await add(kind, userId);
+    await waiting.drain();
   };
 
   const owner = new PrismaClient({ datasources: { db: { url: process.env.TEST_OWNER_DATABASE_URL } } });

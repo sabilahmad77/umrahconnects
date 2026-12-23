@@ -104,28 +104,6 @@ describe('when a service the API depends on is down', () => {
       expect(mail.canDeliver).toBe(true);
     });
 
-    it('waiting email is sent once the mail server is back', async () => {
-      const mail = useMailServer(() => closedPort);
-      mail.onModuleDestroy(); // drops what the tests above left waiting
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      try {
-        const sent: string[] = [];
-        let down = true;
-        mail.send = async (m) => {
-          if (down) throw new MailNotDeliveredError('ESOCKET', false);
-          sent.push(m.subject);
-          return { delivered: true, driver: 'smtp' };
-        };
-        mail.sendInBackground({ to: 'a@x.test', subject: 'hello', text: 't' });
-        await vi.advanceTimersByTimeAsync(14_000);
-        expect(sent).toEqual([]);
-        down = false;
-        await vi.advanceTimersByTimeAsync(1_000);
-        expect(sent).toEqual(['hello']);
-      } finally {
-        vi.useRealTimers();
-      }
-    });
   });
 
   describe('file storage', () => {

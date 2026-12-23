@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import { emailHtml } from './email-content';
@@ -18,8 +18,6 @@ export interface MailMessage {
 const SMTP_TIMEOUT_MS = 8_000;
 /** After the server could not be reached, callers are told at once instead of each waiting for it. */
 const OUTAGE_PAUSE_MS = 60_000;
-/** Waits before each further attempt of a background email; the links in them live 30 minutes or more. */
-const RETRY_DELAYS_MS = [15_000, 60_000, 180_000, 420_000];
 
 /** SMTP refused the message or could not be reached. Carries no address: the server's text quotes it. */
 export class MailNotDeliveredError extends Error {
@@ -39,11 +37,10 @@ export class MailNotDeliveredError extends Error {
  *  - `none`: no delivery; callers get `delivered: false` and must not claim success.
  */
 @Injectable()
-export class MailService implements OnModuleDestroy {
+export class MailService {
   private readonly logger = new Logger(MailService.name);
   private transporter?: nodemailer.Transporter;
   private outageUntil = 0;
-  private readonly retries = new Set<NodeJS.Timeout>();
 
   constructor(private readonly config: ConfigService) {
     if (this.driver === 'smtp' && this.missing().length === 0) {
@@ -57,10 +54,6 @@ export class MailService implements OnModuleDestroy {
         socketTimeout: SMTP_TIMEOUT_MS,
       });
     }
-  }
-
-  onModuleDestroy() {
-    this.retries.forEach(clearTimeout);
   }
 
   private get isProduction() {
@@ -86,28 +79,6 @@ export class MailService implements OnModuleDestroy {
   /** False when no transport is configured, and for a minute after the mail server could not be reached. */
   get canDeliver(): boolean {
     return this.status.configured && Date.now() >= this.outageUntil;
-  }
-
-  /**
-   * Sends without making the caller wait, and tries again for about ten minutes when the mail server is
-   * down. For messages a person can ask for again: what is still waiting is lost when the API restarts.
-   */
-  sendInBackground(message: MailMessage, attempt = 0): void {
-    void this.send(message).catch((err: Error) => {
-      const delay = RETRY_DELAYS_MS[attempt];
-      if (delay === undefined || !(err instanceof MailNotDeliveredError) || err.permanent) {
-        // A refused address is the person's typo, not a fault of ours to be alerted about.
-        const refused = err instanceof MailNotDeliveredError && err.permanent;
-        this.logger[refused ? 'warn' : 'error'](`Gave up on an email after ${attempt + 1} attempt(s): ${err.message}`);
-        return;
-      }
-      const timer = setTimeout(() => {
-        this.retries.delete(timer);
-        this.sendInBackground(message, attempt + 1);
-      }, delay);
-      timer.unref();
-      this.retries.add(timer);
-    });
   }
 
   /** Returns whether the message was handed to a real or development transport. Never throws for `none`. */

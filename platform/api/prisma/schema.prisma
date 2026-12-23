@@ -386,6 +386,7 @@ model User {
   userRoles      UserRole[]
   refreshTokens  RefreshToken[]
   otpCodes       OtpCode[]
+  waitingEmails  WaitingEmail[]
   identities     UserIdentity[]
   socialAccount  SocialAccount?
   pilgrimLinks   PilgrimAccountLink[] // eng100-a07
@@ -457,6 +458,27 @@ model OtpCode {
   @@index([phone])
   @@index([email])
   @@map("otp_codes")
+  @@schema("core")
+}
+
+/// An account email that has not been sent yet: who and what, never the text, address or link.
+model WaitingEmail {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind          String    @db.VarChar(40) // VERIFY_EMAIL, PASSWORD_RESET
+  requestedAt   DateTime  @default(now()) @map("requested_at") @db.Timestamptz
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz
+  /// Set while a process is sending it. If that process dies, another one takes over after this time.
+  lockedUntil   DateTime? @map("locked_until") @db.Timestamptz
+  lastError     String?   @map("last_error") @db.VarChar(200)
+  /// Given up. Kept for 30 days so that somebody can see it.
+  failedAt      DateTime? @map("failed_at") @db.Timestamptz
+
+  @@unique([userId, kind])
+  @@index([nextAttemptAt])
+  @@map("waiting_emails")
   @@schema("core")
 }
 
@@ -585,10 +607,10 @@ model Pilgrim {
   status   PilgrimStatus @default(LEAD)
 
   // Personal
-  firstNameEn String   @map("first_name_en") @db.VarChar(100)
-  lastNameEn  String   @map("last_name_en") @db.VarChar(100)
-  firstNameAr String?  @map("first_name_ar") @db.VarChar(100)
-  lastNameAr  String?  @map("last_name_ar") @db.VarChar(100)
+  firstNameEn String    @map("first_name_en") @db.VarChar(100)
+  lastNameEn  String    @map("last_name_en") @db.VarChar(100)
+  firstNameAr String?   @map("first_name_ar") @db.VarChar(100)
+  lastNameAr  String?   @map("last_name_ar") @db.VarChar(100)
   // Empty until somebody gives them: never a made-up value.
   gender      Gender?
   dateOfBirth DateTime? @map("date_of_birth") @db.Date
