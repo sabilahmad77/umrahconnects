@@ -13,6 +13,7 @@ import {
   Phone, Mail, Paperclip, Users2, Send,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { humanize } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
 import { useUpdatePilgrim, useDeletePilgrim, useBookings } from '@/hooks/use-api';
 import {
@@ -80,7 +81,7 @@ export function PilgrimDetail({ id }: { id: string }) {
           p.status === 'PROSPECT' || p.status === 'LEAD' ? 'bg-blue-50 text-blue-700' :
           p.status === 'CANCELLED' ? 'bg-red-50 text-red-700' :
           'bg-gray-100 text-gray-600',
-        )}>{p.status?.replace(/_/g, ' ')}</span>
+        )}>{humanize(p.status)}</span>
         {can('crm:pilgrim:delete') && <Button busy={remove.isPending} variant="quiet" type="button"
           onClick={async () => {
             if (!(await ask({ title: 'Archive pilgrim', body: `Archive ${fullName}? It moves to the archived list, where you can restore it or delete it permanently.`, cta: 'Archive' }))) return;
@@ -297,7 +298,7 @@ function EditTab({ p, refetch }: { p: any; refetch: () => void }) {
                 (CONFIRMED, DOCUMENTS_COLLECTING, VISA_PROCESSING, PRE_DEPARTURE,
                 IN_KSA, COMPLETED) do not exist and were rejected on save. */}
             {PILGRIM_STATUSES.map((s) => (
-              <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
+              <option key={s} value={s}>{humanize(s)}</option>
             ))}
           </Select>
         </label>
