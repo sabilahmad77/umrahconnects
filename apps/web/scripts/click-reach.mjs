@@ -239,6 +239,8 @@ async function explore(browser, account, width) {
       const result = await press(action);
       if (typeof result === 'string') return false;
     }
+    // "Add a hotel" opens the list with its form on top: close the form, as a person would, to use the page.
+    if (await page.locator('[role="dialog"]').count()) await closeLayer();
     return true;
   };
 
