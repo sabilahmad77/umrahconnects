@@ -56,8 +56,9 @@ export default function SettingsScreen() {
     mutationFn: async () =>
       (await apiClient.put('/social/accounts/me', {
         displayName: displayName.trim() || undefined,
-        headline: headline.trim() || undefined,
-        bio: bio.trim() || undefined,
+        // Sent even when blank, so a headline or bio can be removed.
+        headline: headline.trim(),
+        bio: bio.trim(),
       })).data?.data,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['social'] });
@@ -318,7 +319,7 @@ function Field({ label, ...rest }: any) {
   return (
     <View style={{ marginBottom: spacing.md }}>
       <Text style={s.label}>{label}</Text>
-      <TextInput {...rest} placeholderTextColor={colors.gray400} style={[s.input, rest.style]} />
+      <TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={[s.input, rest.style]} />
     </View>
   );
 }

@@ -1,5 +1,5 @@
 import { PilgrimDetail } from '@/components/pilgrims/pilgrim-detail';
 export const metadata = { title: 'Pilgrim' };
-export default function PilgrimDetailPage({ params }: { params: { id: string } }) {
-  return <PilgrimDetail id={params.id} />;
+export default async function PilgrimDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  return <PilgrimDetail id={(await params).id} />;
 }

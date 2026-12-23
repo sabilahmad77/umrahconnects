@@ -9,7 +9,7 @@ describe('CSV files', () => {
   });
 
   it('keeps text from running as a formula, and leaves numbers alone', () => {
-    expect(csvCell('=1+1')).toBe(`"'=1+1"`);
+    for (const v of ['=1+1', '+1+1', '-1+1', '@SUM(A1)', '\t=1']) expect(csvCell(v)).toBe(`"'${v}"`);
     expect(csvCell('-12.50')).toBe('"-12.50"');
     expect(csvCell('say "hi"')).toBe('"say ""hi"""');
     expect(csvCell(null)).toBe('""');

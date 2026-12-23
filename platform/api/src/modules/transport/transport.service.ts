@@ -690,7 +690,12 @@ export class TransportService {
           clashes: vehicleChanged || driverChanged || routeChanged || scheduleChanged || seatsChanged,
         });
       }
-      await tx.transportAssignment.update({ where: { id: existing.id }, data });
+      // Conditional on the state the checks above were made for: a change that landed since wins.
+      const saved = await tx.transportAssignment.updateMany({
+        where: { id: existing.id, tenantId, status: existing.status, vehicleId: existing.vehicleId, scheduledAt: existing.scheduledAt },
+        data,
+      });
+      if (!saved.count) throw new ConflictException('This trip changed meanwhile. Refresh and try again.');
       await recountSeats(tx, tenantId, [existing.vehicleId, trip.vehicleId], [existing.routeId, trip.routeId]);
       await this.syncFleetStatus(tx, tenantId, [existing.vehicleId, trip.vehicleId], [existing.driverId, trip.driverId]);
     });
@@ -702,7 +707,11 @@ export class TransportService {
     if (a.status === 'CANCELLED') return a; // already cancelled — idempotent
     assertAssignmentTransition(a.status, 'CANCELLED');
     await this.prisma.$transaction(async (tx) => {
-      await tx.transportAssignment.update({ where: { id: a.id }, data: { status: 'CANCELLED' } });
+      const cancelled = await tx.transportAssignment.updateMany({
+        where: { id: a.id, tenantId, status: a.status },
+        data: { status: 'CANCELLED' },
+      });
+      if (!cancelled.count) throw new ConflictException('This trip changed meanwhile. Refresh and try again.');
       await recountSeats(tx, tenantId, [a.vehicleId], [a.routeId]);
       await this.syncFleetStatus(tx, tenantId, [a.vehicleId], [a.driverId]);
     });

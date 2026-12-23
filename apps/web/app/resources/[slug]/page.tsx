@@ -10,14 +10,14 @@ export function generateStaticParams() {
   return ARTICLES.map((a) => ({ slug: a.slug }));
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }): Metadata {
-  const article = getArticle(params.slug);
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const article = getArticle((await params).slug);
   if (!article) return { title: 'Article not found', ...PRIVATE_PAGE };
   return pageMetadata({ title: article.title, description: article.intro, path: `/resources/${article.slug}` });
 }
 
-export default function ArticlePage({ params }: { params: { slug: string } }) {
-  const article = getArticle(params.slug);
+export default async function ArticlePage({ params }: { params: Promise<{ slug: string }> }) {
+  const article = getArticle((await params).slug);
   if (!article) notFound();
 
   const related = ARTICLES.filter((a) => a.slug !== article.slug).slice(0, 3);

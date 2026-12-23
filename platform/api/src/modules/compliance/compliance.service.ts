@@ -3,7 +3,7 @@ import { Prisma, VisaStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { assertAllOwned, assertOwnedIfPresent, requireId } from '../../common/tenant-scope';
-import { QueryVisaDto, VISA_DECISION_STATUSES } from './dto/compliance.dto';
+import { LegacyVisaDocumentDto, QueryVisaDto, VISA_DECISION_STATUSES } from './dto/compliance.dto';
 import { VisaDocumentsService } from './visa-documents.service';
 import { ReferenceNumberService } from '../references/reference-number.service';
 import {
@@ -168,7 +168,8 @@ export class ComplianceService {
         currency: dto.currency ?? 'SAR',
         // Payment state belongs to the payments module; an application always starts unpaid.
         notes: dto.notes,
-        documents: dto.documents ?? [],
+        // Whoever files a case says which papers there are, never that they were checked.
+        documents: (dto.documents ?? []).map((d: LegacyVisaDocumentDto) => ({ ...d, status: d.url ? 'RECEIVED' : 'MISSING' })),
         timeline: [{ at: new Date().toISOString(), event: 'CREATED', to: status, by: createdBy ?? 'system' }],
         createdBy: createdBy && createdBy.length === 36 ? createdBy : null,
       },
@@ -229,7 +230,13 @@ export class ComplianceService {
       ...(extras.visaNumber ? { visaNumber: extras.visaNumber } : {}),
       ...(extras.reason ? { note: extras.reason } : extras.note ? { note: extras.note } : {}),
     }];
-    const visa = await this.prisma.visaApplication.update({ where: { id: current.id }, data });
+    // Conditional: a decision made since `current` was read wins over this one.
+    const moved = await this.prisma.visaApplication.updateMany({
+      where: { id: current.id, tenantId, status: current.status },
+      data,
+    });
+    if (!moved.count) throw new ConflictException('This application changed meanwhile. Refresh and try again.');
+    const visa = await this.prisma.visaApplication.findUniqueOrThrow({ where: { id: current.id } });
     if (to === 'APPROVED' || to === 'REJECTED') {
       const reference = visa.applicationNumber ?? visa.id.slice(0, 8);
       await this.notifications.notifyMember(tenantId, visa.createdBy, 'visa:application:manage', {

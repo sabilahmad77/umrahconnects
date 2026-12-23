@@ -13,6 +13,8 @@ const DECISION_STATUSES: VisaDocumentStatus[] = [
   VisaDocumentStatus.REJECTED,
 ];
 
+const CHANGED_MEANWHILE = 'This document changed meanwhile. Refresh and try again.';
+
 @Injectable()
 export class VisaDocumentsService {
   private readonly logger = new Logger(VisaDocumentsService.name);
@@ -158,7 +160,11 @@ export class VisaDocumentsService {
         return 0;
       }
       for (const d of legacy) {
-        const status = (String(d?.status ?? 'MISSING').toUpperCase()) as VisaDocumentStatus;
+        // The list was typed by whoever filed the case. It can say a file is there, not that a
+        // reviewer accepted it, so an imported document always waits for a decision.
+        const status = String(d?.status ?? 'MISSING').toUpperCase() === 'VERIFIED'
+          ? d?.url ? VisaDocumentStatus.RECEIVED : VisaDocumentStatus.MISSING
+          : (String(d?.status ?? 'MISSING').toUpperCase() as VisaDocumentStatus);
         const doc = await tx.visaDocument.create({
           data: {
             tenantId,
@@ -353,13 +359,10 @@ export class VisaDocumentsService {
     });
 
     const nextVersion = before.version + 1;
-    const [, doc] = await this.prisma.$transaction([
-      this.prisma.visaDocumentVersion.updateMany({
-        where: { documentId: docId, replacedAt: null },
-        data: { replacedAt: new Date() },
-      }),
-      this.prisma.visaDocument.update({
-        where: { id: docId },
+    const doc = await this.prisma.$transaction(async (tx) => {
+      // Conditional on the version read above: of two uploads at once, one is told to retry.
+      const saved = await tx.visaDocument.updateMany({
+        where: { id: docId, tenantId, version: before.version },
         data: {
           url: stored.url,
           mimeType: stored.mimeType,
@@ -372,20 +375,30 @@ export class VisaDocumentsService {
           rejectedAt: null,
           rejectionReason: null,
         },
-      }),
-    ]);
-    await this.prisma.visaDocumentVersion.create({
-      data: {
-        documentId: docId,
-        version: nextVersion,
-        url: stored.url,
-        storageKey: stored.storageKey,
-        driver: stored.driver,
-        mimeType: stored.mimeType,
-        sizeBytes: stored.sizeBytes,
-        checksum: stored.checksum,
-        uploadedBy: actor?.sub,
-      },
+      });
+      if (!saved.count) throw new ConflictException(CHANGED_MEANWHILE);
+      await tx.visaDocumentVersion.updateMany({
+        where: { documentId: docId, replacedAt: null },
+        data: { replacedAt: new Date() },
+      });
+      await tx.visaDocumentVersion.create({
+        data: {
+          documentId: docId,
+          version: nextVersion,
+          url: stored.url,
+          storageKey: stored.storageKey,
+          driver: stored.driver,
+          mimeType: stored.mimeType,
+          sizeBytes: stored.sizeBytes,
+          checksum: stored.checksum,
+          uploadedBy: actor?.sub,
+        },
+      });
+      return tx.visaDocument.findUniqueOrThrow({ where: { id: docId } });
+    }).catch(async (e) => {
+      // Nothing points at the file that was just stored.
+      await this.storage.remove(stored.storageKey, stored.driver).catch(() => undefined);
+      throw e;
     });
 
     await this.trail(tenantId, actor, 'DOCUMENT_UPLOAD', docId, before, doc, {
@@ -431,10 +444,31 @@ export class VisaDocumentsService {
     if (body.notes !== undefined) data.notes = body.notes;
     if (body.expiresAt !== undefined) data.expiresAt = body.expiresAt ? new Date(body.expiresAt) : null;
     if (!Object.keys(data).length) throw new BadRequestException('No document fields supplied');
+    // The expiry date is part of what the reviewer accepted: another date needs another look.
+    const newExpiry = data.expiresAt as Date | null | undefined;
+    if (
+      before.status === VisaDocumentStatus.VERIFIED && newExpiry !== undefined &&
+      (newExpiry?.getTime() ?? null) !== (before.expiresAt?.getTime() ?? null)
+    ) {
+      Object.assign(data, { status: VisaDocumentStatus.RECEIVED, verifiedAt: null, verifiedBy: null });
+    }
 
     const doc = await this.prisma.visaDocument.update({ where: { id: docId }, data });
     await this.trail(tenantId, actor, 'UPDATE', docId, before, doc, { applicationId });
     return this.decorate(doc);
+  }
+
+  /** Saves a decision only on the file and state the reviewer saw. */
+  private async decide(
+    tenantId: string, before: { id: string; version: number; status: VisaDocumentStatus },
+    data: Prisma.VisaDocumentUpdateManyMutationInput,
+  ) {
+    const saved = await this.prisma.visaDocument.updateMany({
+      where: { id: before.id, tenantId, version: before.version, status: before.status },
+      data,
+    });
+    if (!saved.count) throw new ConflictException(CHANGED_MEANWHILE);
+    return this.prisma.visaDocument.findUniqueOrThrow({ where: { id: before.id } });
   }
 
   async verify(tenantId: string, applicationId: string, docId: string, actor?: DocActor) {
@@ -450,15 +484,12 @@ export class VisaDocumentsService {
       throw new BadRequestException('Cannot verify an expired document — request a current copy');
     }
 
-    const doc = await this.prisma.visaDocument.update({
-      where: { id: docId },
-      data: {
-        status: VisaDocumentStatus.VERIFIED,
-        verifiedAt: new Date(),
-        verifiedBy: actor?.sub,
-        rejectedAt: null,
-        rejectionReason: null,
-      },
+    const doc = await this.decide(tenantId, before, {
+      status: VisaDocumentStatus.VERIFIED,
+      verifiedAt: new Date(),
+      verifiedBy: actor?.sub,
+      rejectedAt: null,
+      rejectionReason: null,
     });
     await this.trail(tenantId, actor, 'VISA_STATUS_CHANGE', docId, before, doc, { applicationId, decision: 'VERIFIED' });
     await this.notifyOwner(
@@ -478,15 +509,12 @@ export class VisaDocumentsService {
       throw new BadRequestException('Document is already rejected');
     }
 
-    const doc = await this.prisma.visaDocument.update({
-      where: { id: docId },
-      data: {
-        status: VisaDocumentStatus.REJECTED,
-        rejectedAt: new Date(),
-        rejectionReason: clean,
-        verifiedAt: null,
-        verifiedBy: null,
-      },
+    const doc = await this.decide(tenantId, before, {
+      status: VisaDocumentStatus.REJECTED,
+      rejectedAt: new Date(),
+      rejectionReason: clean,
+      verifiedAt: null,
+      verifiedBy: null,
     });
     await this.trail(tenantId, actor, 'VISA_STATUS_CHANGE', docId, before, doc, { applicationId, decision: 'REJECTED', reason: clean });
     await this.notifyOwner(

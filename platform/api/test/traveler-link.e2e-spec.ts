@@ -60,7 +60,7 @@ describe('traveler ↔ pilgrim link (P06 / D-022)', () => {
 
     pA = await ok(w.opA, 'post', '/pilgrims', {
       firstName: 'Amina', lastName: 'Rahman', email: w.travelerA.email.toUpperCase(),
-      passportNumber: `QA-P-${uniq()}`, notes: 'Internal staff note: prefers ground floor',
+      passportNumber: `QA-P-${uniq()}`, nationality: 'PK', notes: 'Internal staff note: prefers ground floor',
     });
     const pkgA = await ok(w.opA, 'post', '/packages', { name: `Autumn Umrah ${uniq()}`, type: 'UMRAH', priceAdult: 1000 });
     bookA = await ok(w.opA, 'post', '/bookings', { packageId: pkgA.id, pilgrimIds: [pA.id] });

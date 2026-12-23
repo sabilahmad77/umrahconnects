@@ -220,7 +220,7 @@ export function useMyProfile() {
 export function useUpdateMyProfile() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (dto: { displayName?: string; bio?: string; avatarUrl?: string; coverUrl?: string }) =>
+    mutationFn: async (dto: { displayName?: string; headline?: string; bio?: string; avatarUrl?: string; coverUrl?: string }) =>
       (await apiClient.put('/social/accounts/me', dto)).data?.data,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['social', 'account'] }),
   });

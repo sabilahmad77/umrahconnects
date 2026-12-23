@@ -85,6 +85,9 @@ const contentSecurityPolicy = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // `next dev` would otherwise write an AGENTS.md into the working tree.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   // Same-origin proxy: the browser calls the web origin and Next forwards to the
   // API server-side, so there is no cross-origin cookie or CORS problem and the
   // API host can change without a client rebuild.

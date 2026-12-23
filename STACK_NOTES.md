@@ -1,7 +1,7 @@
 # STACK_NOTES — Umrah Connect (ground truth, verified 8 Jul 2026)
 
 ## Monorepo layout (pnpm workspaces + turbo)
-- `apps/web` — **Next.js 14.2 (App Router)**, React 18, Tailwind, TanStack Query, axios. Routes in `app/`, feature components in `components/<module>/`, API hooks in `hooks/use-api.ts` (+ `use-social.ts`, `use-platform.ts`).
+- `apps/web` — **Next.js 16.5 (App Router)**, React 19, Tailwind, TanStack Query, axios. Routes in `app/`, feature components in `components/<module>/`, API hooks in `hooks/use-api.ts` (+ `use-social.ts`, `use-platform.ts`).
 - `platform/api` — **NestJS 10 backend (IN THIS REPO — nothing is BLOCKED-EXTERNAL)**. Modules in `src/modules/*`. Global `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })`.
 - `apps/mobile` — Expo SDK 54 (out of scope for this loop except notes).
 - Install `pnpm install` · run API `pnpm --filter @umrah-connects/api dev` (port 4000) · run web `pnpm --filter @umrah-connects/web dev` (port 3000) · build web `pnpm --filter @umrah-connects/web build` · API tests `pnpm --filter @umrah-connects/api test`.

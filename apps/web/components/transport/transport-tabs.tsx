@@ -98,7 +98,7 @@ function VehiclesSection({ search }: { search: string }) {
     <section className="space-y-3" aria-label="Vehicles">
       <RefreshBar total={data?.total ?? 0} noun="vehicle" onRefresh={() => refetch()} loading={isFetching} />
       {items.length === 0 ? (
-        <div className="py-16 text-center bg-white rounded-xl border border-gray-200"><Bus className="h-12 w-12 mx-auto mb-3 text-gray-300" /><p className="text-sm text-gray-600">No vehicles found</p></div>
+        <div className="py-16 text-center bg-white rounded-xl border border-gray-200"><Bus className="h-12 w-12 mx-auto mb-3 text-gray-300" /><p className="text-sm text-gray-600">{search ? 'No vehicles match your search' : 'No vehicles yet'}</p></div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {items.map((v: any) => {
@@ -135,7 +135,7 @@ function DriversSection({ search }: { search: string }) {
     <section className="space-y-3" aria-label="Drivers">
       <RefreshBar total={data?.total ?? 0} noun="driver" onRefresh={() => refetch()} loading={isFetching} />
       {items.length === 0 ? (
-        <div className="py-16 text-center bg-white rounded-xl border border-gray-200"><User className="h-12 w-12 mx-auto mb-3 text-gray-300" /><p className="text-sm text-gray-600">No drivers found</p></div>
+        <div className="py-16 text-center bg-white rounded-xl border border-gray-200"><User className="h-12 w-12 mx-auto mb-3 text-gray-300" /><p className="text-sm text-gray-600">{search ? 'No drivers match your search' : 'No drivers yet'}</p></div>
       ) : (
         <div className="bg-white rounded-xl border border-gray-200">
           <div role="region" aria-label="Drivers table" tabIndex={0} className="max-w-full overflow-x-auto">
@@ -178,7 +178,7 @@ function RoutesSection({ search }: { search: string }) {
     <section className="space-y-3" aria-label="Routes">
       <RefreshBar total={data?.total ?? 0} noun="route" onRefresh={() => refetch()} loading={isFetching} />
       {items.length === 0 ? (
-        <div className="py-16 text-center bg-white rounded-xl border border-gray-200"><Map className="h-12 w-12 mx-auto mb-3 text-gray-300" /><p className="text-sm text-gray-600">No routes found</p></div>
+        <div className="py-16 text-center bg-white rounded-xl border border-gray-200"><Map className="h-12 w-12 mx-auto mb-3 text-gray-300" /><p className="text-sm text-gray-600">{search ? 'No routes match your search' : 'No routes yet'}</p></div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {items.map((r: any) => (

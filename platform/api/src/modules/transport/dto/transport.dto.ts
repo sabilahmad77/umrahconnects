@@ -3,6 +3,7 @@ import {
   ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsEmail, IsEnum, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional,
   IsString, IsUUID, Matches, Max, MaxLength, Min,
 } from 'class-validator';
+import { IsSafeLink } from '../../../common/validators/safe-link';
 import { MovementType, TransportType } from '@prisma/client';
 
 /*
@@ -39,8 +40,8 @@ class VehicleFieldsDto {
   @IsOptional() @IsInt() @Min(0) @Max(10_000) luggageCapacity?: number | null;
   @IsOptional() @IsBoolean() hasAc?: boolean;
   @IsOptional() @IsArray() @ArrayMaxSize(100) @IsString({ each: true }) @MaxLength(100, { each: true }) features?: string[];
-  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsString({ each: true }) @MaxLength(2048, { each: true }) imageUrls?: string[];
-  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsString({ each: true }) @MaxLength(2048, { each: true }) documentUrls?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsSafeLink({ each: true }) imageUrls?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsSafeLink({ each: true }) documentUrls?: string[];
   @IsOptional() @Transform(upper) @IsIn(VEHICLE_STATUSES) status?: string;
   @IsOptional() @IsString() @MaxLength(5000) notes?: string;
 }
@@ -75,8 +76,8 @@ class DriverFieldsDto {
   @IsOptional() @IsString() @MaxLength(50) licenseNumber?: string;
   @IsOptional() @Transform(emptyToNull) @IsDateString() licenseExpiry?: string | null;
   @IsOptional() @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(10, { each: true }) languages?: string[];
-  @IsOptional() @IsString() @MaxLength(2048) photoUrl?: string;
-  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsString({ each: true }) @MaxLength(2048, { each: true }) documentUrls?: string[];
+  @IsOptional() @IsSafeLink() photoUrl?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsSafeLink({ each: true }) documentUrls?: string[];
   @IsOptional() @Transform(upper) @IsIn(DRIVER_STATUSES) status?: string;
   @IsOptional() @IsString() @MaxLength(5000) notes?: string;
 }
@@ -188,7 +189,7 @@ export class CreateTasreehDto {
   @IsOptional() @IsDateString() expiresAt?: string;
   @IsOptional() @Transform(upper) @IsString() @MaxLength(50) zone?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) @MaxLength(50, { each: true }) zones?: string[];
-  @IsOptional() @IsString() @MaxLength(2048) documentUrl?: string;
+  @IsOptional() @IsSafeLink() documentUrl?: string;
 }
 
 export class QueryRoutesDto {

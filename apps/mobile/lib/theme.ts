@@ -42,7 +42,7 @@ export const colors = {
   gold50:  '#F7F1E4',
   gold100: '#EFE3C7',
   gold500: '#C8A96B',
-  gold600: '#A8894B',
+  gold600: '#A8894B', // icons and borders only: 3.3:1 on white is too light for text
   gold700: '#876B36',
 
   // ── emerald / navy / surfaces ──
@@ -66,7 +66,7 @@ export const colors = {
   // ── status: amber (warning) ──
   yellow50:  '#FBF1DC',
   yellow500: '#C98A13',
-  yellow600: '#A6710F',
+  yellow600: '#875B0A', // 4.5:1 or better on yellow50
 
   // ── status: red (error) ──
   red50:  '#F7E7E7',
@@ -83,7 +83,7 @@ export const colors = {
   gray100: '#EFEBE3', // warm hairline / chip bg
   gray200: '#D9D7D0', // Slate Border
   gray300: '#C4C2BB',
-  gray400: '#9A9790',
+  gray400: '#6B6862', // Muted text and placeholders: 4.5:1 or better on white, ivory and gray100
   gray500: '#5E6974', // Text Secondary
   gray600: '#4A535C',
   gray700: '#363D44',

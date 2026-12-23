@@ -93,7 +93,7 @@ export function PublicFooter() {
               </div>
             </div>
             {done ? (
-              <p className="text-[13px] text-gold-300 font-medium">Thank you — you&apos;re subscribed.</p>
+              <p role="status" className="text-[13px] text-gold-300 font-medium">Thank you — you&apos;re subscribed.</p>
             ) : (
               <div className="flex flex-wrap gap-2 max-w-sm">
                 <Input
