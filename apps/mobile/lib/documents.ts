@@ -3,7 +3,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { apiClient, describeApiError } from './api';
 import { API_URL } from './config';
 import { resolveServerLink } from './pure/config';
-import { classifyLinkStatus, DOCUMENT_PICKER_TYPES, documentFileProblem, type LinkProbe, type PickedFile } from './pure/documents';
+import { classifyLinkStatus, DOCUMENT_PICKER_TYPES, documentFileProblem, IMAGE_PICKER_TYPES, imageFileProblem, type LinkProbe, type PickedFile } from './pure/documents';
 
 export type PickResult =
   | { kind: 'cancelled' }
@@ -73,4 +73,14 @@ export async function openVisaDocument(docId: string, version?: number): Promise
     if (e instanceof DocumentOpenError) return e.message;
     return describeApiError(e).message;
   }
+}
+
+/** One photo for a public listing, from the system file picker. The server checks it again by content. */
+export async function pickImage(): Promise<PickResult> {
+  const res = await DocumentPicker.getDocumentAsync({ type: [...IMAGE_PICKER_TYPES], multiple: false, copyToCacheDirectory: true });
+  const asset = res.canceled ? null : res.assets?.[0];
+  if (!asset) return { kind: 'cancelled' };
+  const file: PickedFile = { name: asset.name, size: asset.size, mimeType: asset.mimeType, uri: asset.uri };
+  const problem = imageFileProblem(file);
+  return problem ? { kind: 'invalid', message: problem } : { kind: 'picked', file };
 }

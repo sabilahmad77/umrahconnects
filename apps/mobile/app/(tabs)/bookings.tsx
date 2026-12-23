@@ -8,7 +8,8 @@ import { ListState, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { usePagedList } from '@/hooks/use-api';
 import { countLabel } from '@/lib/pure/lists';
-import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
+import { formatMoney } from '@/lib/pure/payments';
+import { colors, fontSize, radius, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 // The API's booking statuses (platform/api BookingStatus).
@@ -73,8 +74,8 @@ function BookingsScreen() {
                 <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={BOOKING_STATUS_TONE[item.status] ?? 'gray'} />
               </View>
               <View style={s.bookingFoot}>
-                <Text style={s.bookingAmount}>{fmtSAR(item.totalAmountCents)}</Text>
-                <Text style={s.bookingDate}>Paid {fmtSAR(item.paidAmountCents)}</Text>
+                <Text style={s.bookingAmount}>{formatMoney(item.totalAmountCents, item.currency)}</Text>
+                <Text style={s.bookingDate}>Paid {formatMoney(item.paidAmountCents, item.currency)}</Text>
               </View>
             </Card>
           </TouchableOpacity>

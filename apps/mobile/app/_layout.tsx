@@ -110,6 +110,7 @@ function RootNavigator() {
           <Stack.Screen name="groups" options={{ title: 'Trip Groups' }} />
           <Stack.Screen name="group/[id]" options={{ title: 'Group' }} />
           <Stack.Screen name="connections" options={{ title: 'Connections' }} />
+          <Stack.Screen name="my-listings" options={{ title: 'My listings and quotes' }} />
           <Stack.Screen name="compliance" options={{ title: 'Visa & Compliance' }} />
           <Stack.Screen name="reports" options={{ title: 'Reports & Analytics' }} />
           <Stack.Screen name="settings" options={{ title: 'Profile & Settings' }} />

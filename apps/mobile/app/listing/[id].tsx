@@ -1,142 +1,122 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Alert, RefreshControl, StyleSheet, View } from 'react-native';
-import { Card, Skeleton, StatusBadge } from '@/components/UI';
+import { useState } from 'react';
+import { Image, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { DetailRow, SmallButton, TabChips } from '@/components/Actions';
+import { type BuyerAsk, BuyerSheet } from '@/components/market/Buyer';
+import { ListingForm } from '@/components/market/ListingForm';
+import { Inquiries, ListingMoves, ListingStatus, Quotes } from '@/components/market/Seller';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
-import { PrimaryButton } from '@/components/brand';
-import { useListing, useRequestListingBooking } from '@/hooks/use-api';
-import { describeApiError } from '@/lib/api';
+import { Text } from '@/components/Type';
+import { Button, Card, Skeleton, StatusBadge } from '@/components/UI';
+import { useListing } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
-import { workspaceKind } from '@/lib/pure/access';
-import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
-import { FormScreen, FormScroll } from '@/components/Keyboard';
-import { Text, TextInput } from '@/components/Type';
-
-const MODEL_LABEL: Record<string, string> = {
-  PER_PERSON: 'per person', PER_GROUP: 'per group', PER_NIGHT: 'per night', PER_TRIP: 'per trip', FLAT: 'flat price',
-};
-/** Pricing models the API books directly; anything else needs a quote (inquiry) on the web. */
-const BOOKABLE = new Set(['PER_PERSON', 'FLAT', 'PER_GROUP', 'PER_TRIP']);
+import { canOpen, hasCapability } from '@/lib/pure/access';
+import { countLabel } from '@/lib/pure/lists';
+import { isBookable, LISTING_CATEGORIES, listingFacts, listingPrice } from '@/lib/pure/listings';
+import { colors, fontSize, radius, spacing } from '@/lib/theme';
 
 export default function ListingRoute() {
   return <RequireModule module="marketplace"><ListingDetail /></RequireModule>;
 }
 
-/**
- * A marketplace listing. A traveler can request a booking: the server checks the
- * listing, decides the total and returns the booking, which is the only thing
- * shown afterwards. Nothing here computes prices or claims a payment.
- */
+/** One listing: buyers can book, ask or request a quote; the organization that owns it manages it. */
 function ListingDetail() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const profile = useAuthStore((s) => s.profile);
+  const profile = useAuthStore((st) => st.profile);
   const listing = useListing(typeof id === 'string' ? id : undefined);
-  const request = useRequestListingBooking();
   const { refreshing, onRefresh } = useRefresh(listing);
-  const [startDate, setStartDate] = useState('');
-  const [partySize, setPartySize] = useState('1');
-  const [notes, setNotes] = useState('');
+  const [ask, setAsk] = useState<BuyerAsk | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState<'inquiries' | 'quotes'>('inquiries');
 
   const l = listing.data;
-  const isTraveler = !!profile && workspaceKind(profile) === 'traveler';
-  const bookable = !!l && BOOKABLE.has(l.pricingModel) && Number(l.priceCents) > 0 && !l.isOwner;
-
-  // A second tap before the first answer must not send a second request; a retry of the
-  // same request reuses its key so the server answers it once.
-  const inFlight = useRef(false);
-  const attempt = useRef<{ body: string; key: string } | null>(null);
-
-  const submit = async () => {
-    if (inFlight.current) return;
-    const size = Number(partySize);
-    if (!Number.isInteger(size) || size < 1) return Alert.alert('Party size', 'Enter how many people (1 or more).');
-    if (startDate && !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return Alert.alert('Date', 'Use the format YYYY-MM-DD.');
-    const vars = { listingId: l.id, partySize: size, startDate: startDate || undefined, notes: notes.trim() || undefined };
-    const body = JSON.stringify(vars);
-    if (attempt.current?.body !== body) {
-      attempt.current = { body, key: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}` };
-    }
-    inFlight.current = true;
-    try {
-      const booking = await request.mutateAsync({ ...vars, idempotencyKey: attempt.current.key });
-      attempt.current = null;
-      // Show exactly what the server recorded.
-      Alert.alert(
-        'Booking requested',
-        `Status: ${booking?.status ?? 'PENDING'} · Payment: ${booking?.paymentStatus ?? 'UNPAID'}\nTotal set by the provider: ${fmtSAR(Number(booking?.totalAmountCents))}`,
-        [{ text: 'View my bookings', onPress: () => router.replace('/my-bookings' as any) }, { text: 'OK' }],
-      );
-    } catch (err) {
-      Alert.alert('Could not request this booking', describeApiError(err).message);
-    } finally {
-      inFlight.current = false;
-    }
-  };
+  const canManage = hasCapability(profile, 'marketplace:listing:manage');
+  const bookable = !!l && isBookable(l);
 
   return (
-    <FormScreen>
-      <FormScroll
-        style={{ backgroundColor: colors.gray50 }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      >
-        {listing.isLoading ? (
-          <View style={{ gap: spacing.md }}>{[0, 1].map((i) => <Skeleton key={i} h={140} style={{ borderRadius: radius.xl }} />)}</View>
-        ) : listing.isError ? (
-          <ErrorState error={listing.error} onRetry={() => void listing.refetch()} />
-        ) : l ? (
-          <>
-            <Card>
-              <Text style={s.title}>{l.name}</Text>
-              {l.vendor?.name ? <Text style={s.vendor}>{l.vendor.name}</Text> : null}
-              <View style={{ flexDirection: 'row', gap: 6, marginTop: spacing.sm }}>
-                <StatusBadge label={String(l.type ?? '').replace(/_/g, ' ')} tone="brand" />
-                {l.attributes?.city || l.city ? <StatusBadge label={l.attributes?.city ?? l.city} tone="gray" /> : null}
-              </View>
-              {l.description ? <Text style={s.body}>{l.description}</Text> : null}
-              <Text style={s.price}>
-                {Number(l.priceCents) > 0 ? `${fmtSAR(Number(l.priceCents))} ${MODEL_LABEL[l.pricingModel] ?? ''}` : 'Price on request'}
-              </Text>
-            </Card>
+    <ScrollView
+      style={{ backgroundColor: colors.gray50 }}
+      contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+    >
+      {listing.isLoading ? (
+        <View style={{ gap: spacing.md }}>{[0, 1].map((i) => <Skeleton key={i} h={140} style={{ borderRadius: radius.xl }} />)}</View>
+      ) : !l ? (
+        <ErrorState error={listing.error} onRetry={() => void listing.refetch()} />
+      ) : (
+        <>
+          <Photos listing={l} />
+          <Card>
+            <Text style={s.title}>{l.name}</Text>
+            {l.vendor?.name ? <Text style={s.vendor}>{l.vendor.name}{l.vendor.verified ? ' · verified' : ''}{Number(l.vendor.ratingCount) > 0 ? ` · rated ${Number(l.vendor.rating).toFixed(1)} (${l.vendor.ratingCount})` : ''}</Text> : null}
+            <View style={s.badges}>
+              <StatusBadge label={LISTING_CATEGORIES[l.type] ?? 'Package / other'} tone="brand" />
+              {l.city ? <StatusBadge label={l.city} tone="gray" /> : null}
+              {l.isOwner ? <ListingStatus listing={l} /> : null}
+            </View>
+            <Text style={s.price}>{listingPrice(l)}</Text>
+            <Text style={s.body}>{l.description || 'The seller has not added a description.'}</Text>
+            {listingFacts(l).map((f) => <DetailRow key={f.label} label={f.label} value={f.value} />)}
+          </Card>
 
-            {isTraveler && bookable ? (
-              <Card style={{ gap: spacing.sm }}>
-                <Text style={s.section}>Request a booking</Text>
-                <Text style={s.label}>Start date (optional, YYYY-MM-DD)</Text>
-                <TextInput value={startDate} keyboardType="numbers-and-punctuation" onChangeText={setStartDate} placeholder="2027-01-15" placeholderTextColor={colors.gray400} style={s.input} autoCapitalize="none" />
-                <Text style={s.label}>Number of people</Text>
-                <TextInput value={partySize} onChangeText={setPartySize} keyboardType="number-pad" style={s.input} />
-                <Text style={s.label}>Notes for the provider (optional)</Text>
-                <TextInput value={notes} onChangeText={setNotes} multiline style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} />
-                <Text style={s.note}>The provider&apos;s server calculates the total. You are not charged now; payment is completed online after the provider confirms.</Text>
-                <PrimaryButton title="Request booking" loading={request.isPending} onPress={submit} />
+          {l.isOwner ? (
+            <>
+              <Card style={{ gap: spacing.md }}>
+                <Text style={s.section}>{l.status === 'PUBLISHED' && l.moderationStatus !== 'TAKEN_DOWN' ? 'Travelers can see this listing' : 'Travelers cannot see this listing'}</Text>
+                {canManage ? (
+                  <>
+                    <ListingMoves listing={l} />
+                    <View style={s.badges}>
+                      <SmallButton title="Edit listing" tone="quiet" onPress={() => setEditing(true)} />
+                      <SmallButton title={countLabel(l._count?.bookings, 'booking')} label="Bookings received" tone="quiet" onPress={() => router.push('/received-bookings')} />
+                    </View>
+                  </>
+                ) : null}
               </Card>
-            ) : (
-              <Card>
-                <Text style={s.note}>
-                  {l.isOwner
-                    ? 'This is your organization’s listing. Manage it on the web.'
-                    : !isTraveler
-                      ? 'Organizations request and quote services from the web workspace.'
-                      : 'This service is priced on request. Send an inquiry from the Umrah Connect website to get a quote.'}
-                </Text>
-              </Card>
-            )}
-          </>
-        ) : null}
-      </FormScroll>
-    </FormScreen>
+              {canManage ? (
+                <>
+                  <TabChips tabs={[{ key: 'inquiries', label: `Inquiries (${l._count?.inquiries ?? 0})` }, { key: 'quotes', label: `Quotes (${l._count?.quotes ?? 0})` }]} value={tab} onChange={setTab} />
+                  {tab === 'inquiries' ? <Inquiries listingId={l.id} /> : <Quotes incoming listingId={l.id} />}
+                </>
+              ) : null}
+            </>
+          ) : (
+            <Card style={{ gap: spacing.sm }}>
+              {bookable ? <Button title="Request a booking" onPress={() => setAsk('book')} /> : <Text style={s.note}>The seller confirms this price. Send an inquiry to book.</Text>}
+              <Button title="Send an inquiry" variant={bookable ? 'secondary' : 'primary'} onPress={() => setAsk('inquire')} />
+              {canManage ? <Button title="Request a quote" variant="secondary" onPress={() => setAsk('quote')} /> : null}
+            </Card>
+          )}
+          {ask ? <BuyerSheet ask={ask} listing={l} canSeeBookings={canOpen(profile, 'myBookings')} onClose={() => setAsk(null)} /> : null}
+          {editing ? <ListingForm listing={l} onClose={() => setEditing(false)} /> : null}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+function Photos({ listing }: { listing: any }) {
+  const { width } = useWindowDimensions();
+  const urls: string[] = Array.isArray(listing.imageUrls) ? listing.imageUrls : [];
+  if (!urls.length) return null;
+  const size = Math.min(width - spacing.lg * 2, 480) * (urls.length > 1 ? 0.88 : 1);
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+      {urls.map((uri, i) => (
+        <Image key={uri} source={{ uri }} resizeMode="cover" accessibilityLabel={`Photo ${i + 1} of ${urls.length}`}
+          style={{ width: size, height: size * 0.6, borderRadius: radius.xl, backgroundColor: colors.gray100 }} />
+      ))}
+    </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
   title: { fontSize: fontSize.lg, fontWeight: '700', color: colors.gray900 },
   vendor: { fontSize: fontSize.sm, color: colors.gray500, marginTop: 2 },
-  body: { fontSize: fontSize.sm, color: colors.gray700, lineHeight: 20, marginTop: spacing.md },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: spacing.sm },
+  body: { fontSize: fontSize.sm, color: colors.gray700, lineHeight: 20, marginVertical: spacing.md },
   price: { fontSize: fontSize.lg, fontWeight: '700', color: colors.brand600, marginTop: spacing.md },
   section: { fontSize: fontSize.base, fontWeight: '700', color: colors.gray800 },
-  label: { fontSize: 12, fontWeight: '600', color: colors.gray600 },
-  input: { backgroundColor: colors.white, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.gray200, paddingHorizontal: spacing.md, paddingVertical: 12, fontSize: fontSize.sm, color: colors.gray900 },
-  note: { fontSize: 12, color: colors.gray500, lineHeight: 18 },
+  note: { fontSize: fontSize.sm, color: colors.gray600, lineHeight: 20 },
 });

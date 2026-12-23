@@ -689,7 +689,7 @@ export function useMyListingBookings(enabled = true) {
 export function useRequestListingBooking() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (vars: { listingId: string; idempotencyKey: string; startDate?: string; endDate?: string; partySize?: number; notes?: string }) => {
+    mutationFn: async (vars: { listingId: string; idempotencyKey: string; customerName?: string; customerEmail?: string; customerPhone?: string; startDate?: string; endDate?: string; partySize?: number; notes?: string }) => {
       const { listingId, idempotencyKey, ...body } = vars;
       // The API settles a create carrying Idempotency-Key once: a retry or double tap replays the first answer.
       return (await apiClient.post(`/marketplace/listings/${listingId}/bookings`, body, { headers: { 'Idempotency-Key': idempotencyKey } })).data?.data;
@@ -838,6 +838,18 @@ export function useUploadVisaDocument() {
       return data?.data;
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['compliance'] }),
+  });
+}
+
+/** Uploads one public photo and returns its address. */
+export function useUploadImage() {
+  return useMutation({
+    mutationFn: async (file: PickedFile): Promise<{ id: string; url: string }> => {
+      const body = new FormData();
+      const part = documentUploadPart(file);
+      body.append('file', { ...part, type: file.mimeType ?? part.type } as unknown as Blob);
+      return (await apiClient.post('/uploads', body, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: UPLOAD_TIMEOUT_MS })).data?.data;
+    },
   });
 }
 

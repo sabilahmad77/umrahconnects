@@ -5,7 +5,7 @@ import Constants from 'expo-constants';
 import {
   BookOpen, Bus, Building2, CalendarCheck2, ChevronRight, DollarSign, FileCheck2, FolderOpen, Inbox,
   LogOut, MapPin, MessageCircle, Newspaper, Plane, Settings as SettingsIcon,
-  TrendingUp, UserPlus, Users, UsersRound, Wallet,
+  Store, TrendingUp, UserPlus, Users, UsersRound, Wallet,
 } from 'lucide-react-native';
 import { useSignOut } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
@@ -35,6 +35,7 @@ const WORKSPACE_ROWS: Row[] = [
   { label: 'Visa & Compliance', Icon: FileCheck2, href: '/compliance', module: 'compliance' },
   { label: 'Documents', Icon: FolderOpen, href: '/visa-documents', module: 'compliance' },
   { label: 'Finance', Icon: DollarSign, href: '/(tabs)/finance', module: 'finance' },
+  { label: 'My listings and quotes', Icon: Store, href: '/my-listings', module: 'myListings' },
   { label: 'Bookings received', Icon: CalendarCheck2, href: '/received-bookings', module: 'receivedBookings' },
   { label: 'Reports', Icon: TrendingUp, href: '/reports', module: 'reports' },
 ];
