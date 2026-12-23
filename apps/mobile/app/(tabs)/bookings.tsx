@@ -53,7 +53,7 @@ function BookingsScreen() {
             {canCreate ? <SmallButton title="New booking" onPress={() => setCreating(true)} /> : null}
             <SearchField value={search} onChangeText={setSearch} placeholder="Search booking reference…" />
             {/* Filters */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterRow}>
+            <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterRow}>
               {FILTERS.map(f => (
                 <TouchableOpacity
                   key={f}

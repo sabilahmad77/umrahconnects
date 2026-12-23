@@ -54,6 +54,7 @@ function MyBookings() {
     <>
     {rating ? <RateSellerSheet booking={rating} onClose={() => setRating(null)} /> : null}
     <FlatList
+      keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: colors.gray50 }}
       contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing['3xl'] }}
       data={items}

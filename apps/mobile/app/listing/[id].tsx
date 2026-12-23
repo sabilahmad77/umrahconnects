@@ -37,6 +37,7 @@ function ListingDetail() {
 
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: colors.gray50 }}
       contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['3xl'] }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
@@ -103,7 +104,7 @@ function Photos({ listing }: { listing: any }) {
   if (!urls.length) return null;
   const size = Math.min(width - spacing.lg * 2, 480) * (urls.length > 1 ? 0.88 : 1);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+    <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
       {urls.map((uri, i) => (
         <Image key={uri} source={{ uri }} resizeMode="cover" accessibilityLabel={`Photo ${i + 1} of ${urls.length}`}
           style={{ width: size, height: size * 0.6, borderRadius: radius.xl, backgroundColor: colors.gray100 }} />

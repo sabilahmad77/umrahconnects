@@ -58,6 +58,8 @@ export async function iosDriver(device, folder) {
 
   return {
     size: { width, height },
+    // Every step fails once the app has closed by itself.
+    check: () => ask('size'),
     tree: async () => parseTree(await ask('tree')),
     tapAt: (x, y) => ask(`at:${x},${y}`),
     type: (text) => ask(`type:${text}`),

@@ -112,6 +112,7 @@ export default function AlertsScreen() {
       />
 
       <FlatList
+        keyboardShouldPersistTaps="handled"
         data={items}
         keyExtractor={(n) => n.id}
         contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.sm, paddingBottom: 120 }}
