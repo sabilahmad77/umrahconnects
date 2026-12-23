@@ -200,7 +200,7 @@ async function signUp(visitor, email, password, firstName, lastName) {
   const start = logSize();
   const { page } = visitor;
   await visitor.open('/signup');
-  await visitor.button('Traveler / Pilgrim').click();
+  await visitor.button(/^Traveler \/ Pilgrim/).click();
   await page.fill('#signup-firstName', firstName);
   await page.fill('#signup-lastName', lastName);
   await page.fill('#signup-email', email);
@@ -1034,7 +1034,7 @@ SECTIONS.admin = async (section) => {
   let registered;
   await visitor.step('sign up as a traveler', async () => {
     await visitor.open('/signup');
-    await visitor.button('Traveler / Pilgrim').click();
+    await visitor.button(/^Traveler \/ Pilgrim/).click();
     await visitor.page.fill('#signup-firstName', 'Work');
     await visitor.page.fill('#signup-lastName', `Flow${stamp}`);
     await visitor.page.fill('#signup-email', email);
@@ -1183,10 +1183,8 @@ SECTIONS.onboarding = async (section) => {
   });
   await visitor.step('apply as a partner', async () => {
     await visitor.open('/partners');
-    for (const field of await visitor.page.locator('main form').filter({ hasText: 'Submit partner inquiry' }).locator('input:not([type=checkbox]),textarea').all()) {
-      const type = await field.getAttribute('type');
-      await field.fill(type === 'email' || /email/i.test(await field.evaluate((e) => e.labels?.[0]?.innerText ?? e.placeholder)) ? email : type === 'tel' || /phone/i.test(await field.evaluate((e) => e.labels?.[0]?.innerText ?? e.placeholder)) ? '+966501234567' : type === 'url' ? 'https://example.com' : `Partner ${stamp}`);
-    }
+    const form = visitor.page.locator('form').filter({ hasText: 'Submit partner inquiry' });
+    await visitor.fill({ 'Full name': `Partner ${stamp}`, 'Company / organization': 'Partner Co', 'Email address': email, 'Phone number': '+966501234567', Message: 'We run coaches' }, form);
     await visitor.answer('POST', /\/inquiries$/, () => visitor.button('Submit partner inquiry').click());
   });
   await visitor.step('sign up and confirm the email address', () => signUp(visitor, email, password, 'Fatima', `Founder${stamp}`));
