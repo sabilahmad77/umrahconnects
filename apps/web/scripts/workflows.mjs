@@ -760,7 +760,7 @@ SECTIONS.visa = async (section) => {
       await v.answer('POST', /\/documents$/, () => v.button('Add document').click());
       const chooser = v.page.waitForEvent('filechooser');
       await v.button(new RegExp(`^Upload file for Passport ${stamp}`)).click();
-      const uploaded = v.page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/proxy-api/documents'), { timeout: 15_000 });
+      const uploaded = v.page.waitForResponse((r) => r.request().method() === 'POST' && /\/compliance\/visas\/.*\/(upload|versions?|file)/.test(r.url()), { timeout: 15_000 });
       await (await chooser).setFiles({ name: 'passport.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
       const answer = await uploaded;
       if (answer.status() >= 300) throw new Error(`upload answered ${answer.status()}`);
@@ -821,7 +821,7 @@ SECTIONS.marketplace = async (section) => {
   await seller.step('create and publish a listing with a photo', async () => {
     await seller.open('/marketplace?tab=mine');
     await seller.button('New listing').click();
-    await seller.fill({ 'Title *': title, 'Price (SAR)': 400, Pricing: 'PER_NIGHT', City: 'Makkah', 'Capacity (largest party)': 4, Description: 'Two beds near the Haram' }, seller.dialog);
+    await seller.fill({ 'Title *': title, 'Price (SAR)': 400, Pricing: 'PER_PERSON', City: 'Makkah', 'Capacity (largest party)': 4, Description: 'Two beds near the Haram' }, seller.dialog);
     const uploaded = seller.page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/uploads'), { timeout: 15_000 });
     await seller.dialog.locator('input[type=file]').setInputFiles({ name: 'room.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
     if ((await uploaded).status() >= 300) throw new Error(`photo upload answered ${(await uploaded).status()}`);
@@ -1060,6 +1060,14 @@ SECTIONS.admin = async (section) => {
     const own = await root.step('new user signs in', () => Person.signIn(section, email, password));
     if (own?.page) {
       const next = `${password}-2`;
+      await own.step('save language and time zone preferences', async () => {
+        await own.open('/settings');
+        await own.page.selectOption('#pref-locale', 'ar');
+        await own.page.selectOption('#pref-timezone', 'Asia/Qatar');
+        await own.answer('PUT', /\/preferences$|\/users\/me/, () => own.page.locator('form').filter({ has: own.page.locator('#pref-locale') }).locator('button[type=submit]').click());
+        await own.open('/settings');
+        if ((await own.page.inputValue('#pref-timezone')) !== 'Asia/Qatar') throw new Error('the time zone was not kept');
+      });
       await own.step('change the password and sign in with it', async () => {
         await own.open('/settings');
         await own.page.fill('#current-password', password);
@@ -1090,7 +1098,11 @@ SECTIONS.admin = async (section) => {
   }
   await root.step('suspend an organization and activate it again', async () => {
     const name = 'Nusuk Visa Partners B (demo)';
-    for (const [verb, want] of [['Suspend', 'SUSPENDED'], ['Lift suspension of', 'ACTIVE']]) {
+    await root.open('/admin-tenants');
+    const start = await root.button(new RegExp(`^Lift suspension of ${name.replace(/[()]/g, '\\$&')}`)).count();
+    const order = [['Suspend', 'SUSPENDED'], ['Lift suspension of', 'ACTIVE']];
+    if (start) order.unshift(order[1]);
+    for (const [verb, want] of order) {
       await root.open('/admin-tenants');
       await root.button(new RegExp(`^(${verb}) ${name.replace(/[()]/g, '\\$&')}`)).click();
       await root.page.waitForTimeout(400);
@@ -1116,6 +1128,103 @@ SECTIONS.admin = async (section) => {
     if (await root.dialog.count()) await root.answer('PUT', /\/approve$/, () => root.dialog.getByRole('button').last().click());
   });
   await Promise.all([root.close(), visitor.context.close()]);
+};
+
+// ─── A traveler registers an organization and gets it verified ────────────────
+SECTIONS.onboarding = async (section) => {
+  const root = await Person.signIn(section, SUPER);
+  const email = `founder+${stamp}@example.com`;
+  const password = `Founder-${stamp}-Aa1!`;
+  const org = `Workflow Travel ${stamp}`;
+  const pdf = (name) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF') });
+  const log = process.env.API_LOG ?? '';
+  const visitor = new Person(section, 'founder');
+  visitor.context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  visitor.page = await visitor.context.newPage();
+  visitor.page.setDefaultTimeout(8_000);
+  await visitor.step('subscribe to the newsletter', async () => {
+    await visitor.open('/');
+    const field = visitor.page.locator('footer input[type=email]');
+    await field.fill(email);
+    await visitor.answer('POST', /\/inquiries$/, () => visitor.button('Subscribe').click());
+  });
+  await visitor.step('apply as a partner', async () => {
+    await visitor.open('/partners');
+    for (const field of await visitor.page.locator('#public-main form input:not([type=checkbox]), #public-main form textarea, main form input:not([type=checkbox]), main form textarea').all()) {
+      const type = await field.getAttribute('type');
+      await field.fill(type === 'email' ? email : type === 'tel' ? '+966501234567' : type === 'url' ? 'https://example.com' : `Partner ${stamp}`);
+    }
+    await visitor.answer('POST', /\/inquiries$/, () => visitor.page.locator('main form button[type=submit]').first().click());
+  });
+  await visitor.step('sign up and confirm the email address', async () => {
+    const start = log ? fs.statSync(log).size : 0;
+    await visitor.open('/signup');
+    await visitor.button('Traveler / Pilgrim').click();
+    await visitor.page.fill('#signup-firstName', 'Fatima');
+    await visitor.page.fill('#signup-lastName', `Founder${stamp}`);
+    await visitor.page.fill('#signup-email', email);
+    for (const field of await visitor.page.locator('form input[type=password]').all()) await field.fill(password);
+    for (const box of await visitor.page.locator('form input[type=checkbox]').all()) await box.check();
+    await visitor.answer('POST', /\/auth\/register$/, () => visitor.page.locator('form button[type=submit]').first().click());
+    if (!log) throw new Error('set API_LOG to the API log so the emailed link can be read');
+    let link;
+    for (let i = 0; i < 20 && !link; i += 1) {
+      await visitor.page.waitForTimeout(250);
+      link = fs.readFileSync(log).subarray(start).toString('utf8').match(/https?:\/\/[^\s"']*verify-email[^\s"']*/)?.[0];
+    }
+    if (!link) throw new Error('no verification link in the API log');
+    await visitor.page.goto(link);
+    await settle(visitor.page);
+    const confirm = visitor.page.getByRole('button', { name: /confirm|verify/i });
+    if (await confirm.count()) await confirm.first().click();
+    await settle(visitor.page);
+  });
+  await visitor.context.close();
+  const founder = await Person.signIn(section, email, password);
+  await founder.step('register the organization', async () => {
+    await founder.open('/onboarding');
+    await founder.page.selectOption('#org-country', 'SA');
+    await founder.page.fill('#org-name', org);
+    await founder.page.locator('form input[type=checkbox]').check();
+    await founder.answer('POST', /\/onboarding\/organization$/, () => founder.page.locator('#workspace-main form button[type=submit]').click());
+    await founder.sees('Submit verification documents');
+  });
+  const submit = async (file) => {
+    await founder.open('/onboarding');
+    await founder.page.locator('#workspace-main input[type=file]').setInputFiles(pdf(file));
+    await founder.page.getByLabel('Documents to submit').getByText(file).waitFor();
+    await settle(founder.page);
+    await founder.answer('POST', /\/tenants\/me\/kyc$/, () => founder.page.locator('#workspace-main').getByRole('button', { name: /submit/i }).last().click());
+  };
+  const decide = async (button, method, url) => {
+    await root.open('/admin-kyc');
+    const card = root.page.locator('li').filter({ hasText: org }).filter({ has: root.page.getByRole('button', { name: button, exact: true }) }).first();
+    await card.getByRole('button', { name: button, exact: true }).click();
+    const reason = root.dialog.locator('textarea,input').first();
+    if (await reason.count()) await reason.fill(`The scan is unreadable ${stamp}`);
+    await root.answer(method, url, () => root.dialog.getByRole('button').filter({ hasText: /send back|approve/i }).last().click());
+  };
+  await founder.step('submit verification documents', () => submit('licence.pdf'));
+  await root.step('open the document and send the organization back', async () => {
+    await root.open('/admin-kyc');
+    const minted = root.page.waitForResponse((r) => /\/documents\//.test(r.url()), { timeout: 10_000 });
+    await root.page.locator('li').filter({ hasText: org }).getByRole('button', { name: /^Open licence\.pdf/ }).first().click();
+    if ((await minted).status() >= 300) throw new Error(`document answered ${(await minted).status()}`);
+    await decide('Reject', 'PUT', /\/reject$/);
+  });
+  await founder.step('read the reason and submit corrected documents', async () => {
+    await founder.open('/onboarding');
+    await founder.sees(`The scan is unreadable ${stamp}`);
+    await submit('licence-corrected.pdf');
+  });
+  await root.step('approve the organization', () => decide('Approve', 'PUT', /\/approve$/));
+  await founder.step('the workspace opens and works', async () => {
+    const again = await Person.signIn(section, email, password);
+    await again.open('/packages');
+    await again.button('New package').waitFor();
+    await again.close();
+  });
+  await Promise.all([root.close(), founder.close()]);
 };
 
 // ─── Runner ───────────────────────────────────────────────────────────────────
