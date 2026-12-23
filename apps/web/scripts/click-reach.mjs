@@ -58,7 +58,8 @@ const LISTS = {
 };
 async function holdsRecords(page, session, url) {
   const { status, body } = await api(page, session, 'GET', url);
-  if (status !== 200) return false;
+  if (status === 403) return false;
+  if (status !== 200) throw new Error(`${url} answered ${status}, so it is unknown whether the account has records`);
   const list = Array.isArray(body?.data) ? body.data : body?.data?.items ?? body?.items ?? body?.data;
   return Array.isArray(list) ? list.length > 0 : true;
 }
@@ -337,6 +338,8 @@ async function explore(browser, account, width) {
 
   let allowed;
   if (signedIn) {
+    // A long run outlives the access token: loading the page renews it before the questions below.
+    await walk([]);
     const { body } = await api(page, session, 'GET', '/auth/me');
     const me = body.data;
     const tenant = me.tenant ?? {};
