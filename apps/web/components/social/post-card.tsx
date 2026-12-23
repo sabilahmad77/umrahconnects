@@ -107,6 +107,7 @@ export function PostCard({ post, commentsOpen = false }: { post: SocialPost; com
               <p className="truncate text-sm font-semibold text-gray-900">{name}</p>
               {post.author?.isVerified && <BadgeCheck aria-label="Verified account" className="h-3.5 w-3.5 shrink-0 text-brand-500" />}
             </div>
+            {post.author?.headline && <p className="truncate text-xs text-gray-700">{post.author.headline}</p>}
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-600">
               <span>{formatTimeAgo(post.createdAt)}</span>
               {post.editedAt && <span>· Edited</span>}
@@ -165,7 +166,7 @@ export function PostCard({ post, commentsOpen = false }: { post: SocialPost; com
         <PostEditor post={post} onDone={() => setEditing(false)} />
       ) : (
         <div className="px-5 pb-3">
-          {post.body && <p className="whitespace-pre-line break-words text-[15px] leading-relaxed text-gray-800">{post.body}</p>}
+          {post.body && <p dir="auto" className="whitespace-pre-line break-words text-[15px] leading-relaxed text-gray-800">{post.body}</p>}
           {post.tags?.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5">
               {post.tags.map((tag) => (

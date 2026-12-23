@@ -67,6 +67,7 @@ function PilgrimsScreen() {
               <TextInput
                 value={search}
                 onChangeText={setSearch}
+                accessibilityLabel="Search pilgrims by name, passport or phone"
                 placeholder="Search by name, passport, phone…"
                 placeholderTextColor={colors.gray400}
                 style={s.searchInput}
@@ -121,21 +122,23 @@ function AddPilgrimModal({ onClose }: { onClose: () => void }) {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [passportNumber, setPassportNumber] = useState('');
-  const [dob, setDob] = useState('1990-01-01');
-  const [nationality, setNationality] = useState('SA');
-  const [gender, setGender] = useState<'MALE' | 'FEMALE'>('MALE');
+  const [dob, setDob] = useState('');
+  const [nationality, setNationality] = useState('');
+  const [gender, setGender] = useState<'MALE' | 'FEMALE' | ''>('');
   const createM = useCreatePilgrim();
 
   const submit = async () => {
     if (!firstName.trim() || !lastName.trim() || !passportNumber.trim()) {
       return Alert.alert('Required', 'First name, last name, and passport are required.');
     }
+    // Nothing is filled in for the traveler: these details go on visa applications.
+    if (dob.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(dob.trim())) return Alert.alert('Check the date of birth', 'Use the form YYYY-MM-DD.');
     try {
       await createM.mutateAsync({
         firstName: firstName.trim(), lastName: lastName.trim(),
         phone: phone.trim() || undefined, email: email.trim() || undefined,
-        passportNumber: passportNumber.trim(), dateOfBirth: dob,
-        nationality, gender,
+        passportNumber: passportNumber.trim(), dateOfBirth: dob.trim() || undefined,
+        nationality: nationality.trim().toUpperCase() || undefined, gender: gender || undefined,
       });
       onClose();
       Alert.alert('Pilgrim added');
@@ -148,9 +151,9 @@ function AddPilgrimModal({ onClose }: { onClose: () => void }) {
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
       <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>Add pilgrim</Text>
-          <Pressable onPress={submit} disabled={createM.isPending}>
+          <Pressable onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save pilgrim" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
@@ -166,12 +169,12 @@ function AddPilgrimModal({ onClose }: { onClose: () => void }) {
             <View style={{ flex: 1 }}><Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" /></View>
           </View>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <View style={{ width: 90 }}><Field label="Nationality" value={nationality} onChangeText={setNationality} autoCapitalize="characters" /></View>
+            <View style={{ width: 90 }}><Field label="Nationality" value={nationality} onChangeText={setNationality} autoCapitalize="characters" maxLength={2} placeholder="SA" /></View>
             <View style={{ flex: 1 }}>
               <Text style={s.fieldLabel}>Gender</Text>
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 {(['MALE', 'FEMALE'] as const).map(g => (
-                  <Pressable key={g} onPress={() => setGender(g)} style={[s.chip, gender === g && s.chipActive]}>
+                  <Pressable key={g} accessibilityRole="button" accessibilityState={{ selected: gender === g }} onPress={() => setGender(gender === g ? '' : g)} style={[s.chip, gender === g && s.chipActive]}>
                     <Text style={[s.chipText, gender === g && s.chipTextActive]}>{g}</Text>
                   </Pressable>
                 ))}
@@ -188,7 +191,7 @@ function Field({ label, ...rest }: any) {
   return (
     <View>
       <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput {...rest} placeholderTextColor={colors.gray400} style={s.input} />
+      <TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} />
     </View>
   );
 }

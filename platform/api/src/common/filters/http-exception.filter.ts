@@ -81,6 +81,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       case 'P2000':
       case 'P2006':
       case 'P2007':
+      case 'P2020': // a number that does not fit its column
       case 'P2023':
         return { status: 400, code: 'BAD_REQUEST', message: 'Request contains invalid values' };
       default:

@@ -41,6 +41,11 @@ import {
   priceCentsFrom,
 } from './listing-rules';
 
+/** Optional means "leave it as it is"; these can be replaced but not emptied. */
+function refuseNull<T extends object>(dto: T, fields: (keyof T & string)[]) {
+  for (const f of fields) if (dto[f] === null) throw new BadRequestException(`${f} cannot be empty`);
+}
+
 /** Vendor fields that are safe to expose on public routes (never KYC documents or contact details). */
 const PUBLIC_VENDOR_SELECT = {
   id: true,
@@ -357,6 +362,7 @@ export class MarketplaceService {
 
   async updateListing(tenantId: string, id: string, dto: UpdateListingDto) {
     const existing = await this.findOwnedListing(tenantId, id);
+    refuseNull(dto, ['title', 'name', 'category', 'imageUrls', 'status', 'attributes']);
     const data: Prisma.ListingUpdateInput = {};
 
     const name = dto.name ?? dto.title;
@@ -834,6 +840,7 @@ export class MarketplaceService {
   async updateVendor(tenantId: string, id: string, dto: UpdateVendorDto) {
     const vendor = await this.prisma.vendor.findFirst({ where: { id: requireId(id, 'Vendor'), tenantId } });
     if (!vendor) throw new NotFoundException('Vendor not found');
+    refuseNull(dto, ['name', 'type', 'email', 'country']);
     const data: Prisma.VendorUpdateInput = {};
     if (dto.name !== undefined) data.name = dto.name.trim();
     if (dto.nameAr !== undefined) data.nameAr = dto.nameAr || null;

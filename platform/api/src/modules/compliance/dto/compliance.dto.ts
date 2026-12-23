@@ -21,7 +21,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import { RegulatorySystem, VisaStatus } from '@prisma/client';
+import { RegulatorySystem, VisaDocumentStatus, VisaStatus } from '@prisma/client';
 
 const upper = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.toUpperCase() : value);
 const emptyToNull = ({ value }: { value: unknown }) => (value === '' ? null : value);
@@ -155,6 +155,11 @@ export class CreateSubmissionDto {
   @IsOptional() @IsString() @MaxLength(100) batchRef?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(1000) @IsUUID(undefined, { each: true }) pilgrimIds?: string[];
   @IsOptional() @IsObject() @RawJson() payload?: Record<string, unknown>;
+}
+
+export class QueryVisaDocumentsDto {
+  @IsOptional() @Transform(upper) @IsIn(['', ...Object.values(VisaDocumentStatus)]) status?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(3650) expiringInDays?: number;
 }
 
 export class QueryVisaDto {

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { BookingStatus, PilgrimStatus, VisaStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { csvCell } from '../../common/csv';
 
 /** Bookings past the draft stage and not called off. */
 const LIVE_BOOKING_STATUSES: BookingStatus[] = ['CONFIRMED', 'PARTIALLY_PAID', 'FULLY_PAID', 'VISA_PROCESSING', 'TRAVELING'];
@@ -10,13 +11,6 @@ const OPEN_TRIP_STATUSES = ['DRAFT', 'SCHEDULED', 'CONFIRMED', 'IN_PROGRESS'];
 
 const zeroes = (keys: string[]) => Object.fromEntries(keys.map((k) => [k, 0])) as Record<string, number>;
 const cents = (v: bigint | number | null | undefined) => Number(v ?? 0);
-
-/** A CSV cell that a spreadsheet will not execute (leading = + - @ are formula triggers). */
-function csvCell(value: unknown): string {
-  let text = value == null ? '' : String(value);
-  if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
-}
 
 @Injectable()
 export class ReportsService {

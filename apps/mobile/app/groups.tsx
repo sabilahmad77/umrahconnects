@@ -141,9 +141,9 @@ function AddGroupModal({ onClose }: { onClose: () => void }) {
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
       <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>New group</Text>
-          <Pressable onPress={submit} disabled={createM.isPending}>
+          <Pressable onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save group" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
@@ -153,7 +153,7 @@ function AddGroupModal({ onClose }: { onClose: () => void }) {
             <Text style={s.fieldLabel}>Type</Text>
             <View style={{ flexDirection: 'row', gap: 6 }}>
               {['UMRAH', 'HAJJ', 'ZIYARAT', 'OTHER'].map(t => (
-                <Pressable key={t} onPress={() => setType(t)} style={[s.chip, type === t && s.chipActive]}>
+                <Pressable key={t} accessibilityRole="button" accessibilityState={{ selected: type === t }} onPress={() => setType(t)} style={[s.chip, type === t && s.chipActive]}>
                   <Text style={[s.chipText, type === t && s.chipTextActive]}>{t}</Text>
                 </Pressable>
               ))}
@@ -168,10 +168,10 @@ function AddGroupModal({ onClose }: { onClose: () => void }) {
             <View style={{ flex: 1 }}>
               <Text style={s.fieldLabel}>Visibility</Text>
               <View style={{ flexDirection: 'row', gap: 6 }}>
-                <Pressable onPress={() => setIsPublic(true)} style={[s.chip, isPublic && s.chipActive]}>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: isPublic }} onPress={() => setIsPublic(true)} style={[s.chip, isPublic && s.chipActive]}>
                   <Text style={[s.chipText, isPublic && s.chipTextActive]}>Public</Text>
                 </Pressable>
-                <Pressable onPress={() => setIsPublic(false)} style={[s.chip, !isPublic && s.chipActive]}>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: !isPublic }} onPress={() => setIsPublic(false)} style={[s.chip, !isPublic && s.chipActive]}>
                   <Text style={[s.chipText, !isPublic && s.chipTextActive]}>Private</Text>
                 </Pressable>
               </View>
@@ -187,7 +187,7 @@ function Field({ label, ...rest }: any) {
   return (
     <View>
       <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput {...rest} placeholderTextColor={colors.gray400} style={s.input} />
+      <TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} />
     </View>
   );
 }

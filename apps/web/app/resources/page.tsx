@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { BookOpen, Map, LifeBuoy, Code2, ArrowRight } from 'lucide-react';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
 
-export const metadata = { title: 'Resources — Umrah Connect' };
+export const metadata = { title: 'Resources' };
 
 // Each card links to a real, fully-written article (lib/articles.ts) — no dead ends.
 const BLOGS = [

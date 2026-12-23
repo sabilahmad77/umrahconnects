@@ -73,6 +73,8 @@ function TransportScreen() {
               {(['vehicles', 'drivers', 'routes'] as Tab[]).map(t => (
                 <Pressable
                   key={t}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: tab === t }}
                   onPress={() => setTab(t)}
                   style={[s.tab, tab === t && s.tabActive]}
                 >
@@ -287,9 +289,9 @@ function FormModal({
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
       <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>{title}</Text>
-          <Pressable onPress={onSave} disabled={loading}>
+          <Pressable onPress={onSave} disabled={loading} accessibilityRole="button" accessibilityLabel="Save" accessibilityState={{ disabled: loading, busy: loading }}>
             {loading ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
@@ -305,7 +307,7 @@ function Field({ label, ...rest }: any) {
   return (
     <View>
       <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput {...rest} placeholderTextColor={colors.gray400} style={s.input} />
+      <TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} />
     </View>
   );
 }
@@ -316,7 +318,7 @@ function PickerRow({ label, value, options, onChange }: { label: string; value: 
       <Text style={s.fieldLabel}>{label}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {options.map(opt => (
-          <Pressable key={opt} onPress={() => onChange(opt)} style={[s.pickerChip, value === opt && s.pickerChipActive]}>
+          <Pressable key={opt} accessibilityRole="button" accessibilityState={{ selected: value === opt }} onPress={() => onChange(opt)} style={[s.pickerChip, value === opt && s.pickerChipActive]}>
             <Text style={[s.pickerText, value === opt && s.pickerTextActive]}>{opt}</Text>
           </Pressable>
         ))}

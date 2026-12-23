@@ -781,7 +781,10 @@ describe('red team: tenant isolation, vertical access and mass assignment', () =
 
       const pkg = await ok(w.opA, 'post', '/packages', { name: `Mass ${uniq()}`, type: 'UMRAH', priceAdult: 10 });
       const b = await ok(w.opA, 'post', '/bookings', { packageId: pkg.id });
-      await ok(w.opA, 'put', `/bookings/${b.id}`, { totalAmountCents: 1, status: 'CONFIRMED', notes: 'n' });
+      // Refused, not accepted and dropped: nobody is told a total or status was saved when it was not.
+      expect((await call(w.opA, 'put', `/bookings/${b.id}`, { totalAmountCents: 1, notes: 'n' })).status).toBe(400);
+      expect((await call(w.opA, 'put', `/bookings/${b.id}`, { status: 'CONFIRMED' })).status).toBe(400);
+      await ok(w.opA, 'put', `/bookings/${b.id}`, { notes: 'n' });
       const bRow = await ctx.prisma.booking.findUniqueOrThrow({ where: { id: b.id } });
       expect([bRow.status, Number(bRow.totalAmountCents), bRow.notes]).toEqual(['DRAFT', b.totalAmountCents, 'n']);
       expect((await call(w.opA, 'put', `/bookings/${b.id}/payment`, { paidAmountCents: Number(bRow.totalAmountCents) + 1 })).status).toBe(400);
