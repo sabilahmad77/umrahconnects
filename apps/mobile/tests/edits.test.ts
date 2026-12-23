@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changesBetween, describeValue, pickRecord, rebaseDraft, sameValue } from '../lib/pure/edits.ts';
+import { alreadySaved, changesBetween, describeValue, pickRecord, rebaseDraft, sameValue } from '../lib/pure/edits.ts';
 
 const opened = { name: 'Ramadan', price: '100.00', notes: '', driver: { id: 'd1', firstName: 'Ali' } as any };
 
@@ -46,4 +46,11 @@ test('the newer record is found in a single answer and in a list', () => {
   assert.deepEqual(pickRecord({ items: [{ id: 'b' }] }, 'b'), { id: 'b' });
   assert.equal(pickRecord([], 'a'), null);
   assert.equal(pickRecord(undefined, 'a'), null);
+});
+
+test('a save whose answer was lost is recognised as the person\'s own', () => {
+  const typed = { ...opened, notes: 'Call first ', driver: { id: 'd2' } };
+  assert.ok(alreadySaved(typed, { ...opened, notes: 'Call first', driver: { id: 'd2', firstName: 'Omar' } }));
+  assert.ok(!alreadySaved(typed, { ...opened, notes: 'Other', driver: { id: 'd2' } }));
+  assert.ok(!alreadySaved(typed, opened));
 });

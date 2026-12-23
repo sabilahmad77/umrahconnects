@@ -18,6 +18,8 @@ import { apiConfig } from '@/lib/config';
 import { colors, font, fontSize, spacing } from '@/lib/theme';
 import { statusBarStyle } from '@/lib/pure/status-bar';
 import { StaleNotice } from '@/components/StaleNotice';
+import { RepeatNotice } from '@/components/RepeatNotice';
+import { SignInAgain } from '@/components/SignInAgain';
 import { AcceptTerms } from '@/components/AcceptTerms';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Text } from '@/components/Type';
@@ -144,6 +146,8 @@ function RootNavigator() {
         </Stack.Protected>
       </Stack>
       <StaleNotice />
+      <RepeatNotice />
+      <SignInAgain />
     </>
   );
 }

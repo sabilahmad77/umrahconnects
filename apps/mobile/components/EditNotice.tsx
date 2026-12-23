@@ -15,13 +15,21 @@ type Notice = ReturnType<typeof useEditForm<any>>['notice'];
 export function EditNotice({ notice, noun, labels = {}, describe = {} }: {
   notice: Notice; noun: string; labels?: Record<string, string>; describe?: Record<string, (value: any) => string>;
 }) {
-  const { conflict, loading, load, merged, shown, dismiss } = notice;
+  const { conflict, own, loading, load, merged, shown, dismiss } = notice;
+  if (own === 'saved') {
+    return (
+      <View style={[page, s.bar]}><View style={s.box} testID="edit-own-saved">
+        <Text style={s.title} accessibilityRole="alert">Your changes to this {noun} are saved. The earlier try had arrived.</Text>
+        <Text style={s.text}>You can close this form.</Text>
+      </View></View>
+    );
+  }
   if (conflict) {
     return (
       <View style={[page, s.bar]}><View style={s.box} testID="edit-conflict">
-        <Text style={s.title} accessibilityRole="alert">Someone else changed this {noun} while you were editing it.</Text>
-        <Text style={s.text}>Nothing was overwritten. Load their changes to continue; what you typed stays.</Text>
-        <SmallButton title="Load their changes" testID="edit-reload" busy={loading} onPress={load} />
+        <Text style={s.title} accessibilityRole="alert">{own ? `This ${noun} was changed meanwhile, by your own earlier try or by someone else.` : `Someone else changed this ${noun} while you were editing it.`}</Text>
+        <Text style={s.text}>Nothing was overwritten. {own ? 'Load the saved version' : 'Load their changes'} to continue; what you typed stays.</Text>
+        <SmallButton title={own ? 'Load saved version' : 'Load their changes'} testID="edit-reload" busy={loading} onPress={load} />
       </View></View>
     );
   }

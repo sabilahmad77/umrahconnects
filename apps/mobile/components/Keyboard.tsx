@@ -5,6 +5,7 @@ import {
 import { usePathname } from 'expo-router';
 import { HeaderHeightContext } from '@react-navigation/elements';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SignInAgain } from '@/components/SignInAgain';
 import { statusBarStyle } from '@/lib/pure/status-bar';
 import { colors } from '@/lib/theme';
 
@@ -45,7 +46,7 @@ export function SheetBody({ children, bar = false }: { children: ReactNode; bar?
   const window = useWindowDimensions();
   const strip = statusBarStyle(usePathname()) === 'light' ? colors.brand500 : colors.white;
   const [height, setHeight] = useState(0);
-  if (Platform.OS === 'ios' && !bar) return <View style={s.sheet}>{children}</View>;
+  if (Platform.OS === 'ios' && !bar) return <View style={s.sheet}>{children}<SignInAgain /></View>;
   const gap = Platform.OS === 'ios' && height ? Math.max(0, window.height - height) : 0;
   // An iPad centres the card, so half of the gap is above it.
   const above = Platform.OS === 'ios' && Platform.isPad ? gap / 2 : gap;
@@ -58,6 +59,7 @@ export function SheetBody({ children, bar = false }: { children: ReactNode; bar?
     >
       {Platform.OS === 'android' ? <View style={{ height: insets.top, backgroundColor: strip }} /> : null}
       {children}
+      <SignInAgain />
     </KeyboardAvoidingView>
   );
 }
