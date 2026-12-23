@@ -8,7 +8,7 @@ import { useInvoice } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { humanize } from '@/lib/pure/documents';
-import { canPayInvoice, formatMoney, outstandingCents, webPages } from '@/lib/pure/payments';
+import { canPayInvoice, formatMoney, lineTotalCents, outstandingCents, webPages } from '@/lib/pure/payments';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { INVOICE_STATUS_TONE, PAYMENT_STATUS_TONE } from '../(tabs)/finance';
 import { Text } from '@/components/Type';
@@ -74,7 +74,7 @@ function InvoiceDetail() {
               <Card>
                 <Text style={s.section}>Items</Text>
                 {lines.map((line, i) => (
-                  <Row key={i} label={`${line.description ?? 'Item'}${line.qty ?? line.quantity ? ` × ${line.qty ?? line.quantity}` : ''}`} value={formatMoney(line.totalCents, inv.currency)} />
+                  <Row key={i} label={`${line.description ?? 'Item'}${line.qty ?? line.quantity ? ` × ${line.qty ?? line.quantity}` : ''}`} value={formatMoney(lineTotalCents(line), inv.currency)} />
                 ))}
               </Card>
             ) : null}

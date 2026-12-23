@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { MessageSquare, MoreHorizontal, Plus, Send, X } from 'lucide-react-native';
 import { GreenHeader } from '@/components/brand';
 import { ErrorState, ListState, RequireModule, useRefresh } from '@/components/States';
@@ -86,6 +86,12 @@ function Thread({ conversationId, title, other, onBack }: {
   const items: any[] = (Array.isArray(msgs.data) ? msgs.data : msgs.data?.items) ?? [];
 
   useEffect(() => { setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 300); }, [items.length]);
+
+  // A conversation is not its own route, so Android's Back would leave Messages instead of closing it.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onBack(); return true; });
+    return () => sub.remove();
+  }, [onBack]);
 
   const submit = async () => {
     if (!text.trim()) return;

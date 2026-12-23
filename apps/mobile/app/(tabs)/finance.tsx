@@ -197,15 +197,11 @@ function AddInvoiceModal({ onClose }: { onClose: () => void }) {
     if (dueDate && !isIsoDate(dueDate)) return Alert.alert('Check the date', 'Use the format YYYY-MM-DD for the due date.');
     try {
       await createM.mutateAsync({
-        clientName: clientName.trim(),
-        currency: 'SAR',
+        ...draftInvoiceBody(clientName, description, unitPriceCents),
         dueDate: dueDate || undefined,
-        lineItems: [
-          { description: description.trim() || 'Service', quantity: 1, unitPriceCents },
-        ],
       });
       onClose();
-      Alert.alert('Draft invoice saved', 'It stays a draft until it is issued from the web workspace.');
+      Alert.alert('Draft invoice saved', 'It stays a draft until it is issued. Open it to issue it.');
     } catch (e) {
       Alert.alert('Could not create invoice', describeApiError(e).message);
     }

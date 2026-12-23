@@ -21,7 +21,8 @@ function CenterButton() {
     options.push({ text: 'Messages', onPress: () => router.push('/messages' as any) });
   }
   if (options.length === 0) return <View style={{ flex: 1 }} />;
-  const onPress = () => Alert.alert('Quick actions', undefined, [...options, { text: 'Cancel', style: 'cancel' }] as any);
+  // Android shows at most three buttons, so Cancel can be dropped there: Back or a tap outside must close it.
+  const onPress = () => Alert.alert('Quick actions', undefined, [...options, { text: 'Cancel', style: 'cancel' }] as any, { cancelable: true });
   return (
     <View style={s.centerWrap} pointerEvents="box-none">
       <Pressable style={s.center} onPress={onPress} accessibilityRole="button" accessibilityLabel="Quick actions">
