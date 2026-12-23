@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { byCurrencyOrder, currencyCode } from '../../common/currency';
-import { saudiToday } from '../../common/saudi-time';
+import { saudiToday } from '../../common/dates';
 
 /** Invoices still waiting for money. */
 export const OPEN_INVOICE_STATUSES = ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'OVERDUE'] as const;

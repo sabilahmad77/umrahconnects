@@ -6,7 +6,8 @@ import {
   VisaRequestCategory,
   VisaRequestNoteVisibility,
 } from '@prisma/client';
-import { saudiToday, saudiYear } from '../../common/saudi-time';
+import { saudiToday } from '../../common/dates';
+import { saudiYear } from '../../common/saudi-time';
 import { PrismaService } from '../../prisma/prisma.service';
 import { statusWords } from '../../common/display';
 import { NotificationsService } from '../notifications/notifications.service';

@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 import { VisaDocumentPanel } from './visa-document-panel';
 import { VisaStatusBadge, applicantOf } from './compliance-list';
 import { SYSTEM_LABEL, VisaFormFields, visaFormErrors, visaFormFromVisa, visaPayload, type VisaForm } from './visa-form';
-import { saudiDate } from '@/lib/saudi-time';
+import { saudiToday } from '@/lib/dates';
 
 type TabKey = 'overview' | 'documents' | 'timeline' | 'edit';
 const TAB_LABEL: Record<TabKey, string> = { overview: 'Overview', documents: 'Documents', timeline: 'Timeline', edit: 'Edit' };
@@ -136,7 +136,7 @@ function DecisionModal({ v, decision, onClose }: { v: any; decision: 'APPROVED' 
   const [reason, setReason] = useState('');
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState('');
-  const today = saudiDate();
+  const today = saudiToday();
   const errors: Record<string, string> = {};
   if (decision === 'APPROVED') {
     if (!visaNumber.trim()) errors.visaNumber = 'Enter the visa number issued by the regulator.';

@@ -33,7 +33,7 @@ import {
 import { formatAmount, parseMajorToCents } from './money';
 import { plural } from '@/components/social/social-utils';
 import { OtherCurrencies } from '@/components/finance/other-currencies';
-import { saudiDate } from '@/lib/saudi-time';
+import { saudiToday } from '@/lib/dates';
 import { shortDate } from '@/components/dashboard/workflow-ui';
 
 // FIX-04: every backend invoice state is reachable in the filter bar.
@@ -253,6 +253,8 @@ export function FinanceView() {
                                   {inv.createdAt
                                     ? new Date(inv.createdAt).toLocaleDateString()
                                     : '—'}
+                                  {inv.type === 'VENDOR' && ' · Supplier invoice'}
+                                  {inv.type === 'CREDIT_NOTE' && ' · Credit note'}
                                 </p>
                               </div>
                             </Link>
@@ -441,7 +443,7 @@ function CreateInvoiceModal({
     if (subtotalCents === null || subtotalCents <= 0)
       return setError('Enter a subtotal greater than zero, such as 1500 or 1500.50.');
     if (taxCents === null) return setError('Enter the tax as an amount such as 225 or 225.75.');
-    if (form.dueDate && form.dueDate < saudiDate())
+    if (form.dueDate && form.dueDate < saudiToday())
       return setError('The due date cannot be in the past.');
     setError(null);
     inFlight.current = true;
@@ -539,7 +541,7 @@ function CreateInvoiceModal({
           <Input
             type="date"
             value={form.dueDate}
-            min={saudiDate()}
+            min={saudiToday()}
             onChange={set('dueDate')}
           />
         </label>

@@ -150,7 +150,7 @@ function InvoiceRow({ item }: { item: any }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.invRef}>{item.invoiceRef ?? item.id?.slice(0, 8)}</Text>
-          <Text style={s.invMeta} numberOfLines={1}>{item.issuedToName ?? '—'}</Text>
+          <Text style={s.invMeta} numberOfLines={1}>{item.type === 'VENDOR' ? 'Supplier invoice · ' : item.type === 'CREDIT_NOTE' ? 'Credit note · ' : ''}{item.issuedToName ?? '—'}</Text>
         </View>
         <StatusBadge label={status.replace(/_/g, ' ') || '—'} tone={INVOICE_STATUS_TONE[status] ?? 'gray'} />
       </View>

@@ -6,7 +6,7 @@ vi.mock('@/lib/api', () => ({ apiClient: { get } }));
 import { keptCents } from '@/components/finance/refund-dialog';
 import { bookingRows, hotelBookingRows, paymentRows, tripRows } from '@/lib/export-rows';
 import { fetchAll } from '@/lib/fetch-all';
-import { saudiDate, saudiDateTime } from '@/lib/saudi-time';
+import { saudiToday, saudiDateTime } from '@/lib/dates';
 
 /** Rows by their column names, so a test does not depend on column order. */
 const named = ([head, ...rows]: unknown[][]) => rows.map((r) => Object.fromEntries(r.map((v, i) => [head[i], v])));
@@ -65,8 +65,8 @@ describe('an export', () => {
 
 describe('Saudi time', () => {
   it('starts its day three hours before UTC', () => {
-    expect(saudiDate(new Date('2026-12-31T20:59:59Z'))).toBe('2026-12-31');
-    expect(saudiDate(new Date('2026-12-31T21:00:00Z'))).toBe('2027-01-01');
+    expect(saudiToday(new Date('2026-12-31T20:59:59Z'))).toBe('2026-12-31');
+    expect(saudiToday(new Date('2026-12-31T21:00:00Z'))).toBe('2027-01-01');
     expect(saudiDateTime(null)).toBe('');
   });
 });

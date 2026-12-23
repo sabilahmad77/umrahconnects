@@ -11,7 +11,7 @@ import { downloadCsv } from '@/components/dashboard/csv';
 import { dateTime, humanize, sar } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
 import { TripActions, TripModal, TripStatusBadge } from './trip-shared';
-import { saudiDate } from '@/lib/saudi-time';
+import { saudiToday } from '@/lib/dates';
 import { fetchAll } from '@/lib/fetch-all';
 import { tripRows } from '@/lib/export-rows';
 import { apiErrorMessage } from '@/lib/api-error';
@@ -41,7 +41,7 @@ export function TransportBookingsView() {
     setExporting(true);
     try {
       const all = await fetchAll('/transport/assignments', { status: status !== 'ALL' ? status : undefined, search: search.trim() || undefined });
-      downloadCsv(`transport-bookings-${saudiDate()}.csv`, tripRows(all));
+      downloadCsv(`transport-bookings-${saudiToday()}.csv`, tripRows(all));
     } catch (e) {
       toast.error(apiErrorMessage(e, 'The bookings could not be exported.'));
     } finally {

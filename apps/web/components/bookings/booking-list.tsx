@@ -20,7 +20,7 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { centsToMajor, formatAmount, parseMajorToCents } from '@/components/finance/money';
 import { plural } from '@/components/social/social-utils';
 import { downloadCsv } from '@/components/dashboard/csv';
-import { saudiDate } from '@/lib/saudi-time';
+import { calendarDate, saudiToday } from '@/lib/dates';
 import { fetchAll } from '@/lib/fetch-all';
 import { bookingRows } from '@/lib/export-rows';
 
@@ -79,7 +79,7 @@ export function BookingList() {
     setExporting(true);
     try {
       const all = await fetchAll('/bookings', { search: search || undefined, status: statusFilter !== 'ALL' ? statusFilter : undefined });
-      downloadCsv(`bookings-${saudiDate()}.csv`, bookingRows(all));
+      downloadCsv(`bookings-${saudiToday()}.csv`, bookingRows(all));
       toast.success(`Exported ${plural(all.length, 'booking')}`);
     } catch (e) {
       toast.error(apiErrorMessage(e, 'The bookings could not be exported.'));
@@ -300,8 +300,8 @@ function BookingDetailModal({ booking, onClose }: { booking: any; onClose: () =>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Status</p><p className="text-gray-800 mt-0.5">{booking.status?.replace(/_/g, ' ') ?? '—'}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Total</p><p className="text-brand-700 font-bold mt-0.5">{fmt(booking.totalAmountCents)}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Paid</p><p className="text-gray-800 mt-0.5">{fmt(booking.paidAmountCents)}</p></div>
-          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Departure</p><p className="text-gray-800 mt-0.5">{booking.departureDate ? new Date(booking.departureDate).toLocaleDateString() : '—'}</p></div>
-          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Return</p><p className="text-gray-800 mt-0.5">{booking.returnDate ? new Date(booking.returnDate).toLocaleDateString() : '—'}</p></div>
+          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Departure</p><p className="text-gray-800 mt-0.5">{booking.departureDate ? calendarDate(booking.departureDate) : '—'}</p></div>
+          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Return</p><p className="text-gray-800 mt-0.5">{booking.returnDate ? calendarDate(booking.returnDate) : '—'}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Created</p><p className="text-gray-800 mt-0.5">{booking.createdAt ? new Date(booking.createdAt).toLocaleDateString() : '—'}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Pilgrims</p><p className="text-gray-800 mt-0.5">{booking.pilgrims?.length ?? 0} assigned</p></div>
           {booking.notes && (

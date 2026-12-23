@@ -12,7 +12,7 @@ import { Button, LoadingState, QueryFailure, Select } from '@/components/ui/syst
 import { RefundDialog, isGatewayPayment, isHeldForRefund, keptCents, PaymentDifferences, refundableCents } from './refund-dialog';
 import { formatAmount } from './money';
 import { downloadCsv } from '@/components/dashboard/csv';
-import { saudiDate } from '@/lib/saudi-time';
+import { saudiToday } from '@/lib/dates';
 import { fetchAll } from '@/lib/fetch-all';
 import { paymentRows } from '@/lib/export-rows';
 import { plural } from '@/components/social/social-utils';
@@ -57,7 +57,7 @@ export function FinancePaymentsView() {
     setExporting(true);
     try {
       const all = (await fetchAll('/finance/payments')).filter(matches);
-      downloadCsv(`payments-${saudiDate()}.csv`, paymentRows(all, counterparty));
+      downloadCsv(`payments-${saudiToday()}.csv`, paymentRows(all, counterparty));
       toast.success(`Exported ${plural(all.length, 'payment')}`);
     } catch (e) {
       toast.error(apiErrorMessage(e, 'The payments could not be exported.'));

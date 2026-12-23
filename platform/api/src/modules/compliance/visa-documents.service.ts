@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { VisaDocumentStatus, Prisma } from '@prisma/client';
-import { saudiToday } from '../../common/saudi-time';
+import { saudiToday } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { auditStates } from '../audit/audit-details';

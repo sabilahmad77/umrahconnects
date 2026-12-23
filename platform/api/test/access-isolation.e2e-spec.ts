@@ -317,6 +317,10 @@ describe('records of another organization or person', () => {
     const checkoutSale = await T('post', `/marketplace/listings/${listing.id}/bookings`, { partySize: 1, customerName: 'Buyer' });
     await A('put', `/marketplace/bookings/${checkoutSale.id}`, { status: 'CONFIRMED' }).catch(() => undefined);
     const checkout = await T('post', '/payments/checkout', { listingBookingId: checkoutSale.id });
+    const paidSale = await T('post', `/marketplace/listings/${listing.id}/bookings`, { partySize: 1, customerName: 'Buyer' });
+    await ctx.prisma.payment.create({
+      data: { tenantId: w.opA.tenantId!, listingBookingId: paidSale.id, amountCents: 25_000n, currency: 'SAR', gateway: 'cash', idempotencyKey: uniq(), status: 'COMPLETED', paidAt: new Date() },
+    });
     const spareListing = await A('post', '/marketplace/listings', { title: `Spare ${uniq()}`, category: 'hotel_room', priceFrom: 250 });
     const quote = await ok(w.hotelA, 'post', '/marketplace/quotes', { listingId: listing.id, requestedPax: 2 });
     org({
@@ -343,6 +347,7 @@ describe('records of another organization or person', () => {
       'POST /marketplace/bookings/:id/cancel': [[sale.id], { reason: 'Plans changed' }],
       'POST /marketplace/vendors/:id/ratings': [[vendor.id], { rating: 5, bookingId: sale.id }],
       'GET /payments/checkout/:id': [[checkout.id ?? checkout.paymentId]],
+      'GET /payments/receipts/:listingBookingId': [[paidSale.id]],
       'POST /payments/checkout/:id/sandbox-complete': [[checkout.id ?? checkout.paymentId], {}],
       'GET /marketplace/requests/:id': [[r1.request.id]],
       'POST /marketplace/requests/:id/offers/:offerId/accept': [[r1.request.id, r1.offer.id], {}],

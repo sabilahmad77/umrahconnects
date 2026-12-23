@@ -12,6 +12,7 @@ import {
 import { FormField } from '@/components/hotels/hotel-form';
 import { ModalFooter, ModalHeader, humanize } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
+import { useEditVersion } from '@/hooks/use-edit-version';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -78,6 +79,7 @@ export function TripActions({ trip, onEdit }: { trip: any; onEdit?: () => void }
 export function TripModal({ trip, onClose }: { trip?: any; onClose: () => void }) {
   const create = useCreateAssignment();
   const update = useUpdateAssignment();
+  const version = useEditVersion(trip);
   const pending = create.isPending || update.isPending;
   const vehicles = useVehicleList({ limit: 100 });
   const drivers = useDriverList({ limit: 100 });
@@ -130,7 +132,7 @@ export function TripModal({ trip, onClose }: { trip?: any; onClose: () => void }
     }
     try {
       if (trip) {
-        await update.mutateAsync({ id: trip.id, ...body });
+        await update.mutateAsync({ id: trip.id, rowVersion: version.opened, ...body });
         toast.success('Trip saved');
       } else {
         await create.mutateAsync({
@@ -141,6 +143,7 @@ export function TripModal({ trip, onClose }: { trip?: any; onClose: () => void }
       }
       onClose();
     } catch (e) {
+      version.refused(e);
       setServerError(apiErrorMessage(e, 'The trip could not be saved.'));
     }
   };

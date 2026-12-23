@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TenantType } from '@prisma/client';
 import { api, createTestApp, TestContext } from './app';
 import { Actor, bearer, buildWorld, World } from './fixtures';
-import { saudiMonths, saudiToday } from '../src/common/saudi-time';
+import { saudiToday } from '../src/common/dates';
+import { saudiMonths } from '../src/common/saudi-time';
 
 /**
  * The figures people run their business on. One organization of each kind is seeded with every

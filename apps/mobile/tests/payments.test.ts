@@ -121,7 +121,7 @@ test('amounts keep their own currency and their halalas, and other currencies ar
   assert.deepEqual(otherCurrencyLines([
     { currency: 'USD', collectedCents: 83000, outstandingCents: 18000, draftCents: 0 },
     { currency: 'EUR', collectedCents: 0, outstandingCents: 0, draftCents: 3333 },
-  ]), ['USD 830 collected, USD 180 outstanding', 'EUR 0 collected, EUR 0 outstanding, EUR 33.33 in drafts']);
+  ]), ['USD 830 collected, USD 180 outstanding', 'EUR 33.33 in drafts']);
   assert.deepEqual(otherCurrencyLines(undefined), []);
 });
 

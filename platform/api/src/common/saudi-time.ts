@@ -9,9 +9,6 @@ const OFFSET_MS = 3 * 60 * 60 * 1000;
 export const saudiDate = (moment: Date = new Date()): string =>
   new Date(moment.getTime() + OFFSET_MS).toISOString().slice(0, 10);
 
-/** That day the way calendar days are stored: UTC midnight. For comparing with check-in, due and similar dates. */
-export const saudiToday = (moment: Date = new Date()): Date => new Date(`${saudiDate(moment)}T00:00:00.000Z`);
-
 export const saudiYear = (moment: Date = new Date()): number => Number(saudiDate(moment).slice(0, 4));
 
 /** The last `count` Saudi months, oldest first and the current one last: `start` is included, `end` is not. */

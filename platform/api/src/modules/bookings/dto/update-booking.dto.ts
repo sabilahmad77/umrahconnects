@@ -3,6 +3,7 @@ import { CreateBookingDto } from './create-booking.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString, IsEnum, IsUUID, IsNumber, IsInt, Min, MaxLength } from 'class-validator';
 import { BookingStatus } from './create-booking.dto';
+import { EditVersion } from '../../../common/edit-version';
 
 /**
  * What PUT /bookings/:id changes. Status, money, package, group and travelers each have their
@@ -10,7 +11,9 @@ import { BookingStatus } from './create-booking.dto';
  */
 export class UpdateBookingDto extends PartialType(
   PickType(CreateBookingDto, ['notes', 'departureDate', 'returnDate'] as const),
-) {}
+) {
+  @EditVersion() rowVersion?: number;
+}
 
 export class UpdateBookingStatusDto {
   @ApiPropertyOptional({ enum: BookingStatus })

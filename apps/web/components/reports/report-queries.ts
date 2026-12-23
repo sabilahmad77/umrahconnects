@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
-import { saudiDate } from '@/lib/saudi-time';
+import { saudiToday } from '@/lib/dates';
 
 /*
  * Organization reports (platform/api/src/modules/reports). Operational sections
@@ -61,7 +61,7 @@ export const useFinanceReport = (enabled = true) => useReport<{
 export async function downloadReportCsv() {
   const res = await apiClient.get('/reports/export', { responseType: 'blob' });
   const disposition = String(res.headers['content-disposition'] ?? '');
-  const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `umrah-connect-report-${saudiDate()}.csv`;
+  const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `umrah-connect-report-${saudiToday()}.csv`;
   const url = URL.createObjectURL(res.data as Blob);
   const a = document.createElement('a');
   a.href = url;

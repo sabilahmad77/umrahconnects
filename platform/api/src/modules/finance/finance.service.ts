@@ -23,7 +23,7 @@ import {
   sameCurrency,
 } from '../bookings/booking-money';
 import { byCurrencyOrder, totalsByCurrency } from '../../common/currency';
-import { saudiToday } from '../../common/saudi-time';
+import { saudiToday } from '../../common/dates';
 import { CUSTOMER_INVOICE, invoiceTotals, isOverdueInvoice, overdueInvoice } from './invoice-totals';
 import { LineItemDto } from './dto/finance.dto';
 

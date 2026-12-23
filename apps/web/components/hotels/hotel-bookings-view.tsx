@@ -17,8 +17,9 @@ import { downloadCsv } from '@/components/dashboard/csv';
 import { cn } from '@/lib/utils';
 import { FormField } from './hotel-form';
 import { BookingStatusBadge, ModalFooter, ModalHeader, humanize, sar, shortDate } from './hotel-ui';
-import { saudiDate } from '@/lib/saudi-time';
+import { saudiToday } from '@/lib/dates';
 import { hotelBookingRows } from '@/lib/export-rows';
+import { useEditVersion } from '@/hooks/use-edit-version';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -80,7 +81,7 @@ export function HotelBookingsView() {
     setExporting(true);
     try {
       const all = await fetchAllHotelBookings(filter);
-      downloadCsv(`hotel-bookings-${saudiDate()}.csv`, hotelBookingRows(all));
+      downloadCsv(`hotel-bookings-${saudiToday()}.csv`, hotelBookingRows(all));
     } catch (e) {
       toast.error(apiErrorMessage(e, 'The bookings could not be exported.'));
     } finally {
@@ -191,6 +192,7 @@ export function HotelBookingsView() {
 function BookingModal({ booking, onClose, defaultHotelId }: { booking?: any; onClose: () => void; defaultHotelId?: string }) {
   const create = useCreateHotelBooking();
   const update = useUpdateHotelBooking();
+  const version = useEditVersion(booking);
   const pending = create.isPending || update.isPending;
   const hotels = useHotelList({ limit: 100 });
   const ownHotels = (hotels.data?.items ?? []).filter((h: any) => !h.isShared && h.status !== 'INACTIVE');
@@ -242,7 +244,7 @@ function BookingModal({ booking, onClose, defaultHotelId }: { booking?: any; onC
     };
     try {
       if (booking) {
-        await update.mutateAsync({ id: booking.id, ...body });
+        await update.mutateAsync({ id: booking.id, rowVersion: version.opened, ...body });
         toast.success('Booking saved');
       } else {
         await create.mutateAsync({ ...body, hotelId: form.hotelId, status: form.status, guestEmail: body.guestEmail ?? undefined, guestNationality: body.guestNationality ?? undefined, roomTypeId: body.roomTypeId ?? undefined, roomId: body.roomId ?? undefined });
@@ -250,6 +252,7 @@ function BookingModal({ booking, onClose, defaultHotelId }: { booking?: any; onC
       }
       onClose();
     } catch (e) {
+      version.refused(e);
       setServerError(apiErrorMessage(e, 'The booking could not be saved.'));
     }
   };
