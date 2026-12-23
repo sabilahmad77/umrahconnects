@@ -2,19 +2,20 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { BadgeCheck, Building2, FileText, MessageSquare, ShoppingBag, Star, Store } from 'lucide-react';
+import { BadgeCheck, Building2, CalendarCheck2, FileText, MessageSquare, ShoppingBag, Star, Store } from 'lucide-react';
 import { Button, LoadingState, QueryFailure } from '@/components/ui/system';
 import { tablistKeys } from '@/components/ui/tablist';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useMarketplaceVendors, useMyInquiries } from '@/hooks/use-marketplace';
 import { cn } from '@/lib/utils';
+import { BookingsReceived } from './bookings-received';
 import { ListingBrowser } from './listing-browser';
 import { InquiryList } from './listing-detail';
 import { sellerOrganization } from './listing-rules';
 import { CategoryIcon } from './listing-visual';
 import { QuotesPanel, SellerWorkspace } from './seller-workspace';
 
-type Tab = 'browse' | 'sellers' | 'mine' | 'inquiries' | 'quotes';
+type Tab = 'browse' | 'sellers' | 'mine' | 'bookings' | 'inquiries' | 'quotes';
 
 function VendorDirectory() {
   const { data: vendors, isLoading, error, refetch } = useMarketplaceVendors();
@@ -86,6 +87,7 @@ export function MarketplaceView() {
     { key: 'browse', label: 'Browse', icon: ShoppingBag, show: true },
     { key: 'sellers', label: 'Sellers', icon: Building2, show: true },
     { key: 'mine', label: 'My listings', icon: Store, show: canManage },
+    { key: 'bookings', label: 'Bookings received', icon: CalendarCheck2, show: canManage },
     { key: 'inquiries', label: 'Inquiries', icon: MessageSquare, show: canManage },
     { key: 'quotes', label: 'Quotes', icon: FileText, show: canManage },
   ];
@@ -134,6 +136,7 @@ export function MarketplaceView() {
         {active === 'browse' && <ListingBrowser hrefFor={(l) => `/marketplace/${l.id}`} />}
         {active === 'sellers' && <VendorDirectory />}
         {active === 'mine' && ready && <SellerWorkspace canManage={canManage} />}
+        {active === 'bookings' && ready && <BookingsReceived canManage={canManage} />}
         {active === 'inquiries' && ready && <InquiryInbox canManage={canManage} />}
         {active === 'quotes' && ready && <QuotesPanel />}
       </div>

@@ -16,10 +16,11 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useUpdatePilgrim, useDeletePilgrim, useBookings } from '@/hooks/use-api';
 import {
-  usePilgrim, useAddPilgrimDocument, useAssignPilgrimToBooking,
+  usePilgrim, useAssignPilgrimToBooking,
 } from '@/hooks/use-pilgrims';
 import { PILGRIM_STATUSES } from '@/lib/statuses';
 import { PilgrimAccountAccess } from './pilgrim-account-access';
+import { TravelerDocuments } from './traveler-documents';
 import { tablistKeys } from '@/components/ui/tablist';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -28,10 +29,6 @@ import { calendarDate } from '@/lib/dates';
 
 type TabKey = 'overview' | 'documents' | 'bookings' | 'access' | 'edit';
 const TAB_LABELS: Record<TabKey, string> = { overview: 'Overview', documents: 'Documents', bookings: 'Bookings', access: 'Traveler access', edit: 'Edit' };
-
-// Mirrors DocumentType in platform/api/src/modules/pilgrims/dto/add-document.dto.ts.
-// ID_CARD and YELLOW_FEVER are not members and were rejected on submit.
-const DOC_TYPES = ['PASSPORT', 'VISA', 'VACCINATION', 'MEDICAL', 'PHOTO', 'MAHRAM_CERT', 'NISNOMORCARD', 'OTHER'];
 
 export function PilgrimDetail({ id }: { id: string }) {
   const { ask, dialog: confirmDialog } = useConfirm();
@@ -119,7 +116,7 @@ export function PilgrimDetail({ id }: { id: string }) {
       </div>
 
       {tab === 'overview' && <Overview p={p} fullName={fullName} />}
-      {tab === 'documents' && <DocumentsTab p={p} refetch={refetch} />}
+      {tab === 'documents' && <TravelerDocuments pilgrimId={p.id} documents={p.documents ?? []} />}
       {tab === 'bookings' && <BookingsTab p={p} refetch={refetch} />}
       {tab === 'access' && <PilgrimAccountAccess pilgrim={p} />}
       {tab === 'edit' && <EditTab p={p} refetch={refetch} />}
@@ -187,87 +184,6 @@ function Field({ label, value }: { label: string; value: any }) {
     <div>
       <dt className="text-xs font-semibold text-gray-600">{label}</dt>
       <dd className="text-sm text-gray-900 font-medium">{value ?? '—'}</dd>
-    </div>
-  );
-}
-
-function DocumentsTab({ p, refetch }: { p: any; refetch: () => void }) {
-  const add = useAddPilgrimDocument();
-  const [form, setForm] = useState({ type: 'PASSPORT', fileUrl: '', fileName: '', expiresAt: '' });
-
-  return (
-    <div className="space-y-4">
-      <div className="bg-white rounded-xl border border-gray-200 p-5">
-        <h2 className="text-sm font-bold text-gray-900 mb-3 inline-flex items-center gap-2"><Paperclip className="h-4 w-4" /> Upload document</h2>
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className="block text-xs font-semibold text-gray-600 mb-1">Type</span>
-            <Select  value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="w-full text-sm px-3 py-2.5 border border-gray-500 rounded-lg bg-white">
-              {DOC_TYPES.map((t) => <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>)}
-            </Select>
-          </label>
-          <label className="block">
-            <span className="block text-xs font-semibold text-gray-600 mb-1">File name</span>
-            <Input  value={form.fileName} onChange={(e) => setForm({ ...form, fileName: e.target.value })} className="w-full text-sm px-3 py-2.5 border border-gray-500 rounded-lg" placeholder="passport.pdf" />
-          </label>
-          <label className="block col-span-2">
-            <span className="block text-xs font-semibold text-gray-600 mb-1">Public URL</span>
-            <Input  value={form.fileUrl} onChange={(e) => setForm({ ...form, fileUrl: e.target.value })} className="w-full text-sm px-3 py-2.5 border border-gray-500 rounded-lg" placeholder="https://…" />
-          </label>
-          <label className="block col-span-2">
-            <span className="block text-xs font-semibold text-gray-600 mb-1">Expires at (optional)</span>
-            <Input  type="date" value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} className="w-full text-sm px-3 py-2.5 border border-gray-500 rounded-lg" />
-          </label>
-        </div>
-        <div className="flex justify-end mt-3">
-          <Button variant="quiet" type="button"
-            onClick={async () => {
-              if (!form.fileUrl.trim() || !form.fileName.trim()) { toast.error('Enter the file name and its web address.'); return; }
-              try {
-                await add.mutateAsync({
-                  pilgrimId: p.id,
-                  type: form.type,
-                  fileUrl: form.fileUrl.trim(),
-                  fileName: form.fileName.trim(),
-                  expiresAt: form.expiresAt || undefined,
-                });
-                toast.success('Document added');
-                setForm({ type: 'PASSPORT', fileUrl: '', fileName: '', expiresAt: '' });
-                refetch();
-              } catch (e: any) {
-                toast.error(apiErrorMessage(e, 'The document could not be added. Try again.'));
-              }
-            }}
-            disabled={add.isPending}
-            className="flex items-center gap-2 px-4 py-2 text-sm bg-brand-500 text-white rounded-lg disabled:opacity-50"
-          >
-            {add.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add document
-          </Button>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-xl border border-gray-200">
-        <div className="p-4 border-b border-gray-200">
-          <h2 className="text-sm font-bold text-gray-900">Documents ({p.documents?.length ?? 0})</h2>
-        </div>
-        {(p.documents ?? []).length === 0 ? (
-          <div className="py-10 text-center text-sm text-gray-600">No documents on file</div>
-        ) : (
-          <ul className="divide-y divide-gray-50">
-            {p.documents.map((d: any) => (
-              <li key={d.id} className="p-4 flex items-center justify-between">
-                <a href={d.fileUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 hover:text-brand-600">
-                  <Paperclip className="h-4 w-4 text-brand-500" />
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">{d.fileName ?? 'document'}</p>
-                    <p className="text-xs text-gray-600">{d.type} · uploaded {new Date(d.createdAt).toLocaleDateString()}{d.expiresAt && ` · expires ${new Date(d.expiresAt).toLocaleDateString()}`}</p>
-                  </div>
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </div>
   );
 }

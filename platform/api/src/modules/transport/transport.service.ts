@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { leadingTotal } from '../../common/currency';
 import { Driver, Prisma, Vehicle } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertAllOwned, assertOwnedIfPresent, findOwned, requireId } from '../../common/tenant-scope';
@@ -584,7 +585,7 @@ export class TransportService {
     const skip = (+page - 1) * +limit;
     const [items, total] = await Promise.all([
       this.prisma.transportAssignment.findMany({
-        where, skip, take: +limit, orderBy: { scheduledAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
         include: {
           vehicle: { select: { id: true, plateNumber: true, type: true, capacity: true } },
           route: { select: { id: true, name: true, movementType: true, originCity: true, destCity: true } },
@@ -838,11 +839,14 @@ export class TransportService {
 
     // What was booked, not what was paid: no payment is linked to trips (F13) —
     // money is recorded as Finance invoices.
-    const booked = await this.prisma.transportAssignment.aggregate({
-      where: { tenantId, currency: 'SAR', status: { not: 'CANCELLED' } },
+    const booked = await this.prisma.transportAssignment.groupBy({
+      by: ['currency'],
+      where: { tenantId, status: { not: 'CANCELLED' } },
       _sum: { priceCents: true },
       _count: { _all: true },
     });
+
+    const bookedValue = leadingTotal(booked.map((g) => ({ currency: g.currency, cents: g._sum.priceCents, count: g._count._all })));
 
     // Tenant marketplace listings tied to a vendor with same tenantId
     const vendor = await this.prisma.vendor.findFirst({ where: { tenantId } });
@@ -882,11 +886,8 @@ export class TransportService {
         upcoming: upcomingAssignments.map((u: any) => serializeBigInt(withoutUntrackedPayment(u))),
         recent: recentAssignments.map((u: any) => serializeBigInt(withoutUntrackedPayment(u))),
       },
-      bookedValue: {
-        amountCents: Number(booked._sum.priceCents ?? 0),
-        count: booked._count._all,
-        currency: 'SAR',
-      },
+      bookedValue: bookedValue.main,
+      otherBookedValue: bookedValue.others,
       marketplace: { listings: listingsCount, openInquiries },
     };
   }

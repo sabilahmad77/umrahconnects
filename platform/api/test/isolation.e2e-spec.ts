@@ -65,11 +65,12 @@ describe('red team: tenant isolation, vertical access and mass assignment', () =
         ['get', `/pilgrims/${pA.id}`],
         ['put', `/pilgrims/${pA.id}`, { firstName: 'Hacked' }],
         ['delete', `/pilgrims/${pA.id}`],
-        ['post', `/pilgrims/${pA.id}/documents`, { type: 'PASSPORT', fileUrl: 'https://x.test/p.pdf', fileName: 'p.pdf' }],
         ['put', `/pilgrims/${pA.id}/family-group`, { familyGroupId: null }],
         ['post', `/pilgrims/${pA.id}/bookings`, { bookingId: bookB.id }],
         ['post', `/pilgrims/${pB.id}/bookings`, { bookingId: bookA.id }],
       ]);
+      const upload = await ctx.http().post(api(`/pilgrims/${pA.id}/documents`)).set(bearer(w.opB)).field('type', 'PASSPORT').attach('file', Buffer.from('%PDF-1.7\n%%EOF'), 'p.pdf');
+      expect(upload.status).toBe(404);
       const list = await ok(w.opB, 'get', '/pilgrims?limit=100');
       expect(list.items.map((p: any) => p.id)).not.toContain(pA.id);
       const row = await ctx.prisma.pilgrim.findUniqueOrThrow({ where: { id: pA.id } });

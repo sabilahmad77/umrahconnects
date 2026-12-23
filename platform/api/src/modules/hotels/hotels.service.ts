@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { leadingTotal } from '../../common/currency';
 import { Prisma, Room } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertAllOwned, findOwned, requireId } from '../../common/tenant-scope';
@@ -967,8 +968,9 @@ export class HotelsService {
       this.prisma.hotelBooking.groupBy({ by: ['status'], where: { tenantId }, _count: { _all: true } }),
       // What was booked, not what was paid: no payment is linked to hotel bookings (F13) —
       // money is recorded as Finance invoices.
-      this.prisma.hotelBooking.aggregate({
-        where: { tenantId, currency: 'SAR', status: { not: 'CANCELLED' } },
+      this.prisma.hotelBooking.groupBy({
+        by: ['currency'],
+        where: { tenantId, status: { not: 'CANCELLED' } },
         _sum: { totalAmountCents: true },
         _count: { _all: true },
       }),
@@ -984,6 +986,7 @@ export class HotelsService {
       }),
     ]);
 
+    const bookedValue = leadingTotal(booked.map((g) => ({ currency: g.currency, cents: g._sum.totalAmountCents, count: g._count._all })));
     const rooms = this.roomFigures(allRooms);
     const withStatus = (status: string) => bookingsByStatus.find((g) => g.status === status)?._count._all ?? 0;
 
@@ -1006,7 +1009,8 @@ export class HotelsService {
         booked: rooms.bookedRooms, maintenance: rooms.maintenanceRooms,
       },
       occupancyRate: rooms.occupancy,
-      bookedValue: { amountCents: Number(booked._sum.totalAmountCents ?? 0), count: booked._count._all, currency: 'SAR' },
+      bookedValue: bookedValue.main,
+      otherBookedValue: bookedValue.others,
       bookings: {
         total: bookingsByStatus.reduce((sum, g) => sum + g._count._all, 0),
         pending: withStatus('PENDING'),

@@ -3,6 +3,10 @@ node_modules/
 dist/
 web-build/
 *.jks
+*.keystore
+*.aab
+*.ipa
+*.xcarchive
 *.p8
 *.p12
 *.key

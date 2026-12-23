@@ -76,6 +76,22 @@ export class DocumentAccessService {
     return { ...result, version: v.version, mimeType: v.mimeType };
   }
 
+  /** A file of a traveler of the caller's organization. An archived traveler's files stay closed. */
+  async travelerDocumentUrl(principal: Principal, docId: string) {
+    const doc = await this.prisma.pilgrimDocument.findFirst({
+      where: { id: requireId(docId, 'Document'), tenantId: principal.tenantId, pilgrim: { deletedAt: null } },
+    });
+    if (!doc) throw new NotFoundException('Document not found');
+    if (!doc.storageKey) throw new NotFoundException('This document is a web link. Upload the file to replace it.');
+    const result = await this.issue(doc.driver ?? 'local', doc.storageKey, doc.fileName, doc.mimeType);
+    await this.audit.log({
+      tenantId: principal.tenantId, actorId: principal.sub, actorEmail: principal.email ?? undefined,
+      action: 'DATA_ACCESS', namespace: 'crm', resource: 'traveler_document', resourceId: doc.id,
+      metadata: { pilgrimId: doc.pilgrimId },
+    });
+    return { ...result, mimeType: doc.mimeType };
+  }
+
   async uploadKycDocument(principal: Principal, file: { buffer: Buffer; originalname: string; mimetype?: string }) {
     const stored = await this.storage.put({
       buffer: file.buffer,

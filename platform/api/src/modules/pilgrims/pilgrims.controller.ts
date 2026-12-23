@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -11,11 +12,17 @@ import {
   ParseUUIDPipe,
   HttpCode,
   HttpStatus,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiTags, ApiBearerAuth, ApiConsumes, ApiOperation } from '@nestjs/swagger';
+import { memoryStorage } from 'multer';
 import { TenantId, CurrentUser } from '../../common/decorators/tenant.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { PilgrimsService } from './pilgrims.service';
+import { DOCUMENT_MAX_BYTES } from '../storage/storage.service';
+import { TravelerDocumentsService } from './traveler-documents.service';
 import { TravelerErasureService } from './traveler-erasure.service';
 import { CreatePilgrimDto } from './dto/create-pilgrim.dto';
 import { UpdatePilgrimDto } from './dto/update-pilgrim.dto';
@@ -31,6 +38,7 @@ export class PilgrimsController {
   constructor(
     private readonly pilgrimsService: PilgrimsService,
     private readonly erasure: TravelerErasureService,
+    private readonly documents: TravelerDocumentsService,
   ) {}
 
   @Get('export')
@@ -124,14 +132,29 @@ export class PilgrimsController {
 
   @Post(':id/documents')
   @RequirePermissions('crm:pilgrim:update')
-  @ApiOperation({ summary: 'Add document to pilgrim' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: DOCUMENT_MAX_BYTES, files: 1 } }))
+  @ApiOperation({ summary: 'Upload a private document of a pilgrim' })
   async addDocument(
-    @TenantId() tenantId: string,
+    @CurrentUser() user: Principal,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AddDocumentDto,
+    @UploadedFile() file?: Express.Multer.File,
   ) {
-    const data = await this.pilgrimsService.addDocument(tenantId, id, dto);
-    return { success: true, data };
+    if (!file) throw new BadRequestException('Upload the document as a file. Web addresses are no longer accepted.');
+    return { success: true, data: await this.documents.add(user, id, dto, file) };
+  }
+
+  @Delete(':id/documents/:docId')
+  @RequirePermissions('crm:pilgrim:update')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete a document of a pilgrim and its file' })
+  async removeDocument(
+    @CurrentUser() user: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('docId', ParseUUIDPipe) docId: string,
+  ) {
+    return { success: true, data: await this.documents.remove(user, id, docId) };
   }
 
   @Put(':id/family-group')

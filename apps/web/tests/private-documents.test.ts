@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const get = vi.fn();
 vi.mock('../lib/api', () => ({ apiClient: { get: (...args: unknown[]) => get(...args) } }));
 
-import { openBlankTab, openKycDocument, openVisaDocument } from '../lib/private-documents';
+import { documentFileProblem, openBlankTab, openKycDocument, openTravelerDocument, openVisaDocument } from '../lib/private-documents';
 
 function fakeTab() {
   return {
@@ -79,6 +79,19 @@ describe('opening a private document', () => {
     await openVisaDocument('doc-4');
     expect(get).toHaveBeenCalledTimes(2);
     expect(tab.location.replace).toHaveBeenCalledWith('/proxy-api/documents/signed/second');
+  });
+
+  it('opens a traveler document through its own endpoint', async () => {
+    get.mockResolvedValue({ data: { data: { url: '/proxy-api/documents/signed/t' } } });
+    await openTravelerDocument('doc-5');
+    expect(get).toHaveBeenCalledWith('/documents/traveler/doc-5/url');
+    expect(tab.location.replace).toHaveBeenCalledWith('/proxy-api/documents/signed/t');
+  });
+
+  it('names the reason a chosen file would be refused', () => {
+    expect(documentFileProblem({ name: 'passport.PDF', size: 15 * 1024 * 1024 })).toBeNull();
+    expect(documentFileProblem({ name: 'passport.pdf', size: 15 * 1024 * 1024 + 1 })).toMatch(/larger than 15 MB/);
+    expect(documentFileProblem({ name: 'page.html', size: 10 })).toMatch(/PDF or an image/);
   });
 
   it('openBlankTab survives a browser that throws on window.open', () => {

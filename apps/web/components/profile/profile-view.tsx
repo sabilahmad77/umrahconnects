@@ -3,17 +3,57 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { Input, Textarea, Select , Button , QueryFailure } from '@/components/ui/system';
 
 
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Loader2, AlertCircle, Save, User as UserIcon, Image as ImageIcon, Phone, Mail, Globe,
   MapPin, Heart, Calendar, Shield, Camera,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { PHOTO_TYPES, photoProblem } from '@/lib/photo-upload';
+import { useUploadImage } from '@/hooks/use-social';
 import { useMyProfile, useUpdateMyProfile } from '@/hooks/use-platform';
 import { useAuthContext } from '@/components/providers/auth-provider';
 
 const INTEREST_OPTIONS = ['UMRAH', 'HAJJ', 'FAMILY_TRIP', 'SOLO_TRAVEL', 'BUDGET_TRAVEL', 'LUXURY_TRAVEL', 'GROUP_TRAVEL', 'EDUCATION_TRIP', 'PILGRIMAGE'];
+
+/** Picks, uploads or removes one picture. The profile keeps it once it is saved. */
+function PhotoField({ name, value, onChange }: { name: 'photo' | 'cover'; value: string; onChange: (url: string) => void }) {
+  const input = useRef<HTMLInputElement | null>(null);
+  const upload = useUploadImage();
+  const pick = async (file: File | undefined) => {
+    if (input.current) input.current.value = '';
+    if (!file) return;
+    const problem = photoProblem(file);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    try {
+      onChange((await upload.mutateAsync(file)).url);
+      toast.info(`Save your profile to keep the new ${name}.`);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, `${file.name} could not be uploaded. Try again.`));
+    }
+  };
+  return (
+    <div className="flex flex-wrap gap-2">
+      <input
+        ref={input}
+        type="file"
+        accept={PHOTO_TYPES.join(',')}
+        className="sr-only"
+        tabIndex={-1} // the visible button beside it opens the picker
+        aria-label={`Choose a ${name}`}
+        onChange={(e) => { void pick(e.target.files?.[0]); }}
+      />
+      <Button variant="secondary" busy={upload.isPending} onClick={() => input.current?.click()}>
+        <Camera aria-hidden="true" className="h-4 w-4" /> {value ? `Change ${name}` : `Add ${name}`}
+      </Button>
+      {value && <Button variant="secondary" onClick={() => onChange('')}>Remove {name}</Button>}
+    </div>
+  );
+}
 
 export function ProfileView() {
   const { user } = useAuthContext();
@@ -108,44 +148,18 @@ export function ProfileView() {
             /* eslint-disable-next-line @next/next/no-img-element */
             <img src={form.coverUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />
           )}
-          <label className="absolute right-3 top-3 bg-white/90 rounded-full px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-white shadow flex items-center gap-1.5 cursor-pointer">
-            <ImageIcon className="h-3.5 w-3.5" /> Cover URL
-            <Input
-              type="text"
-              value={form.coverUrl}
-              onChange={(e) => setForm({ ...form, coverUrl: e.target.value })}
-              placeholder="https://…"
-              className="ml-2 text-xs bg-transparent outline-none w-44 placeholder:text-gray-600"
-            />
-          </label>
+          <div className="absolute right-3 top-3">
+            <PhotoField name="cover" value={form.coverUrl} onChange={(coverUrl) => setForm((f: any) => ({ ...f, coverUrl }))} />
+          </div>
         </div>
-        <div className="px-5 pb-5 -mt-10 flex items-end gap-4">
-          <div className="relative">
-            <div className="w-20 h-20 rounded-full border-4 border-white bg-brand-500 flex items-center justify-center text-white text-xl font-bold shadow-lg overflow-hidden">
-              {form.avatarUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img src={form.avatarUrl} alt="" className="w-full h-full object-cover" />
-              ) : initials}
-            </div>
-            <label className="absolute -bottom-1 -right-1 bg-white border border-gray-200 rounded-full p-1.5 shadow hover:bg-gray-50 cursor-pointer">
-              <Camera className="h-3.5 w-3.5 text-gray-600" />
-              <Input
-                type="text"
-                value={form.avatarUrl}
-                onChange={(e) => setForm({ ...form, avatarUrl: e.target.value })}
-                placeholder="Avatar URL"
-                className="hidden"
-              />
-            </label>
+        <div className="-mt-8 flex flex-wrap items-end gap-4 px-5 pb-5">
+          <div className="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-brand-500 text-xl font-bold text-white shadow-lg">
+            {form.avatarUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img src={form.avatarUrl} alt="" className="h-full w-full object-cover" />
+            ) : initials}
           </div>
-          <div className="flex-1 min-w-0 pt-10">
-            <Input aria-label="Avatar Url"
-              value={form.avatarUrl}
-              onChange={(e) => setForm({ ...form, avatarUrl: e.target.value })}
-              placeholder="Avatar image URL (paste a public URL)"
-              className="w-full text-xs px-3 py-2 border border-gray-200 rounded-lg outline-none focus:border-brand-400"
-            />
-          </div>
+          <PhotoField name="photo" value={form.avatarUrl} onChange={(avatarUrl) => setForm((f: any) => ({ ...f, avatarUrl }))} />
         </div>
       </div>
 
@@ -154,7 +168,7 @@ export function ProfileView() {
         <h2 className="text-sm font-bold text-gray-900 inline-flex items-center gap-2">
           <UserIcon className="h-4 w-4" /> Basic info
         </h2>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Display name">
             <Input aria-label="Display Name" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} className="input" />
           </Field>
@@ -201,7 +215,7 @@ export function ProfileView() {
             );
           })}
         </div>
-        <div className="pt-3 border-t border-gray-50 grid grid-cols-2 gap-3">
+        <div className="pt-3 border-t border-gray-50 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Preferred travel from">
             <Input aria-label="Preferred Date From" type="date" value={form.preferredDateFrom} onChange={(e) => setForm({ ...form, preferredDateFrom: e.target.value })} className="input" />
           </Field>
@@ -216,7 +230,7 @@ export function ProfileView() {
         <h2 className="text-sm font-bold text-gray-900 inline-flex items-center gap-2">
           <Shield className="h-4 w-4" /> Privacy
         </h2>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Who can see my profile">
             <Select aria-label="Profile Visibility" value={form.profileVisibility} onChange={(e) => setForm({ ...form, profileVisibility: e.target.value })} className="input bg-white">
               <option value="PUBLIC">Everyone</option>

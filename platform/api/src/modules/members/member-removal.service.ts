@@ -46,7 +46,7 @@ export class MemberRemovalService {
       }
       const member = await tx.user.findFirst({
         where: { id: userId, tenantId, deletedAt: null },
-        select: { email: true, phone: true, userRoles: { select: { roleId: true } } },
+        select: { email: true, emailVerifiedAt: true, phone: true, userRoles: { select: { roleId: true } } },
       });
       if (!member) throw new NotFoundException('User not found in your organization');
       await this.rbac.assertAnotherAdministrator(tx, tenantId, userId);
@@ -78,14 +78,30 @@ export class MemberRemovalService {
   }
 
   /**
-   * The traveler organization allows an email address and a phone number once. When someone
-   * registered there with the same one meanwhile, that account keeps it: a removal must never
-   * fail because of an account elsewhere. Other sign-in methods of this account go on working.
+   * The traveler organization allows an email address and a phone number once, and someone may
+   * have registered there with the same one meanwhile. An email address goes to the account that
+   * confirmed it: anyone can sign up with an address they do not own. When both confirmed it, or
+   * for a phone number, the account already there keeps it, because a removal must never fail
+   * for an account elsewhere. Other sign-in methods of this account go on working.
    */
-  private async detachedContacts(tx: Prisma.TransactionClient, communityId: string, member: { email: string | null; phone: string | null }) {
+  private async detachedContacts(
+    tx: Prisma.TransactionClient,
+    communityId: string,
+    member: { email: string | null; emailVerifiedAt: Date | null; phone: string | null },
+  ) {
     const taken = (where: Prisma.UserWhereInput) => tx.user.count({ where: { ...where, tenantId: communityId } });
+    const sameEmail: Prisma.UserWhereInput = { email: { equals: member.email ?? '', mode: 'insensitive' } };
+    if (member.email && member.emailVerifiedAt) {
+      const unconfirmed = await tx.user.findMany({ where: { ...sameEmail, tenantId: communityId, emailVerifiedAt: null }, select: { id: true } });
+      for (const { id } of unconfirmed) {
+        // Nothing changes if that account confirmed the address since the read above.
+        const { count } = await tx.user.updateMany({ where: { id, emailVerifiedAt: null }, data: { email: null } });
+        // Its confirmation and reset links were sent to an address that is no longer its own.
+        if (count) await tx.otpCode.updateMany({ where: { userId: id, usedAt: null }, data: { usedAt: new Date() } });
+      }
+    }
     return {
-      ...(member.email && (await taken({ email: { equals: member.email, mode: 'insensitive' } })) ? { email: null, emailVerifiedAt: null } : {}),
+      ...(member.email && (await taken(sameEmail)) ? { email: null, emailVerifiedAt: null } : {}),
       ...(member.phone && (await taken({ phone: member.phone })) ? { phone: null } : {}),
     };
   }

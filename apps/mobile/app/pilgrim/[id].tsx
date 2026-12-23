@@ -1,16 +1,14 @@
 import { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Card, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { SmallButton } from '@/components/Actions';
 import { EditTravelerForm } from '@/components/ops/TravelerForms';
+import { TravelerDocuments } from '@/components/ops/TravelerDocuments';
 import { usePilgrim } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
-import { API_URL } from '@/lib/config';
 import { canOpen, hasCapability } from '@/lib/pure/access';
-import { resolveServerLink } from '@/lib/pure/config';
 import { humanize } from '@/lib/pure/documents';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { VISA_STATUS_TONE } from '../visa/[id]';
@@ -24,8 +22,7 @@ export default function PilgrimRoute() {
 
 /**
  * A traveler record (GET /pilgrims/:id): edited here. Files for a visa are managed on its
- * application. The "documents" below are links someone recorded on the web workspace (the
- * API takes a URL, not a file), so there is nothing to upload to them from a phone.
+ * application; the traveler's own documents are listed below.
  */
 function PilgrimDetail() {
   const { id: rawId } = useLocalSearchParams<{ id: string }>();
@@ -96,20 +93,7 @@ function PilgrimDetail() {
               ))}
             </Card>
 
-            <Card>
-              <Text style={s.section}>Recorded document links ({documents.length})</Text>
-              {documents.length === 0 ? <Text style={s.meta}>None recorded. Files for a visa live on its application.</Text> : documents.map((d) => {
-                const url = resolveServerLink(d.fileUrl, { apiUrl: API_URL, isDev: __DEV__ });
-                return (
-                  <Pressable key={d.id} disabled={!url} onPress={() => { if (url) void WebBrowser.openBrowserAsync(url); }} style={s.item} accessibilityRole={url ? 'link' : undefined}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.value} numberOfLines={1}>{d.fileName ?? humanize(d.type)}</Text>
-                      <Text style={s.meta}>{humanize(d.type)}{d.expiresAt ? ` · expires ${date(d.expiresAt)}` : ''}{url ? '' : ' · link not usable on this device'}</Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </Card>
+            <TravelerDocuments pilgrimId={p.id} documents={documents} canEdit={canEdit} onReload={async () => (await pilgrim.refetch()).data?.documents} />
           </>
         ) : null}
     </ScrollView>

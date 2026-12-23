@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { saudiYear } from '../../common/saudi-time';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /**
@@ -52,7 +53,7 @@ export class ReferenceNumberService {
     now: Date = new Date(),
   ): Promise<string> {
     if (!tenantId) throw new Error('A reference number needs the organization it belongs to');
-    const period = String(now.getFullYear());
+    const period = String(saudiYear(now));
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
       const reference = format(prefix, period, await this.allocate(tenantId, prefix, period));
       if (!isTaken || !(await isTaken(reference))) return reference;
