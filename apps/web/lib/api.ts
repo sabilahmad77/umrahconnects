@@ -6,7 +6,7 @@ import { writeRefusedByHandler } from '@/lib/api-error';
 import { dropAttempt, idempotencyKeyFor, isIdempotentReplay, paymentKeyFor, repeatIsSafe, settleAttempt, takesKeyInBody } from '@/lib/idempotency-key';
 import { announceRepeat } from '@/lib/repeat-notice';
 import { signInAgain } from '@/lib/sign-in-again';
-import { forgetTyped } from '@/lib/unsaved';
+import { savedTyped } from '@/lib/unsaved';
 
 // Default to the same-origin proxy (see next.config rewrites) so the app works
 // on localhost AND through any tunnel/device without rebuilding when URLs rotate.
@@ -228,7 +228,7 @@ for (const method of ['post', 'put', 'patch'] as const) {
       try {
         const response = await send(url, data, withKey);
         settleAttempt(url, key);
-        forgetTyped(url);
+        savedTyped(url, data);
         if (safe && isIdempotentReplay(response)) announceRepeat();
         return response;
       } catch (error) {
@@ -248,7 +248,7 @@ apiClient.delete = ((url: string, config?: AxiosRequestConfig) =>
   singleFlight(writeKey('delete', url, config?.data), async () => {
     const response = await sendDelete(url, config);
     settleAttempt(url);
-    forgetTyped(url);
+    savedTyped(url, config?.data);
     return response;
   })) as typeof apiClient.delete;
 
