@@ -39,6 +39,11 @@ describe('invoices a traveler can see', () => {
     if (issue) await ok(op, 'put', `/finance/invoices/${inv.id}/issue`);
     return inv;
   };
+  const generated = async (bookingId: string, issue = true) => {
+    const inv = await ok(w.opA, 'post', `/bookings/${bookingId}/generate-invoice`);
+    if (issue) await ok(w.opA, 'put', `/finance/invoices/${inv.id}/issue`);
+    return inv;
+  };
   const status = async (a: Actor, id: string) => (await call(a, 'get', `/travelers/me/invoices/${id}`)).status;
   const listed = async (a: Actor): Promise<string[]> => (await ok(a, 'get', '/travelers/me/invoices?limit=100')).items.map((i: any) => i.id);
   /** Both reads must agree for each traveler. */
@@ -102,12 +107,12 @@ describe('invoices a traveler can see', () => {
     const inv = await invoice({ bookingId: b.id });
     expect(await sees(inv.id)).toEqual({ A: NO, B: NO });
     const before = await ok(w.opA, 'get', `/finance/invoices/${inv.id}/traveler`);
-    expect(before).toMatchObject({ traveler: null, chosen: false, linked: false, visible: false });
+    expect(before).toMatchObject({ traveler: null, linked: false, visible: false });
     expect(before.choices.map((c: any) => c.id).sort()).toEqual([pA.id, pB.id].sort());
 
     await ok(w.opA, 'put', `/finance/invoices/${inv.id}`, { pilgrimId: pB.id });
     expect(await sees(inv.id)).toEqual({ A: NO, B: YES });
-    expect(await ok(w.opA, 'get', `/finance/invoices/${inv.id}/traveler`)).toMatchObject({ traveler: { id: pB.id, name: 'Bilal Hassan' }, chosen: true, linked: true, visible: true });
+    expect(await ok(w.opA, 'get', `/finance/invoices/${inv.id}/traveler`)).toMatchObject({ traveler: { id: pB.id, name: 'Bilal Hassan' }, linked: true, visible: true });
     // Names no other traveler of the booking.
     expect(JSON.stringify(await ok(w.travelerB, 'get', `/travelers/me/invoices/${inv.id}`))).not.toContain('Amina');
 
@@ -116,15 +121,65 @@ describe('invoices a traveler can see', () => {
   });
 
   it('a booking made for more people than are listed, for an unknown number, or through a sub-agent shows nothing by itself', async () => {
-    const group = await booking([pA.id], { paxAdult: 3 });
+    const plain = await booking([pA.id]);
+    const others = [await booking([pA.id], { paxAdult: 3 }), await booking([pA.id]), await booking([pA.id])];
+    await ctx.prisma.booking.update({ where: { id: others[1].id }, data: { subAgentId: randomUUID() } });
+    await ctx.prisma.booking.update({ where: { id: others[2].id }, data: { travelerCount: null } });
+    for (const make of [(id: string) => invoice({ bookingId: id }), generated]) {
+      const b = make === generated ? await booking([pA.id]) : plain;
+      expect((await sees((await make(b.id)).id)).A).toEqual(YES);
+    }
+    for (const b of others) expect((await sees((await invoice({ bookingId: b.id })).id)).A).toEqual(NO);
+    const family = await booking([pA.id, pB.id]);
+    expect(await sees((await generated(family.id)).id)).toEqual({ A: NO, B: NO });
+    // Made for nobody on purpose.
+    const nobody = await invoice({ bookingId: (await booking([pA.id])).id, pilgrimId: null });
+    expect((await sees(nobody.id)).A).toEqual(NO);
+  });
+
+  it('an issued invoice stays with whom it was issued to when the travelers of its booking change', async () => {
+    for (const make of [generated, (id: string) => invoice({ bookingId: id })]) {
+      // One traveler replaced by another.
+      const b = await booking([pA.id]);
+      const inv = await make(b.id);
+      await ok(w.opA, 'post', `/finance/invoices/${inv.id}/payments`, { amount: 100, method: 'cash' });
+      await ok(w.opA, 'delete', `/bookings/${b.id}/pilgrims/${pA.id}`);
+      await ok(w.opA, 'post', `/bookings/${b.id}/pilgrims`, { pilgrimId: pB.id });
+      expect(await sees(inv.id)).toEqual({ A: YES, B: NO });
+      // The one left of a family.
+      const family = await booking([pA.id, pB.id]);
+      const shared = await make(family.id);
+      await ok(w.opA, 'delete', `/bookings/${family.id}/pilgrims/${pA.id}`);
+      await ok(w.opA, 'put', `/bookings/${family.id}`, { travelerCount: 1 });
+      expect(await sees(shared.id)).toEqual({ A: NO, B: NO });
+      // Nobody, once chosen, stays nobody, also through later edits and another issue.
+      await ok(w.opA, 'put', `/finance/invoices/${inv.id}`, { pilgrimId: null });
+      await ok(w.opA, 'put', `/finance/invoices/${inv.id}`, { notes: 'x' });
+      expect(await sees(inv.id)).toEqual({ A: NO, B: NO });
+    }
+  });
+
+  it('a draft lets go of a traveler taken off its booking, and whoever comes next must be chosen', async () => {
     const b = await booking([pA.id]);
-    const [forGroup, inv] = [await invoice({ bookingId: group.id }), await invoice({ bookingId: b.id })];
-    expect((await sees(forGroup.id)).A).toEqual(NO);
-    expect((await sees(inv.id)).A).toEqual(YES);
-    await ctx.prisma.booking.update({ where: { id: b.id }, data: { subAgentId: randomUUID() } });
-    expect((await sees(inv.id)).A).toEqual(NO);
-    await ctx.prisma.booking.update({ where: { id: b.id }, data: { subAgentId: null, travelerCount: null } });
-    expect((await sees(inv.id)).A).toEqual(NO);
+    const draft = await generated(b.id, false);
+    await ok(w.opA, 'delete', `/bookings/${b.id}/pilgrims/${pA.id}`);
+    await ok(w.opA, 'post', `/bookings/${b.id}/pilgrims`, { pilgrimId: pB.id });
+    await ok(w.opA, 'put', `/finance/invoices/${draft.id}/issue`);
+    expect(await sees(draft.id)).toEqual({ A: NO, B: NO });
+  });
+
+  it('tying an invoice to a booking names its only traveler on a loose draft, and never on an issued or moved one', async () => {
+    const tie = async (id: string, bookingId: string) => ok(w.opA, 'put', `/finance/invoices/${id}`, { bookingId });
+    const draft = await invoice({}, false);
+    await tie(draft.id, (await booking([pA.id])).id);
+    await ok(w.opA, 'put', `/finance/invoices/${draft.id}/issue`);
+    expect(await sees(draft.id)).toEqual({ A: YES, B: NO });
+    const issued = await invoice({});
+    await tie(issued.id, (await booking([pA.id])).id);
+    expect((await sees(issued.id)).A).toEqual(NO);
+    // Moved to the booking of somebody else: neither the old nor the new traveler reads it.
+    await tie(draft.id, (await booking([pB.id])).id);
+    expect(await sees(draft.id)).toEqual({ A: NO, B: NO });
   });
 
   it('the traveler named on an invoice wins over the only traveler of its booking', async () => {

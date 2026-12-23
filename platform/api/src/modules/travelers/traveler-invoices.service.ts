@@ -4,7 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SystemScoped } from '../../prisma/db-context';
 import type { Principal } from '../auth/principal';
 import { displayName } from '../pilgrims/account-links/link-rules';
-import { SHOWN_INVOICE, soleTravelerBookings } from './invoice-access';
+import { SHOWN_INVOICE } from './invoice-access';
 import { presentInvoice, presentInvoiceSummary, TravelerInvoiceSummary, TravelerInvoiceView } from './traveler-invoice.presenter';
 import { TravelerLinksService } from './traveler-links.service';
 
@@ -14,13 +14,12 @@ const SUMMARY = {
   subtotalCents: true, taxCents: true, discountCents: true, totalCents: true, paidCents: true,
 } satisfies Prisma.InvoiceSelect;
 
-/** One traveler record the caller is linked to, and the bookings whose unnamed invoice is theirs. */
+/** One traveler record the caller is linked to. */
 interface Mine {
   tenantId: string;
   pilgrimId: string;
   organizationName: string;
   travelerName: string;
-  bookingIds: string[];
 }
 
 /**
@@ -38,36 +37,20 @@ export class TravelerInvoicesService {
 
   private async mine(principal: Principal): Promise<Mine[]> {
     const active = await this.links.activeLinks(principal);
-    return Promise.all(
-      active.map(async ({ link, organizationName }) => ({
-        tenantId: link.tenantId,
-        pilgrimId: link.pilgrimId,
-        organizationName,
-        travelerName: displayName(link.pilgrim.firstNameEn, link.pilgrim.lastNameEn),
-        bookingIds: (
-          await this.prisma.booking.findMany({
-            where: soleTravelerBookings(link.tenantId, link.pilgrimId),
-            select: { id: true },
-          })
-        ).map((b) => b.id),
-      })),
-    );
+    return active.map(({ link, organizationName }) => ({
+      tenantId: link.tenantId,
+      pilgrimId: link.pilgrimId,
+      organizationName,
+      travelerName: displayName(link.pilgrim.firstNameEn, link.pilgrim.lastNameEn),
+    }));
   }
 
   private where(mine: Mine[]): Prisma.InvoiceWhereInput {
-    return {
-      ...SHOWN_INVOICE,
-      OR: mine.map(({ tenantId, pilgrimId, bookingIds }) => ({
-        tenantId,
-        OR: [{ pilgrimId }, { pilgrimId: null, bookingId: { in: bookingIds } }],
-      })),
-    };
+    return { ...SHOWN_INVOICE, OR: mine.map(({ tenantId, pilgrimId }) => ({ tenantId, pilgrimId })) };
   }
 
-  private static owner(mine: Mine[], inv: { tenantId: string; pilgrimId: string | null; bookingId: string | null }): Mine {
-    return mine.find((m) =>
-      m.tenantId === inv.tenantId &&
-      (inv.pilgrimId ? inv.pilgrimId === m.pilgrimId : !!inv.bookingId && m.bookingIds.includes(inv.bookingId)))!;
+  private static owner(mine: Mine[], inv: { tenantId: string; pilgrimId: string | null }): Mine {
+    return mine.find((m) => m.tenantId === inv.tenantId && m.pilgrimId === inv.pilgrimId)!;
   }
 
   @SystemScoped('travelers.linked-records')

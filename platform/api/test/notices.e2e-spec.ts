@@ -206,6 +206,72 @@ describe('notices of what happened, in the app and by email', () => {
     expect(await inbox(w.opA)).toEqual([`A traveler ended the link to their account → /pilgrims/${pilgrim.id}`]);
   });
 
+  it('a traveler hears once of an invoice issued to them, and of no other', async () => {
+    const newcomer = await ok(w.opA, 'post', '/pilgrims', { firstName: 'Not', lastName: 'Linked', passportNumber: `N-${uniq()}`, nationality: 'PK' });
+    const [pA, pB] = [await linked(w.travelerA), await linked(w.travelerB)];
+    const alone = await tripBooking([pA.id]);
+    const family = await tripBooking([pA.id, pB.id, newcomer.id]);
+    const draft = (body: Record<string, unknown>) => ok(w.opA, 'post', '/finance/invoices', { issuedToName: 'Payer', subtotal: 731, notes: 'STAFF-ONLY', ...body });
+    const put = (id: string, body: Record<string, unknown>, step = '') => ok(w.opA, 'put', `/finance/invoices/${id}${step}`, body);
+    const told = async () => ({ A: await inbox(w.travelerA), B: await inbox(w.travelerB), mails: [subjects(w.travelerA), subjects(w.travelerB)] });
+    const line = (id: string) => `You have a new invoice → /travel-plan/invoices/${id}`;
+    const MAIL = 'You have a new invoice';
+
+    // The only traveler of a booking: nothing for the draft, one notice when it is issued.
+    await from();
+    const first = await draft({ bookingId: alone.id });
+    expect(await told()).toEqual({ A: [], B: [], mails: [[], []] });
+    await put(first.id, {}, '/issue');
+    expect(await told()).toEqual({ A: [line(first.id)], B: [], mails: [[MAIL], []] });
+    expect((await notices(w.travelerA))[0].body).toContain(first.invoiceRef);
+    expect(mailsTo(w.travelerA)[0].text).not.toMatch(new RegExp(`731|SAR|STAFF|Payer|Rahman|${first.invoiceRef}`));
+    expect(mailsTo(w.travelerA)[0].text).toContain(`/travel-plan/invoices/${first.id}`);
+    // Issued again, changed, naming the same traveler by hand, or paid: they already know.
+    await put(first.id, { status: 'DRAFT' }, '/status');
+    await put(first.id, { status: 'SENT' }, '/status');
+    await put(first.id, { notes: 'x' });
+    await put(first.id, { pilgrimId: pA.id });
+    await ok(w.opA, 'post', `/finance/invoices/${first.id}/payments`, { amount: 100, method: 'cash' });
+    expect(await told()).toEqual({ A: [line(first.id)], B: [], mails: [[MAIL], []] });
+
+    // Several travelers: nobody until one is chosen on the issued invoice, then only that one.
+    await from();
+    const shared = await draft({ bookingId: family.id });
+    await put(shared.id, {}, '/issue');
+    await put(shared.id, { pilgrimId: newcomer.id });
+    expect(await told()).toEqual({ A: [], B: [], mails: [[], []] });
+    await put(shared.id, { pilgrimId: pB.id });
+    expect(await told()).toEqual({ A: [], B: [line(shared.id)], mails: [[], [MAIL]] });
+    await put(shared.id, { pilgrimId: pA.id });
+    await put(shared.id, { pilgrimId: pB.id });
+    expect(await told()).toEqual({ A: [line(shared.id)], B: [line(shared.id)], mails: [[MAIL], [MAIL]] });
+
+    // Chosen on a draft, issued through the edit form; a supplier's invoice, a void one; a removed record.
+    await from();
+    const chosen = await draft({ pilgrimId: pB.id });
+    await put(chosen.id, { status: 'ISSUED' });
+    const supplier = await draft({ type: 'VENDOR', pilgrimId: pB.id });
+    await put(supplier.id, {}, '/issue');
+    const dropped = await draft({ pilgrimId: pB.id });
+    await put(dropped.id, {}, '/void');
+    expect(await told()).toEqual({ A: [], B: [line(chosen.id)], mails: [[], [MAIL]] });
+
+    await from();
+    const late = await draft({ pilgrimId: pB.id });
+    await ctx.prisma.pilgrim.update({ where: { id: pB.id }, data: { deletedAt: new Date() } });
+    await put(late.id, {}, '/issue');
+    expect(await told()).toEqual({ A: [], B: [], mails: [[], []] });
+  });
+
+  it('an invoice notice reported twice at the same moment is stored and emailed once', async () => {
+    const service = ctx.app.get(NotificationsService);
+    const news = { type: 'BOOKING_STATUS', title: 'Twice', link: '/travel-plan', email: 'invoice-issued' as const, once: `invoice:${randomUUID()}` };
+    await Promise.all(Array.from({ length: 6 }, () => service.notifyUser(w.travelerA.id, news)));
+    await service.notifyUser(w.travelerB.id, news);
+    expect([(await notices(w.travelerA)).length, subjects(w.travelerA).length]).toEqual([1, 1]);
+    expect([(await notices(w.travelerB)).length, subjects(w.travelerB).length]).toEqual([1, 1]);
+  });
+
   it('group members and travelers of its bookings hear of new dates and a cancellation once each', async () => {
     const pilgrim = await linked(w.travelerB);
     const booking = await tripBooking([pilgrim.id]);
