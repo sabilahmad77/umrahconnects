@@ -124,7 +124,9 @@ describe('notices of what happened, in the app and by email', () => {
   it('steady work is announced again after an hour, also when a notice in between was not emailed', async () => {
     const listing = await listingOf(w.hotelA);
     await ctx.prisma.notification.updateMany({ where: { recipientId: w.hotelA.id }, data: { readAt: new Date() } });
-    const ask = () => ok(w.travelerA, 'post', `/marketplace/listings/${listing.id}/inquiries`, { message: 'Is it free?' });
+    // A different question each time: the same one again counts as a retry.
+    let asked = 0;
+    const ask = () => ok(w.travelerA, 'post', `/marketplace/listings/${listing.id}/inquiries`, { message: `Is it free in week ${++asked}?` });
     const unread = () => ctx.prisma.notification.findMany({ where: { recipientId: w.hotelA.id, readAt: null }, orderBy: { createdAt: 'asc' } });
     await ask();
     await ask();
