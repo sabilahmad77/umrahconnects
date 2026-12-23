@@ -80,7 +80,7 @@ describe('notifications reach the people they concern', () => {
   });
 
   it('organization records: nobody is told of their own action; the linked traveler hears of the status, without the reason', async () => {
-    const pilgrim = await ok(second, 'post', '/pilgrims', { firstName: 'Amina', lastName: 'Rahman', email: w.travelerB.email, passportNumber: `N-${uniq()}` });
+    const pilgrim = await ok(second, 'post', '/pilgrims', { firstName: 'Amina', lastName: 'Rahman', email: w.travelerB.email, passportNumber: `N-${uniq()}`, nationality: 'PK' });
     await ok(second, 'post', `/pilgrims/${pilgrim.id}/account-links`, {});
     const mail = [...ctx.mails].reverse().find((m) => m.to === w.travelerB.email.toLowerCase())!;
     await ok(w.travelerB, 'post', '/travelers/me/links/accept', { token: tokenFromMail(mail.text) });
