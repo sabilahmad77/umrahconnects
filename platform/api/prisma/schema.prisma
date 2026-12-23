@@ -329,6 +329,11 @@ model TenantKyc {
   rejectionReason  String?          @map("rejection_reason")
   documents        Json             @default("[]") @db.JsonB
 
+  /// Set when an approved organization asks to change its verified details:
+  /// { field: { from, to } }. At most one is undecided per organization (partial unique index).
+  requestedChanges Json?   @map("requested_changes") @db.JsonB
+  requestedBy      String? @map("requested_by") @db.Uuid
+
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 

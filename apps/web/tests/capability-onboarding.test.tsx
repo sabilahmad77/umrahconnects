@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import {
   COUNTRY_CODES, EMPTY_ORGANIZATION, KYC_MAX_BYTES, ORGANIZATION_TYPES, PHONE_PATTERN, REGISTRY_SOURCES,
-  SLUG_PATTERN, kycFileProblem, organizationPayload, organizationProblems, submissionState,
+  REVIEWED_DETAILS, SLUG_PATTERN, detailText, detailsForm, detailsPayload, detailsProblem, kycFileProblem, organizationPayload, organizationProblems, submissionState,
 } from '../components/onboarding/organization-rules';
 
 /**
@@ -54,6 +54,29 @@ describe('organization rules match the server DTO', () => {
     expect(source('modules/storage/storage.service.ts')).toContain('DOCUMENT_MAX_BYTES = 15 * 1024 * 1024');
     expect(source('modules/storage/documents.controller.ts')).toContain('fileSize: 15 * 1024 * 1024');
     expect(KYC_MAX_BYTES).toBe(15 * 1024 * 1024);
+  });
+});
+
+describe('changes to verified organization details', () => {
+  const stored = detailsForm({ name: 'Approved Name', country: 'SA', licenseNumber: 'LIC-1', licenseExpiry: '2030-05-01T00:00:00.000Z' });
+
+  it('covers exactly the details the server sends for review', () => {
+    const list = source('modules/tenant/organization-details.ts').match(/REVIEWED_DETAILS = \[([^\]]*)\]/)![1];
+    expect(REVIEWED_DETAILS.map((d) => d.field)).toEqual([...list.matchAll(/'(\w+)'/g)].map((m) => m[1]));
+  });
+
+  it('sends only what differs, and null for a cleared detail', () => {
+    expect(detailsPayload(stored, { ...stored, name: ' Approved Name ' })).toEqual({});
+    expect(detailsPayload(stored, { ...stored, name: 'New Name', licenseNumber: '' })).toEqual({ name: 'New Name', licenseNumber: null });
+    expect(stored.licenseExpiry).toBe('2030-05-01');
+  });
+
+  it('needs a name and a country, and shows values as people read them', () => {
+    expect(detailsProblem(stored)).toBeNull();
+    expect(detailsProblem({ ...stored, name: ' ' })).toMatch(/name/);
+    expect(detailsProblem({ ...stored, country: '' })).toMatch(/country/);
+    expect(detailText('country', 'QA')).toBe('Qatar');
+    expect(detailText('licenseNumber', null)).toBe('Not given');
   });
 });
 
