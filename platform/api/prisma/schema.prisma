@@ -468,7 +468,7 @@ model WaitingEmail {
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   kind          String    @db.VarChar(40) // VERIFY_EMAIL, PASSWORD_RESET, NOTICE, RECEIPT
   /// What it is about: a notification (NOTICE) or a payment ledger row (RECEIPT); all zeros for account emails.
-  reference     String    @default("00000000-0000-0000-0000-000000000000") @db.Uuid
+  reference     String    @default(dbgenerated("'00000000-0000-0000-0000-000000000000'::uuid")) @db.Uuid
   requestedAt   DateTime  @default(now()) @map("requested_at") @db.Timestamptz
   attempts      Int       @default(0)
   nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz
