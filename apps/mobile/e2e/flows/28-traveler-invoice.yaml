@@ -152,3 +152,24 @@ env:
     id: button-record-payment
 - assertNotVisible:
     id: button-choose-traveler
+# They were told when it was issued, and the notification opens this same invoice.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: tab-alerts
+    timeout: 60000
+- tapOn:
+    id: tab-alerts
+- extendedWaitUntil:
+    visible: "You have a new invoice.*"
+    timeout: 30000
+- tapOn:
+    text: "You have a new invoice.*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Still due"
+    timeout: 30000
+- scrollUntilVisible:
+    element: ".*${PACKAGE}.*"
+    timeout: 30000

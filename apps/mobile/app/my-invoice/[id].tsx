@@ -1,9 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
 import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Card, Skeleton, StatusBadge } from '@/components/UI';
+import { Card, EmptyState, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { Text } from '@/components/Type';
 import { useMyInvoice } from '@/hooks/use-api';
+import { describeApiError } from '@/lib/api';
 import { phoneLink } from '@/lib/pure/contact';
 import { showDay } from '@/lib/pure/dates';
 import { formatMoney, travelerInvoiceStatus } from '@/lib/pure/payments';
@@ -30,6 +31,9 @@ function MyInvoice() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       {invoice.isLoading ? <Skeleton h={180} style={{ borderRadius: radius.xl }} />
+        // Reached from a notification or email about an invoice that has since been cancelled or changed.
+        : invoice.isError && describeApiError(invoice.error).kind === 'notFound'
+          ? <EmptyState title="This invoice is not available" subtitle="It may have been cancelled or changed since you were told about it. Ask the organization that sent it." />
         : invoice.isError ? <ErrorState error={invoice.error} onRetry={() => void invoice.refetch()} />
         : inv && status ? (
           <>

@@ -64,7 +64,7 @@ A fresh start on the iPhone simulator resets that simulator's whole Keychain, so
 | 25 | Two travelers connect, one follows the other; both last after a restart | social |
 | 26 | Invoice: more than is owed is refused; voiding asks first and leaves nothing outstanding | money |
 | 27 | Menus of the platform admin, finance and hotel roles; the hotel's reports | sign-in |
-| 28 | Traveler's invoice: the operator chooses which of two travelers it is for, issues it and records a part payment; that traveler reads it under My trips and can change nothing | smoke, money |
+| 28 | Traveler's invoice: the operator chooses which of two travelers it is for, issues it and records a part payment; that traveler reads it under My trips, can change nothing, and opens it again from the notification | smoke, money |
 
 Each run gives its records a new name, so runs do not disturb each other and nothing has to be cleaned up.
 
