@@ -1733,6 +1733,26 @@ SECTIONS.accessExtras = async (section) => {
     await root.page.waitForFunction(() => [...document.querySelectorAll('#workspace-main tbody tr')].every((r) => /cancelled/i.test(r.textContent)));
     await root.sees('Money across all organizations');
   });
+  await admin.step('archive a traveler, restore them, archive again and delete permanently', async () => {
+    const last = `Erase${stamp}`;
+    await admin.api('POST', '/pilgrims', { firstName: 'Workflow', lastName: last });
+    const find = async (archived) => {
+      await admin.open('/pilgrims');
+      if (archived) await admin.button('Archived').click();
+      await admin.fill({ Search: last });
+      await admin.sees(last);
+    };
+    const row = () => admin.page.locator('tbody tr').filter({ hasText: last });
+    await find(false);
+    await decideWith(admin, 'DELETE', /\/pilgrims\/[^/]+$/, /archive/i, row());
+    await find(true);
+    await admin.answer('POST', /\/pilgrims\/[^/]+\/restore$/, () => admin.button(/^Restore/, row()).click());
+    await find(false);
+    await decideWith(admin, 'DELETE', /\/pilgrims\/[^/]+$/, /archive/i, row());
+    await find(true);
+    await decideWith(admin, 'DELETE', /\/pilgrims\/[^/]+\/permanent/, /permanently$/, row());
+    await admin.page.waitForFunction((n) => !document.querySelector('#workspace-main tbody')?.textContent.includes(n), last);
+  });
   await admin.step('export every traveler, not only the page on screen', async () => {
     await admin.open('/pilgrims');
     const download = admin.page.waitForEvent('download');
