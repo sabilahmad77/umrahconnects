@@ -309,6 +309,7 @@ async function main() {
   build();
   const databaseUrl = prepareDatabase(owner, psql, settings, exists);
   writeLogins(settings);
+  fs.appendFileSync(FILES.emails, '', { mode: 0o600 });
 
   const proxySecret = secret();
   // The API runs outside its own folder so that platform/api/.env cannot add settings, such as live keys.

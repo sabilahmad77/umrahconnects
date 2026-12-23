@@ -21,6 +21,8 @@ import { PILGRIM_STATUSES } from '@/lib/statuses';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { plural } from '@/components/social/social-utils';
 import { calendarDate, momentDate } from '@/lib/dates';
+import Link from 'next/link';
+import { humanize } from '@/components/dashboard/workflow-ui';
 import { useOpenFromLink } from '@/hooks/use-open-from-link';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; dot: string; icon: any }> = {
@@ -266,7 +268,11 @@ export function PilgrimList() {
                           </div>
                           <div>
                             <div className="flex items-center gap-1.5">
-                              <span className="text-sm font-semibold text-gray-800">{name}</span>
+                              {archived ? (
+                                <span className="text-sm font-semibold text-gray-800">{name}</span>
+                              ) : (
+                                <Link href={`/pilgrims/${pilgrim.id}`} onClick={(e) => e.stopPropagation()} className="text-sm font-semibold text-gray-800 underline-offset-2 hover:underline">{name}</Link>
+                              )}
                               <span className="text-sm">{FLAG[pilgrim.nationality] ?? ''}</span>
                             </div>
                             <p className="text-xs text-gray-600">{pilgrim.phone ?? pilgrim.email ?? '—'}</p>
@@ -545,7 +551,7 @@ function PilgrimDetailModal({ pilgrim, onClose, onEdit }: { pilgrim: any; onClos
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="text-lg font-bold text-gray-900">{fullName}</h2>
-            <p className="text-xs text-gray-600 mt-0.5">{pilgrim.status?.replace(/_/g, ' ') ?? '—'} · {pilgrim.nationality ?? '—'}</p>
+            <p className="text-xs text-gray-600 mt-0.5">{humanize(pilgrim.status)} · {pilgrim.nationality ?? '—'}</p>
           </div>
           <Button variant="quiet" type="button" aria-label="Close dialog" onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg"><X className="h-4 w-4 text-gray-600" /></Button>
         </div>
@@ -555,7 +561,7 @@ function PilgrimDetailModal({ pilgrim, onClose, onEdit }: { pilgrim: any; onClos
           <Detail label="Passport" value={pilgrim.passportNumber} mono />
           <Detail label="Passport expiry" value={pilgrim.passportExpiry ? calendarDate(pilgrim.passportExpiry) : null} />
           <Detail label="Date of birth" value={pilgrim.dateOfBirth ? calendarDate(pilgrim.dateOfBirth) : null} />
-          <Detail label="Gender" value={pilgrim.gender} />
+          <Detail label="Gender" value={humanize(pilgrim.gender)} />
           <Detail label="Family group" value={pilgrim.familyGroup?.name} />
           <Detail label="Created" value={pilgrim.createdAt ? momentDate(pilgrim.createdAt) : null} />
           {pilgrim.notes && (
@@ -565,9 +571,10 @@ function PilgrimDetailModal({ pilgrim, onClose, onEdit }: { pilgrim: any; onClos
             </div>
           )}
         </div>
-        <div className="flex justify-end gap-2 mt-5">
+        <div className="flex flex-wrap justify-end gap-2 mt-5">
           <Button variant="secondary" type="button" onClick={onClose}>Close</Button>
-          <Button type="button" onClick={onEdit}>Edit</Button>
+          <Button variant="secondary" type="button" onClick={onEdit}>Edit</Button>
+          <Link href={`/pilgrims/${pilgrim.id}`} className="uc-button uc-button-primary">Open full page</Link>
         </div>
       </div>
     </ModalSurface>

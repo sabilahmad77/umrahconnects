@@ -21,6 +21,8 @@ import { centsToMajor, formatAmount, parseMajorToCents } from '@/components/fina
 import { plural } from '@/components/social/social-utils';
 import { downloadCsv } from '@/components/dashboard/csv';
 import { calendarDate, momentDate, saudiToday } from '@/lib/dates';
+import Link from 'next/link';
+import { humanize } from '@/components/dashboard/workflow-ui';
 import { useOpenFromLink } from '@/hooks/use-open-from-link';
 import { fetchAll } from '@/lib/fetch-all';
 import { bookingRows } from '@/lib/export-rows';
@@ -216,7 +218,7 @@ export function BookingList() {
                             {b.bookingRef?.slice(0, 2) ?? 'BK'}
                           </div>
                           <div>
-                            <p className="text-sm font-semibold text-gray-800">{b.bookingRef ?? b.id?.slice(0, 8)}</p>
+                            <Link href={`/bookings/${b.id}`} onClick={(e) => e.stopPropagation()} className="text-sm font-semibold text-gray-800 underline-offset-2 hover:underline">{b.bookingRef ?? b.id?.slice(0, 8)}</Link>
                             <p className="text-xs text-gray-600">{pilgrimName}</p>
                           </div>
                         </div>
@@ -295,7 +297,7 @@ function BookingDetailModal({ booking, onClose }: { booking: any; onClose: () =>
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="text-lg font-bold text-gray-900">{booking.bookingRef ?? booking.id?.slice(0, 8)}</h2>
-            <p className="text-xs text-gray-600 mt-0.5">{booking.status?.replace(/_/g, ' ')}</p>
+            <p className="text-xs text-gray-600 mt-0.5">{humanize(booking.status)}</p>
           </div>
           <Button variant="quiet" type="button" aria-label="Close dialog" onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg">
             <X className="h-4 w-4 text-gray-600" />
@@ -303,7 +305,7 @@ function BookingDetailModal({ booking, onClose }: { booking: any; onClose: () =>
         </div>
         <div className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Package</p><p className="text-gray-800 mt-0.5">{booking.package?.name ?? '—'}</p></div>
-          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Status</p><p className="text-gray-800 mt-0.5">{booking.status?.replace(/_/g, ' ') ?? '—'}</p></div>
+          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Status</p><p className="text-gray-800 mt-0.5">{humanize(booking.status)}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Total</p><p className="text-brand-700 font-bold mt-0.5">{fmt(booking.totalAmountCents)}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Paid</p><p className="text-gray-800 mt-0.5">{fmt(booking.paidAmountCents)}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Departure</p><p className="text-gray-800 mt-0.5">{booking.departureDate ? calendarDate(booking.departureDate) : '—'}</p></div>
@@ -319,6 +321,7 @@ function BookingDetailModal({ booking, onClose }: { booking: any; onClose: () =>
         </div>
         <div className="flex justify-end gap-2 mt-5">
           <Button variant="secondary" type="button" onClick={onClose}>Close</Button>
+          <Link href={`/bookings/${booking.id}`} className="uc-button uc-button-primary">Open full page</Link>
         </div>
       </div>
     </ModalSurface>
