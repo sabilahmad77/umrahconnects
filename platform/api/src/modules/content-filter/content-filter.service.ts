@@ -11,7 +11,7 @@ interface Moderator {
 
 const TERM_SELECT = { id: true, term: true, createdAt: true } as const;
 
-/** Refuses posts, comments and group discussion entries that contain a term moderators have blocked. */
+/** Refuses posts, comments, group discussions and polls, and profile text that contain a term moderators have blocked. */
 @Injectable()
 export class ContentFilterService {
   constructor(
@@ -29,7 +29,7 @@ export class ContentFilterService {
       if (found) {
         throw new BadRequestException({
           code: 'CONTENT_NOT_ALLOWED',
-          message: `This was not published because “${found.term}” is not allowed in the community. Please edit it and try again.`,
+          message: `This was not saved because “${found.term}” is not allowed in the community. Please edit it and try again.`,
         });
       }
     }

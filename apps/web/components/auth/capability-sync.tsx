@@ -21,6 +21,7 @@ function accessSignature(user: StoredUser | null) {
     user.tenantId,
     user.tenantStatus,
     user.emailVerified,
+    user.termsRequired,
     [...(user.roles ?? [])].sort(),
     [...(user.permissions ?? [])].sort(),
     user.tenantName,

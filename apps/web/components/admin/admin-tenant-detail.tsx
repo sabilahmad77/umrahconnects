@@ -95,9 +95,10 @@ export function AdminTenantDetail({ id }: { id: string }) {
                 })}
               </div>
             )}
-            <Link href={`/admin-users`} className="text-xs text-brand-500 hover:underline mt-3 inline-block">
-              Manage users →
-            </Link>
+            <div className="mt-3 flex flex-wrap gap-4 text-xs">
+              <Link href={`/admin-users?tenant=${t.id}`} className="text-brand-700 hover:underline">Manage users →</Link>
+              <Link href={`/admin-bookings?tenant=${t.id}`} className="text-brand-700 hover:underline">See bookings →</Link>
+            </div>
           </div>
 
           <div className="bg-white rounded-xl border border-gray-200 p-5">

@@ -33,7 +33,7 @@ export const deletedEmail = (userId: string) => `deleted+${userId}@invalid`;
  *
  * Left unchanged on purpose (the provider organization holds them as controller):
  * operator pilgrim records (passport, date of birth), pilgrim account links, hotel bookings
- * entered by a hotel, group memberships and posts, social posts, and content reports the
+ * entered by a hotel, group memberships (a group's ownership is handed over) and posts, social posts, and content reports the
  * person filed (kept for moderation). See auth-fix.md.
  */
 @Injectable()

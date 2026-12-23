@@ -5,6 +5,7 @@ import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { configureApp } from './bootstrap/configure-app';
 import { assertProductionConfig } from './bootstrap/env.validation';
+import { switchoverEndsAt } from './modules/auth/terms-switchover';
 
 async function bootstrap() {
   assertProductionConfig(process.env);
@@ -23,6 +24,9 @@ async function bootstrap() {
   await app.listen(port, host);
   const logger = new Logger('Bootstrap');
   logger.log(`Umrah Connect API listening on ${host}:${port} (prefix /api/v1, env ${config.get('NODE_ENV')})`);
+  const switchover = switchoverEndsAt(config.get<string>('TERMS_SWITCHOVER_UNTIL'));
+  if (switchover)
+    logger.warn(`Sign-up works without the terms until ${switchover.toISOString()} (TERMS_SWITCHOVER_UNTIL); those people are asked at first use of the new website or app`);
 }
 
 bootstrap().catch((err) => {

@@ -484,7 +484,13 @@ export class GroupsService {
         status: 'PENDING',
       },
     });
+    // Someone who blocked the sender hears nothing; the sender's answer stays the same.
+    const blockers = await this.prisma.userBlock.findMany({
+      where: { blockerUserId: { in: recipients }, blockedUserId: invitedBy },
+      select: { blockerUserId: true },
+    });
     for (const recipientUserId of recipients) {
+      if (blockers.some((b) => b.blockerUserId === recipientUserId)) continue;
       try {
         await this.notifications.fire({
           recipientUserId,
@@ -503,10 +509,11 @@ export class GroupsService {
     return { ...invite, notified: recipients.length };
   }
 
-  /** Pending invitations addressed to the caller, with the public-safe group fields. */
+  /** Pending invitations addressed to the caller, except from people they blocked, with the public-safe group fields. */
   async listMyInvites(access: Pick<GroupAccess, 'userId' | 'email'>) {
+    const blocked = await this.prisma.userBlock.findMany({ where: { blockerUserId: access.userId }, select: { blockedUserId: true } });
     const invites = await this.prisma.groupInvite.findMany({
-      where: { AND: [{ status: 'PENDING' }, this.addressedTo(access)] },
+      where: { AND: [{ status: 'PENDING', invitedBy: { notIn: blocked.map((b) => b.blockedUserId) } }, this.addressedTo(access)] },
       orderBy: { createdAt: 'desc' },
       take: 50,
       select: { id: true, message: true, createdAt: true, group: { select: PUBLIC_GROUP_SELECT } },
@@ -599,18 +606,25 @@ export class GroupsService {
         orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
-        include: { _count: { select: { comments: { where: visible } } } },
       }),
       this.prisma.groupPost.count({ where }),
     ]);
-    const byId = await this.authorsById(posts.map((p) => p.authorId));
+    const [byId, comments] = await Promise.all([
+      this.authorsById(posts.map((p) => p.authorId)),
+      this.prisma.groupPostComment.groupBy({
+        by: ['postId'],
+        where: { ...visible, postId: { in: posts.map((p) => p.id) } },
+        _count: { _all: true },
+      }),
+    ]);
+    const commentCount = new Map(comments.map((g) => [g.postId, g._count._all]));
     const items = posts.map((p) => {
       const isMine = p.authorId === access.userId;
       return {
         ...p,
         author: byId.has(p.authorId) ? { id: p.authorId, firstName: byId.get(p.authorId)!.firstName, lastName: byId.get(p.authorId)!.lastName } : null,
         authorName: personName(byId.get(p.authorId)),
-        commentCount: p._count.comments,
+        commentCount: commentCount.get(p.id) ?? 0,
         isMine,
         canDelete: isMine || group.manages,
       };
@@ -768,6 +782,7 @@ export class GroupsService {
     if (dto.closesAt && new Date(dto.closesAt).getTime() <= Date.now()) {
       throw new BadRequestException('The closing time must be in the future');
     }
+    await this.contentFilter.assertAllowed(dto.question, ...options);
     return this.prisma.groupPoll.create({
       data: {
         groupId,

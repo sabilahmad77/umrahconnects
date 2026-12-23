@@ -24,6 +24,7 @@ import {
   useMarketplaceListing,
   useRequestQuote,
   useRespondInquiry,
+  useSentInquiries,
   useUpdateListing,
   useUpdateMarketplaceBooking,
 } from '@/hooks/use-marketplace';
@@ -305,9 +306,39 @@ function QuoteModal({ listing, onClose }: { listing: any; onClose: () => void })
   );
 }
 
+/** The buyer's own inquiries on this listing: the only place a seller's reply reaches them in full. */
+function SentInquiries({ listingId, enabled }: { listingId: string; enabled: boolean }) {
+  const { data = [], error, refetch } = useSentInquiries(enabled);
+  if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
+  const mine = data.filter((q: any) => q.listingId === listingId);
+  if (!mine.length) return null;
+  return (
+    <section aria-labelledby="sent-inquiries-title" className="rounded-xl border border-gray-200 bg-white p-4">
+      <h2 id="sent-inquiries-title" className="text-sm font-semibold text-gray-900">Your inquiries</h2>
+      <ul className="mt-3 space-y-3">
+        {mine.map((q: any) => (
+          <li key={q.id} className="text-sm text-gray-700">
+            <p className="whitespace-pre-wrap">{q.message}</p>
+            <p className="mt-1 text-xs text-gray-600">Sent {new Date(q.createdAt).toLocaleDateString()}</p>
+            {q.response ? (
+              <p className="mt-2 whitespace-pre-wrap rounded-lg bg-brand-50 p-3">
+                <strong className="block text-xs text-brand-700">Reply from the seller</strong>
+                {q.response}
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-gray-600">The seller has not replied yet.</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 // ─── Public (buyer) view ────────────────────────────────────────────────────
 
 function PublicListingView({ listing, canQuote }: { listing: any; canQuote: boolean }) {
+  const { user } = useAuthContext();
   const [modal, setModal] = useState<'inquire' | 'book' | 'quote' | null>(null);
   const bookable = isDirectlyBookable(listing);
   return (
@@ -335,6 +366,7 @@ function PublicListingView({ listing, canQuote }: { listing: any; canQuote: bool
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Gallery listing={listing} />
+          <SentInquiries listingId={listing.id} enabled={!!user} />
           <Details listing={listing} />
         </div>
         <div className="space-y-3">
@@ -352,7 +384,14 @@ function PublicListingView({ listing, canQuote }: { listing: any; canQuote: bool
 // ─── Owner (seller) view ────────────────────────────────────────────────────
 
 function InquiriesTab({ listingId, canManage }: { listingId: string; canManage: boolean }) {
-  const { data = [], isLoading, error, refetch } = useListingInquiries(listingId);
+  return <InquiryList query={useListingInquiries(listingId)} canManage={canManage} />;
+}
+
+/** Questions from travelers with their answers; `showListing` names the listing when several are mixed. */
+export function InquiryList({ query, canManage, showListing = false }: {
+  query: { data?: any[]; isLoading: boolean; error: unknown; refetch: () => unknown }; canManage: boolean; showListing?: boolean;
+}) {
+  const { data = [], isLoading, error, refetch } = query;
   const respond = useRespondInquiry();
   const [active, setActive] = useState<string | null>(null);
   const [text, setText] = useState('');
@@ -367,11 +406,15 @@ function InquiriesTab({ listingId, canManage }: { listingId: string; canManage: 
             <div>
               <p className="text-sm font-semibold text-gray-900">{q.fromName ?? 'Customer'}</p>
               <p className="text-xs text-gray-600">{[q.fromEmail, q.fromPhone, q.partySize ? `${q.partySize} people` : ''].filter(Boolean).join(' · ') || 'No contact details given'}</p>
+              {showListing && q.listing && (
+                <Link href={`/marketplace/${q.listing.id}`} className="text-xs font-semibold text-brand-700 hover:underline">{q.listing.name}</Link>
+              )}
             </div>
             <Badge tone={q.status === 'NEW' ? 'warning' : q.status === 'RESPONDED' ? 'success' : 'neutral'}>{q.status}</Badge>
           </div>
           <p className="whitespace-pre-wrap text-sm text-gray-700">{q.message}</p>
           {q.response && <p className="mt-2 rounded-lg bg-brand-50 p-3 text-sm text-gray-700"><strong className="block text-xs text-brand-700">Your response</strong>{q.response}</p>}
+          {canManage && !q.fromUserId && <p className="mt-2 text-xs text-gray-600">Sent without an account: your response is kept here, so also reply by email or phone.</p>}
           {canManage &&
             (active === q.id ? (
               <div className="mt-3 flex gap-2">
@@ -382,7 +425,7 @@ function InquiriesTab({ listingId, canManage }: { listingId: string; canManage: 
                   onClick={async () => {
                     try {
                       await respond.mutateAsync({ id: q.id, response: text.trim() });
-                      toast.success('Response sent');
+                      toast.success(q.fromUserId ? 'Response sent' : 'Response saved');
                       setText('');
                       setActive(null);
                     } catch (e) {
@@ -390,11 +433,11 @@ function InquiriesTab({ listingId, canManage }: { listingId: string; canManage: 
                     }
                   }}
                 >
-                  Send
+                  {q.fromUserId ? 'Send' : 'Save'}
                 </Button>
               </div>
             ) : (
-              <Button variant="quiet" className="mt-2 px-2 py-1 text-xs" onClick={() => setActive(q.id)}>
+              <Button variant="quiet" className="mt-2 px-2 py-1 text-xs" onClick={() => { setText(''); setActive(q.id); }}>
                 {q.response ? 'Reply again' : 'Reply'}
               </Button>
             ))}
