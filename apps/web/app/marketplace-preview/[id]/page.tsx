@@ -1,5 +1,6 @@
 'use client';
 
+import { use } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Lock } from 'lucide-react';
 import { LoadingState, QueryFailure, UnavailablePage } from '@/components/ui/system';
@@ -9,10 +10,11 @@ import { Details, Gallery, PriceCard, SellerCard } from '@/components/marketplac
 import { categoryLabel, listingPriceLabel } from '@/components/marketplace/listing-rules';
 
 /** Public (guest) view of a published listing; booking and inquiries need an account. */
-export default function MarketplacePreviewListingPage({ params }: { params: { id: string } }) {
-  const { data: listing, isLoading, error, refetch } = useMarketplaceListing(params.id);
+export default function MarketplacePreviewListingPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const { data: listing, isLoading, error, refetch } = useMarketplaceListing(id);
   const notFound = (error as any)?.response?.status === 404 || (error as any)?.response?.status === 400;
-  const returnTo = encodeURIComponent(`/marketplace/${params.id}`);
+  const returnTo = encodeURIComponent(`/marketplace/${id}`);
 
   return (
     <div className="flex min-h-screen flex-col bg-ivory text-gray-900">

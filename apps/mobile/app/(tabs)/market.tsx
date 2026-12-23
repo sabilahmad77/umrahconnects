@@ -104,7 +104,7 @@ function MarketScreen() {
           </View>
         }
         renderItem={({ item }) => (
-          <Pressable style={s.card} onPress={() => openService(item)}>
+          <Pressable accessibilityRole="button" style={s.card} onPress={() => openService(item)}>
             <MediaPanel
               tone={item.tone} height={104}
               image={item.image ?? CATEGORY_PHOTO[item.cat]}

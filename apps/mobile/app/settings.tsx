@@ -319,7 +319,7 @@ function Field({ label, ...rest }: any) {
   return (
     <View style={{ marginBottom: spacing.md }}>
       <Text style={s.label}>{label}</Text>
-      <TextInput {...rest} placeholderTextColor={colors.gray400} style={[s.input, rest.style]} />
+      <TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={[s.input, rest.style]} />
     </View>
   );
 }

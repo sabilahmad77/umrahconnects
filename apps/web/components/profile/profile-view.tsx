@@ -63,7 +63,7 @@ export function ProfileView() {
   if (error || !profile) {
     return <div className="py-20 text-center bg-white rounded-xl border border-gray-200">
       <AlertCircle className="h-10 w-10 mx-auto mb-3 text-red-700 opacity-60" />
-      <p className="text-sm text-red-700">Failed to load profile</p>
+      <p className="text-sm text-red-700">Your profile could not be loaded. Refresh the page to try again.</p>
     </div>;
   }
 
@@ -87,7 +87,7 @@ export function ProfileView() {
       toast.success('Profile saved');
       refetch();
     } catch (e: any) {
-      toast.error(apiErrorMessage(e, 'Failed to save profile'));
+      toast.error(apiErrorMessage(e, 'Your profile could not be saved. Try again.'));
     }
   };
 

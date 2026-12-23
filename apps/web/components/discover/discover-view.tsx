@@ -144,8 +144,8 @@ function People({ search }: { search: string }) {
                 </Dropdown.Portal>
               </Dropdown.Root>
             </div>
-            {p.headline && <p className="mt-2 line-clamp-1 text-xs font-medium text-gray-700">{p.headline}</p>}
-            {p.bio && <p className="mt-2 line-clamp-2 text-xs text-gray-600">{p.bio}</p>}
+            {p.headline && <p dir="auto" className="mt-2 line-clamp-1 text-xs font-medium text-gray-700">{p.headline}</p>}
+            {p.bio && <p dir="auto" className="mt-2 line-clamp-2 text-xs text-gray-600">{p.bio}</p>}
             {(p.travelInterests ?? []).length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1">
                 {p.travelInterests!.slice(0, 3).map((t) => (
@@ -254,7 +254,7 @@ function Groups({ search }: { search: string }) {
               </p>
             </div>
           </div>
-          {g.description && <p className="mt-2 line-clamp-2 text-xs text-gray-600">{g.description}</p>}
+          {g.description && <p dir="auto" className="mt-2 line-clamp-2 text-xs text-gray-600">{g.description}</p>}
           {(g.departureDate || g.returnDate) && (
             <p className="mt-2 text-xs text-gray-600">
               {g.departureDate ? new Date(g.departureDate).toLocaleDateString() : 'Date to be confirmed'} →{' '}

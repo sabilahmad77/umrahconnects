@@ -36,8 +36,8 @@ export const Button = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttrib
   };
   return <button ref={assign} type={type} disabled={disabled || busy} aria-busy={busy || undefined} className={cn('uc-button', `uc-button-${variant}`, iconOnly && 'px-3', className)} {...props}>{busy && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}{children}</button>;
 });
-export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...props }, ref) { return <input ref={ref} className={cn(controlClass, className)} {...props} />; });
-export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...props }, ref) { return <textarea ref={ref} className={cn(controlClass, 'min-h-28', className)} {...props} />; });
+export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...props }, ref) { return <input dir={!props.type || props.type === 'text' || props.type === 'search' ? 'auto' : undefined} ref={ref} className={cn(controlClass, className)} {...props} />; });
+export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...props }, ref) { return <textarea dir="auto" ref={ref} className={cn(controlClass, 'min-h-28', className)} {...props} />; });
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, ...props }, ref) { return <select ref={ref} className={cn(controlClass, className)} {...props} />; });
 export function Checkbox(props: React.InputHTMLAttributes<HTMLInputElement>) { return <input {...props} type="checkbox" className={cn('h-5 w-5 accent-brand-500', props.className)} />; }
 export function Radio(props: React.InputHTMLAttributes<HTMLInputElement>) { return <input {...props} type="radio" className={cn('h-5 w-5 accent-brand-500', props.className)} />; }

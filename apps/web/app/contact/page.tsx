@@ -3,7 +3,7 @@ import { PublicShell, PublicHero } from '@/components/public/public-chrome';
 import { InquiryForm } from '@/components/public/inquiry-form';
 import { COMPANY } from '@/lib/company';
 
-export const metadata = { title: 'Contact Us — Umrah Connect' };
+export const metadata = { title: 'Contact Us' };
 
 const VARIANTS: Record<string, { eyebrow: string; title: string; subtitle: string; type: 'CONTACT' | 'DEMO' | 'SUPPORT'; Icon: any }> = {
   demo: { eyebrow: 'REQUEST A DEMO', title: 'See Umrah Connect in action.', subtitle: 'Tell us about your operation and we’ll set up a personalized walkthrough of the platform.', type: 'DEMO', Icon: Building2 },
@@ -12,8 +12,8 @@ const VARIANTS: Record<string, { eyebrow: string; title: string; subtitle: strin
   default: { eyebrow: 'CONTACT US', title: 'Get in touch.', subtitle: 'Questions, feedback or partnership ideas — send us a message and we’ll respond as soon as we can.', type: 'CONTACT', Icon: Mail },
 };
 
-export default function ContactPage({ searchParams }: { searchParams: { type?: string } }) {
-  const key = (searchParams?.type ?? 'default').toLowerCase();
+export default async function ContactPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
+  const key = ((await searchParams).type ?? 'default').toLowerCase();
   const v = VARIANTS[key] ?? VARIANTS.default;
   return (
     <PublicShell>

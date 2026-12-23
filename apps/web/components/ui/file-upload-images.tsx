@@ -234,6 +234,7 @@ export function ImageUploader({
         accept={IMAGE_MIME_TYPES.join(',')}
         multiple
         className="sr-only"
+        tabIndex={-1} // the visible button beside it opens the picker
         aria-label={`${label}: choose image files`}
         onChange={(e) => pick(e.target.files)}
         disabled={disabled || full}

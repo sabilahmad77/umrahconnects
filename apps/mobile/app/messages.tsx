@@ -38,14 +38,14 @@ function MessagesScreen() {
       <GreenHeader
         title="Messages"
         onBack={router.canGoBack() ? () => router.back() : undefined}
-        right={<Pressable onPress={() => setComposeOpen(true)} hitSlop={8}><Plus color={colors.white} size={22} /></Pressable>}
+        right={<Pressable onPress={() => setComposeOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="New message"><Plus color={colors.white} size={22} /></Pressable>}
       />
       <FlatList
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.sm, paddingBottom: 120 }}
         data={items}
         keyExtractor={(c) => c.id}
         renderItem={({ item }) => (
-          <Pressable style={s.row} onPress={() => setActiveId(item.id)}>
+          <Pressable style={s.row} onPress={() => setActiveId(item.id)} accessibilityRole="button" accessibilityLabel={`Conversation with ${conversationName(item)}${item.unreadCount > 0 ? `, ${item.unreadCount} unread` : ''}${item.latest?.body ? `. ${item.latest.body}` : ''}`}>
             <View style={s.avatar}><Text style={s.avatarTxt}>{initial(conversationName(item))}</Text></View>
             <View style={{ flex: 1 }}>
               <Text style={s.name} numberOfLines={1}>{conversationName(item)}</Text>
@@ -138,9 +138,9 @@ function Thread({ conversationId, title, other, onBack }: {
       <View style={[s.composer, { paddingBottom: spacing.sm + barInset }]}>
         <TextInput
           value={text} onChangeText={setText}
-          placeholder="Type a message…" placeholderTextColor={colors.gray400} style={s.input}
+          accessibilityLabel="Message" placeholder="Type a message…" placeholderTextColor={colors.gray400} style={s.input}
         />
-        <Pressable onPress={submit} disabled={send.isPending || !text.trim()} style={s.sendBtn}>
+        <Pressable onPress={submit} disabled={send.isPending || !text.trim()} style={s.sendBtn} accessibilityRole="button" accessibilityLabel="Send message" accessibilityState={{ disabled: send.isPending || !text.trim(), busy: send.isPending }}>
           {send.isPending ? <ActivityIndicator color={colors.white} size="small" /> : <Send color={colors.white} size={18} />}
         </Pressable>
       </View>
@@ -170,13 +170,14 @@ function NewMessage({ onClose, onOpened }: { onClose: () => void; onOpened: (id:
         <View style={s.modalCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md }}>
             <Text style={s.modalTitle}>New message</Text>
-            <Pressable onPress={onClose}><X color={colors.gray500} size={20} /></Pressable>
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X color={colors.gray500} size={20} /></Pressable>
           </View>
-          {people.isLoading ? <ActivityIndicator color={colors.brand500} /> :
+          {people.isLoading ? <ActivityIndicator color={colors.brand500} accessibilityLabel="Loading people" /> :
+            people.isError ? <ErrorState error={people.error} onRetry={() => void people.refetch()} compact /> :
             items.length === 0 ? <Text style={{ color: colors.gray400, fontFamily: font.body }}>No one to message yet.</Text> :
             <ScrollView>{items.map((p: any) => (
               <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Pressable style={[s.personRow, { flex: 1 }]} onPress={() => start(p)} disabled={open.isPending}>
+                <Pressable accessibilityRole="button" style={[s.personRow, { flex: 1 }]} onPress={() => start(p)} disabled={open.isPending}>
                   <View style={s.avatar}><Text style={s.avatarTxt}>{initial(p.displayName ?? p.name)}</Text></View>
                   <Text style={s.name}>{p.displayName ?? p.name ?? 'Member'}</Text>
                 </Pressable>
@@ -203,7 +204,7 @@ const s = StyleSheet.create({
   name: { fontSize: fontSize.sm, fontFamily: font.headingSemi, color: colors.gray900 },
   meta: { fontSize: 12, color: colors.gray500, fontFamily: font.body, marginTop: 2 },
   unread: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.gold500, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
-  unreadTxt: { color: colors.white, fontSize: 11, fontFamily: font.bodySemi },
+  unreadTxt: { color: colors.brand700, fontSize: 11, fontFamily: font.bodySemi },
 
   bubbleWrap: { width: '100%' },
   bubble: { maxWidth: '80%', borderRadius: radius.xl, paddingHorizontal: spacing.md, paddingVertical: 10 },

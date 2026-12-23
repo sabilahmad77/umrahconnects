@@ -265,7 +265,7 @@ function ChatPane({ conversationId, title, otherUserId }: { conversationId: stri
           items.map((m: any) => (
             <div key={m.id} className={cn('flex flex-col', m.isMine ? 'items-end' : 'items-start')}>
               {!m.isMine && <p className="mb-0.5 px-1 text-[11px] font-semibold text-gray-600">{m.sender?.displayName ?? 'Member'}</p>}
-              <div className={cn('max-w-md whitespace-pre-line break-words rounded-xl px-3 py-2 text-sm', m.isMine ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-800')}>
+              <div dir="auto" className={cn('max-w-md whitespace-pre-line break-words rounded-xl px-3 py-2 text-sm', m.isMine ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-800')}>
                 {m.body}
               </div>
               <p className="mt-0.5 flex items-center gap-2 px-1 text-[11px] text-gray-600">
