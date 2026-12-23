@@ -18,6 +18,7 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { PILGRIM_STATUSES } from '@/lib/statuses';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { plural } from '@/components/social/social-utils';
+import { downloadCsv } from '@/components/dashboard/csv';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; dot: string; icon: any }> = {
   LEAD:                { label: 'Lead',          color: 'bg-gray-100 text-gray-600',    dot: 'bg-gray-400',   icon: Clock },
@@ -87,22 +88,13 @@ export function PilgrimList() {
             onClick={() => {
               const rows = items;
               if (!rows.length) { toast('Nothing to export'); return; }
-              const header = ['firstNameEn', 'lastNameEn', 'email', 'phone', 'passportNumber', 'passportExpiry', 'nationality', 'status', 'createdAt'];
-              const csv = [
-                header.join(','),
-                ...rows.map((r: any) => header.map((k) => {
-                  const v = r[k];
-                  const s = v == null ? '' : v instanceof Date ? v.toISOString() : String(v);
-                  return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
-                }).join(',')),
-              ].join('\n');
-              const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `pilgrims-${new Date().toISOString().slice(0, 10)}.csv`;
-              a.click();
-              URL.revokeObjectURL(url);
+              downloadCsv(`pilgrims-${new Date().toISOString().slice(0, 10)}.csv`, [
+                ['First name', 'Last name', 'Email', 'Phone', 'Passport number', 'Passport expiry', 'Nationality', 'Status', 'Created'],
+                ...rows.map((r: any) => [
+                  r.firstNameEn, r.lastNameEn, r.email, r.phone, r.passportNumber, r.passportExpiry,
+                  r.nationality, r.status, r.createdAt,
+                ]),
+              ]);
               toast.success(`Exported ${plural(rows.length, 'pilgrim')}`);
             }}
             className="flex items-center gap-2 text-sm px-3 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors"

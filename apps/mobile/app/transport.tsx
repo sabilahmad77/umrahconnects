@@ -11,6 +11,7 @@ import { hasCapability } from '@/lib/pure/access';
 import {
   useCreateDriver, useCreateRoute, useCreateVehicle, usePagedList, useTransportStats,
 } from '@/hooks/use-api';
+import { isIsoDate } from '@/lib/pure/documents';
 import { describeApiError } from '@/lib/api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 import { FormScroll, SheetBody } from '@/components/Keyboard';
@@ -173,13 +174,14 @@ function AddVehicleModal({ onClose }: { onClose: () => void }) {
   const createM = useCreateVehicle();
 
   const submit = async () => {
-    if (!make.trim() || !model.trim() || !plateNumber.trim()) {
-      return Alert.alert('Required', 'Make, model and plate number are required.');
+    const seats = Number(plainAmount(capacity));
+    if (!make.trim() || !model.trim() || !plateNumber.trim() || !seats) {
+      return Alert.alert('Required', 'Make, model, capacity and plate number are required.');
     }
     try {
       await createM.mutateAsync({
         make: make.trim(), model: model.trim(), year: Number(year) || undefined,
-        plateNumber: plateNumber.trim(), capacity: Number(capacity) || undefined, type,
+        plateNumber: plateNumber.trim(), capacity: seats, type,
       });
       onClose();
       Alert.alert('Vehicle added');
@@ -194,7 +196,7 @@ function AddVehicleModal({ onClose }: { onClose: () => void }) {
       <Field label="Model *" value={model} onChangeText={setModel} placeholder="Sprinter" />
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <View style={{ flex: 1 }}><Field label="Year" value={year} onChangeText={setYear} keyboardType="numeric" /></View>
-        <View style={{ flex: 1 }}><Field label="Capacity" value={capacity} onChangeText={setCapacity} keyboardType="numeric" /></View>
+        <View style={{ flex: 1 }}><Field label="Capacity *" value={capacity} onChangeText={setCapacity} keyboardType="numeric" /></View>
       </View>
       <Field label="Plate number *" value={plateNumber} onChangeText={setPlateNumber} autoCapitalize="characters" />
       <PickerRow label="Type" value={type} options={['VAN', 'BUS', 'CAR', 'COASTER']} onChange={setType} />
@@ -207,17 +209,18 @@ function AddDriverModal({ onClose }: { onClose: () => void }) {
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
-  const [licenseExpiry, setLicenseExpiry] = useState('2030-12-31');
+  const [licenseExpiry, setLicenseExpiry] = useState('');
   const createM = useCreateDriver();
 
   const submit = async () => {
     if (!firstName.trim() || !lastName.trim() || !phone.trim() || !licenseNumber.trim()) {
-      return Alert.alert('Required', 'All fields are required.');
+      return Alert.alert('Required', 'Name, phone and license number are required.');
     }
+    if (licenseExpiry && !isIsoDate(licenseExpiry)) return Alert.alert('Check the date', 'Use the format YYYY-MM-DD for the license expiry.');
     try {
       await createM.mutateAsync({
         firstName: firstName.trim(), lastName: lastName.trim(),
-        phone: phone.trim(), licenseNumber: licenseNumber.trim(), licenseExpiry,
+        phone: phone.trim(), licenseNumber: licenseNumber.trim(), licenseExpiry: licenseExpiry || undefined,
       });
       onClose();
       Alert.alert('Driver added');

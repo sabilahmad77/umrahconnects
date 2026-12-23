@@ -100,8 +100,9 @@ export class BookingsController {
     @TenantId() tenantId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateBookingStatusDto,
+    @CurrentUser() user: Principal,
   ) {
-    const data = await this.bookingsService.updateBookingStatus(tenantId, id, dto);
+    const data = await this.bookingsService.updateBookingStatus(tenantId, id, dto, user);
     return { success: true, data };
   }
 

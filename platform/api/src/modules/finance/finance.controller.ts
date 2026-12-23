@@ -82,8 +82,8 @@ export class FinanceController {
 
   @Post('invoices/:id/payments')
   @RequirePermissions('finance:payment:process')
-  async recordPayment(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RecordPaymentDto) {
-    return { success: true, data: await this.service.recordPayment(tenantId, id, dto) };
+  async recordPayment(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RecordPaymentDto) {
+    return { success: true, data: await this.service.recordPayment(tenantId, id, dto, user?.sub) };
   }
 
   // ── Payments ───────────────────────────────────────────────────────────

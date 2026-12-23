@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { FileBarChart, RefreshCw, Loader2, AlertCircle, Search, Download } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAdminAuditLogs } from '@/hooks/use-admin';
+import { downloadCsv } from '@/components/dashboard/csv';
 
 const PAGE_SIZE = 50;
 
@@ -26,20 +27,13 @@ export function AdminLogsView() {
 
   const exportCsv = () => {
     const rows = [
-      ['Occurred', 'Action', 'Resource', 'ResourceId', 'Actor', 'IP', 'Tenant'],
+      ['Occurred', 'Action', 'Resource', 'Resource ID', 'Actor', 'IP address', 'Organization ID'],
       ...items.map((l: any) => [
-        new Date(l.occurredAt).toLocaleString(), l.action, l.resource,
+        new Date(l.occurredAt).toISOString(), l.action, l.resource,
         l.resourceId ?? '', l.actorEmail ?? '', l.ipAddress ?? '', l.tenantId ?? '',
       ]),
     ];
-    const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `audit-logs-${Date.now()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`audit-log-${new Date().toISOString().slice(0, 10)}.csv`, rows);
   };
 
   if (error) return <QueryFailure error={error} onRetry={() => { refetch(); }} />;
