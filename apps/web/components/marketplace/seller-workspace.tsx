@@ -21,7 +21,7 @@ import {
 } from '@/hooks/use-marketplace';
 import { cn } from '@/lib/utils';
 import { ListingForm, type ListingIntent } from './listing-form';
-import { formatMoney, isTakenDown, listingPriceLabel, listingTransitions, STATUS_LABEL, toCents, TRANSITION_LABEL } from './listing-rules';
+import { formatMoney, isTakenDown, listingPriceLabel, listingTransitions, sellerLabel, STATUS_LABEL, toCents, TRANSITION_LABEL } from './listing-rules';
 
 const VENDOR_TYPES = [
   { value: 'HOTEL', label: 'Hotel' },
@@ -431,7 +431,7 @@ export function QuotesPanel() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <Link href={`/marketplace/${q.listing?.id}`} className="font-semibold text-gray-900 hover:text-brand-600">{q.listing?.name ?? 'Listing'}</Link>
-                    <p className="text-xs text-gray-600">{q.vendor?.name}</p>
+                    <p className="text-xs text-gray-600">{sellerLabel(q.vendor)}</p>
                   </div>
                   <Badge tone={q.status === 'ACCEPTED' ? 'success' : q.status === 'REJECTED' ? 'danger' : q.status === 'OFFERED' ? 'warning' : 'neutral'}>{q.status}</Badge>
                 </div>

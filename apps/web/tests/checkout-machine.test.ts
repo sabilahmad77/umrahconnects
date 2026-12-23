@@ -284,9 +284,11 @@ describe('money captured after a cancellation (F1)', () => {
     expect(isHeldForRefund(held)).toBe(true);
     expect(refundableCents(held)).toBe(50_000);
     expect(refundableCents({ ...held, refundedCents: 20_000 })).toBe(30_000);
-    // A chargeback or an amount mismatch is a different hold: nothing to refund from here.
+    // A chargeback is a different hold: nothing to refund from here.
     expect(refundableCents({ ...held, gatewayStatus: 'DISPUTE_OPEN' })).toBe(0);
-    expect(refundableCents({ ...held, gatewayStatus: 'AMOUNT_MISMATCH' })).toBe(0);
+    // A capture of another amount is refundable up to what the provider really took.
+    expect(refundableCents({ ...held, gatewayStatus: 'AMOUNT_MISMATCH', capturedCents: 1_000 })).toBe(1_000);
+    expect(refundableCents({ ...held, gatewayStatus: 'AMOUNT_MISMATCH', capturedCents: 60_000, refundedCents: 10_000 })).toBe(50_000);
     expect(refundableCents({ ...held, status: 'REFUNDED', refundedCents: 50_000 })).toBe(0);
   });
 });

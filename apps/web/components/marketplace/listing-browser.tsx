@@ -7,7 +7,7 @@ import { Button, Input, QueryFailure, Select } from '@/components/ui/system';
 import { useListingSearch } from '@/hooks/use-marketplace';
 import { cn } from '@/lib/utils';
 import { ListingMedia } from './listing-visual';
-import { categoryLabel, LISTING_CATEGORIES, LISTING_SORTS, listingPriceLabel, toCents } from './listing-rules';
+import { categoryLabel, LISTING_CATEGORIES, LISTING_SORTS, listingPriceLabel, sellerOrganization, toCents } from './listing-rules';
 
 const PAGE_SIZE = 12;
 
@@ -47,6 +47,9 @@ export function ListingCard({ listing: l, href }: { listing: any; href: string }
             </span>
           )}
         </div>
+        {sellerOrganization(l.vendor) && (
+          <p className="mt-1 text-xs text-gray-600">Organization: {sellerOrganization(l.vendor)}</p>
+        )}
       </div>
     </Link>
   );

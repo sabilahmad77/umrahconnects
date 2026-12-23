@@ -12,8 +12,8 @@ import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
 import { isIsoDate } from '@/lib/pure/documents';
 import { countLabel } from '@/lib/pure/lists';
-import { draftInvoiceBody, toCents } from '@/lib/pure/payments';
-import { colors, fmtSAR, fontSize, radius, spacing } from '@/lib/theme';
+import { draftInvoiceBody, formatMoney, toCents } from '@/lib/pure/payments';
+import { colors, fmtSAR, fontSize, page, radius, spacing } from '@/lib/theme';
 import { FormScroll, SheetBody } from '@/components/Keyboard';
 import { Text, TextInput } from '@/components/Type';
 
@@ -54,7 +54,7 @@ function FinanceScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.gray50 }} edges={['top']}>
       <FlatList
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing['3xl'] }}
+        contentContainerStyle={{ ...page, padding: spacing.lg, paddingBottom: spacing['3xl'] }}
         data={items}
         keyExtractor={(it) => it.id}
         keyboardShouldPersistTaps="handled"
@@ -153,8 +153,8 @@ function InvoiceRow({ item }: { item: any }) {
       </View>
       <View style={s.invFoot}>
         <View>
-          <Text style={[s.invAmount, isOverdue && { color: colors.red600 }]}>{fmtSAR(item.totalCents)}</Text>
-          <Text style={s.invDate}>Paid {fmtSAR(item.paidCents)}</Text>
+          <Text style={[s.invAmount, isOverdue && { color: colors.red600 }]}>{formatMoney(item.totalCents, item.currency)}</Text>
+          <Text style={s.invDate}>Paid {formatMoney(item.paidCents, item.currency)}</Text>
         </View>
         <Text style={s.invDate}>Due {item.dueAt ? new Date(item.dueAt).toLocaleDateString() : '—'}</Text>
       </View>
@@ -168,14 +168,14 @@ function PaymentRow({ item }: { item: any }) {
     <Card>
       <View style={s.invHead}>
         <View style={{ flex: 1 }}>
-          <Text style={s.invRef}>{fmtSAR(item.amountCents)} <Text style={s.invMeta}>{item.currency}</Text></Text>
+          <Text style={s.invRef}>{formatMoney(item.amountCents, item.currency)}</Text>
           <Text style={s.invMeta}>{item.gateway ?? '—'}{item.gatewayRef ? ` · ${item.gatewayRef}` : ''}</Text>
         </View>
         <StatusBadge label={item.status?.replace(/_/g, ' ') ?? '—'} tone={PAYMENT_STATUS_TONE[item.status] ?? 'gray'} />
       </View>
       <View style={s.invFoot}>
         <Text style={s.invDate}>{item.paidAt ? `Paid ${new Date(item.paidAt).toLocaleDateString()}` : item.failureReason ?? 'Not completed'}</Text>
-        {item.refundedCents ? <Text style={s.invDate}>Refunded {fmtSAR(item.refundedCents)}</Text> : null}
+        {item.refundedCents ? <Text style={s.invDate}>Refunded {formatMoney(item.refundedCents, item.currency)}</Text> : null}
       </View>
     </Card>
   );
@@ -201,7 +201,7 @@ function AddInvoiceModal({ onClose }: { onClose: () => void }) {
         dueDate: dueDate || undefined,
       });
       onClose();
-      Alert.alert('Draft invoice saved', 'It stays a draft until it is issued from the web workspace.');
+      Alert.alert('Draft invoice saved', 'It stays a draft until it is issued. Open it to issue it.');
     } catch (e) {
       Alert.alert('Could not create invoice', describeApiError(e).message);
     }
@@ -217,7 +217,7 @@ function AddInvoiceModal({ onClose }: { onClose: () => void }) {
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
-        <FormScroll contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
+        <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
           <View>
             <Text style={s.fLabel}>Client name *</Text>
             <TextInput accessibilityLabel="Client name" value={clientName} onChangeText={setClientName} placeholder="Al-Haramain Tours" placeholderTextColor={colors.gray400} style={s.input} />
