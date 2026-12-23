@@ -67,6 +67,7 @@ function PilgrimsScreen() {
               <TextInput
                 value={search}
                 onChangeText={setSearch}
+                accessibilityLabel="Search pilgrims by name, passport or phone"
                 placeholder="Search by name, passport, phone…"
                 placeholderTextColor={colors.gray400}
                 style={s.searchInput}
@@ -148,9 +149,9 @@ function AddPilgrimModal({ onClose }: { onClose: () => void }) {
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
       <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>Add pilgrim</Text>
-          <Pressable onPress={submit} disabled={createM.isPending}>
+          <Pressable onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save pilgrim" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
@@ -171,7 +172,7 @@ function AddPilgrimModal({ onClose }: { onClose: () => void }) {
               <Text style={s.fieldLabel}>Gender</Text>
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 {(['MALE', 'FEMALE'] as const).map(g => (
-                  <Pressable key={g} onPress={() => setGender(g)} style={[s.chip, gender === g && s.chipActive]}>
+                  <Pressable key={g} accessibilityRole="button" accessibilityState={{ selected: gender === g }} onPress={() => setGender(g)} style={[s.chip, gender === g && s.chipActive]}>
                     <Text style={[s.chipText, gender === g && s.chipTextActive]}>{g}</Text>
                   </Pressable>
                 ))}
@@ -188,7 +189,7 @@ function Field({ label, ...rest }: any) {
   return (
     <View>
       <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput {...rest} placeholderTextColor={colors.gray400} style={s.input} />
+      <TextInput accessibilityLabel={label} {...rest} placeholderTextColor={colors.gray400} style={s.input} />
     </View>
   );
 }

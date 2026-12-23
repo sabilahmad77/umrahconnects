@@ -32,7 +32,7 @@ export const INVOICE_STATUS_META: Record<string, { label: string; color: string;
 
 // Human label for any status token (Title Case from SNAKE_CASE)
 export const humanizeStatus = (s?: string) =>
-  (s ?? '').split('_').map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join(' ');
+  (s ?? '').split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
 
 // ── Visa service requests (support tickets) ──────────────────────────────
 // Mirrors VisaRequestStatus / VisaRequestPriority / VisaRequestCategory in

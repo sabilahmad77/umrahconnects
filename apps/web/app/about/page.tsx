@@ -2,7 +2,7 @@ import { Compass, HeartHandshake, ShieldCheck, Globe2 } from 'lucide-react';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
 import { COMPANY } from '@/lib/company';
 
-export const metadata = { title: 'About Us — Umrah Connect' };
+export const metadata = { title: 'About Us' };
 
 const VALUES = [
   { Icon: HeartHandshake, t: 'Service first', d: 'Every feature is built to make the pilgrim journey calmer and the operator’s work lighter.' },
