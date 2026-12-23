@@ -86,4 +86,5 @@ if [ -n "$WEEKLY" ]; then
   { rclone copyto "$DEST/daily/$NAME" "$DEST/weekly/$NAME" && rclone copyto "$DEST/daily/$NAME.sha256" "$DEST/weekly/$NAME.sha256"; } ||
     offsite_failed "the weekly off-site copy failed"
 fi
+touch "$BACKUP_DIR/.offsite-ok" # healthcheck.sh watches its age
 log "off-site copy ok: $DEST/daily/$NAME ($LOCAL_SIZE bytes verified)"

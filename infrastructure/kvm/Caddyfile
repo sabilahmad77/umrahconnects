@@ -46,8 +46,25 @@
 		}
 	}
 
+	# Access log without personal data: no query strings (searches, one-time links), no headers, and only
+	# the network part of the visitor's address.
 	log {
 		output stdout
-		format json
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp \?.* ""
+				request>headers delete
+				resp_headers delete
+				request>remote_ip ip_mask {
+					ipv4 24
+					ipv6 48
+				}
+				request>client_ip ip_mask {
+					ipv4 24
+					ipv6 48
+				}
+			}
+		}
 	}
 }

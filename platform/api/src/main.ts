@@ -3,6 +3,8 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
+import { AppLogger } from './common/logging/app-logger';
+import { redactText } from './common/logging/redact';
 import { configureApp } from './bootstrap/configure-app';
 import { assertProductionConfig } from './bootstrap/env.validation';
 import { switchoverEndsAt } from './modules/auth/terms-switchover';
@@ -13,7 +15,7 @@ async function bootstrap() {
     // Payment webhooks are signature-verified against the exact bytes sent.
     rawBody: true,
     bodyParser: false,
-    logger: process.env.NODE_ENV === 'production' ? ['error', 'warn', 'log'] : ['error', 'warn', 'log', 'debug'],
+    logger: new AppLogger(process.env.NODE_ENV === 'production' ? ['error', 'warn', 'log'] : ['error', 'warn', 'log', 'debug']),
   });
   configureApp(app);
   app.enableShutdownHooks();
@@ -30,6 +32,6 @@ async function bootstrap() {
 }
 
 bootstrap().catch((err) => {
-  console.error(err);
+  console.error(redactText(err instanceof Error ? (err.stack ?? err.message) : String(err)));
   process.exit(1);
 });

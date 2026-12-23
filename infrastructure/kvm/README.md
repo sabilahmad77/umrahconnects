@@ -63,7 +63,7 @@ single API container; move the throttler storage to Redis before ever running se
 | `scripts/orphan-cleanup.sh` | O04 orphaned stored-object cleanup (report or apply) |
 | `scripts/firewall.sh` | ufw check, then (opt-in) SSH/80/443 rules |
 | `scripts/validate-blueprint.sh` | static validation (compose in both modes, ports, Caddyfile, shell, units) — also run by `infra-ci` |
-| `systemd/` | `umrah-backup` (02:30 UTC), `umrah-orphan-cleanup` (03:30 UTC), `umrah-healthcheck` (every minute), `umrah-alert@` |
+| `systemd/` | `umrah-backup` (02:30 UTC), `umrah-orphan-cleanup` (03:30 UTC), `umrah-restore-check` (Sunday 04:30 UTC), `umrah-healthcheck` (every minute), `umrah-alert@` |
 
 ## Sharing the host with other projects
 
@@ -118,7 +118,7 @@ export PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD
 docker compose --env-file .env.production run --rm -e PLATFORM_ADMIN_EMAIL -e PLATFORM_ADMIN_PASSWORD uc-api bootstrap-admin
 unset PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD
 docker compose --env-file .env.production run --rm uc-api sync-rbac
-sudo systemctl enable --now umrah-backup.timer umrah-healthcheck.timer umrah-orphan-cleanup.timer
+sudo systemctl enable --now umrah-backup.timer umrah-healthcheck.timer umrah-orphan-cleanup.timer umrah-restore-check.timer
 curl -fsS https://api.umrahconnect.io/api/v1/health/ready
 ```
 
@@ -180,7 +180,11 @@ copy failed; the unit fails either way and `umrah-alert@` raises an alert.
   token scoped to that one bucket with *Object Read & Write*; lifecycle rules to expire `daily/` after 35 days and
   `weekly/` after 120 days; optionally an R2 bucket lock (retention) rule against deletion by a compromised host.
 
-**Restore drill (monthly, safe).** `scripts/pg-restore.sh /var/backups/umrah-connect/daily/<file>.dump verify` —
+**Restore check (weekly, automatic).** `umrah-restore-check.timer`, Sunday 04:30 UTC: `scripts/restore-check.sh`
+downloads the newest off-site copy and restores it into a scratch database, as below. It refuses to start when the
+disk has no room for a second copy of the database. A failure raises an alert, and so does nine days without a pass.
+
+**The same by hand, for any dump (safe).** `scripts/pg-restore.sh /var/backups/umrah-connect/daily/<file>.dump verify` —
 verifies the checksum, lists the archive, restores into a scratch database, prints every table's row count, checks
 table count and applied migrations, and always drops the scratch database.
 
@@ -203,8 +207,8 @@ restored tables. Never "fix" that by pointing the API at the owner: `/health/rea
 
 | Layer | What | Where | Activation (owner, after cutover) |
 |---|---|---|---|
-| Host | `scripts/healthcheck.sh` every minute: containers healthy, API ready inside its container, this host's HTTPS edge and certificate (≥ 14 days), disk < 85 %, a backup newer than 26 h. Alerts after 2 failed runs, repeats hourly, sends one recovery message. | `umrah-healthcheck.timer` | `systemctl enable --now umrah-healthcheck.timer`; set `ALERT_WEBHOOK_URL` |
-| Jobs | Failed backup or cleanup → `umrah-alert@<unit>` | `OnFailure=` | same webhook |
+| Host | `scripts/healthcheck.sh` every minute: containers healthy, API ready inside its container, errors in the API's log (5 in 5 minutes, or one that says email, file storage, the payment provider or the database is failing), a service that crashed and was restarted, this host's HTTPS edge and certificate (≥ 14 days), disk < 85 %, a backup and its off-site copy newer than 26 h, a restore check newer than 9 days. Alerts after 2 failed runs, repeats hourly, sends one recovery message. | `umrah-healthcheck.timer` | `systemctl enable --now umrah-healthcheck.timer`; set `ALERT_WEBHOOK_URL` |
+| Jobs | Failed backup, cleanup or restore check → `umrah-alert@<unit>` | `OnFailure=` | same webhook |
 | GitHub | `scripts/uptime-check.sh` every 5 min from GitHub's runners: API ready + live, web home, web → `/proxy-api` → API, both certificates, "not served via Render". Failure → failed run (e-mail) + one `uptime-incident` issue, closed on recovery. | `.github/workflows/uptime.yml` | repository variable `UPTIME_MONITOR=on` |
 | External | Provider monitor (any HTTPS/keyword monitor, e.g. UptimeRobot, Better Stack, Pingdom, Healthchecks-style): see below | provider | create the account and checks |
 
@@ -225,7 +229,24 @@ so it complements the provider monitor rather than replacing it.
 |---|---|---|
 | `umrah-backup.timer` | 02:30 UTC daily | `scripts/pg-backup.sh` |
 | `umrah-orphan-cleanup.timer` | 03:30 UTC daily | `scripts/orphan-cleanup.sh` → `api-entrypoint cleanup-orphans --allow-production [--apply]` (O04, `platform/api/src/modules/storage/cleanup/`). Start with `ORPHAN_CLEANUP_MODE=report`, read a few reports (`journalctl -u umrah-orphan-cleanup`), then switch to `apply`. |
+| `umrah-restore-check.timer` | Sunday 04:30 UTC | `scripts/restore-check.sh` |
 | `umrah-healthcheck.timer` | every minute | `scripts/healthcheck.sh` |
+
+Inside the API, while it runs: email that could not be sent is tried again for about ten minutes, and removing a
+deleted person's details at the payment provider is tried again every 15 minutes.
+
+### When an outside service is down
+
+| Service | What people see | What recovers by itself |
+|---|---|---|
+| Email | Sign-up works. Password reset and invitations say email is unavailable. | Verification and reset emails are sent again for about ten minutes; after that the person asks for a new one. |
+| File storage | An upload ends within about 20 seconds with "try again"; nothing is saved. | Everything, once storage answers. |
+| Stripe | Opening a payment ends within about 25 seconds with "try again"; no payment is recorded. Attempts in the next 30 seconds are refused at once. | Everything; Stripe repeats its webhooks for up to three days. |
+| Database | "The service is briefly unavailable", and the proxy takes the API out of rotation. | Connections, within seconds. |
+| Google | Google Sign-In returns to the sign-in page with an error; email and password still work. | Everything. |
+
+Redis is not used. Rate limits are counted in the API's memory: they start again when it restarts, and running a second
+API container would double them.
 
 ## 8. Operations
 

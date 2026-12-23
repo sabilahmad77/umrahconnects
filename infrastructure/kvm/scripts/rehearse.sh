@@ -79,5 +79,7 @@ esac
 log "backup and restore check"
 export BACKUP_DIR="$WORK/backups"
 OFFSITE_REMOTE="" ALLOW_LOCAL_ONLY_BACKUP=1 ./scripts/pg-backup.sh
-./scripts/pg-restore.sh "$(find "$BACKUP_DIR/daily" -name '*.dump')" verify | tail -n 1
+RESTORE_CHECK_RESERVE_MB=200 ./scripts/restore-check.sh
+log "host health check"
+STATE_DIR="$WORK/state" HEALTH_EDGE_PORT="$HTTPS_PORT" UPTIME_CACERT="$PWD/ca.crt" UPTIME_TLS_MIN_DAYS=0 DISK_ALERT_PERCENT=101 ./scripts/healthcheck.sh
 log "rehearsal passed"

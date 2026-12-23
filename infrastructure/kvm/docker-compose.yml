@@ -47,6 +47,11 @@ services:
       - max_connections=${PG_MAX_CONNECTIONS:-100}
       - -c
       - log_min_duration_statement=500
+      # Slow and failed statements are logged without their values: those are people's data.
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_error_verbosity=terse
       - -c
       - password_encryption=scram-sha-256
     # Parallel queries use POSIX shared memory; Docker's 64 MB default is too small for them.
@@ -78,7 +83,7 @@ services:
       TRUST_PROXY: "1"
       # The restricted runtime login (R05): Row-Level Security applies to every query of the API, and
       # /api/v1/health/ready answers 503 if this login is ever a superuser, BYPASSRLS or an owner.
-      DATABASE_URL: postgresql://${APP_DB_USER:?APP_DB_USER is required}:${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}@uc-postgres:5432/${POSTGRES_DB:-umrah_connects}?schema=public&connection_limit=${API_DB_CONNECTION_LIMIT:-20}
+      DATABASE_URL: postgresql://${APP_DB_USER:?APP_DB_USER is required}:${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}@uc-postgres:5432/${POSTGRES_DB:-umrah_connects}?schema=public&connection_limit=${API_DB_CONNECTION_LIMIT:-20}&options=-c%20statement_timeout%3D${API_DB_STATEMENT_TIMEOUT:-30s}
       # env_file passes every line of .env.production; blank the owner's password so the running API (and
       # every one-off command run in this service) never holds it. Only uc-postgres and uc-migrate get it.
       POSTGRES_PASSWORD: ""

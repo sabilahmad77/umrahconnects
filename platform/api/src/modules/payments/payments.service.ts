@@ -145,6 +145,11 @@ const LOCKED_TX = { maxWait: 10_000, timeout: 45_000 };
  * provider timeouts and retries).
  */
 const REFUND_ATTEMPT_GRACE_MS = 5 * 60_000;
+/**
+ * Each new attempt holds a database connection while it waits for the provider. After one could not
+ * connect, the next ones are refused at once, so an outage there cannot use up the API's connections.
+ */
+const PROVIDER_OUTAGE_PAUSE_MS = 30_000;
 /** GET-driven reconciliation asks the provider at most this often per payment. */
 const SYNC_INTERVAL_MS = 4_000;
 /** A crashed webhook worker may be taken over after this bounded lease. */
@@ -181,6 +186,7 @@ export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
   private readonly providers = new Map<string, PaymentProvider>();
   private readonly lastSync = new Map<string, number>();
+  private providerOutageUntil = 0;
   readonly stripe: StripeProvider;
 
   constructor(
@@ -280,16 +286,19 @@ export class PaymentsService {
    * reach the caller as "try again later", not as an internal error.
    */
   private async viaProvider<T>(what: string, fn: () => Promise<T>): Promise<T> {
+    const unreachable = 'The payment provider could not be reached. Try again.';
+    if (Date.now() < this.providerOutageUntil) throw new ServiceUnavailableException(unreachable);
     try {
       return await fn();
     } catch (err) {
       if (err instanceof HttpException) throw err;
+      if ((err as { type?: string }).type === 'StripeConnectionError') {
+        this.providerOutageUntil = Date.now() + PROVIDER_OUTAGE_PAUSE_MS;
+      }
       this.logger.error(
         `Payment provider call failed (${what}): ${redact((err as Error).message)}`,
       );
-      throw new ServiceUnavailableException(
-        'The payment provider could not be reached. Try again.',
-      );
+      throw new ServiceUnavailableException(unreachable);
     }
   }
 
