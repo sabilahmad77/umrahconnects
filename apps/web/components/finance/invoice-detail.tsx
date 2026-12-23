@@ -39,7 +39,7 @@ import {
 } from '@/components/ui/system';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { PaymentGatewayPanel } from './payment-gateway-panel';
-import { RefundDialog, isGatewayPayment, isHeldForRefund, refundableCents } from './refund-dialog';
+import { RefundDialog, isGatewayPayment, isHeldForRefund, PaymentDifferences, refundableCents } from './refund-dialog';
 import { amountProblem, centsToInput, formatAmount, parseMajorToCents } from './money';
 import { PrintableInvoice, formatAddress, invoiceDay, printInvoice } from './invoice-document';
 import { tablistKeys } from '@/components/ui/tablist';
@@ -259,11 +259,18 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+const isClosedInvoice = (inv: { status?: string }) => ['VOID', 'CANCELLED'].includes(String(inv.status));
+
+/** What the customer still owes; nothing on a void or cancelled invoice, as its printed copy says. */
+export function invoiceOutstandingCents(inv: { status?: string; totalCents?: number; paidCents?: number }): number {
+  return isClosedInvoice(inv) ? 0 : Math.max(0, Number(inv.totalCents ?? 0) - Number(inv.paidCents ?? 0));
+}
+
 function Overview({ inv }: { inv: any }) {
   const currency = inv.currency ?? 'SAR';
   const totalCents = Number(inv.totalCents ?? 0);
   const paidCents = Number(inv.paidCents ?? 0);
-  const outstandingCents = Math.max(0, totalCents - paidCents);
+  const outstandingCents = invoiceOutstandingCents(inv);
   const overpaidCents = Math.max(0, paidCents - totalCents);
   const date = (v?: string | null) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
 
@@ -393,7 +400,7 @@ function PaymentsTab({ inv, refetch }: { inv: any; refetch: () => void }) {
   const canRefund = can('finance:payment:refund');
   const payments: any[] = Array.isArray(inv.payments) ? inv.payments : [];
   const currency = inv.currency ?? 'SAR';
-  const outstandingCents = Math.max(0, Number(inv.totalCents ?? 0) - Number(inv.paidCents ?? 0));
+  const outstandingCents = invoiceOutstandingCents(inv);
   const [refunding, setRefunding] = useState<any | null>(null);
 
   return (
@@ -456,9 +463,10 @@ function PaymentsTab({ inv, refetch }: { inv: any; refetch: () => void }) {
                         {formatAmount(p.amountCents, p.currency ?? currency)}
                         {Number(p.refundedCents) > 0 && (
                           <span className="block text-xs font-normal text-red-700">
-                            −{formatAmount(p.refundedCents, p.currency ?? currency)} refunded
+                            −{formatAmount(p.refundedCents, p.capturedCurrency ?? p.currency ?? currency)} refunded
                           </span>
                         )}
+                        <PaymentDifferences payment={p} fallbackCurrency={currency} />
                       </td>
                       <td className="px-5 py-3.5">
                         <span
@@ -588,7 +596,7 @@ function RecordPaymentForm({
         <p className="text-sm text-gray-600">
           {inv.status === 'DRAFT'
             ? 'Issue this invoice before recording a payment.'
-            : outstandingCents <= 0
+            : outstandingCents <= 0 && !isClosedInvoice(inv)
               ? 'Nothing is outstanding on this invoice.'
               : `This invoice is ${String(inv.status).toLowerCase()} and cannot take payments.`}
         </p>
