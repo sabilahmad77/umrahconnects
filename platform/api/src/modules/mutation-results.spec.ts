@@ -16,7 +16,12 @@ describe('mutation result integrity', () => {
   });
 
   it('does not claim a pilgrim was detached when no booking link exists', async () => {
-    const prisma = { bookingPilgrim: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) } };
+    const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
+      booking: { findFirst: vi.fn().mockResolvedValue({ id: 'booking', pilgrims: [] }) },
+      bookingPilgrim: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    };
+    const prisma = { ...tx, $transaction: vi.fn((work: (client: typeof tx) => unknown) => work(tx)) };
     const service = new BookingsService(prisma as never, {} as never, {} as never, {} as never);
     vi.spyOn(service, 'findOne').mockResolvedValue({ id: 'booking' } as never);
 

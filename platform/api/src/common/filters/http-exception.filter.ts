@@ -16,6 +16,29 @@ export interface ErrorResponse {
   };
 }
 
+/** Prisma reports a deadlock as P2034, or with the database's own code when it came from raw SQL. */
+const isDeadlock = (e: unknown) =>
+  (e instanceof Prisma.PrismaClientKnownRequestError && (e.code === 'P2034' || e.meta?.code === '40P01'))
+  || (e instanceof Prisma.PrismaClientUnknownRequestError && /deadlock detected|40P01/.test(e.message));
+
+/**
+ * The database could not be reached, or had no connection or time for this query. Nothing is wrong
+ * with the request, so the caller is told to try again.
+ *  P1001/P1002 unreachable, P1008 timed out, P1017 connection closed, P2024 no free connection,
+ *  P2028 transaction could not start or ran out of time.
+ */
+const DATABASE_UNAVAILABLE = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024', 'P2028']);
+/** 57P01–57P03: PostgreSQL is shutting down or starting; 53300: it has no connection left. */
+const POSTGRES_UNAVAILABLE = /\b(57P0[123]|53300)\b|terminating connection|Server has closed the connection/;
+
+function databaseUnavailable(exception: unknown): boolean {
+  if (exception instanceof Prisma.PrismaClientInitializationError) return true;
+  if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+    return DATABASE_UNAVAILABLE.has(exception.code) || (exception.code === 'P2010' && POSTGRES_UNAVAILABLE.test(exception.message));
+  }
+  return exception instanceof Prisma.PrismaClientUnknownRequestError && POSTGRES_UNAVAILABLE.test(exception.message);
+}
+
 /**
  * Converts every failure into the standard envelope. Internal details (stack
  * traces, SQL, Prisma messages) are logged server-side only; clients receive a
@@ -51,6 +74,23 @@ export class HttpExceptionFilter implements ExceptionFilter {
       // Only the rate limiter's own message ("ThrottlerException: Too Many Requests") is replaced. A 429 a
       // service raises on purpose (e.g. VERIFICATION_COOLDOWN) keeps its message, code and retry details.
       if (exception instanceof ThrottlerException) message = 'Too many requests. Please slow down and try again shortly.';
+      // Probes ask for readiness several times a minute; the health check reports that outage by itself.
+      if (status >= 500 && !request.path.includes('/health')) {
+        this.logger.warn(`[${requestId}] ${status} ${code} on ${request.method} ${request.path}`);
+      }
+    } else if (isDeadlock(exception)) {
+      // The database stopped one of two changes that were waiting for each other; nothing of it was saved.
+      status = HttpStatus.CONFLICT;
+      code = 'CONFLICT';
+      message = 'Someone else was changing the same records at that moment. Nothing was saved; please try again.';
+      this.logger.warn(`[${requestId}] Deadlock on ${request.method} ${request.path}`);
+    } else if (databaseUnavailable(exception)) {
+      status = HttpStatus.SERVICE_UNAVAILABLE;
+      code = 'SERVICE_UNAVAILABLE';
+      message = 'The service is briefly unavailable. Please try again in a moment.';
+      response.setHeader('Retry-After', '10');
+      const reason = (exception as { code?: string }).code ?? (exception as Error).name;
+      this.logger.error(`[${requestId}] Database unavailable (${reason}) on ${request.method} ${request.path}`);
     } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       ({ status, code, message } = this.fromPrisma(exception));
       if (status >= 500) this.logger.error(`[${requestId}] Prisma ${exception.code}: ${exception.message}`);

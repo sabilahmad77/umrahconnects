@@ -32,7 +32,7 @@ not a superuser, has no BYPASSRLS and does not own the tables.
 |---|---|---|
 | `POSTGRES_USER` (owner, superuser of this cluster) | `uc-migrate` (migrations), backups, restores, `runtime-role.sql`, operators' `exec uc-postgres psql` | `POSTGRES_PASSWORD` — reaches `uc-postgres` and the one-off `uc-migrate` only; blanked in `uc-api` |
 | `uc_app_runtime` (NOLOGIN group, created by the RLS migration) | holds the table grants | — |
-| `APP_DB_USER` (e.g. `uc_app`, LOGIN, member of `uc_app_runtime`) | `uc-api`: the running API and every one-off `run uc-api …` command (`bootstrap-admin`, `sync-rbac`, `cleanup-orphans`, which run in explicit system scope) | `APP_DB_PASSWORD` — the API's `DATABASE_URL` |
+| `APP_DB_USER` (e.g. `uc_app`, LOGIN, member of `uc_app_runtime`) | `uc-api`: the running API and every one-off `run uc-api …` command (`bootstrap-admin`, `sync-rbac`, `cleanup-orphans`, `cleanup-retention`, which run in explicit system scope) | `APP_DB_PASSWORD` — the API's `DATABASE_URL` |
 
 `scripts/deploy.sh` creates/updates the login after every migration (`scripts/runtime-role.sh` does the same by hand),
 and `/api/v1/health/ready` answers 503 in production if the API's login is ever a superuser, BYPASSRLS, an owner of
@@ -46,7 +46,7 @@ single API container; move the throttler storage to Redis before ever running se
 | File | Purpose |
 |---|---|
 | `../../Dockerfile` | Two-stage image; runs as uid 10001 with root-owned (read-only) code; `tini`; health check; `UC_RELEASE` build arg. Never changes the schema on start. |
-| `api-entrypoint.sh` | `serve` (default) · `migrate` · `status` · `check-config` · `bootstrap-admin` · `sync-rbac` · `cleanup-orphans` |
+| `api-entrypoint.sh` | `serve` (default) · `migrate` · `status` · `check-config` · `bootstrap-admin` · `sync-rbac` · `cleanup-orphans` · `cleanup-retention` |
 | `docker-compose.yml` | `uc-postgres` + `uc-api` (runtime login) + one-off `uc-migrate` (owner, profile `tools`); no host port at all |
 | `docker-compose.bundled-proxy.yml` | `uc-caddy` (non-root, publishes 80/443) + a one-shot volume-ownership step |
 | `docker-compose.shared-proxy.yml` | joins `uc-api` to an existing reverse proxy's network; publishes nothing |
@@ -61,9 +61,10 @@ single API container; move the throttler storage to Redis before ever running se
 | `scripts/pg-backup.sh` · `check-offsite.sh` · `pg-restore.sh` | backups with integrity check and off-site copy · off-site reachability · restore drill / replace |
 | `scripts/healthcheck.sh` · `alert.sh` | host health check with alert transitions · notification hook |
 | `scripts/orphan-cleanup.sh` | O04 orphaned stored-object cleanup (report or apply) |
+| `scripts/retention-cleanup.sh` | personal data past its keeping period (report or apply; every period off by default) |
 | `scripts/firewall.sh` | ufw check, then (opt-in) SSH/80/443 rules |
 | `scripts/validate-blueprint.sh` | static validation (compose in both modes, ports, Caddyfile, shell, units) — also run by `infra-ci` |
-| `systemd/` | `umrah-backup` (02:30 UTC), `umrah-orphan-cleanup` (03:30 UTC), `umrah-healthcheck` (every minute), `umrah-alert@` |
+| `systemd/` | `umrah-backup` (02:30 UTC), `umrah-orphan-cleanup` (03:30 UTC), `umrah-retention-cleanup` (04:00 UTC), `umrah-restore-check` (Sunday 04:30 UTC), `umrah-healthcheck` (every minute), `umrah-alert@` |
 
 ## Sharing the host with other projects
 
@@ -118,7 +119,7 @@ export PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD
 docker compose --env-file .env.production run --rm -e PLATFORM_ADMIN_EMAIL -e PLATFORM_ADMIN_PASSWORD uc-api bootstrap-admin
 unset PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD
 docker compose --env-file .env.production run --rm uc-api sync-rbac
-sudo systemctl enable --now umrah-backup.timer umrah-healthcheck.timer umrah-orphan-cleanup.timer
+sudo systemctl enable --now umrah-backup.timer umrah-healthcheck.timer umrah-orphan-cleanup.timer umrah-restore-check.timer
 curl -fsS https://api.umrahconnect.io/api/v1/health/ready
 ```
 
@@ -206,7 +207,11 @@ copy failed; the unit fails either way and `umrah-alert@` raises an alert.
   token scoped to that one bucket with *Object Read & Write*; lifecycle rules to expire `daily/` after 35 days and
   `weekly/` after 120 days; optionally an R2 bucket lock (retention) rule against deletion by a compromised host.
 
-**Restore drill (monthly, safe).** `scripts/pg-restore.sh /var/backups/umrah-connect/daily/<file>.dump verify` —
+**Restore check (weekly, automatic).** `umrah-restore-check.timer`, Sunday 04:30 UTC: `scripts/restore-check.sh`
+downloads the newest off-site copy and restores it into a scratch database, as below. It refuses to start when the
+disk has no room for a second copy of the database. A failure raises an alert, and so does nine days without a pass.
+
+**The same by hand, for any dump (safe).** `scripts/pg-restore.sh /var/backups/umrah-connect/daily/<file>.dump verify` —
 verifies the checksum, lists the archive, restores into a scratch database, prints every table's row count, checks
 table count and applied migrations, and always drops the scratch database.
 
@@ -214,6 +219,18 @@ table count and applied migrations, and always drops the scratch database.
 to the deploy that follows.) Prepare the host (§1), `docker compose … up -d uc-postgres`, download the newest
 dump **and** its `.sha256` from `OFFSITE_REMOTE/daily/` (`rclone copy`), `scripts/pg-restore.sh <dump> verify`, then
 `scripts/pg-restore.sh <dump> replace`, then `scripts/deploy.sh <sha>`.
+
+**Bring in data from the version before migrations** (commit `f71a6de` and older, which used `prisma db push`). Only if
+a database of that version turns up; none is known. Take the dump with
+`pg_dump --format=custom --no-owner --no-privileges`, record it with `sha256sum <file> > <file>.sha256`, then on the new
+server, before its first deployment:
+1. `docker compose --env-file .env.production up -d --wait uc-postgres`, then `scripts/pg-restore.sh <dump> replace`.
+2. `scripts/deploy.sh <sha>`. It builds the release, sees that there is no migration history, and stops.
+3. Record the starting point as already there:
+   `API_IMAGE=umrah-connect-api:<sha12> docker compose --env-file .env.production run --rm uc-migrate ./node_modules/.bin/prisma migrate resolve --applied 20260917000000_baseline`.
+4. The same `scripts/deploy.sh <sha>` again. It takes a backup and runs every later migration.
+
+Rehearsed with the live version's own tables and sample data: every row of every table was kept.
 
 **Replace the live database** (data damage): `scripts/pg-restore.sh <dump> replace` asks for the database name, takes
 a local safety backup, stops `uc-api`, creates the runtime roles if missing, restores with `--exit-on-error`,
@@ -229,8 +246,8 @@ restored tables. Never "fix" that by pointing the API at the owner: `/health/rea
 
 | Layer | What | Where | Activation (owner, after cutover) |
 |---|---|---|---|
-| Host | `scripts/healthcheck.sh` every minute: containers healthy, API ready inside its container, this host's HTTPS edge and certificate (≥ 14 days), disk < 85 %, a backup newer than 26 h. Alerts after 2 failed runs, repeats hourly, sends one recovery message. | `umrah-healthcheck.timer` | `systemctl enable --now umrah-healthcheck.timer`; set `ALERT_WEBHOOK_URL` |
-| Jobs | Failed backup or cleanup → `umrah-alert@<unit>` | `OnFailure=` | same webhook |
+| Host | `scripts/healthcheck.sh` every minute: containers healthy, API ready inside its container, errors in the API's log (5 in 5 minutes, or one that says email, file storage, the payment provider or the database is failing), a service that crashed and was restarted, this host's HTTPS edge and certificate (≥ 14 days), disk < 85 %, a backup and its off-site copy newer than 26 h, a restore check newer than 9 days. Alerts after 2 failed runs, repeats hourly, sends one recovery message. | `umrah-healthcheck.timer` | `systemctl enable --now umrah-healthcheck.timer`; set `ALERT_WEBHOOK_URL` |
+| Jobs | Failed backup, cleanup or restore check → `umrah-alert@<unit>` | `OnFailure=` | same webhook |
 | GitHub | `scripts/uptime-check.sh` every 5 min from GitHub's runners: API ready + live, web home, web → `/proxy-api` → API, both certificates, "not served via Render". Failure → failed run (e-mail) + one `uptime-incident` issue, closed on recovery. | `.github/workflows/uptime.yml` | repository variable `UPTIME_MONITOR=on` |
 | External | Provider monitor (any HTTPS/keyword monitor, e.g. UptimeRobot, Better Stack, Pingdom, Healthchecks-style): see below | provider | create the account and checks |
 
@@ -251,7 +268,39 @@ so it complements the provider monitor rather than replacing it.
 |---|---|---|
 | `umrah-backup.timer` | 02:30 UTC daily | `scripts/pg-backup.sh` |
 | `umrah-orphan-cleanup.timer` | 03:30 UTC daily | `scripts/orphan-cleanup.sh` → `api-entrypoint cleanup-orphans --allow-production [--apply]` (O04, `platform/api/src/modules/storage/cleanup/`). Start with `ORPHAN_CLEANUP_MODE=report`, read a few reports (`journalctl -u umrah-orphan-cleanup`), then switch to `apply`. |
+| `umrah-retention-cleanup.timer` | 04:00 UTC daily | `scripts/retention-cleanup.sh` → `api-entrypoint cleanup-retention --allow-production [--apply]` (`platform/api/src/modules/retention/`). Not enabled at launch: see "Keeping periods" below. |
+| `umrah-restore-check.timer` | Sunday 04:30 UTC | `scripts/restore-check.sh` |
 | `umrah-healthcheck.timer` | every minute | `scripts/healthcheck.sh` |
+
+Inside the API, while it runs: email that could not be sent is tried again for about ten minutes, and removing a
+deleted person's details at the payment provider is tried again every 15 minutes.
+
+### When an outside service is down
+
+| Service | What people see | What recovers by itself |
+|---|---|---|
+| Email | Sign-up works. Password reset and invitations say email is unavailable. | Verification and reset emails are sent again for about ten minutes; after that the person asks for a new one. |
+| File storage | An upload ends within about 20 seconds with "try again"; nothing is saved. | Everything, once storage answers. |
+| Stripe | Opening a payment ends within about 25 seconds with "try again"; no payment is recorded. Attempts in the next 30 seconds are refused at once. | Everything; Stripe repeats its webhooks for up to three days. |
+| Database | "The service is briefly unavailable", and the proxy takes the API out of rotation. | Connections, within seconds. |
+| Google | Google Sign-In returns to the sign-in page with an error; email and password still work. | Everything. |
+
+Redis is not used. Rate limits are counted in the API's memory: they start again when it restarts, and running a second
+API container would double them.
+
+### Keeping periods
+
+Each rule in the "How long personal data is kept" section of `.env.production` is off until it has a number of days.
+To turn one on: set it, leave `RETENTION_CLEANUP_MODE=report`, run `scripts/retention-cleanup.sh` and read the list (ids
+and numbers only), then set `apply` and `sudo systemctl enable --now umrah-retention-cleanup.timer`. A setting that cannot
+be read (for example `3`, below the 30-day minimum) stops the job, and the API refuses to start with it. After changing
+`ACCOUNT_DELETION_REMOVES_POSTS`, restart the API.
+
+- Open moderation reports, bookings, visa cases and visa requests keep what they concern, however old. Bookings, invoices
+  and payments are never deleted.
+- A run deletes at most 1,000 records and continues the next day; for a large backlog run the script again.
+- Deletion cannot be undone from the application. Backups still hold deleted data until they expire (14 daily, 8 weekly).
+- Change the public pages `/privacy` and `/account/delete` in the same release; they name no periods today.
 
 ## 8. Operations
 
