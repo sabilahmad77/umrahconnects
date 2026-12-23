@@ -18,30 +18,31 @@ export function EditNotice({ notice, noun, labels = {}, describe = {} }: {
   const { conflict, loading, load, merged, shown, dismiss } = notice;
   if (conflict) {
     return (
-      <View style={s.box} testID="edit-conflict">
+      <View style={[page, s.bar]}><View style={s.box} testID="edit-conflict">
         <Text style={s.title} accessibilityRole="alert">Someone else changed this {noun} while you were editing it.</Text>
         <Text style={s.text}>Nothing was overwritten. Load their changes to continue; what you typed stays.</Text>
         <SmallButton title="Load their changes" testID="edit-reload" busy={loading} onPress={load} />
-      </View>
+      </View></View>
     );
   }
   if (!merged) return null;
   const name = (key: PropertyKey) => labels[String(key)] ?? humanize(String(key));
   const { taken, kept } = changesBetween(merged.before, merged.latest, shown);
   return (
-    <View style={s.box} testID="edit-merged">
+    <View style={[page, s.bar]}><View style={s.box} testID="edit-merged">
       <Text style={s.title} accessibilityRole="alert">Their changes are loaded and yours are kept. Check the form, then save.</Text>
       {taken.length ? <Text style={s.text}>Updated: {taken.map(name).join(', ')}.</Text> : null}
       {kept.map((key) => (
         <Text key={String(key)} style={s.text}>{name(key)}: yours is shown. Theirs is {(describe[String(key)] ?? describeValue)(merged.latest[key])}.</Text>
       ))}
       <SmallButton title="OK" label="Hide this message" testID="edit-merged-ok" tone="quiet" onPress={dismiss} />
-    </View>
+    </View></View>
   );
 }
 
 const s = StyleSheet.create({
-  box: { ...page, alignItems: 'flex-start', gap: spacing.sm, padding: spacing.md, marginTop: spacing.sm, backgroundColor: colors.gold50, borderRadius: radius.lg },
+  bar: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  box: { alignItems: 'flex-start', gap: spacing.sm, padding: spacing.md, backgroundColor: colors.gold50, borderRadius: radius.lg },
   title: { fontSize: fontSize.sm, fontWeight: '700', color: colors.gray900, lineHeight: 20 },
   text: { fontSize: fontSize.sm, color: colors.gray700, lineHeight: 20 },
 });
