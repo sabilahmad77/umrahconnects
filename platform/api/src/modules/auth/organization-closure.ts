@@ -79,8 +79,19 @@ export async function takeOffSale(tx: Tx, tenantId: string, now: Date): Promise<
 
   // Offers belong to a person; former members' offers are the organization's too.
   const members = await tx.user.findMany({ where: { tenantId }, select: { id: true } });
+  const live: Prisma.RequestOfferWhereInput = {
+    providerId: { in: members.map((m) => m.id) },
+    status: { in: ['PENDING', 'ACCEPTED'] },
+  };
+  // Accepting and converting an offer lock its request: read the offers once those have finished.
+  const requestIds = (await tx.requestOffer.findMany({ where: live, select: { requestId: true } })).map((o) => o.requestId);
+  if (requestIds.length) {
+    await tx.$queryRaw`
+      SELECT id FROM marketplace.marketplace_requests
+       WHERE id IN (${Prisma.join(requestIds.map((id) => Prisma.sql`${id}::uuid`))}) ORDER BY id FOR UPDATE`;
+  }
   const offers = await tx.requestOffer.findMany({
-    where: { providerId: { in: members.map((m) => m.id) }, status: { in: ['PENDING', 'ACCEPTED'] } },
+    where: live,
     select: { id: true, status: true, request: { select: { id: true, requirements: true } } },
   });
   const withdraw = offers.filter((o) => {

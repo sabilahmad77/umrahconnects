@@ -1,23 +1,24 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import Constants from 'expo-constants';
 import * as WebBrowser from 'expo-web-browser';
 import type { AxiosError } from 'axios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, ExternalLink, Globe, Save, Trash2, UserRound } from 'lucide-react-native';
+import { Ban, Building2, ExternalLink, Globe, Save, Trash2, UserRound } from 'lucide-react-native';
 import { useBlocks, useUnblockUser } from '@/hooks/use-api';
 import { blockedUsers } from '@/lib/pure/moderation';
 import { apiClient, describeApiError } from '@/lib/api';
 import { API_URL, WEB_URL } from '@/lib/config';
 import {
-  accountDeletionWebUrl, deletionBody, deletionOutcome, GOOGLE_REAUTH_UNAVAILABLE_MESSAGE, PASSWORD_REQUIRED_MESSAGE, WRONG_GOOGLE_ACCOUNT_MESSAGE,
+  accountDeletionWebUrl, deletionBody, deletionOutcome, GOOGLE_REAUTH_UNAVAILABLE_MESSAGE, legalPages, PASSWORD_REQUIRED_MESSAGE, WRONG_GOOGLE_ACCOUNT_MESSAGE,
 } from '@/lib/pure/account';
 import { fetchGoogleAvailability, signInWithGoogle } from '@/lib/google';
 import { canOpen, DASHBOARD_LABEL, displayName as displayNameOf } from '@/lib/pure/access';
 import { ErrorState, useRefresh } from '@/components/States';
 import { useAuthStore } from '@/lib/auth-store';
+import { COMPANY, PRODUCT_OF } from '@/lib/pure/company';
 import { PrimaryButton } from '@/components/brand';
 import { colors, font, fontSize, radius, spacing, shadow } from '@/lib/theme';
 
@@ -108,9 +109,37 @@ export default function SettingsScreen() {
 
       <DeleteAccountCard />
 
+      <AboutCard />
+
       {__DEV__ ? <Text style={s.hint}>Development API: {API_URL}</Text> : null}
       <Text style={s.version}>Umrah Connect · v{Constants.expoConfig?.version ?? ''}</Text>
     </ScrollView>
+  );
+}
+
+/** Who makes the app, with the terms, privacy policy and contact address. */
+function AboutCard() {
+  const legal = legalPages(WEB_URL);
+  const links = [
+    { label: 'Terms of Service', open: () => WebBrowser.openBrowserAsync(legal.terms) },
+    { label: 'Privacy Policy', open: () => WebBrowser.openBrowserAsync(legal.privacy) },
+    { label: COMPANY.email, open: () => Linking.openURL(`mailto:${COMPANY.email}`) },
+  ];
+  return (
+    <View style={s.card}>
+      <View style={s.cardHead}>
+        <Building2 color={colors.brand500} size={18} />
+        <Text style={s.cardTitle}>About Umrah Connect</Text>
+      </View>
+      <Text style={s.body}>{PRODUCT_OF}</Text>
+      <Text style={s.hint}>{COMPANY.address}</Text>
+      {links.map((l) => (
+        <Pressable key={l.label} onPress={() => void l.open().catch(() => undefined)} style={s.webLink} accessibilityRole="link">
+          <ExternalLink color={colors.brand600} size={14} />
+          <Text style={s.link}>{l.label}</Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
