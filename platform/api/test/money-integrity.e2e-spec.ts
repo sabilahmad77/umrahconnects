@@ -851,6 +851,9 @@ describe('money integrity (B6–B14, R2–R5)', () => {
         expect(spy.mock.calls.map(([id]) => id)).not.toContain(active.providerCustomerId);
       } finally {
         spy.mockRestore();
+        // Other files look people up in the same database.
+        await ctx.prisma.paymentCustomer.deleteMany({ where: { id: { in: [due.id, active.id] } } });
+        await ctx.prisma.user.delete({ where: { id: user.id } });
       }
     });
   });

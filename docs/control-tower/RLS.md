@@ -41,7 +41,7 @@ Every request gets a database context (AsyncLocalStorage, `src/prisma/db-context
 | `notifications.recipient-preferences` | `PreferencesService.allowsInApp` | the sender's request must honour the RECIPIENT's notification settings | reads one boolean for one recipient; returns no data |
 | `marketplace.offer-conversion` | `MarketplaceRequestsService.convertOfferToBooking` | the traveler's accepted offer becomes a transport assignment / visa application in the provider organization | request owner = caller; offer accepted; provider tenant from the offer's provider; vehicle/route/listing must belong to that provider |
 | `scripts.maintenance` | `prisma/scripts/app-context.ts` (`withAppContext`) | operator CLI scripts (bootstrap admin, QA identities, isolation pairs) | run by an operator on the server only |
-| `jobs.maintenance` | reserved for scheduled sweeps (e.g. A06's orphaned-upload cleanup) | a sweep sees every organization | **a job that deletes things because no row references them MUST run in this scope — in any other scope RLS hides the references and everything looks orphaned** |
+| `jobs.maintenance` | scheduled sweeps: orphaned-upload cleanup, and the retry that removes deleted users' details at the payment provider (`PaymentsService.retryCustomerRedactions`) | a sweep sees every organization | **a job that deletes things because no row references them MUST run in this scope — in any other scope RLS hides the references and everything looks orphaned** |
 | `test.fixture` | e2e tests only | arranging/inspecting state through the API's own client | — |
 
 A transaction's scope is fixed when it starts: enter system scope BEFORE `$transaction`.
