@@ -70,7 +70,7 @@ function ReportsScreen() {
             {show.bookings ? <View style={s.kpiCell}><KpiCard label="Confirmed" value={num(overview.data?.confirmedBookings)} icon={<BookOpen />} tint="green" /></View> : null}
             {show.hotels ? <View style={s.kpiCell}><KpiCard label="Hotels" value={num(overview.data?.hotelCount)} icon={<Building2 />} tint="blue" /></View> : null}
             {show.transport ? <View style={s.kpiCell}><KpiCard label="Vehicles" value={num(overview.data?.vehicleCount)} icon={<Bus />} tint="purple" /></View> : null}
-            {overview.data?.financeIncluded ? <View style={s.kpiCell}><KpiCard label="Revenue collected" value={formatMoney(overview.data?.revenuePaidCents, overview.data?.currency)} icon={<DollarSign />} tint="brand" /></View> : null}
+            {overview.data?.financeIncluded ? <View style={s.kpiCell}><KpiCard label="Collected on invoices" value={formatMoney(overview.data?.revenuePaidCents, overview.data?.currency)} icon={<DollarSign />} tint="brand" /></View> : null}
             {show.visa ? <View style={s.kpiCell}>
               <KpiCard
                 label="Visa Approval"
@@ -147,7 +147,7 @@ function ReportsScreen() {
         {section(finance, () => (
           <View style={{ gap: spacing.sm }}>
             {[
-              { label: 'Collected',   cents: finance.data?.collectedCents,           color: colors.brand500 },
+              { label: 'Collected on invoices', cents: finance.data?.collectedCents,           color: colors.brand500 },
               { label: 'Outstanding', cents: finance.data?.outstanding?.amountCents, color: colors.yellow500 },
               { label: 'Draft',       cents: finance.data?.draft?.amountCents,       color: colors.gray400 },
             ].map((b) => (
