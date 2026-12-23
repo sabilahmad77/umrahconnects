@@ -152,7 +152,7 @@ export function ProfileView() {
             <PhotoField name="cover" value={form.coverUrl} onChange={(coverUrl) => setForm((f: any) => ({ ...f, coverUrl }))} />
           </div>
         </div>
-        <div className="-mt-10 flex flex-wrap items-end gap-4 px-5 pb-5">
+        <div className="-mt-8 flex flex-wrap items-end gap-4 px-5 pb-5">
           <div className="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-brand-500 text-xl font-bold text-white shadow-lg">
             {form.avatarUrl ? (
               /* eslint-disable-next-line @next/next/no-img-element */
