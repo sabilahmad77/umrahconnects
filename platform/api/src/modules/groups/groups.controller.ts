@@ -82,14 +82,14 @@ export class GroupsController {
 
   @Put(':id')
   @RequirePermissions('crm:pilgrim:update')
-  async update(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateGroupDto) {
-    return { success: true, data: await this.service.update(tenantId, id, dto) };
+  async update(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateGroupDto) {
+    return { success: true, data: await this.service.update(tenantId, id, dto, user.sub) };
   }
 
   @Delete(':id')
   @RequirePermissions('crm:pilgrim:update')
-  async remove(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return { success: true, data: await this.service.remove(tenantId, id) };
+  async remove(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return { success: true, data: await this.service.remove(tenantId, id, user.sub) };
   }
 
   // ── Members ────────────────────────────────────────────────────────
@@ -107,8 +107,8 @@ export class GroupsController {
 
   @Delete(':id/members/:userId')
   @RequirePermissions('crm:pilgrim:update')
-  async removeMember(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string) {
-    return { success: true, data: await this.service.removeMember(tenantId, id, userId) };
+  async removeMember(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string) {
+    return { success: true, data: await this.service.removeMember(tenantId, id, userId, user.sub) };
   }
 
   // ── Self-service join/leave (PUBLIC groups, or UNLISTED ones by link) ─
@@ -269,8 +269,8 @@ export class GroupsController {
   // ── Pilgrims / incidents ───────────────────────────────────────────
   @Post(':id/pilgrims')
   @RequirePermissions('crm:pilgrim:update')
-  async addPilgrim(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: AddGroupPilgrimDto) {
-    return { success: true, data: await this.service.addPilgrim(tenantId, id, body.bookingId) };
+  async addPilgrim(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() body: AddGroupPilgrimDto) {
+    return { success: true, data: await this.service.addPilgrim(tenantId, id, body.bookingId, user.sub) };
   }
 
   @Get(':id/incidents')

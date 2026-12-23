@@ -33,12 +33,12 @@ Detail: `CREDENTIAL_REMEDIATION.md`. Register rows: `W40.L`, and `S23` depends o
 - Vercel → Project → Domains → add `www.umrahconnect.io`, redirecting to the apex.
 - Verify: `curl -I https://www.umrahconnect.io` → `308` with a valid certificate.
 
-## 3. Hostinger KVM 8 host (BLK-01 / I06)
+## 3. Hostinger KVM 2 host (BLK-01 / I06)
 
-No Umrah server is identified anywhere in this repository, and nothing was
-deployed in this loop.
+The owner's server also runs another product; read "Sharing the host" in
+`infrastructure/kvm/README.md`. Nothing is deployed there yet.
 
-- Provide: the KVM 8 host, SSH access for a `deploy` user, and a DNS `A` record
+- Provide: SSH access for a separate `umrah` user, and a DNS `A` record
   `api.umrahconnect.io` → that host.
 - Settings: `infrastructure/kvm/.env.production` (names in `.env.production.example`),
   including the new `APP_DB_USER` / `APP_DB_PASSWORD` (the API must run as the

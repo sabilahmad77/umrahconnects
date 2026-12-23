@@ -1,6 +1,6 @@
 # Deployment
 
-Target architecture: **Vercel** (web, auto-deploys from `main`) → **Hostinger KVM 8** (API + PostgreSQL 16 behind
+Target architecture: **Vercel** (web, auto-deploys from `main`) → **Hostinger KVM 2** (API + PostgreSQL 16 behind
 Caddy, Docker Compose) → Cloudflare R2 (objects) and Stripe (payments).
 
 - API runbook: **[infrastructure/kvm/README.md](infrastructure/kvm/README.md)** — server setup, first deployment,

@@ -1,6 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { NEXT_VERSION } from '../../common/edit-version';
+import type { NotificationsService } from '../notifications/notifications.service';
 import { lockRows } from '../../common/row-lock';
 import { findOwned } from '../../common/tenant-scope';
 
@@ -56,10 +57,13 @@ export async function takeGroupPlace(tx: Prisma.TransactionClient, groupId: stri
  * gives one back, the group it joins takes one. Both screens that link a booking to a group
  * use this, so the counts agree whichever one was used. Ids are checked for the organization.
  */
-export async function moveBookingToGroup(prisma: PrismaClient, tenantId: string, bookingId: string, groupId: string | null) {
+export async function moveBookingToGroup(
+  prisma: PrismaClient, notifications: NotificationsService, tenantId: string, bookingId: string, groupId: string | null, actorUserId?: string,
+) {
   await findOwned(prisma.booking, bookingId, tenantId, 'Booking', {}, { id: true });
   if (groupId) await findOwned(prisma.tripGroup, groupId, tenantId, 'Group', {}, { id: true });
-  return prisma.$transaction(async (tx) => {
+  let moved = false;
+  const result = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM plugin_booking.bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
     const booking = await tx.booking.findFirst({ where: { id: bookingId, tenantId } });
     if (!booking) throw new NotFoundException('Booking not found');
@@ -70,6 +74,9 @@ export async function moveBookingToGroup(prisma: PrismaClient, tenantId: string,
     await lockRows(tx, 'group', [booking.groupId, groupId]);
     if (!RELEASED_BOOKING_STATUSES.includes(booking.status)) await releaseGroupPlace(tx, tenantId, booking.groupId);
     if (groupId) await takeGroupPlace(tx, groupId);
+    moved = true;
     return tx.booking.update({ where: { id: bookingId }, data: { groupId, ...NEXT_VERSION } });
   });
+  if (moved) await notifications.notifyTripChange(result, actorUserId, 'The travel group changed. Open your travel plan to see it.');
+  return result;
 }

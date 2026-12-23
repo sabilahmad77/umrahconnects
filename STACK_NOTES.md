@@ -8,7 +8,7 @@
 
 ## /proxy-api — CONFIRMED: a Next.js rewrite in THIS repo
 `apps/web/next.config.mjs` rewrites `/proxy-api/:path*` → `${API_ORIGIN}/api/v1/:path*`.
-Local dev → `http://localhost:4000`; production (Vercel) → the origin in `API_PROXY_ORIGIN` (target `https://api.umrahconnect.io` on Hostinger KVM 8). A production build without `API_PROXY_ORIGIN` fails.
+Local dev → `http://localhost:4000`; production (Vercel) → the origin in `API_PROXY_ORIGIN` (target `https://api.umrahconnect.io` on Hostinger KVM 2). A production build without `API_PROXY_ORIGIN` fails.
 So every `/proxy-api/*` endpoint in the PDFs maps to a NestJS controller in `platform/api/src/modules/*`.
 
 ## Database / ORM
@@ -36,4 +36,4 @@ Prisma 5.22 + PostgreSQL (13 schemas, multiSchema). Committed migrations in `pla
 5. Pilgrim DTO enum ≠ DB enum — deeper than the plan assumed (server itself is self-inconsistent).
 
 ## Deploy loop
-Push to `main` → GitHub → Vercel (web, umrahconnect.io) auto-deploys. The API is deployed to Hostinger KVM 8 from reviewed commits with `infrastructure/kvm/scripts/deploy.sh` (never on push). Never run verification against production data.
+Push to `main` → GitHub → Vercel (web, umrahconnect.io) auto-deploys. The API is deployed to Hostinger KVM 2 from reviewed commits with `infrastructure/kvm/scripts/deploy.sh` (never on push). Never run verification against production data.

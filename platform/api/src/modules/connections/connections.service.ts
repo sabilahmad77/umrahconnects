@@ -136,8 +136,7 @@ export class ConnectionsService {
   private async notifyRequest(connectionId: string, requesterUserId: string, recipientUserId: string, message?: string) {
     const [requester] = await this.profiles([requesterUserId]);
     const name = this.present(requester, false).displayName ?? 'Someone';
-    await this.notifications.fire({
-      recipientUserId,
+    await this.notifications.notifyUser(recipientUserId, {
       actorUserId: requesterUserId,
       type: 'CONNECTION_REQUEST',
       title: `${name} wants to connect`,
@@ -168,8 +167,7 @@ export class ConnectionsService {
     if (decision === 'ACCEPTED') {
       const [me] = await this.profiles([currentUserId]);
       const name = this.present(me, true).displayName ?? 'Your contact';
-      await this.notifications.fire({
-        recipientUserId: conn.requesterId,
+      await this.notifications.notifyUser(conn.requesterId, {
         actorUserId: currentUserId,
         type: 'CONNECTION_ACCEPTED',
         title: `${name} accepted your connection request`,
@@ -194,6 +192,12 @@ export class ConnectionsService {
     // A block is permanent: neither party can erase it (and then send a fresh request).
     if (!conn || conn.status === 'BLOCKED') return { removed: false };
     await this.prisma.connection.delete({ where: { id: conn.id } });
+    if (conn.status === 'PENDING') {
+      // The request is gone, so there is nothing left to answer.
+      await this.prisma.notification.deleteMany({
+        where: { recipientId: conn.recipientId, type: 'CONNECTION_REQUEST', readAt: null, data: { path: ['connectionId'], equals: conn.id } },
+      });
+    }
     return { removed: true };
   }
 

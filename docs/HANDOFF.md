@@ -51,7 +51,7 @@ Connects” — only the repo slug keeps the s).
 |---|---|
 | GitHub | `https://github.com/sabilahmad77/umrahconnects` (public) — `main` = production |
 | Web | Vercel → **https://umrahconnect.io** (note: `www.` has **no DNS record** yet — needs a CNAME, human/DNS access) |
-| API | Target: Hostinger KVM 8 → **https://api.umrahconnect.io/api/v1** (`infrastructure/kvm/README.md`; not live until the owner's first deployment). |
+| API | Target: Hostinger KVM 2 → **https://api.umrahconnect.io/api/v1** (`infrastructure/kvm/README.md`; not live until the owner's first deployment). |
 | DB (prod) | PostgreSQL 16 on the KVM, starting from an empty database (runbook §3). There is nothing to migrate. |
 | Deploy | push `main` → Vercel auto-deploys the web. The API is deployed to the KVM from reviewed commits with `infrastructure/kvm/scripts/deploy.sh`. |
 | Cold start | The KVM API does not sleep; the web client still retries transient 5xx. |

@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import { formatInZone } from '../auth/auth-emails';
 import { EMAIL_FOOTER, bilingual } from '../mail/email-content';
 import { MailService } from '../mail/mail.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import type { Principal } from '../auth/principal';
 import { ORG_ADMIN_ROLE_BY_TENANT_TYPE, RoleCode, SYSTEM_ROLES } from '../rbac/catalog';
 import { RbacService } from '../rbac/rbac.service';
@@ -51,6 +52,7 @@ export class MembersService {
     private readonly mail: MailService,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async administratorRole(tenantId: string): Promise<RoleCode | undefined> {
@@ -229,8 +231,18 @@ export class MembersService {
     if (granted) await this.rbac.assignRoleInTenant(actor, userId, roleId);
     else await this.rbac.revokeRoleInTenant(actor, userId, roleId);
     await this.record(actor, 'PERMISSION_CHANGE', 'user_role', userId, { event: granted ? 'ROLE_GRANTED' : 'ROLE_REVOKED', roleId }, ctx);
+    const role = await this.prisma.role.findUnique({ where: { id: roleId }, select: { name: true } });
+    if (role) await this.notifications.notifyUser(userId, roleNotice(role.name, granted, actor.sub));
     return { userId, roleId, granted };
   }
+}
+
+/** What a person hears when their access in an organization changes. */
+export function roleNotice(roleName: string, granted: boolean, actorUserId?: string) {
+  return {
+    actorUserId, type: 'SYSTEM', title: 'Your access changed', link: '/settings',
+    body: granted ? `You now have the role ${roleLabel(roleName)}.` : `You no longer have the role ${roleLabel(roleName)}.`,
+  };
 }
 
 /** The invited person may have no account, so their language is not known: both are sent. */
