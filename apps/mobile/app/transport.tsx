@@ -11,6 +11,7 @@ import { hasCapability } from '@/lib/pure/access';
 import {
   useCreateDriver, useCreateRoute, useCreateVehicle, usePagedList, useTransportStats,
 } from '@/hooks/use-api';
+import { isIsoDate } from '@/lib/pure/documents';
 import { describeApiError } from '@/lib/api';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 import { FormScroll, SheetBody } from '@/components/Keyboard';
@@ -206,17 +207,18 @@ function AddDriverModal({ onClose }: { onClose: () => void }) {
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
-  const [licenseExpiry, setLicenseExpiry] = useState('2030-12-31');
+  const [licenseExpiry, setLicenseExpiry] = useState('');
   const createM = useCreateDriver();
 
   const submit = async () => {
     if (!firstName.trim() || !lastName.trim() || !phone.trim() || !licenseNumber.trim()) {
-      return Alert.alert('Required', 'All fields are required.');
+      return Alert.alert('Required', 'Name, phone and license number are required.');
     }
+    if (licenseExpiry && !isIsoDate(licenseExpiry)) return Alert.alert('Check the date', 'Use the format YYYY-MM-DD for the license expiry.');
     try {
       await createM.mutateAsync({
         firstName: firstName.trim(), lastName: lastName.trim(),
-        phone: phone.trim(), licenseNumber: licenseNumber.trim(), licenseExpiry,
+        phone: phone.trim(), licenseNumber: licenseNumber.trim(), licenseExpiry: licenseExpiry || undefined,
       });
       onClose();
       Alert.alert('Driver added');
