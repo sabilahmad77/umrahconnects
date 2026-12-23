@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, SocialAccountType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -8,7 +8,10 @@ import { PUBLIC_GROUP_SELECT } from '../groups/group-public.select';
 import { COMMUNITY_TENANT_SLUG } from '../rbac/catalog';
 
 /** Public profile projection — never phone, nationality, travel dates or moderation flags. */
-export const PUBLIC_AUTHOR_SELECT = { id: true, displayName: true, avatarUrl: true, isVerified: true } as const;
+export const PUBLIC_AUTHOR_SELECT = { id: true, userId: true, displayName: true, avatarUrl: true, isVerified: true } as const;
+
+/** Message sender projection; `userId` lets clients block or report the sender. */
+const SENDER_SELECT = { id: true, userId: true, displayName: true, avatarUrl: true } as const;
 
 /** Moderation outcomes that remove content from everyone but its author. */
 const HIDDEN_MODERATION = ['REJECTED', 'SHADOW_BANNED', 'HELD_FOR_REVIEW'] as const;
@@ -34,7 +37,22 @@ interface Viewer {
   accountId: string | null;
   isVerified: boolean;
   roles: string[];
+  /** Social accounts of the users this viewer has blocked: their posts, comments and messages are hidden. */
+  blockedAccountIds: string[];
 }
+
+/** Report targets, reasons and statuses (coordinator contract, safety lane). */
+export const REPORT_TARGET_TYPES = ['post', 'comment', 'message', 'user'] as const;
+export const REPORT_REASONS = ['spam', 'abuse', 'inappropriate', 'impersonation', 'other'] as const;
+export const REPORT_STATUSES = ['open', 'actioned', 'dismissed'] as const;
+export type ReportTargetType = (typeof REPORT_TARGET_TYPES)[number];
+
+/** `openKey` while a report is open; NULL once resolved (see ContentReport in the schema). */
+const OPEN_KEY = 'open';
+
+/** One status and code for every refusal a block causes, so clients handle a single case. */
+const blockedError = () =>
+  new ForbiddenException({ code: 'BLOCKED', message: 'Messages to this person are not available' });
 
 interface Page {
   page?: number;
@@ -57,6 +75,13 @@ interface Page {
  * computed from live rows, never from the denormalised counters (which seeded or
  * legacy data may have inflated); the counters are still maintained for sorting.
  */
+
+/**
+ * Prisma's `contains` is SQL LIKE/ILIKE and does not escape the pattern characters
+ * (prisma.io filtering FAQ), so `%`, `_` and the escape character `\` are escaped
+ * here and a search term always matches literally.
+ */
+const escapeLike = (term: string) => term.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 const normalizeTag = (tag: string) => tag.trim().replace(/^#+/, '').toLowerCase();
 const normalizeTags = (tags?: string[]) => [...new Set((tags ?? []).map(normalizeTag).filter(Boolean))].slice(0, 20);
@@ -106,7 +131,32 @@ export class SocialService {
     const account = userId
       ? await this.prisma.socialAccount.findFirst({ where: { userId }, select: { id: true, isVerified: true } })
       : null;
-    return { userId, accountId: account?.id ?? null, isVerified: !!account?.isVerified, roles: roles ?? [] };
+    return {
+      userId,
+      accountId: account?.id ?? null,
+      isVerified: !!account?.isVerified,
+      roles: roles ?? [],
+      blockedAccountIds: await this.blockedAccountIdsOf(userId),
+    };
+  }
+
+  /** Social accounts of the users `userId` has blocked. */
+  private async blockedAccountIdsOf(userId: string): Promise<string[]> {
+    if (!userId) return [];
+    const rows = await this.prisma.socialAccount.findMany({
+      where: { user: { blocksReceived: { some: { blockerUserId: userId } } } },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  }
+
+  /** True when `blockerUserId` has blocked `blockedUserId`. */
+  private async hasBlocked(blockerUserId: string, blockedUserId: string) {
+    const row = await this.prisma.userBlock.findUnique({
+      where: { blockerUserId_blockedUserId: { blockerUserId, blockedUserId } },
+      select: { createdAt: true },
+    });
+    return !!row;
   }
 
   private async followedAuthorIds(viewer: Viewer): Promise<string[]> {
@@ -128,7 +178,11 @@ export class SocialService {
       if (viewer.isVerified) or.push({ visibility: 'VERIFIED_ONLY', ...notHidden });
       if (viewer.roles.length) or.push({ visibility: 'ROLE_SET', targetRoles: { hasSome: viewer.roles }, ...notHidden });
     }
-    return { deletedAt: null, OR: or };
+    return {
+      deletedAt: null,
+      OR: or,
+      ...(viewer.blockedAccountIds.length ? { authorId: { notIn: viewer.blockedAccountIds } } : {}),
+    };
   }
 
   /** Comments `viewer` may see. */
@@ -139,6 +193,7 @@ export class SocialService {
         { moderationStatus: { notIn: [...HIDDEN_COMMENT_MODERATION] } },
         ...(viewer.accountId ? [{ authorId: viewer.accountId }] : []),
       ],
+      ...(viewer.blockedAccountIds.length ? { authorId: { notIn: viewer.blockedAccountIds } } : {}),
     };
   }
 
@@ -279,6 +334,8 @@ export class SocialService {
 
   private async notify(input: Parameters<NotificationsService['fire']>[0]) {
     try {
+      // A user never hears from someone they blocked.
+      if (input.actorUserId && (await this.hasBlocked(input.recipientUserId, input.actorUserId))) return;
       await this.notifications.fire(input);
     } catch (e) {
       this.logger.warn(`notification ${input.type} failed: ${(e as Error).message}`);
@@ -296,6 +353,9 @@ export class SocialService {
     const limit = Math.min(100, Math.max(1, Number(query?.limit ?? 20)));
     const { type, followingOnly } = query ?? {};
     const tag = typeof query?.tag === 'string' ? normalizeTag(query.tag) : '';
+    // Free-text search over the body and tags; Prisma sends it as a bound parameter, and LIKE
+    // pattern characters are escaped so the text matches literally.
+    const search = typeof query?.search === 'string' ? query.search.trim().slice(0, 100) : '';
 
     const viewer = await this.getViewer(userId, roles);
     const followed = await this.followedAuthorIds(viewer);
@@ -305,6 +365,15 @@ export class SocialService {
     const and: Prisma.PostWhereInput[] = [this.visiblePostsWhere(viewer, followed)];
     if (type) and.push({ type });
     if (tag) and.push({ tags: { has: tag } });
+    if (search) {
+      const searchTag = normalizeTag(search);
+      and.push({
+        OR: [
+          { body: { contains: escapeLike(search), mode: 'insensitive' } },
+          ...(searchTag ? [{ tags: { has: searchTag } }] : []),
+        ],
+      });
+    }
     if (followingOnly) and.push({ authorId: { in: followed } });
     const where: Prisma.PostWhereInput = { AND: and };
 
@@ -346,7 +415,9 @@ export class SocialService {
       },
     });
     await this.prisma.socialAccount.update({ where: { id: account.id }, data: { postCount: { increment: 1 } } });
-    const viewer: Viewer = { userId, accountId: account.id, isVerified: account.isVerified, roles };
+    const viewer: Viewer = {
+      userId, accountId: account.id, isVerified: account.isVerified, roles, blockedAccountIds: await this.blockedAccountIdsOf(userId),
+    };
     return this.presentPost(post.id, viewer);
   }
 
@@ -404,7 +475,9 @@ export class SocialService {
     }
 
     if (Object.keys(data).length) await this.prisma.post.update({ where: { id: post.id }, data });
-    const viewer: Viewer = { userId, accountId: account.id, isVerified: account.isVerified, roles };
+    const viewer: Viewer = {
+      userId, accountId: account.id, isVerified: account.isVerified, roles, blockedAccountIds: await this.blockedAccountIdsOf(userId),
+    };
     return this.presentPost(post.id, viewer);
   }
 
@@ -468,7 +541,9 @@ export class SocialService {
     const text = String(dto.content ?? dto.body ?? '').trim();
     if (!text) throw new BadRequestException('Comment content is required');
     const account = await this.getOrCreateSocialAccount(userId, tenantId);
-    const viewer: Viewer = { userId, accountId: account.id, isVerified: account.isVerified, roles };
+    const viewer: Viewer = {
+      userId, accountId: account.id, isVerified: account.isVerified, roles, blockedAccountIds: await this.blockedAccountIdsOf(userId),
+    };
     const post = await this.findVisiblePost(viewer, postId);
 
     // One reply level: replying to a reply attaches to that reply's top-level comment.
@@ -557,7 +632,9 @@ export class SocialService {
 
   async toggleReaction(tenantId: string, userId: string, postId: string, dto: any, roles: string[] = []) {
     const account = await this.getOrCreateSocialAccount(userId, tenantId);
-    const viewer: Viewer = { userId, accountId: account.id, isVerified: account.isVerified, roles };
+    const viewer: Viewer = {
+      userId, accountId: account.id, isVerified: account.isVerified, roles, blockedAccountIds: await this.blockedAccountIdsOf(userId),
+    };
     const post = await this.findVisiblePost(viewer, postId);
 
     // Accept dto as object, string, or undefined; also accept `reaction` alias for `type`
@@ -731,7 +808,10 @@ export class SocialService {
 
   async listSavedPosts(tenantId: string, userId: string, roles: string[] = []) {
     const account = await this.getOrCreateSocialAccount(userId, tenantId);
-    const viewer: Viewer = { userId, accountId: account.id, isVerified: !!account.isVerified, roles: roles ?? [] };
+    const viewer: Viewer = {
+      userId, accountId: account.id, isVerified: !!account.isVerified, roles: roles ?? [],
+      blockedAccountIds: await this.blockedAccountIdsOf(userId),
+    };
     const followed = await this.followedAuthorIds(viewer);
     const items = await this.prisma.savedPost.findMany({
       // hide saved posts that were since deleted, moderated away or restricted
@@ -752,6 +832,7 @@ export class SocialService {
       id: { not: me.id },
       isSuspended: false,
       profileVisibility: { in: ['PUBLIC', 'CONNECTIONS'] },
+      user: { blocksReceived: { none: { blockerUserId: userId } } },
     };
     if (params.search) {
       where.OR = [
@@ -829,9 +910,25 @@ export class SocialService {
 
   // ── Messaging ───────────────────────────────────────────────────────────
 
-  /** True when either user has blocked the other (a BLOCKED connection in either direction). */
+  /** True when either user has blocked the other through POST /social/blocks. */
+  private async userBlockBetween(userId: string, otherUserIds: string[]) {
+    if (!otherUserIds.length) return false;
+    const block = await this.prisma.userBlock.findFirst({
+      where: {
+        OR: [
+          { blockerUserId: userId, blockedUserId: { in: otherUserIds } },
+          { blockedUserId: userId, blockerUserId: { in: otherUserIds } },
+        ],
+      },
+      select: { createdAt: true },
+    });
+    return !!block;
+  }
+
+  /** True when either user has blocked the other: a user block, or a BLOCKED connection, in either direction. */
   private async blockedBetween(userId: string, otherUserIds: string[]) {
     if (!otherUserIds.length) return false;
+    if (await this.userBlockBetween(userId, otherUserIds)) return true;
     const block = await this.prisma.connection.findFirst({
       where: {
         status: 'BLOCKED',
@@ -848,12 +945,18 @@ export class SocialService {
   /** Conversations the current user participates in, most recent activity first. */
   async listConversations(tenantId: string, userId: string) {
     const account = await this.getOrCreateSocialAccount(userId, tenantId);
+    const blocked = await this.blockedAccountIdsOf(userId);
     // participants is a JSON array of social-account ids; containment is evaluated in
     // the database, so no conversation is missed however many others exist.
-    const mine = await this.prisma.conversation.findMany({
+    const all = await this.prisma.conversation.findMany({
       where: { participants: { array_contains: [account.id] } },
       orderBy: [{ lastMessageAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
       take: 100,
+    });
+    // A conversation whose other members are all blocked leaves the blocker's inbox.
+    const mine = all.filter((c) => {
+      const others = (c.participants as string[]).filter((id) => id !== account.id);
+      return !others.length || others.some((id) => !blocked.includes(id));
     });
     const otherIds = [...new Set(mine.flatMap((c) => (c.participants as string[]).filter((id) => id !== account.id)))];
     const others = otherIds.length
@@ -866,7 +969,7 @@ export class SocialService {
       mine.map(async (c) => {
         const ps = (c.participants as string[]).filter((id) => id !== account.id);
         const latest = await this.prisma.message.findFirst({
-          where: { conversationId: c.id, deletedAt: null },
+          where: { conversationId: c.id, deletedAt: null, ...(blocked.length ? { senderId: { notIn: blocked } } : {}) },
           orderBy: { createdAt: 'desc' },
           select: { id: true, body: true, createdAt: true, senderId: true },
         });
@@ -895,7 +998,10 @@ export class SocialService {
       where: { id: recipientUserId, deletedAt: null, status: { notIn: ['INACTIVE', 'LOCKED'] } },
       select: { id: true },
     });
-    if (!recipient || (await this.blockedBetween(userId, [recipient.id]))) throw new NotFoundException('Recipient not found');
+    if (!recipient) throw new NotFoundException('Recipient not found');
+    if (await this.userBlockBetween(userId, [recipient.id])) throw blockedError();
+    // A legacy BLOCKED connection keeps its neutral 404.
+    if (await this.blockedBetween(userId, [recipient.id])) throw new NotFoundException('Recipient not found');
     const me = await this.getOrCreateSocialAccount(userId, tenantId);
     const other = await this.getOrCreateSocialAccount(recipient.id);
     if (other.isSuspended) throw new NotFoundException('Recipient not found');
@@ -926,15 +1032,21 @@ export class SocialService {
     const { account, conv } = await this.participantConversation(userId, conversationId);
     const page = Math.max(1, Number(params.page ?? 1));
     const limit = Math.min(100, Math.max(1, Number(params.limit ?? 50)));
+    const blocked = await this.blockedAccountIdsOf(userId);
+    const visible: Prisma.MessageWhereInput = {
+      conversationId: conv.id,
+      deletedAt: null,
+      ...(blocked.length ? { senderId: { notIn: blocked } } : {}),
+    };
     const [items, total] = await Promise.all([
       this.prisma.message.findMany({
-        where: { conversationId: conv.id, deletedAt: null },
+        where: visible,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
-        include: { sender: { select: { id: true, displayName: true, avatarUrl: true } } },
+        include: { sender: { select: SENDER_SELECT } },
       }),
-      this.prisma.message.count({ where: { conversationId: conv.id, deletedAt: null } }),
+      this.prisma.message.count({ where: visible }),
     ]);
     // Reading the conversation settles its message notifications.
     await this.prisma.notification.updateMany({
@@ -959,13 +1071,11 @@ export class SocialService {
     const others = otherAccountIds.length
       ? await this.prisma.socialAccount.findMany({ where: { id: { in: otherAccountIds } }, select: { userId: true } })
       : [];
-    if (await this.blockedBetween(userId, others.map((o) => o.userId))) {
-      throw new ForbiddenException('Messages to this person are not available');
-    }
+    if (await this.blockedBetween(userId, others.map((o) => o.userId))) throw blockedError();
 
     const msg = await this.prisma.message.create({
       data: { conversationId: conv.id, senderId: account.id, body: text },
-      include: { sender: { select: { id: true, displayName: true, avatarUrl: true } } },
+      include: { sender: { select: SENDER_SELECT } },
     });
     await this.prisma.conversation.update({ where: { id: conv.id }, data: { lastMessageAt: msg.createdAt } });
 
@@ -977,5 +1087,253 @@ export class SocialService {
       });
     }
     return { ...msg, isMine: true };
+  }
+
+  // ── Safety: blocks (Google Play User Generated Content policy) ──────────────
+
+  /**
+   * Blocks a user by user id. The blocked user's posts, comments and messages are
+   * hidden from the blocker, and direct messages between the two answer 403 BLOCKED.
+   * Only users with a community (social) presence can be blocked: any other id gets
+   * the 404 of an unknown one, so the endpoint cannot probe other organizations' staff.
+   */
+  async blockUser(userId: string, targetUserId: string) {
+    const id = requireId(targetUserId, 'User');
+    if (id === userId) throw new BadRequestException('You cannot block yourself');
+    const target = await this.prisma.socialAccount.findFirst({
+      where: { userId: id, user: { deletedAt: null } },
+      select: { userId: true, displayName: true, avatarUrl: true },
+    });
+    if (!target) throw new NotFoundException('User not found');
+    // Idempotent: blocking again keeps the first block and its date.
+    await this.prisma.userBlock.createMany({ data: [{ blockerUserId: userId, blockedUserId: id }], skipDuplicates: true });
+    const row = await this.prisma.userBlock.findUniqueOrThrow({
+      where: { blockerUserId_blockedUserId: { blockerUserId: userId, blockedUserId: id } },
+    });
+    return { userId: id, displayName: target.displayName, avatarUrl: target.avatarUrl, blockedAt: row.createdAt };
+  }
+
+  /** Lifts a block; lifting one that does not exist is not an error. */
+  async unblockUser(userId: string, targetUserId: string) {
+    const id = requireId(targetUserId, 'User');
+    await this.prisma.userBlock.deleteMany({ where: { blockerUserId: userId, blockedUserId: id } });
+    return { userId: id, blocked: false };
+  }
+
+  /** The caller's own block list, most recent first. */
+  async listBlocks(userId: string) {
+    const rows = await this.prisma.userBlock.findMany({
+      where: { blockerUserId: userId },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    const accounts = rows.length
+      ? await this.prisma.socialAccount.findMany({
+          where: { userId: { in: rows.map((r) => r.blockedUserId) } },
+          select: { userId: true, displayName: true, avatarUrl: true },
+        })
+      : [];
+    const items = rows.map((r) => {
+      const a = accounts.find((x) => x.userId === r.blockedUserId);
+      return { userId: r.blockedUserId, displayName: a?.displayName ?? null, avatarUrl: a?.avatarUrl ?? null, blockedAt: r.createdAt };
+    });
+    return { items, total: items.length };
+  }
+
+  // ── Safety: reports ────────────────────────────────────────────────────────
+
+  private presentReport(r: any) {
+    return {
+      id: r.id,
+      targetType: r.targetType,
+      targetId: r.targetId,
+      reason: r.reason,
+      note: r.note ?? null,
+      status: r.status,
+      createdAt: r.createdAt,
+      resolvedAt: r.resolvedAt ?? null,
+    };
+  }
+
+  /**
+   * Who wrote the reported target. The reporter must be able to see it; anything
+   * else (unknown id, another organization's role-targeted post, a conversation
+   * the reporter is not in) gets the same 404 as an unknown id. Blocks are ignored
+   * here so a user can still report someone they have blocked.
+   */
+  private async reportTargetOwner(userId: string, type: ReportTargetType, targetId: string, roles: string[]) {
+    switch (type) {
+      case 'post': {
+        const viewer = { ...(await this.getViewer(userId, roles)), blockedAccountIds: [] };
+        const post = await this.findVisiblePost(viewer, targetId);
+        return this.accountUserId(post.authorId);
+      }
+      case 'comment': {
+        const viewer = { ...(await this.getViewer(userId, roles)), blockedAccountIds: [] };
+        const comment = await this.prisma.comment.findFirst({
+          where: { AND: [{ id: targetId }, this.visibleCommentsWhere(viewer)] },
+          select: { postId: true, authorId: true },
+        });
+        if (!comment) throw new NotFoundException('Comment not found');
+        try {
+          await this.findVisiblePost(viewer, comment.postId);
+        } catch {
+          throw new NotFoundException('Comment not found');
+        }
+        return this.accountUserId(comment.authorId);
+      }
+      case 'message': {
+        const msg = await this.prisma.message.findFirst({
+          where: { id: targetId, deletedAt: null },
+          select: { conversationId: true, senderId: true },
+        });
+        if (!msg) throw new NotFoundException('Message not found');
+        try {
+          await this.participantConversation(userId, msg.conversationId);
+        } catch {
+          throw new NotFoundException('Message not found');
+        }
+        return this.accountUserId(msg.senderId);
+      }
+      case 'user': {
+        const account = await this.prisma.socialAccount.findFirst({
+          where: { userId: targetId, user: { deletedAt: null } },
+          select: { userId: true },
+        });
+        if (!account) throw new NotFoundException('User not found');
+        return account.userId;
+      }
+      default:
+        throw new BadRequestException('Unknown report target type');
+    }
+  }
+
+  /** Files a report. One open report per reporter and target: a repeat returns the open one. */
+  async createReport(
+    userId: string,
+    dto: { targetType: ReportTargetType; targetId: string; reason: string; note?: string },
+    roles: string[] = [],
+  ) {
+    const targetId = requireId(dto.targetId, 'Target');
+    const targetUserId = (await this.reportTargetOwner(userId, dto.targetType, targetId, roles)) ?? null;
+    if (targetUserId === userId) throw new BadRequestException('You cannot report yourself or your own content');
+
+    const key = { reporterUserId: userId, targetType: dto.targetType, targetId, openKey: OPEN_KEY };
+    const existing = await this.prisma.contentReport.findFirst({ where: key });
+    if (existing) return this.presentReport(existing);
+    try {
+      const created = await this.prisma.contentReport.create({
+        data: { ...key, targetUserId, reason: dto.reason, note: dto.note?.trim() || null },
+      });
+      return this.presentReport(created);
+    } catch (e) {
+      // Two identical reports raced: the unique index kept one; return it.
+      if ((e as { code?: string })?.code === 'P2002') {
+        const winner = await this.prisma.contentReport.findFirst({ where: key });
+        if (winner) return this.presentReport(winner);
+      }
+      throw e;
+    }
+  }
+
+  /** Platform moderation queue (platform:user:manage), newest first, with a short preview of each target. */
+  async listReports(query: { status?: string; page?: number; limit?: number }) {
+    const page = Math.max(1, Number(query?.page ?? 1));
+    const limit = Math.min(100, Math.max(1, Number(query?.limit ?? 20)));
+    const where: Prisma.ContentReportWhereInput = query?.status ? { status: query.status } : {};
+    const [rows, total] = await Promise.all([
+      this.prisma.contentReport.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        include: { reporter: { select: { id: true, firstName: true, lastName: true } } },
+      }),
+      this.prisma.contentReport.count({ where }),
+    ]);
+    const idsOf = (t: ReportTargetType) => rows.filter((r) => r.targetType === t).map((r) => r.targetId);
+    const userIds = [...new Set(rows.map((r) => r.targetUserId).filter((x): x is string => !!x))];
+    const [posts, comments, messages, accounts] = await Promise.all([
+      this.prisma.post.findMany({ where: { id: { in: idsOf('post') } }, select: { id: true, body: true, moderationStatus: true, deletedAt: true } }),
+      this.prisma.comment.findMany({ where: { id: { in: idsOf('comment') } }, select: { id: true, body: true, moderationStatus: true, deletedAt: true } }),
+      this.prisma.message.findMany({ where: { id: { in: idsOf('message') } }, select: { id: true, body: true, deletedAt: true } }),
+      this.prisma.socialAccount.findMany({ where: { userId: { in: userIds } }, select: { userId: true, displayName: true, isSuspended: true } }),
+    ]);
+    const preview = (r: (typeof rows)[number]) => {
+      const excerpt = (body?: string | null) => (body ?? '').slice(0, 280);
+      if (r.targetType === 'post') {
+        const p = posts.find((x) => x.id === r.targetId);
+        return p ? { excerpt: excerpt(p.body), hidden: !!p.deletedAt || p.moderationStatus === 'REJECTED' } : null;
+      }
+      if (r.targetType === 'comment') {
+        const c = comments.find((x) => x.id === r.targetId);
+        return c ? { excerpt: excerpt(c.body), hidden: !!c.deletedAt || c.moderationStatus === 'REJECTED' } : null;
+      }
+      if (r.targetType === 'message') {
+        const m = messages.find((x) => x.id === r.targetId);
+        return m ? { excerpt: excerpt(m.body), hidden: !!m.deletedAt } : null;
+      }
+      const a = accounts.find((x) => x.userId === r.targetId);
+      return a ? { excerpt: a.displayName, hidden: a.isSuspended } : null;
+    };
+    const items = rows.map((r) => ({
+      ...this.presentReport(r),
+      reporter: r.reporter,
+      targetUser: accounts.find((a) => a.userId === r.targetUserId) ?? null,
+      target: preview(r),
+      targetHidden: r.targetHidden,
+      resolvedBy: r.resolvedBy ?? null,
+    }));
+    return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
+  /**
+   * Resolves an open report as actioned or dismissed. `hideTarget` (actioned only)
+   * removes the target from everyone: post or comment REJECTED, message deleted,
+   * user's social account suspended. Hiding also settles every other open report
+   * of the same target.
+   */
+  async resolveReport(adminUserId: string, reportId: string, dto: { status: 'actioned' | 'dismissed'; hideTarget?: boolean }) {
+    const id = requireId(reportId, 'Report');
+    if (dto.hideTarget && dto.status !== 'actioned') throw new BadRequestException('Only an actioned report can hide its target');
+    const report = await this.prisma.contentReport.findUnique({ where: { id } });
+    if (!report) throw new NotFoundException('Report not found');
+    const alreadyResolved = () =>
+      new ConflictException({ code: 'REPORT_ALREADY_RESOLVED', message: 'This report has already been resolved' });
+    if (report.status !== 'open') throw alreadyResolved();
+
+    const hide = dto.status === 'actioned' && !!dto.hideTarget;
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      // Only an open row moves, so two moderators cannot both resolve the same report.
+      const claimed = await tx.contentReport.updateMany({
+        where: { id, status: 'open' },
+        data: { status: dto.status, openKey: null, resolvedAt: now, resolvedBy: adminUserId, targetHidden: hide },
+      });
+      if (!claimed.count) throw alreadyResolved();
+      if (!hide) return;
+      switch (report.targetType) {
+        case 'post':
+          await tx.post.updateMany({
+            where: { id: report.targetId },
+            data: { moderationStatus: 'REJECTED', moderatedAt: now, moderatedBy: adminUserId, moderationNotes: `Report ${report.id}: ${report.reason}` },
+          });
+          break;
+        case 'comment':
+          await tx.comment.updateMany({ where: { id: report.targetId }, data: { moderationStatus: 'REJECTED' } });
+          break;
+        case 'message':
+          await tx.message.updateMany({ where: { id: report.targetId, deletedAt: null }, data: { deletedAt: now } });
+          break;
+        case 'user':
+          await tx.socialAccount.updateMany({ where: { userId: report.targetId }, data: { isSuspended: true } });
+          break;
+      }
+      await tx.contentReport.updateMany({
+        where: { targetType: report.targetType, targetId: report.targetId, status: 'open' },
+        data: { status: 'actioned', openKey: null, resolvedAt: now, resolvedBy: adminUserId, targetHidden: true },
+      });
+    });
+    return this.presentReport(await this.prisma.contentReport.findUniqueOrThrow({ where: { id } }));
   }
 }

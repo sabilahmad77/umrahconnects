@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { SocialService } from './social.service';
 import { TenantId, CurrentUser } from '../../common/decorators/tenant.decorator';
@@ -19,6 +19,10 @@ import {
   UpdateSocialAccountDto,
   OpenConversationDto,
   SendMessageDto,
+  CreateReportDto,
+  QueryReportsDto,
+  ResolveReportDto,
+  BlockUserDto,
 } from './dto/social.dto';
 
 /**
@@ -192,6 +196,46 @@ export class SocialController {
   ) {
     const text = body.body ?? body.content ?? '';
     return { success: true, data: await this.service.sendMessage(tenantId, user.sub, id, text) };
+  }
+
+  // ─── Safety: reports (Google Play UGC policy) ──────────────────────────
+  /** Report a post, comment, message or user the caller can see. One open report per reporter and target. */
+  @Post('reports')
+  @AnyAuthenticated()
+  async createReport(@CurrentUser() user: Principal, @Body() dto: CreateReportDto) {
+    return { success: true, data: await this.service.createReport(user.sub, dto, user.roles) };
+  }
+
+  /** Platform moderation queue. */
+  @Get('reports')
+  @RequirePermissions('platform:user:manage')
+  async listReports(@Query() query: QueryReportsDto) {
+    return { success: true, data: await this.service.listReports(query) };
+  }
+
+  @Patch('reports/:id')
+  @RequirePermissions('platform:user:manage')
+  async resolveReport(@CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ResolveReportDto) {
+    return { success: true, data: await this.service.resolveReport(user.sub, id, dto) };
+  }
+
+  // ─── Safety: blocks ────────────────────────────────────────────────────
+  @Post('blocks')
+  @AnyAuthenticated()
+  async blockUser(@CurrentUser() user: Principal, @Body() dto: BlockUserDto) {
+    return { success: true, data: await this.service.blockUser(user.sub, dto.userId) };
+  }
+
+  @Delete('blocks/:userId')
+  @AnyAuthenticated()
+  async unblockUser(@CurrentUser() user: Principal, @Param('userId', ParseUUIDPipe) userId: string) {
+    return { success: true, data: await this.service.unblockUser(user.sub, userId) };
+  }
+
+  @Get('blocks')
+  @AnyAuthenticated()
+  async listBlocks(@CurrentUser() user: Principal) {
+    return { success: true, data: await this.service.listBlocks(user.sub) };
   }
 
   // ─── Discover ──────────────────────────────────────────────────────────
