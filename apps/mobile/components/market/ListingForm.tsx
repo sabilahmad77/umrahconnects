@@ -68,7 +68,7 @@ export function ListingForm({ listing, vendors = [], onClose, onSaved }: { listi
         );
       })}
       <Field label="Description" value={draft.description} onChangeText={set('description')} multiline maxLength={10000} />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+      <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
         {draft.images.map((url, i) => (
           <View key={url}>
             <Image source={{ uri: url }} style={s.photo} accessibilityLabel={`Photo ${i + 1}`} />
