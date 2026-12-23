@@ -67,6 +67,8 @@ function TripCard({ trip, canManage, onEdit }: { trip: any; canManage: boolean; 
     { onError: alertFailure('The trip was not updated') },
   );
   const moves: string[] = Array.isArray(trip.allowedTransitions) ? trip.allowedTransitions : [];
+  // The trip's own places, or else the usual points of its route.
+  const places = [trip.pickupLocation || trip.route?.pickupPoint, trip.dropoffLocation || trip.route?.dropoffPoint].filter(Boolean);
   return (
     <Card>
       <View style={s.head}>
@@ -75,9 +77,9 @@ function TripCard({ trip, canManage, onEdit }: { trip: any; canManage: boolean; 
       </View>
       {trip.customerName ? <DetailRow label="Customer" value={[trip.customerName, trip.customerPhone].filter(Boolean).join(' · ')} /> : null}
       <DetailRow label="Route" value={trip.route?.name ?? 'Private transfer'} />
-      {trip.pickupLocation || trip.dropoffLocation ? <DetailRow label="From and to" value={[trip.pickupLocation, trip.dropoffLocation].filter(Boolean).join(' to ')} /> : null}
+      {places.length ? <DetailRow label="From and to" value={places.join(' to ')} /> : null}
       <DetailRow label="Vehicle" value={trip.vehicle?.plateNumber} />
-      <DetailRow label="Driver" value={trip.driver ? driverName(trip.driver) : 'No driver yet'} />
+      <DetailRow label="Driver" value={trip.driver ? [driverName(trip.driver), trip.driver.phone].filter(Boolean).join(' · ') : 'No driver yet'} />
       <DetailRow label="Passengers" value={trip.passengerCount} />
       {Number(trip.priceCents) > 0 ? <DetailRow label="Price" value={formatMoney(trip.priceCents, trip.currency)} /> : null}
       {trip.notes ? <Text style={s.notes}>{trip.notes}</Text> : null}

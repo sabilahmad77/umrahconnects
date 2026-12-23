@@ -35,11 +35,30 @@ export const hotelBookingRows = (bookings: any[]): unknown[][] => [
   ]),
 ];
 
+/** Where a trip starts and ends: its own place, or else the usual point of its route. */
+export const pickupPoint = (trip: any): string => trip.pickupLocation || trip.route?.pickupPoint || '';
+export const dropoffPoint = (trip: any): string => trip.dropoffLocation || trip.route?.dropoffPoint || '';
+
 export const tripRows = (trips: any[]): unknown[][] => [
-  ['Customer', 'Type', 'Phone', 'Route', 'Vehicle', 'Driver', 'Pickup (Saudi time)', 'Passengers', 'Currency', 'Price', 'Status'],
+  ['Customer', 'Type', 'Phone', 'Route', 'Vehicle', 'Driver', 'Driver phone', 'Pickup (Saudi time)', 'Pickup point', 'Drop-off point', 'Passengers', 'Currency', 'Price', 'Status'],
   ...trips.map((a) => [
     a.customerName ?? '', a.customerType ?? '', a.customerPhone ?? '', a.route?.name ?? '', a.vehicle?.plateNumber ?? '',
-    a.driver ? `${a.driver.firstName} ${a.driver.lastName}` : '', saudiDateTime(a.scheduledAt), a.passengerCount,
+    a.driver ? `${a.driver.firstName} ${a.driver.lastName}` : '', a.driver?.phone ?? '', saudiDateTime(a.scheduledAt),
+    pickupPoint(a), dropoffPoint(a), a.passengerCount,
     a.currency ?? 'SAR', major(a.priceCents), a.status,
   ]),
+];
+
+/** One row for each traveler in a contracted room, for the hotel's front desk. Passport numbers stay out. */
+export const roomingRows = (hotel: string, assignments: any[], people: Map<string, any>): unknown[][] => [
+  ['Hotel', 'Booking', 'Room', 'Check-in', 'Check-out', 'Traveler', 'Name in Arabic'],
+  ...assignments.flatMap((r) => {
+    const room = [hotel, r.booking?.bookingRef ?? '', r.roomNumber ?? '', r.checkIn?.slice(0, 10) ?? '', r.checkOut?.slice(0, 10) ?? ''];
+    const guests: string[] = r.pilgrims ?? [];
+    if (!guests.length) return [[...room, '', '']];
+    return guests.map((id) => {
+      const p = people.get(id);
+      return [...room, p ? [p.firstNameEn, p.lastNameEn].filter(Boolean).join(' ') : 'Archived traveler', [p?.firstNameAr, p?.lastNameAr].filter(Boolean).join(' ')];
+    });
+  }),
 ];

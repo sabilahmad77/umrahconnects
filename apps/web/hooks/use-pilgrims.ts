@@ -14,6 +14,23 @@ export function usePilgrim(id?: string) {
   });
 }
 
+/** The traveler records behind `ids`, by id. Archived records are left out. */
+export function usePilgrimsById(ids: string[]) {
+  const wanted = [...new Set(ids)].sort();
+  return useQuery({
+    queryKey: ['pilgrims', 'by-id', wanted],
+    queryFn: async () => {
+      const found = new Map<string, any>();
+      for (let i = 0; i < wanted.length; i += 100) {
+        const { data } = await apiClient.get('/pilgrims', { params: { ids: wanted.slice(i, i + 100).join(','), limit: 100 } });
+        for (const p of data.data.items) found.set(p.id, p);
+      }
+      return found;
+    },
+    enabled: wanted.length > 0,
+  });
+}
+
 /** Downloads every traveler the list filters match as a spreadsheet written by the server. */
 export async function downloadPilgrimsCsv(params: { search?: string; status?: string }) {
   const res = await apiClient.get('/pilgrims/export', { params, responseType: 'blob' });
