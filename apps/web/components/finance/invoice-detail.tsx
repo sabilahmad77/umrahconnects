@@ -10,6 +10,7 @@ import {
   CreditCard,
   Edit3,
   ListChecks,
+  Printer,
   Receipt,
   User,
   Wallet,
@@ -40,6 +41,7 @@ import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog'
 import { PaymentGatewayPanel } from './payment-gateway-panel';
 import { RefundDialog, isGatewayPayment, isHeldForRefund, refundableCents } from './refund-dialog';
 import { amountProblem, centsToInput, formatAmount, parseMajorToCents } from './money';
+import { PrintableInvoice, formatAddress, invoiceDay, printInvoice } from './invoice-document';
 import { tablistKeys } from '@/components/ui/tablist';
 
 // Mirrors INVOICE_TRANSITIONS in the finance service. PAID and PARTIALLY_PAID are
@@ -173,7 +175,11 @@ export function InvoiceDetail({ id }: { id: string }) {
           </p>
         </div>
         <StatusBadge status={inv.status} />
+        <Button variant="secondary" onClick={() => printInvoice(inv.invoiceRef ?? 'Invoice')}>
+          <Printer aria-hidden="true" className="h-4 w-4" /> Print or save as PDF
+        </Button>
       </div>
+      <PrintableInvoice inv={inv} />
 
       {(actions.length > 0 || (canEdit && inv.status === 'DRAFT')) && (
         <div role="group" className="flex flex-wrap gap-2" aria-label="Invoice actions">
@@ -253,31 +259,13 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-/**
- * issuedToAddress is a JSONB column: older rows hold a plain string, seeded
- * ones hold { line1, city, country, ... }. Rendering the object directly
- * threw "Objects are not valid as a React child", so flatten whatever arrives
- * (the customer's email is shown on its own line).
- */
-function formatAddress(address: unknown): string {
-  if (!address) return '';
-  if (typeof address === 'string') return address;
-  if (typeof address === 'object') {
-    return Object.entries(address as Record<string, unknown>)
-      .filter(([k, v]) => k !== 'email' && (typeof v === 'string' || typeof v === 'number'))
-      .map(([, v]) => v)
-      .join(', ');
-  }
-  return String(address);
-}
-
 function Overview({ inv }: { inv: any }) {
   const currency = inv.currency ?? 'SAR';
   const totalCents = Number(inv.totalCents ?? 0);
   const paidCents = Number(inv.paidCents ?? 0);
   const outstandingCents = Math.max(0, totalCents - paidCents);
   const overpaidCents = Math.max(0, paidCents - totalCents);
-  const date = (v?: string | null) => (v ? new Date(v).toLocaleDateString() : '—');
+  const date = (v?: string | null) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -290,8 +278,8 @@ function Overview({ inv }: { inv: any }) {
           <Field label="Status" value={(inv.status ?? '—').replace(/_/g, ' ')} />
           <Field label="Type" value={inv.type ?? '—'} />
           <Field label="Currency" value={currency} />
-          <Field label="Issue date" value={date(inv.issuedAt)} />
-          <Field label="Due date" value={date(inv.dueAt)} />
+          <Field label="Issue date" value={invoiceDay(inv.issuedAt)} />
+          <Field label="Due date" value={invoiceDay(inv.dueAt)} />
           <Field label="Created" value={date(inv.createdAt)} />
           <Field label="Paid on" value={date(inv.paidAt)} />
         </dl>
@@ -389,8 +377,8 @@ function Overview({ inv }: { inv: any }) {
             <Calendar aria-hidden="true" className="h-3.5 w-3.5" /> Key dates
           </p>
           <ul className="space-y-1.5 text-xs text-gray-700">
-            <li>Issued: {date(inv.issuedAt)}</li>
-            <li>Due: {date(inv.dueAt)}</li>
+            <li>Issued: {invoiceDay(inv.issuedAt)}</li>
+            <li>Due: {invoiceDay(inv.dueAt)}</li>
             <li>Paid: {date(inv.paidAt)}</li>
           </ul>
         </div>

@@ -4,6 +4,7 @@ import { CalendarDays, Plus, UsersRound, X } from 'lucide-react-native';
 import { Card, StatusBadge } from '@/components/UI';
 import { ListState, num, RequireModule, useRefresh } from '@/components/States';
 import { PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
+import { isIsoDate } from '@/lib/pure/documents';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
@@ -121,6 +122,12 @@ function AddGroupModal({ onClose }: { onClose: () => void }) {
 
   const submit = async () => {
     if (!name.trim()) return Alert.alert('Group name required');
+    if ((departureDate && !isIsoDate(departureDate)) || (returnDate && !isIsoDate(returnDate))) {
+      return Alert.alert('Check the dates', 'Use the format YYYY-MM-DD.');
+    }
+    if (departureDate && returnDate && returnDate < departureDate) {
+      return Alert.alert('Check the dates', 'The return date must be on or after the departure date.');
+    }
     try {
       await createM.mutateAsync({
         name: name.trim(),

@@ -1623,7 +1623,7 @@ SECTIONS.accessExtras = async (section) => {
   });
   await traveler.step('decline a trip invitation, accept another and unlink it again', async () => {
     for (const choice of ['decline', 'accept']) {
-      const made = await admin.api('POST', '/pilgrims', { firstName: 'Linked', lastName: `Trip${RUN}${choice}`, email: TRAVELER });
+      const made = await admin.api('POST', '/pilgrims', { firstName: 'Linked', lastName: `Trip${stamp}${choice}`, email: TRAVELER });
       await admin.open(`/pilgrims/${made.data.id}`);
       await admin.page.getByRole('tab', { name: /access/i }).click();
       await admin.button('Invite traveler').click();

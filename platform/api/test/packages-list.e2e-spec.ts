@@ -22,4 +22,17 @@ describe('GET /packages', () => {
     expect(list.body.data.items.map((p: any) => p.id)).toContain(first.body.data.id);
     expect(list.body.data.total).toBe(list.body.data.items.length);
   });
+
+  it('honors page and limit, with no package missing or repeated', async () => {
+    const page = (query: string) => ctx.http().get(api(`/packages${query}`)).set(bearer(w.opA));
+    const all = (await page('')).body.data;
+    const first = (await page('?page=1&limit=20')).body.data;
+    const second = (await page('?page=2&limit=20')).body.data;
+    expect(first).toMatchObject({ total: all.total, page: 1, limit: 20, totalPages: 2 });
+    expect(first.items).toHaveLength(20);
+    expect([...first.items, ...second.items].map((p: any) => p.id)).toEqual(all.items.map((p: any) => p.id));
+    expect((await page('?page=3&limit=20')).body.data.items).toEqual([]);
+    expect((await page('?limit=0')).status).toBe(400);
+    expect((await page('?limit=101')).status).toBe(400);
+  });
 });

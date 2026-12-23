@@ -1,3 +1,5 @@
+import { EMAIL_FOOTER } from '../mail/email-content';
+
 /**
  * Account emails (verification and password reset) in the recipient's saved
  * language and time zone — the server-side half of the user preferences in
@@ -50,7 +52,8 @@ export function verificationEmail(user: Recipient, link: string, expiresAt: Date
       text:
         `مرحبًا بك في Umrah Connect.\n\n` +
         `يُرجى تأكيد عنوان بريدك الإلكتروني خلال 24 ساعة (قبل ${until}):\n${link}\n\n` +
-        `إذا لم تنشئ حسابًا لدينا، يمكنك تجاهل هذه الرسالة.\n`,
+        `إذا لم تنشئ حسابًا لدينا، يمكنك تجاهل هذه الرسالة.\n` +
+        EMAIL_FOOTER.ar,
     };
   }
   return {
@@ -58,7 +61,8 @@ export function verificationEmail(user: Recipient, link: string, expiresAt: Date
     text:
       `Welcome to Umrah Connect.\n\n` +
       `Confirm your email address within 24 hours (by ${until}):\n${link}\n\n` +
-      `If you did not create an account, you can ignore this email.\n`,
+      `If you did not create an account, you can ignore this email.\n` +
+      EMAIL_FOOTER.en,
   };
 }
 
@@ -73,7 +77,8 @@ export function passwordResetEmail(user: Recipient & { hasPassword: boolean }, o
           ? `طُلبت إعادة تعيين كلمة المرور لحسابك في ${organization}.\n\n`
           : `طُلب تعيين كلمة مرور لحسابك في ${organization}، والذي تسجّل الدخول إليه حاليًا عبر Google.\n\n`) +
         `افتح هذا الرابط خلال 30 دقيقة (قبل ${until}) لاختيار كلمة مرور جديدة:\n${link}\n\n` +
-        `إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة.`,
+        `إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة.\n` +
+        EMAIL_FOOTER.ar,
     };
   }
   return {
@@ -83,6 +88,7 @@ export function passwordResetEmail(user: Recipient & { hasPassword: boolean }, o
         ? `A password reset was requested for your ${organization} account.\n\n`
         : `A password was requested for your ${organization} account, which currently signs in with Google.\n\n`) +
       `Open this link within 30 minutes (by ${until}) to choose a new password:\n${link}\n\n` +
-      `If you did not request this, you can ignore this email.`,
+      `If you did not request this, you can ignore this email.\n` +
+      EMAIL_FOOTER.en,
   };
 }

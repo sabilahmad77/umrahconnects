@@ -60,10 +60,15 @@ case "$MODE" in
     [ "$answer" = "$DB" ] || die "aborted"
     if [ "${SKIP_SAFETY_BACKUP:-}" = "1" ]; then
       warn "SKIP_SAFETY_BACKUP=1: no safety copy of the current state"
+    elif [ "$(application_tables || true)" = "0" ]; then
+      # Recovery on a new server: a backup of an empty database has nothing in it and would be refused.
+      log "database $DB is empty (new server): nothing to keep a safety copy of"
     else
       log "safety backup of the current state"
       rc=0
-      ALLOW_LOCAL_ONLY_BACKUP=1 ./scripts/pg-backup.sh || rc=$?
+      # One quick upload attempt: rclone's normal retries can hold an urgent restore for over ten minutes.
+      RCLONE_RETRIES=1 RCLONE_LOW_LEVEL_RETRIES=1 RCLONE_CONTIMEOUT=10s RCLONE_TIMEOUT=30s \
+        ALLOW_LOCAL_ONLY_BACKUP=1 ./scripts/pg-backup.sh || rc=$?
       case "$rc" in
         0) ;;
         # Exit 3: the local safety copy is complete, only its off-site copy failed. That copy exists to undo
@@ -83,8 +88,13 @@ case "$MODE" in
     # ... and re-apply the API login's grants on the restored schema (R05): without them the API cannot read
     # its tables; the API must never be pointed at the owner instead.
     apply_runtime_role "$REPO" || die "restored, but the runtime login's grants could not be applied — uc-api stays stopped"
-    compose up -d uc-api
-    log "database $DB replaced from $DUMP; runtime login re-applied; uc-api restarted"
+    if [ -n "$(image_revision umrah-connect-api:current)" ]; then
+      compose up -d uc-api
+      log "database $DB replaced from $DUMP; runtime login re-applied; uc-api restarted"
+    else
+      log "database $DB replaced from $DUMP; runtime login re-applied"
+      log "no release has been deployed on this server yet: run scripts/deploy.sh <git-sha> next"
+    fi
     ;;
   *) die "mode must be verify or replace" ;;
 esac
