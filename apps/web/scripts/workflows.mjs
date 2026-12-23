@@ -1648,7 +1648,7 @@ SECTIONS.accessExtras = async (section) => {
     await admin.page.selectOption('#invite-role', { index: 1 });
     const start = logSize();
     await admin.answer('POST', /\/members\/invitations$/, () => admin.button('Send invitation').click());
-    await traveler.page.goto(await mailedLink(admin.page, start, 'join-organization'));
+    await traveler.open(await mailedLink(start, TRAVELER, 'join-organization'));
     await settle(traveler.page);
     await traveler.answer('POST', /\/organization-invitations\/decline$/, () => traveler.button('Decline').click());
     await traveler.sees('Invitation declined');
@@ -1710,7 +1710,7 @@ SECTIONS.accessExtras = async (section) => {
       await admin.button('Invite traveler').click();
       const start = logSize();
       await admin.answer('POST', /\/account-links$/, () => admin.button('Send invitation', admin.dialog).click());
-      await traveler.page.goto(await mailedLink(admin.page, start, 'travel-plan/link'));
+      await traveler.open(await mailedLink(start, TRAVELER, 'travel-plan/link'));
       await settle(traveler.page);
       const label = choice === 'accept' ? 'Accept and link my account' : /decline/i;
       await traveler.answer('POST', new RegExp(`/travelers/me/links/${choice}$`), () => traveler.button(label).first().click());
