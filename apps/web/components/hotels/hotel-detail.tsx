@@ -410,12 +410,14 @@ function RoomModal({ hotelId, room, roomTypes, onClose }: { hotelId: string; roo
 
 // ─── Bookings (read here, managed on the bookings page) ─────────────────
 function BookingsTab({ hotelId }: { hotelId: string }) {
-  const { data: bookings = [], isLoading, error, refetch } = useHotelBookings({ hotelId });
+  const { data, isLoading, error, refetch } = useHotelBookings({ hotelId, limit: 50 });
+  const bookings = data?.items ?? [];
+  const total = data?.total ?? 0;
   if (error) return <QueryFailure error={error} onRetry={() => refetch()} />;
   return (
     <section className="bg-white rounded-xl border border-gray-200" aria-label="Bookings">
       <div className="p-4 border-b border-gray-200 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-bold text-gray-900 inline-flex items-center gap-2"><CalendarCheck2 className="h-4 w-4" /> Bookings ({bookings.length})</h2>
+        <h2 className="text-sm font-bold text-gray-900 inline-flex items-center gap-2"><CalendarCheck2 className="h-4 w-4" /> Bookings ({total}){total > bookings.length && <span className="text-xs font-normal text-gray-600">latest {bookings.length} shown</span>}</h2>
         <Link href={`/hotel-bookings?hotelId=${hotelId}`} className="text-xs font-semibold text-brand-700 hover:underline">Manage on the bookings page →</Link>
       </div>
       {isLoading ? <LoadingState label="Loading bookings…" /> : bookings.length === 0 ? (

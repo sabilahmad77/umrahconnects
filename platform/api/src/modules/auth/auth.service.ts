@@ -19,6 +19,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { RbacService } from '../rbac/rbac.service';
 import { AuditService } from '../audit/audit.service';
+import { ContentFilterService } from '../content-filter/content-filter.service';
 import { COMMUNITY_TENANT_SLUG } from '../rbac/catalog';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -102,6 +103,7 @@ export class AuthService {
     private mail: MailService,
     private rbac: RbacService,
     private audit: AuditService,
+    private contentFilter: ContentFilterService,
   ) {}
 
   // ── Configuration ──────────────────────────────────────────────────────
@@ -205,6 +207,9 @@ export class AuthService {
       },
     });
     if (existing) throw new ConflictException('An account with this email or phone already exists');
+
+    // Other members see this name.
+    await this.contentFilter.assertAllowed(`${dto.firstName} ${dto.lastName}`);
 
     const passwordHash = await bcrypt.hash(dto.password, this.BCRYPT_ROUNDS);
     const user = await this.prisma.user.create({
