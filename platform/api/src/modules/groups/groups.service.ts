@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException, ConflictException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ContentFilterService } from '../content-filter/content-filter.service';
@@ -62,7 +62,6 @@ const personName = (u?: { firstName: string | null; lastName: string | null } | 
 
 @Injectable()
 export class GroupsService {
-  private readonly logger = new Logger(GroupsService.name);
 
   constructor(
     private prisma: PrismaService,
@@ -246,7 +245,7 @@ export class GroupsService {
     });
   }
 
-  async update(tenantId: string, id: string, dto: any) {
+  async update(tenantId: string, id: string, dto: any, actorUserId?: string) {
     await this.manageGroup(tenantId, id);
     if (dto.leadGuideId) await this.assertTenantUser(tenantId, dto.leadGuideId, 'Lead guide');
     const data: any = { ...NEXT_VERSION };
@@ -265,17 +264,29 @@ export class GroupsService {
     if (dto.briefingNotes !== undefined) data.briefingNotes = dto.briefingNotes;
     if (dto.itinerary !== undefined) data.itinerary = dto.itinerary;
     if (dto.emergencyContact !== undefined) data.emergencyContact = dto.emergencyContact;
-    return this.prisma.$transaction(async (tx) => {
+    let before!: { status: string; departureDate: Date | null; returnDate: Date | null };
+    const group = await this.prisma.$transaction(async (tx) => {
       await lockRows(tx, 'group', [id]);
       const current = await tx.tripGroup.findFirst({ where: { id, tenantId } });
       if (!current) throw new NotFoundException('Group not found');
       assertVersion(current, dto.rowVersion, 'group');
+      before = current;
       assertDateOrder(data.departureDate ?? current.departureDate, data.returnDate ?? current.returnDate);
       if (data.capacity !== undefined && data.capacity < current.capacity && data.capacity < current.enrolledCount) {
         throw new ConflictException(`${current.enrolledCount} places of this group are already taken, so its capacity cannot be lower than ${current.enrolledCount}`);
       }
       return tx.tripGroup.update({ where: { id }, data });
     });
+    const cancelled = group.status === 'CANCELLED' && before.status !== 'CANCELLED';
+    const moved = (['departureDate', 'returnDate'] as const).some((key) => group[key]?.getTime() !== before[key]?.getTime());
+    if (cancelled || (moved && !['CANCELLED', 'COMPLETED'].includes(group.status))) {
+      await this.notifications.notifyGroup(group, {
+        actorUserId, type: 'GROUP_UPDATE', data: { groupId: id }, email: cancelled ? 'group-cancelled' : 'group-changed',
+        title: cancelled ? `"${group.name}" was cancelled` : `The dates of "${group.name}" changed`,
+        body: cancelled ? 'Contact the organizer about your trip.' : 'Check the new travel dates.',
+      }, `/social/groups/${id}`);
+    }
+    return group;
   }
 
   /**
@@ -285,9 +296,10 @@ export class GroupsService {
    * CANCELLED) instead. (Deleting used to fail with a foreign-key error once an
    * incident existed, and silently orphaned documents and linked bookings.)
    */
-  async remove(tenantId: string, id: string) {
+  async remove(tenantId: string, id: string, actorUserId?: string) {
     await this.manageGroup(tenantId, id);
-    return this.prisma.$transaction(async (tx) => {
+    let members: { userId: string }[] = [];
+    const deleted = await this.prisma.$transaction(async (tx) => {
       // Locked first: a booking being put in the group waits, then finds no group.
       await lockRows(tx, 'group', [id]);
       const [incidents, bookings, transport] = await Promise.all([
@@ -303,6 +315,7 @@ export class GroupsService {
         ].filter(Boolean).join(', ');
         throw new ConflictException(`This group has ${kept}. Close it (status Completed or Cancelled) instead of deleting it.`);
       }
+      members = await tx.groupMember.findMany({ where: { groupId: id, status: 'ACTIVE' }, select: { userId: true } });
       await tx.groupMember.deleteMany({ where: { groupId: id } });
       await tx.groupInvite.deleteMany({ where: { groupId: id } });
       await tx.groupNote.deleteMany({ where: { groupId: id } });
@@ -311,8 +324,16 @@ export class GroupsService {
       await tx.groupPost.deleteMany({ where: { groupId: id } });
       await tx.groupPollVote.deleteMany({ where: { poll: { groupId: id } } });
       await tx.groupPoll.deleteMany({ where: { groupId: id } });
+      // Their links would open a page that is gone.
+      await tx.notification.deleteMany({ where: { link: { in: [`/social/groups/${id}`, `/groups/${id}`] } } });
       return tx.tripGroup.delete({ where: { id } });
     });
+    for (const { userId } of ['CANCELLED', 'COMPLETED'].includes(deleted.status) ? [] : members) {
+      await this.notifications.notifyUser(userId, {
+        actorUserId, type: 'GROUP_UPDATE', title: `"${deleted.name}" was cancelled`, body: 'The organizer removed the group.', email: 'group-cancelled',
+      });
+    }
+    return deleted;
   }
 
   // ─── Members ─────────────────────────────────────────────────────────
@@ -338,26 +359,37 @@ export class GroupsService {
   }
 
   async addMember(tenantId: string, callerId: string, groupId: string, userId: string, role?: string) {
-    await this.manageGroup(tenantId, groupId);
+    const group = await this.manageGroup(tenantId, groupId);
+    let joined = false;
     await this.assertTenantUser(tenantId, userId);
     const callerIsOwner = (await this.callerGroupRole(groupId, callerId)) === 'OWNER';
     if (role === 'OWNER' && !callerIsOwner) {
       throw new ForbiddenException('Only a group owner can grant the OWNER role');
     }
-    return this.prisma.$transaction(async (tx) => {
+    const member = await this.prisma.$transaction(async (tx) => {
       const key = { groupId_userId: { groupId, userId } };
       const existing = await tx.groupMember.findUnique({ where: key });
-      if (existing?.status !== 'ACTIVE') await this.enrol(tx, groupId, userId);
+      joined = existing?.status !== 'ACTIVE';
+      if (joined) await this.enrol(tx, groupId, userId);
       // An owner can only be demoted by another owner.
       const nextRole = existing?.role === 'OWNER' && !callerIsOwner ? existing.role : (role || existing?.role || 'MEMBER');
       return tx.groupMember.update({ where: key, data: { role: nextRole } });
     });
+    if (joined) {
+      await this.notifications.notifyUser(userId, {
+        actorUserId: callerId, type: 'GROUP_UPDATE', title: `You were added to "${group.name}"`, link: `/social/groups/${groupId}`, data: { groupId },
+      });
+    }
+    return member;
   }
 
-  async removeMember(tenantId: string, groupId: string, userId: string) {
-    await this.manageGroup(tenantId, groupId);
+  async removeMember(tenantId: string, groupId: string, userId: string, actorUserId?: string) {
+    const group = await this.manageGroup(tenantId, groupId);
     const removed = await this.deleteMembership(groupId, userId);
     if (!removed) throw new NotFoundException('Group member not found');
+    await this.notifications.notifyUser(userId, {
+      actorUserId, type: 'GROUP_UPDATE', title: `You were removed from "${group.name}"`, body: 'Contact the organizer if you did not expect this.',
+    });
     return { success: true };
   }
 
@@ -479,20 +511,15 @@ export class GroupsService {
     });
     for (const recipientUserId of recipients) {
       if (blockers.some((b) => b.blockerUserId === recipientUserId)) continue;
-      try {
-        await this.notifications.fire({
-          recipientUserId,
-          actorUserId: invitedBy,
-          tenantId,
-          type: 'GROUP_INVITE',
-          title: `Invitation to join "${group.name}"`,
-          body: dto.message,
-          link: `/social/groups/${groupId}`,
-          data: { groupId, inviteId: invite.id },
-        });
-      } catch (e) {
-        this.logger.warn(`group invite notification failed: ${(e as Error).message}`);
-      }
+      await this.notifications.notifyUser(recipientUserId, {
+        actorUserId: invitedBy,
+        type: 'GROUP_INVITE',
+        title: `Invitation to join "${group.name}"`,
+        body: dto.message,
+        link: `/social/groups/${groupId}`,
+        data: { groupId, inviteId: invite.id },
+        email: 'group-invitation',
+      });
     }
     return { ...invite, notified: recipients.length };
   }
@@ -517,7 +544,12 @@ export class GroupsService {
     });
     if (!tenantId || !invite) throw new NotFoundException('Invite not found');
     if (invite.status !== 'PENDING') throw new ConflictException(`Invite already ${invite.status.toLowerCase()}`);
-    return this.prisma.groupInvite.update({ where: { id: invite.id }, data: { status: 'REVOKED', respondedAt: new Date() } });
+    const revoked = await this.prisma.groupInvite.update({ where: { id: invite.id }, data: { status: 'REVOKED', respondedAt: new Date() } });
+    // There is nothing left to answer, so an unread notice (and its email) goes too.
+    await this.prisma.notification.deleteMany({
+      where: { type: 'GROUP_INVITE', readAt: null, data: { path: ['inviteId'], equals: invite.id } },
+    });
+    return revoked;
   }
 
   async respondInvite(caller: Pick<Principal, 'sub' | 'email'>, inviteId: string, accept: boolean) {
@@ -549,6 +581,14 @@ export class GroupsService {
       where: { recipientId: userId, type: 'GROUP_INVITE', readAt: null, data: { path: ['inviteId'], equals: invite.id } },
       data: { readAt: new Date() },
     });
+    const group = await this.prisma.tripGroup.findUnique({ where: { id: invite.groupId }, select: { tenantId: true, name: true } });
+    if (group) {
+      const [person] = await this.prisma.user.findMany({ where: { id: userId }, select: { firstName: true, lastName: true } });
+      await this.notifications.notifyMember(group.tenantId, invite.invitedBy, 'crm:pilgrim:update', {
+        actorUserId: userId, type: 'GROUP_UPDATE', link: `/groups/${invite.groupId}`, data: { groupId: invite.groupId },
+        title: `${personName(person)} ${accept ? 'joined' : 'declined to join'} "${group.name}"`,
+      });
+    }
     return updated;
   }
 
@@ -956,9 +996,9 @@ export class GroupsService {
   }
 
   // ─── Bookings linkage (legacy) ───────────────────────────────────────
-  async addPilgrim(tenantId: string, groupId: string, bookingId: string) {
+  async addPilgrim(tenantId: string, groupId: string, bookingId: string, actorUserId?: string) {
     await this.manageGroup(tenantId, groupId);
-    return moveBookingToGroup(this.prisma, tenantId, bookingId, groupId);
+    return moveBookingToGroup(this.prisma, this.notifications, tenantId, bookingId, groupId, actorUserId);
   }
 
   // ─── Incidents ──────────────────────────────────────────────────────

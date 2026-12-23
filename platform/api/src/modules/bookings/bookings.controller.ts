@@ -89,8 +89,9 @@ export class BookingsController {
     @TenantId() tenantId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateBookingDto,
+    @CurrentUser() user: Principal,
   ) {
-    const data = await this.bookingsService.updateBooking(tenantId, id, dto);
+    const data = await this.bookingsService.updateBooking(tenantId, id, dto, user.sub);
     return { success: true, data };
   }
 
@@ -110,22 +111,22 @@ export class BookingsController {
   @Put('bookings/:id/assign-group')
   @RequirePermissions('booking:booking:update')
   @ApiOperation({ summary: 'Assign or unassign booking to a group' })
-  async assignGroup(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: AssignBookingGroupDto) {
-    return { success: true, data: await this.bookingsService.assignGroup(tenantId, id, body.groupId ?? null) };
+  async assignGroup(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() body: AssignBookingGroupDto) {
+    return { success: true, data: await this.bookingsService.assignGroup(tenantId, id, body.groupId ?? null, user.sub) };
   }
 
   @Put('bookings/:id/assign-package')
   @RequirePermissions('booking:booking:update')
   @ApiOperation({ summary: 'Assign booking to a different package' })
-  async assignPackage(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: AssignBookingPackageDto) {
-    return { success: true, data: await this.bookingsService.assignPackage(tenantId, id, body.packageId) };
+  async assignPackage(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() body: AssignBookingPackageDto) {
+    return { success: true, data: await this.bookingsService.assignPackage(tenantId, id, body.packageId, user.sub) };
   }
 
   @Put('bookings/:id/payment')
   @RequirePermissions('booking:booking:update')
   @ApiOperation({ summary: 'Update booking payment + status' })
-  async setPayment(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: SetBookingPaymentDto) {
-    return { success: true, data: await this.bookingsService.setPayment(tenantId, id, body) };
+  async setPayment(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() body: SetBookingPaymentDto) {
+    return { success: true, data: await this.bookingsService.setPayment(tenantId, id, body, user) };
   }
 
   @Post('bookings/:id/cancel')
@@ -151,15 +152,15 @@ export class BookingsController {
   @Post('bookings/:id/pilgrims')
   @RequirePermissions('booking:booking:update')
   @ApiOperation({ summary: 'Add a pilgrim to a booking' })
-  async addPilgrim(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: AddBookingPilgrimDto) {
-    return { success: true, data: await this.bookingsService.addPilgrim(tenantId, id, body.pilgrimId) };
+  async addPilgrim(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Body() body: AddBookingPilgrimDto) {
+    return { success: true, data: await this.bookingsService.addPilgrim(tenantId, id, body.pilgrimId, user.sub) };
   }
 
   @Delete('bookings/:id/pilgrims/:pilgrimId')
   @RequirePermissions('booking:booking:update')
   @ApiOperation({ summary: 'Remove a pilgrim from a booking' })
-  async removePilgrim(@TenantId() tenantId: string, @Param('id', ParseUUIDPipe) id: string, @Param('pilgrimId', ParseUUIDPipe) pilgrimId: string) {
-    return { success: true, data: await this.bookingsService.removePilgrim(tenantId, id, pilgrimId) };
+  async removePilgrim(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Param('pilgrimId', ParseUUIDPipe) pilgrimId: string) {
+    return { success: true, data: await this.bookingsService.removePilgrim(tenantId, id, pilgrimId, user.sub) };
   }
 
   // ─── Packages ────────────────────────────────────────────────────────────────

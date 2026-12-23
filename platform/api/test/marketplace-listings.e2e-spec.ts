@@ -269,9 +269,10 @@ describe('marketplace listings lifecycle', () => {
       await ok(w.opA, 'put', `/marketplace/quotes/${q.id}/accept`, { offeredPriceCents: 6_000 });
       const seller = await told(w.transportA, q.id);
       const requester = await told(w.opA, q.id);
-      expect(seller.map((n) => n.type)).toEqual(['REQUEST_OFFER', 'REQUEST_OFFER_ACCEPTED']);
-      expect(requester.map((n) => n.title)).toEqual(['You received a price', 'The price of your quote changed']);
-      expect([seller[0].link, requester[0].link]).toEqual(['/marketplace?tab=quotes&side=received', '/marketplace?tab=quotes&side=requested']);
+      expect(seller.map((n) => n.type)).toEqual(['REQUEST_OFFER', 'REQUEST_OFFER']);
+      expect(seller.at(-1)!.title).toBe('Your quote was accepted');
+      expect(requester.map((n) => n.title)).toEqual([expect.stringMatching(/^You received a quote from /), expect.stringMatching(/ changed the price of your quote$/)]);
+      expect([seller[0].link, requester[0].link]).toEqual(['/marketplace?tab=quotes', '/marketplace?tab=quotes&side=requested']);
       expect(await told(w.transportB, q.id)).toEqual([]);
 
       const other = await ok(w.opA, 'post', '/marketplace/quotes', { listingId: listing.id });

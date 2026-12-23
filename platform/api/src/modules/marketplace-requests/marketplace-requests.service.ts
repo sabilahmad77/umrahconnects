@@ -246,15 +246,25 @@ export class MarketplaceRequestsService {
   }
 
   async close(travelerUserId: string, id: string) {
-    const r = await this.prisma.marketplaceRequest.findUnique({ where: { id } });
+    const r = await this.prisma.marketplaceRequest.findUnique({
+      where: { id },
+      include: { offers: { where: { status: OfferStatus.PENDING }, select: { providerId: true } } },
+    });
     if (!r || r.travelerId !== travelerUserId) throw new NotFoundException('Request not found');
-    if (r.status === 'CLOSED') return this.normalize(r);
+    const { offers, ...request } = r;
+    if (r.status === 'CLOSED') return this.normalize(request);
     // An accepted offer is an agreement with a provider; closing must not hide it.
     const closed = await this.prisma.marketplaceRequest.updateMany({
       where: { id, status: { not: 'FULFILLED' } },
       data: { status: 'CLOSED' },
     });
     if (!closed.count) throw new ConflictException('An offer on this request was accepted, so it cannot be closed');
+    for (const providerId of new Set(offers.map((offer) => offer.providerId))) {
+      await this.notifications.notifyUser(providerId, {
+        actorUserId: travelerUserId, type: 'REQUEST_OFFER_REJECTED', title: 'A request you made an offer on was closed',
+        body: `"${r.title}" no longer accepts offers.`, link: `/requests/${id}`, data: { requestId: id },
+      });
+    }
     return this.normalize(await this.prisma.marketplaceRequest.findUniqueOrThrow({ where: { id } }));
   }
 
@@ -302,15 +312,14 @@ export class MarketplaceRequestsService {
       });
     });
     // Notify traveler
-    await this.notifications.fire({
-      tenantId: req.tenantId,
-      recipientUserId: req.travelerId,
+    await this.notifications.notifyUser(req.travelerId, {
       actorUserId: providerUserId,
       type: 'REQUEST_OFFER',
       title: 'New offer on your request',
       body: `${offer.title}, ${formatMoney(offer.currency, offer.priceCents)}`,
       link: `/requests/${requestId}`,
       data: { requestId, offerId: offer.id },
+      email: 'offer-received',
     });
     return this.normalizeOffer(offer);
   }
@@ -354,11 +363,10 @@ export class MarketplaceRequestsService {
     });
 
     // Notify the accepted provider
-    await this.notifications.fire({
-      tenantId: req.tenantId,
-      recipientUserId: offer.providerId,
+    await this.notifications.notifyUser(offer.providerId, {
       actorUserId: travelerUserId,
       type: 'REQUEST_OFFER_ACCEPTED',
+      email: 'offer-accepted',
       title: 'Your offer was accepted',
       body: `Your offer on "${req.title}" was accepted.`,
       link: `/requests/${requestId}`,
@@ -395,9 +403,7 @@ export class MarketplaceRequestsService {
     });
     if (res.count !== 1) throw new ConflictException('Offer is no longer pending');
     const updated = await this.prisma.requestOffer.findUnique({ where: { id: offerId } });
-    await this.notifications.fire({
-      tenantId: req.tenantId,
-      recipientUserId: offer.providerId,
+    await this.notifications.notifyUser(offer.providerId, {
       actorUserId: travelerUserId,
       type: 'REQUEST_OFFER_REJECTED',
       title: 'Offer not accepted',
@@ -630,14 +636,16 @@ export class MarketplaceRequestsService {
       return created;
     });
 
-    // Tell the other side: the provider schedules transport, the requester converts everything else.
-    await this.notifications.notifyUser(isRequester ? offer.providerId : req.travelerId, {
-      actorUserId,
-      type: 'REQUEST_OFFER_ACCEPTED',
-      title: isRequester ? 'Booking created from your offer' : 'Your trip is scheduled',
-      body: isRequester ? `A booking was generated for "${req.title}".` : `The pickup for "${req.title}" is set. Open the request to see when.`,
-      link: `/requests/${requestId}`,
-      data: { requestId, offerId, conversionResultId: result.id },
+    // Tell the provider and the traveler; whichever of them did it is skipped. A provider converts
+    // only transport, so the traveler hears about a pickup.
+    const data = { requestId, offerId, conversionResultId: result.id };
+    await this.notifications.notifyUser(offer.providerId, {
+      actorUserId, type: 'REQUEST_OFFER_ACCEPTED', title: 'Booking created from your offer',
+      body: `A booking was generated for "${req.title}".`, link: `/requests/${requestId}`, data,
+    });
+    await this.notifications.notifyUser(req.travelerId, {
+      actorUserId, type: 'BOOKING_STATUS', title: 'Your trip is scheduled',
+      body: `The pickup for "${req.title}" is set. Open the request to see when.`, link: `/requests/${requestId}`, data, email: 'booking-confirmed',
     });
     return result;
   }

@@ -1,6 +1,6 @@
 # Infrastructure
 
-Target: **Vercel** (web) → **Hostinger KVM 8** (API + PostgreSQL 16 behind Caddy or the host's shared reverse proxy)
+Target: **Vercel** (web) → **Hostinger KVM 2** (API + PostgreSQL 16 behind Caddy or the host's shared reverse proxy)
 → **Cloudflare R2** (objects, and a separate bucket for database backups), **Stripe** (payments), SMTP (mail),
 Google (sign-in).
 Runbook: `infrastructure/kvm/README.md`. Evidence: `evidence/kvm-rehearsal.md` (2026-09-17) and

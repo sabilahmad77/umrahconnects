@@ -3,7 +3,7 @@ import { Prisma, VisaStatus } from '@prisma/client';
 import { leadingTotal } from '../../common/currency';
 import { PrismaService } from '../../prisma/prisma.service';
 import { calendarDay, saudiToday } from '../../common/dates';
-import { NotificationsService } from '../notifications/notifications.service';
+import { type Notice, NotificationsService } from '../notifications/notifications.service';
 import { assertAllOwned, assertOwnedIfPresent, requireId } from '../../common/tenant-scope';
 import { LegacyVisaDocumentDto, QueryVisaDto, VISA_DECISION_STATUSES } from './dto/compliance.dto';
 import { VisaDocumentsService } from './visa-documents.service';
@@ -30,6 +30,19 @@ interface TransitionExtras {
 
 const pilgrimName = (p: any) =>
   p ? [p.firstNameEn, p.lastNameEn].filter(Boolean).join(' ').trim() || p.firstNameAr || null : null;
+
+const ASK_ORGANIZER = 'Contact your travel organizer about the next step.';
+const SEE_PLAN = 'Open your travel plan to see the details.';
+/** What the traveler hears for each status; only what they wait for or must act on is emailed. */
+const TRAVELER_VISA_NEWS: Record<string, Pick<Notice, 'title' | 'body' | 'email'> | undefined> = {
+  SUBMITTED: { title: 'Your visa application was submitted', body: SEE_PLAN },
+  UNDER_REVIEW: { title: 'Your visa application is under review', body: SEE_PLAN },
+  DOCUMENTS_COLLECTING: { title: 'Your visa application needs more documents', body: ASK_ORGANIZER, email: 'visa-update' },
+  APPROVED: { title: 'Your visa was approved', body: SEE_PLAN, email: 'visa-approved' },
+  REJECTED: { title: 'Your visa application was rejected', body: ASK_ORGANIZER, email: 'visa-update' },
+  CANCELLED: { title: 'Your visa application was cancelled', body: ASK_ORGANIZER, email: 'visa-update' },
+  EXPIRED: { title: 'Your visa expired', body: ASK_ORGANIZER, email: 'visa-update' },
+};
 
 @Injectable()
 export class ComplianceService {
@@ -239,27 +252,27 @@ export class ComplianceService {
     });
     if (!moved.count) throw new ConflictException('This application changed meanwhile. Refresh and try again.');
     const visa = await this.prisma.visaApplication.findUniqueOrThrow({ where: { id: current.id } });
-    if (to === 'APPROVED' || to === 'REJECTED') {
-      const reference = visa.applicationNumber ?? visa.id.slice(0, 8);
-      await this.notifications.notifyMember(tenantId, visa.createdBy, 'visa:application:manage', {
-        actorUserId: actor.sub,
-        type: 'VISA_STATUS',
-        title: to === 'APPROVED' ? 'Visa approved' : 'Visa rejected',
-        body: to === 'APPROVED'
-          ? `Visa application ${reference} was approved (visa ${extras.visaNumber}).`
-          : `Visa application ${reference} was rejected: ${extras.reason}`,
-        link: `/compliance/${visa.id}`,
-      });
-      // The reason stays with the organization: the travel plan shows the status only.
-      await this.notifications.notifyLinkedTravelers(tenantId, [visa.pilgrimId], {
-        actorUserId: actor.sub,
-        type: 'VISA_STATUS',
-        title: to === 'APPROVED' ? 'Your visa was approved' : 'Your visa application was rejected',
-        body: to === 'APPROVED' ? 'Open your travel plan to see the details.' : 'Contact your travel organizer about the next step.',
-        link: '/travel-plan',
-      });
-    }
+    await this.announceStatus(tenantId, visa, current.status, to, actor);
     return visa;
+  }
+
+  /**
+   * Tells the filer and the traveler. The visa number and the reason stay on the application:
+   * notices are read on shared screens, and the traveler hears the reason from their organizer.
+   */
+  private async announceStatus(tenantId: string, visa: any, from: string, to: string, actor: VisaActor) {
+    const reference = visa.applicationNumber ?? visa.id.slice(0, 8);
+    const notice = { actorUserId: actor.sub, type: 'VISA_STATUS' };
+    await this.notifications.notifyMember(tenantId, visa.createdBy, 'visa:application:manage', {
+      ...notice,
+      title: to === 'APPROVED' ? 'Visa approved' : to === 'REJECTED' ? 'Visa rejected' : `Visa application ${to.toLowerCase().replace(/_/g, ' ')}`,
+      body: `Application ${reference}. Open it to see the details.`,
+      link: `/compliance/${visa.id}`,
+    });
+    const news = TRAVELER_VISA_NEWS[to];
+    // Starting to collect documents is no news; being sent back to it after submitting is.
+    if (!news || (to === 'DOCUMENTS_COLLECTING' && from === 'NOT_STARTED')) return;
+    await this.notifications.notifyLinkedTravelers(tenantId, [visa.pilgrimId], { ...notice, ...news, link: '/travel-plan' });
   }
 
   async updateVisa(tenantId: string, id: string, dto: any, actor: VisaActor = {}) {

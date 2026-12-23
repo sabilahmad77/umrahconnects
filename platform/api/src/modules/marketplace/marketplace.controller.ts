@@ -286,9 +286,9 @@ export class MarketplaceController {
   @ApiOperation({ summary: 'Seller responds to a quote with a price' })
   async respondToQuote(
     @TenantId() tenantId: string,
-    @CurrentUser() user: Principal,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RespondQuoteDto,
+    @CurrentUser() user: Principal,
   ) {
     return { success: true, data: await this.marketplaceService.respondToQuote(tenantId, id, dto, user.sub) };
   }

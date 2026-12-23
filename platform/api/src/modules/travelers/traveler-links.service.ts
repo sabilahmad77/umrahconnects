@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SystemScoped } from '../../prisma/db-context';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { COMMUNITY_TENANT_SLUG } from '../rbac/catalog';
 import type { Principal } from '../auth/principal';
 import type { RequestContext } from '../pilgrims/account-links/pilgrim-account-links.service';
@@ -62,6 +63,7 @@ export class TravelerLinksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private async communityTenantId(): Promise<string | null> {
@@ -147,6 +149,13 @@ export class TravelerLinksService {
     });
   }
 
+  /** Tells the colleague who sent the invitation. The notice names nobody; the traveler's record does. */
+  private tellOrganization(principal: Principal, link: { tenantId: string; pilgrimId: string; invitedBy: string }, title: string) {
+    return this.notifications.notifyMember(link.tenantId, link.invitedBy, 'crm:pilgrim:update', {
+      actorUserId: principal.sub, type: 'SYSTEM', title, body: 'Open the traveler’s record to see the details.', link: `/pilgrims/${link.pilgrimId}`,
+    });
+  }
+
   @SystemScoped('travelers.linked-records')
   async preview(principal: Principal, token: unknown): Promise<InvitationPreview> {
     const { link, organization } = await this.resolveInvitation(principal, token, new Date());
@@ -179,6 +188,7 @@ export class TravelerLinksService {
     }
     if (claimed.count !== 1) throw invalidInvitation();
     await this.record(principal, link, 'PERMISSION_CHANGE', 'LINK_ACCEPTED', ctx);
+    await this.tellOrganization(principal, link, 'A traveler accepted your invitation');
     return {
       id: link.id,
       linkedAt: now,
@@ -197,6 +207,7 @@ export class TravelerLinksService {
     });
     if (answered.count !== 1) throw invalidInvitation();
     await this.record(principal, link, 'UPDATE', 'INVITATION_DECLINED', ctx);
+    await this.tellOrganization(principal, link, 'A traveler declined your invitation');
     return { declined: true };
   }
 
@@ -237,7 +248,7 @@ export class TravelerLinksService {
   async unlink(principal: Principal, linkId: string, ctx: RequestContext = {}) {
     const link = await this.prisma.pilgrimAccountLink.findFirst({
       where: { id: linkId, userId: principal.sub, status: 'ACTIVE' },
-      select: { id: true, tenantId: true, pilgrimId: true },
+      select: { id: true, tenantId: true, pilgrimId: true, invitedBy: true },
     });
     if (!link) throw new NotFoundException('Link not found');
     const ended = await this.prisma.pilgrimAccountLink.updateMany({
@@ -246,6 +257,7 @@ export class TravelerLinksService {
     });
     if (ended.count !== 1) throw new NotFoundException('Link not found');
     await this.record(principal, link, 'PERMISSION_CHANGE', 'LINK_ENDED_BY_TRAVELER', ctx);
+    await this.tellOrganization(principal, link, 'A traveler ended the link to their account');
     return { id: link.id, status: 'UNLINKED' as const };
   }
 }

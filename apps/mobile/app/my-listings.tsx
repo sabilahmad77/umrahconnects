@@ -24,8 +24,9 @@ export default function MyListingsRoute() {
 }
 
 function MyListings() {
-  const { side } = useLocalSearchParams<{ side?: string }>();
-  const [tab, setTab] = useState<Tab>(side === 'received' || side === 'requested' ? side : 'listings');
+  // A quote notice opens its own tab.
+  const { tab: asked } = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<Tab>(TABS.find((t) => t.key === asked)?.key ?? 'listings');
   const received = useApiGet('/marketplace/quotes/incoming', undefined, tab === 'received');
   const requested = useApiGet('/marketplace/quotes', undefined, tab === 'requested');
   const { refreshing, onRefresh } = useRefresh(tab === 'received' ? received : requested);

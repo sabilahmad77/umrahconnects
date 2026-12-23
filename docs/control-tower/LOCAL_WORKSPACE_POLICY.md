@@ -15,7 +15,7 @@ Machine-readable form: [`.project/workspace.json`](../../.project/workspace.json
 5. **GitHub is the remote, not a second workspace.** Nobody edits a separate clone and pushes from it without Control Tower knowing.
 6. **No silent duplicate repositories.** Parallel work uses Git worktrees of this repository, and only when Control Tower coordinates it (see [AGENT_WORKSPACE_BOOTSTRAP.md](AGENT_WORKSPACE_BOOTSTRAP.md)).
 7. **Prove the Git root before changing anything.** Run `scripts/verify-workspace.sh` first. A non-zero exit means stop.
-8. **Production deploys come from reviewed commits.** `main` auto-deploys to Vercel (web), so pushing to `main` counts as a deployment. The API is deployed to the Hostinger KVM 8 with `deploy.sh`.
+8. **Production deploys come from reviewed commits.** `main` auto-deploys to Vercel (web), so pushing to `main` counts as a deployment. The API is deployed to the Hostinger KVM 2 with `deploy.sh`.
 9. **Secrets are never committed.** The remote is **public**. Env files stay gitignored. Docs name variables but never show their values.
 10. **Local work is never silently discarded.** No `reset --hard`, `checkout --`, `clean`, forced checkout, rebase or history rewrite on someone else's uncommitted or unpushed work without explicit approval.
 

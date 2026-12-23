@@ -3,16 +3,22 @@ import { runWithDbContext } from '../../prisma/db-context';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailMessage, MailNotDeliveredError, MailService } from './mail.service';
 
-export type WaitingMailKind = 'VERIFY_EMAIL' | 'PASSWORD_RESET';
+export type WaitingMailKind = 'VERIFY_EMAIL' | 'PASSWORD_RESET' | 'NOTICE' | 'RECEIPT';
+
+/** For the kinds a person has at most one of. */
+const NO_REFERENCE = '00000000-0000-0000-0000-000000000000';
 
 /** Builds the email at the moment it is sent, or null when it is no longer wanted. */
-type Compose = (userId: string) => Promise<MailMessage | null>;
+type Compose = (userId: string, reference: string) => Promise<MailMessage | null>;
 
 const MINUTE = 60_000;
+const PATIENT = { delays: [15_000, MINUTE, 3 * MINUTE, 7 * MINUTE, 30 * MINUTE, 120 * MINUTE, 360 * MINUTE], maxAge: 24 * 60 * MINUTE };
 /** Waits between tries, and how old a request may be: nobody expects a reset link hours later. */
 const LIMITS: Record<WaitingMailKind, { delays: number[]; maxAge: number }> = {
   PASSWORD_RESET: { delays: [15_000, MINUTE, 3 * MINUTE, 7 * MINUTE], maxAge: 30 * MINUTE },
-  VERIFY_EMAIL: { delays: [15_000, MINUTE, 3 * MINUTE, 7 * MINUTE, 30 * MINUTE, 120 * MINUTE, 360 * MINUTE], maxAge: 24 * 60 * MINUTE },
+  VERIFY_EMAIL: PATIENT,
+  NOTICE: PATIENT,
+  RECEIPT: PATIENT,
 };
 const EVERY_MS = 10_000;
 const AT_ONCE = 5;
@@ -23,14 +29,15 @@ interface Claimed {
   id: string;
   user_id: string;
   kind: WaitingMailKind;
+  reference: string;
   attempts: number;
   age_ms: number;
 }
 
 /**
- * Account emails that are sent after the request is answered. They wait in the database, so a restart
- * loses none. The row says only who gets which email: the link is made when the email is sent and is
- * stored nowhere (the database keeps its hash, as for every one-time link).
+ * Emails that are sent after the request is answered. They wait in the database, so a restart loses
+ * none. The row says only who gets which email: text and links are made when it is sent, and a one-time
+ * link is stored nowhere (the database keeps its hash).
  *
  * One process at a time holds a row, and a sent email's row is deleted. Only a process that dies after
  * the mail server took the email and before the delete makes it go out twice; the newer link then works.
@@ -68,10 +75,10 @@ export class WaitingMailService implements OnApplicationBootstrap, OnModuleDestr
   }
 
   /** Asking again while one waits starts its tries over instead of adding a second email. */
-  async add(kind: WaitingMailKind, userId: string): Promise<void> {
+  async add(kind: WaitingMailKind, userId: string, reference = NO_REFERENCE): Promise<void> {
     await this.prisma.$executeRaw`
-      INSERT INTO core.waiting_emails AS w (user_id, kind) VALUES (${userId}::uuid, ${kind})
-      ON CONFLICT (user_id, kind) DO UPDATE
+      INSERT INTO core.waiting_emails AS w (user_id, kind, reference) VALUES (${userId}::uuid, ${kind}, ${reference}::uuid)
+      ON CONFLICT (user_id, kind, reference) DO UPDATE
         SET requested_at = now(), attempts = 0, next_attempt_at = now(), locked_until = NULL, last_error = NULL, failed_at = NULL
         WHERE w.locked_until IS NULL OR w.locked_until <= now()`;
     void this.drain();
@@ -112,7 +119,7 @@ export class WaitingMailService implements OnApplicationBootstrap, OnModuleDestr
        WHERE id = (SELECT id FROM core.waiting_emails
                     WHERE failed_at IS NULL AND next_attempt_at <= now() AND (locked_until IS NULL OR locked_until <= now())
                     ORDER BY next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-      RETURNING id, user_id, kind, attempts, (extract(epoch FROM now() - requested_at) * 1000)::float8 AS age_ms`;
+      RETURNING id, user_id, kind, reference, attempts, (extract(epoch FROM now() - requested_at) * 1000)::float8 AS age_ms`;
     return row;
   }
 
@@ -125,7 +132,7 @@ export class WaitingMailService implements OnApplicationBootstrap, OnModuleDestr
     let refused = false;
     if (row.attempts <= delays.length + 1 && row.age_ms <= maxAge) {
       try {
-        const message = await this.composers.get(row.kind)!(row.user_id);
+        const message = await this.composers.get(row.kind)!(row.user_id, row.reference);
         if (message) await this.mail.send(message);
         await this.prisma.waitingEmail.deleteMany({ where: mine });
         return true;

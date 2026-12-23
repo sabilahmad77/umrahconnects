@@ -35,6 +35,10 @@ case "$MODE_FILE" in
     MODE=bundled
     pass "proxy mode: bundled (this stack's Caddy owns :80/:443)"
     ;;
+  docker-compose.yml:docker-compose.host-proxy.yml)
+    MODE=host
+    pass "proxy mode: host (a web server installed on this host owns :80/:443)"
+    ;;
   docker-compose.yml:docker-compose.shared-proxy.yml)
     MODE=shared
     pass "proxy mode: shared (an existing reverse proxy owns :80/:443)"
@@ -47,7 +51,7 @@ case "$MODE_FILE" in
     ;;
   *)
     MODE=unknown
-    fail "COMPOSE_FILE selects a proxy mode (docker-compose.yml:docker-compose.bundled-proxy.yml or …shared-proxy.yml)"
+    fail "COMPOSE_FILE selects a proxy mode (docker-compose.yml:docker-compose.bundled-proxy.yml, …host-proxy.yml or …shared-proxy.yml)"
     ;;
 esac
 
@@ -86,15 +90,16 @@ if [ -n "$OFFSITE" ]; then
   fi
 fi
 
-# 5. Compose model: valid, and nothing but the bundled proxy publishes a host port.
+# 5. Compose model: valid, and nothing but the proxy publishes a host port.
 check "docker compose configuration is valid" eval 'compose config -q'
 PUBLISHED="$(compose config --format json 2>/dev/null | python3 -c '
 import json, sys
 services = json.load(sys.stdin).get("services", {})
-print(" ".join(sorted("%s:%s" % (name, p.get("target")) for name, s in services.items() for p in s.get("ports") or [])))
+print(" ".join(sorted("%s:%s%s" % (name, p.get("target"), "@" + p["host_ip"] if p.get("host_ip") else "") for name, s in services.items() for p in s.get("ports") or [])))
 ' 2>/dev/null || echo "?")"
 case "$MODE" in
   bundled) check "only uc-caddy publishes host ports (80, 443)" [ "$PUBLISHED" = "uc-caddy:443 uc-caddy:443 uc-caddy:80" ] ;;
+  host) check "only uc-caddy publishes a port, and only to this host itself (127.0.0.1)" [ "$PUBLISHED" = "uc-caddy:8080@127.0.0.1" ] ;;
   shared) check "no service publishes a host port" [ -z "$PUBLISHED" ] ;;
 esac
 
@@ -106,6 +111,13 @@ for dir in "$BACKUP_DIR" "$(docker info --format '{{.DockerRootDir}}' 2>/dev/nul
   used="$(df -P "$dir" 2>/dev/null | awk 'NR == 2 { sub("%", "", $5); print $5 }')"
   check "disk holding $dir is below 85 % used (${used:-?} %)" [ "${used:-100}" -lt 85 ]
 done
+
+# 7. Memory: building a release takes about 1 GB on top of what runs. Beside another product, running out would stop
+# whichever program the kernel picks, so stop here instead.
+free_mb="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null || true)"
+if [ -n "$free_mb" ]; then
+  check "at least 2 GB of memory is available for the build ($free_mb MB)" [ "$free_mb" -ge 2048 ]
+fi
 
 if [ "$failures" -gt 0 ]; then
   printf 'preflight: %d check(s) failed\n' "$failures"
