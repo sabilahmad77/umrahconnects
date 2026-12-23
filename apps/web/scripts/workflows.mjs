@@ -186,9 +186,9 @@ class Person {
 
 /** The link of the kind asked for in the mail sent to `to` since `start`. */
 async function mailedLink(start, to, kind) {
-  if (!API_LOG) throw new Error('set API_LOG to the API log so emailed links can be read');
+  if (!API_LOG) throw new Error('set API_LOG to the mail file so emailed links can be read');
   const link = await linkMailedTo(start, to, new RegExp(kind));
-  if (!link) throw new Error(`no ${kind} link in the API log`);
+  if (!link) throw new Error(`no ${kind} mail arrived`);
   return link;
 }
 /** Create a traveler account through the sign-up form and confirm its email address. */

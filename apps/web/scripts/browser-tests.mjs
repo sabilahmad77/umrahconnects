@@ -10,8 +10,8 @@
  * Suites: journeys (sessions, payments, documents, email, roles, forms, keyboard, booking to refund),
  * workflows (the actions of every screen) and handoffs (journeys between people, and Google accounts).
  *
- * Stand-ins: the sandbox payment provider for Stripe, test/support/google-oidc-stub.mjs for Google, and the
- * API's log for email. Nothing leaves this machine, so real Stripe, Google and email delivery are NOT tested.
+ * Stand-ins: the sandbox payment provider for Stripe, and google-oidc-stub.mjs and smtp-stub.mjs in
+ * platform/api/test/support for Google and the mail server. Nothing leaves this machine, so real Stripe, Google and email delivery are NOT tested.
  * The `csp` group of journeys needs js.stripe.com and runs only when it is named.
  *
  * Needs: a local PostgreSQL 16 with an owner login that may create databases and roles, `psql`, Chrome, and
@@ -20,7 +20,7 @@
  *   BROWSER_TEST_DATABASE_URL  any database of that owner; default MIGRATE_DATABASE_URL from platform/api/.env.
  *                              Only the server is used: the tests get their own database, `uc_browser_test_<port>`,
  *                              which is dropped and created again on every run. Refused unless it is on this machine.
- *   BROWSER_TEST_PORT          website port (default 3200); the API and the Google stand-in use the next two
+ *   BROWSER_TEST_PORT          website port (default 3200); the API and the two stand-ins use the next three
  *   BROWSER_TEST_OUT           logs, reports and screenshots (default: a new temporary directory)
  *   BROWSER_TEST_SKIP_BUILD=1  use the last builds; only valid when they were made by this script on the same port
  */
@@ -36,7 +36,7 @@ const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.dirname(SCRIPTS);
 const API = path.resolve(WEB, '../../platform/api');
 const PORT = Number(process.env.BROWSER_TEST_PORT ?? 3200);
-const [API_PORT, GOOGLE_PORT] = [PORT + 1, PORT + 2];
+const [API_PORT, GOOGLE_PORT, MAIL_PORT] = [PORT + 1, PORT + 2, PORT + 3];
 const DATABASE = `uc_browser_test_${PORT}`;
 const OUT = path.resolve(process.env.BROWSER_TEST_OUT ?? fs.mkdtempSync(path.join(os.tmpdir(), 'uc-browser-tests-')));
 const SUITES = {
@@ -131,7 +131,7 @@ async function main() {
   });
   fs.mkdirSync(OUT, { recursive: true });
   console.log(`Logs, reports and screenshots: ${OUT}`);
-  for (const port of [PORT, API_PORT, GOOGLE_PORT]) if (!(await portFree(port))) fail(`Port ${port} is in use. Set BROWSER_TEST_PORT.`);
+  for (const port of [PORT, API_PORT, GOOGLE_PORT, MAIL_PORT]) if (!(await portFree(port))) fail(`Port ${port} is in use. Set BROWSER_TEST_PORT.`);
 
   const owner = ownerUrl();
   const ownerDatabase = withDatabase(owner, DATABASE);
@@ -165,11 +165,14 @@ async function main() {
   const stub = start('google', [path.join(API, 'test/support/google-oidc-stub.mjs')], OUT, {
     STUB_PORT: String(GOOGLE_PORT), STUB_CLIENT_ID: google.id, STUB_CLIENT_SECRET: google.secret, STUB_REDIRECT_URIS: google.redirect,
   });
+  const mailFile = path.join(OUT, 'mail.log');
+  start('mail-server', [path.join(API, 'test/support/smtp-stub.mjs')], OUT, { STUB_PORT: String(MAIL_PORT), STUB_MAIL_FILE: mailFile });
   const api = start('api', [path.join(API, 'dist/src/main.js')], OUT, {
     NODE_ENV: 'development', PORT: String(API_PORT), DATABASE_URL: withDatabase(owner, DATABASE, runtime),
     JWT_SECRET: secret(), JWT_REFRESH_SECRET: secret(), WEB_URL: origin, CORS_ORIGINS: origin,
     PROXY_SHARED_SECRET: proxySecret, CLIENT_IP_HEADER: 'x-vercel-forwarded-for', THROTTLE_DISABLED: 'true',
-    STORAGE_DRIVER: 'local', STORAGE_LOCAL_DIR: storage, PAYMENT_PROVIDER: 'sandbox', MAIL_DRIVER: 'log', KAFKA_ENABLED: 'false',
+    STORAGE_DRIVER: 'local', STORAGE_LOCAL_DIR: storage, PAYMENT_PROVIDER: 'sandbox', KAFKA_ENABLED: 'false',
+    MAIL_DRIVER: 'smtp', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(MAIL_PORT), SMTP_SECURE: 'false', SMTP_USER: 'browser-tests', SMTP_PASS: 'browser-tests', MAIL_FROM: 'noreply@example.com',
     GOOGLE_OIDC_STUB_URL: `http://127.0.0.1:${GOOGLE_PORT}`, GOOGLE_CLIENT_ID: google.id, GOOGLE_CLIENT_SECRET: google.secret, GOOGLE_REDIRECT_URI: google.redirect,
   });
   const web = start('web', [path.join(WEB, 'node_modules/next/dist/bin/next'), 'start', '-p', String(PORT)], WEB, {
@@ -185,7 +188,7 @@ async function main() {
     console.log(`\n── ${name}${groups.length ? ` (${groups.join(', ')})` : ''}`);
     const started = Date.now();
     const code = await runSuite(name, groups, {
-      CRAWL_BASE_URL: origin, CRAWL_PASSWORD: demoPassword, API_LOG: api.log, STORAGE_DIR: storage,
+      CRAWL_BASE_URL: origin, CRAWL_PASSWORD: demoPassword, API_LOG: mailFile, STORAGE_DIR: storage,
       JOURNEY_OUT: path.join(OUT, name), WORKFLOW_OUT: path.join(OUT, name),
     });
     outcome.push({ name, code, minutes: ((Date.now() - started) / 60_000).toFixed(1) });

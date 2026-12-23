@@ -10,12 +10,13 @@
  *
  * Single actions on every screen are in workflows.mjs; sessions, roles, email, password reset, and booking to
  * invoice, payment and refund are in journeys.mjs. Every run makes its own accounts, so it can be repeated on
- * the same database. It reads emailed links from the API's log (MAIL_DRIVER=log).
+ * the same database. It reads emailed links from the mail stand-in
+ * (platform/api/test/support/smtp-stub.mjs).
  *
  * Easiest: `pnpm --filter @umrah-connects/web test:browser`, which prepares everything (browser-tests.mjs).
  * On a stack that is already running, with the same environment as journeys.mjs:
  *
- *   CRAWL_PASSWORD=<demo password> API_LOG=<api log> node scripts/handoffs.mjs [groups]
+ *   CRAWL_PASSWORD=<demo password> API_LOG=<mail file> node scripts/handoffs.mjs [groups]
  */
 import { randomBytes } from 'node:crypto';
 import {

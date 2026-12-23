@@ -14,7 +14,7 @@
  * Environment:
  *   CRAWL_BASE_URL   web origin (default http://localhost:3100)
  *   CRAWL_PASSWORD   password of the seeded demo accounts
- *   API_LOG          the API's log file, to confirm what the log mail driver sent
+ *   API_LOG          the file the mail stand-in writes (platform/api/test/support/smtp-stub.mjs), to read what was sent
  *   STORAGE_DIR      the API's local storage root, for the missing-object check (default: skipped)
  *   JOURNEY_OUT      directory for the JSON report and screenshots
  *   CHROME_PATH / PLAYWRIGHT_CORE_PATH   as in route-crawl.mjs
