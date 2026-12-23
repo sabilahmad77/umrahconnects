@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { ClipboardList } from 'lucide-react-native';
 import { alertFailure, confirmAction, DetailRow, SmallButton } from '@/components/Actions';
+import { EditNotice } from '@/components/EditNotice';
 import { ChipPicker, Field, FormSheet } from '@/components/Forms';
 import { FilterChips, PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
 import { DriverPicker, driverName, RoutePicker, VehiclePicker } from '@/components/ops/pickers';
@@ -9,13 +10,13 @@ import { ListState, RequireModule, useRefresh } from '@/components/States';
 import { Text } from '@/components/Type';
 import { Card, StatusBadge } from '@/components/UI';
 import { useApiAction, usePagedList } from '@/hooks/use-api';
-import { describeApiError } from '@/lib/api';
+import { useEditForm } from '@/hooks/use-edit-form';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
-import { momentFields, showMoment } from '@/lib/pure/dates';
+import { momentFields, showMoment, typedDay } from '@/lib/pure/dates';
 import { humanize } from '@/lib/pure/documents';
-import { searchParam } from '@/lib/pure/lists';
-import { centsField, TRIP_ACTION, TRIP_START_STATUSES, TRIP_STATUSES, tripBody, type TripDraft, tripOpen } from '@/lib/pure/operations';
+import { countLabel, searchParam } from '@/lib/pure/lists';
+import { centsField, TRIP_ACTION, TRIP_START_STATUSES, TRIP_STATUSES, tripBody, type TripDraft, tripOpen, tripTimesOn } from '@/lib/pure/operations';
 import { formatMoney } from '@/lib/pure/payments';
 import { colors, fontSize, page, spacing } from '@/lib/theme';
 
@@ -94,26 +95,39 @@ function TripCard({ trip, canManage, onEdit }: { trip: any; canManage: boolean; 
   );
 }
 
-function TripForm({ trip, onClose }: { trip?: any; onClose: () => void }) {
+const tripDraft = (trip?: any): TripDraft => ({
+  vehicle: trip?.vehicle ?? null, driver: trip?.driver ?? null, route: trip?.route ?? null, ...momentFields(trip?.scheduledAt),
+  passengers: String(trip?.passengerCount ?? 1), customerName: trip?.customerName ?? '', customerPhone: trip?.customerPhone ?? '', customerEmail: trip?.customerEmail ?? '',
+  pickup: trip?.pickupLocation ?? '', dropoff: trip?.dropoffLocation ?? '', price: centsField(trip?.priceCents), status: 'SCHEDULED', notes: trip?.notes ?? '',
+});
+const TRIP_LABELS = {
+  day: 'Pickup day', time: 'Pickup time', customerName: 'Customer name', customerPhone: 'Customer phone', customerEmail: 'Customer email', pickup: 'Pickup place', dropoff: 'Drop-off place',
+};
+
+/** Says which trips a chosen vehicle or driver already has that day. The server refuses a real overlap; this shows it before saving. */
+function SameDayTrips({ who, param, id, day, except }: { who: string; param: 'vehicleId' | 'driverId'; id?: string; day: string; except?: string }) {
+  const chosen = typedDay(day);
+  const trips = usePagedList(['transport', 'same-day', param, id], '/transport/assignments', { [param]: id }, { enabled: !!id && !!chosen, limit: 100 });
+  if (!id || !chosen) return null;
+  const times = tripTimesOn(trips.items, chosen, except);
+  return times.length ? <Text style={s.warn}>This {who} already has {countLabel(times.length, 'trip')} that day: {times.join(', ')}.</Text> : null;
+}
+
+function TripForm({ trip: opened, onClose }: { trip?: any; onClose: () => void }) {
+  const { d, setD, item: trip, version, error, setError, fail, notice } = useEditForm(opened, tripDraft, opened && `/transport/assignments/${opened.id}`);
   const underWay = trip?.status === 'IN_PROGRESS';
-  const start = momentFields(trip?.scheduledAt);
-  const [d, setD] = useState<TripDraft>({
-    vehicle: trip?.vehicle ?? null, driver: trip?.driver ?? null, route: trip?.route ?? null, day: start.day, time: start.time,
-    passengers: String(trip?.passengerCount ?? 1), customerName: trip?.customerName ?? '', customerPhone: trip?.customerPhone ?? '', customerEmail: trip?.customerEmail ?? '',
-    pickup: trip?.pickupLocation ?? '', dropoff: trip?.dropoffLocation ?? '', price: centsField(trip?.priceCents), status: 'SCHEDULED', notes: trip?.notes ?? '',
-  });
-  const [error, setError] = useState<string | null>(null);
   const save = useApiAction('transport', 'picker');
   const set = <K extends keyof TripDraft>(key: K) => (value: TripDraft[K]) => setD((x) => ({ ...x, [key]: value }));
   const submit = () => {
     const result = tripBody(d, trip);
     if ('problem' in result) return setError(result.problem);
     setError(null);
-    save.mutate(trip ? { method: 'put', path: `/transport/assignments/${trip.id}`, body: result.body } : { path: '/transport/assignments', body: result.body },
-      { onSuccess: onClose, onError: (e) => setError(describeApiError(e).message) });
+    save.mutate(trip ? { method: 'put', path: `/transport/assignments/${trip.id}`, body: { ...result.body, rowVersion: version } } : { path: '/transport/assignments', body: result.body },
+      { onSuccess: onClose, onError: (e) => fail(e) });
   };
   return (
-    <FormSheet title={trip ? 'Edit trip' : 'New trip'} cta="Save" busy={save.isPending} error={error} onClose={onClose} onSubmit={submit}>
+    <FormSheet title={trip ? 'Edit trip' : 'New trip'} cta="Save" busy={save.isPending} error={error}
+      notice={<EditNotice notice={notice} noun="trip" labels={TRIP_LABELS} />} onClose={onClose} onSubmit={submit}>
       {underWay ? <Text style={s.hint}>This trip is under way. Its vehicle, driver, route, time and passengers are fixed until it completes.</Text> : (
         <>
           <VehiclePicker value={d.vehicle} onChange={set('vehicle')} />
@@ -121,6 +135,8 @@ function TripForm({ trip, onClose }: { trip?: any; onClose: () => void }) {
           <RoutePicker value={d.route} onChange={set('route')} />
           <Field label="Pickup day (YYYY-MM-DD)" value={d.day} onChangeText={set('day')} keyboardType="numbers-and-punctuation" placeholder="2027-01-15" />
           <Field label="Pickup time (24-hour)" value={d.time} onChangeText={set('time')} keyboardType="numbers-and-punctuation" placeholder="14:30" />
+          <SameDayTrips who="vehicle" param="vehicleId" id={d.vehicle?.id} day={d.day} except={trip?.id} />
+          <SameDayTrips who="driver" param="driverId" id={d.driver?.id} day={d.day} except={trip?.id} />
           <Field label="Passengers" value={d.passengers} onChangeText={set('passengers')} keyboardType="number-pad" />
         </>
       )}
@@ -143,5 +159,6 @@ const s = StyleSheet.create({
   title: { flex: 1, fontSize: fontSize.base, fontWeight: '700', color: colors.gray900 },
   notes: { fontSize: fontSize.sm, color: colors.gray600, marginTop: spacing.sm },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
+  warn: { fontSize: fontSize.xs, color: colors.gold700, fontWeight: '600', lineHeight: 17 },
   hint: { fontSize: fontSize.xs, color: colors.gray500, lineHeight: 17 },
 });

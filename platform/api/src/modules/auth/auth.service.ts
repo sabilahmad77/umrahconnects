@@ -16,7 +16,8 @@ import { lockUserSessions, OAUTH_PURPOSE, retireOAuthCodes } from './session-loc
 import * as bcrypt from 'bcryptjs';
 import { randomBytes, createHash, randomInt } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
-import { MailService } from '../mail/mail.service';
+import { MailMessage, MailService } from '../mail/mail.service';
+import { WaitingMailService } from '../mail/waiting-mail.service';
 import { RbacService } from '../rbac/rbac.service';
 import { AuditService } from '../audit/audit.service';
 import { ContentFilterService } from '../content-filter/content-filter.service';
@@ -101,10 +102,17 @@ export class AuthService {
     private jwtService: JwtService,
     private config: ConfigService,
     private mail: MailService,
+    private waitingMail: WaitingMailService,
     private rbac: RbacService,
     private audit: AuditService,
     private contentFilter: ContentFilterService,
-  ) {}
+  ) {
+    waitingMail.define('PASSWORD_RESET', (userId) => this.resetMail(userId));
+    waitingMail.define('VERIFY_EMAIL', async (userId) => {
+      const user = await this.prisma.user.findFirst({ where: { id: userId, deletedAt: null, emailVerifiedAt: null } });
+      return user?.email ? this.verificationMail(user) : null;
+    });
+  }
 
   // ── Configuration ──────────────────────────────────────────────────────
 
@@ -227,7 +235,7 @@ export class AuthService {
     });
     await this.rbac.grantSystemRole(user.id, 'PILGRIM');
     // The account exists from here on: a slow or missing mail server must not hold up or fail the sign-up.
-    if (this.mail.status.configured) this.mail.sendInBackground(await this.verificationMail(user));
+    if (this.mail.status.configured) await this.waitingMail.add('VERIFY_EMAIL', user.id);
     else this.logger.warn('Verification email not sent: email is not configured');
     await this.audit.log({
       tenantId, actorId: user.id, actorEmail: email, action: 'CREATE', namespace: 'core', resource: 'user',
@@ -691,23 +699,32 @@ export class AuthService {
     const normalized = email.trim().toLowerCase();
     const users = await this.prisma.user.findMany({
       where: { email: { equals: normalized, mode: 'insensitive' }, deletedAt: null, status: { not: 'INACTIVE' } },
-      include: { tenant: { select: { name: true, slug: true } } },
+      select: { id: true },
     });
     if (!this.mail.canDeliver) {
       // Do not pretend: without a mail transport nobody can receive the link.
       throw new ServiceUnavailableException('Password reset email is temporarily unavailable. Contact support.');
     }
     for (const user of users) {
-      const token = await this.issueOneTimeToken(PURPOSE.RESET, user.id, user.email, 30);
-      const link = `${this.webUrl}/reset-password?token=${encodeURIComponent(token)}`;
-      const expiresAt = new Date(Date.now() + 30 * 60_000);
-      // Travelers share an internal organization that means nothing to them.
-      const organization = user.tenant && user.tenant.slug !== COMMUNITY_TENANT_SLUG ? user.tenant.name : 'Umrah Connect';
-      const mail = passwordResetEmail({ ...user, hasPassword: !!user.passwordHash }, organization, link, expiresAt);
-      // Not awaited: the answer must take as long whether or not the address has an account.
-      this.mail.sendInBackground({ to: user.email!, ...mail });
+      // Sent after the answer, which must take as long whether or not the address has an account.
+      await this.waitingMail.add('PASSWORD_RESET', user.id);
     }
     return { message: generic, delivery: 'email' };
+  }
+
+  /** Built when it is sent: the link exists only in the email, never in the waiting list. */
+  private async resetMail(userId: string): Promise<MailMessage | null> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null, status: { not: 'INACTIVE' } },
+      include: { tenant: { select: { name: true, slug: true } } },
+    });
+    if (!user?.email) return null;
+    const token = await this.issueOneTimeToken(PURPOSE.RESET, user.id, user.email, 30);
+    const link = `${this.webUrl}/reset-password?token=${encodeURIComponent(token)}`;
+    const expiresAt = new Date(Date.now() + 30 * 60_000);
+    // Travelers share an internal organization that means nothing to them.
+    const organization = user.tenant && user.tenant.slug !== COMMUNITY_TENANT_SLUG ? user.tenant.name : 'Umrah Connect';
+    return { to: user.email, ...passwordResetEmail({ ...user, hasPassword: !!user.passwordHash }, organization, link, expiresAt) };
   }
 
   async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
@@ -747,7 +764,11 @@ export class AuthService {
       orderBy: { createdAt: 'desc' },
       select: { createdAt: true },
     });
-    const wait = previous
+    // A link made for an email that could not be sent reached nobody, so it holds nothing up.
+    const unsent = await this.prisma.waitingEmail.count({
+      where: { userId: user.id, kind: 'VERIFY_EMAIL', lastError: { not: null } },
+    });
+    const wait = previous && !unsent
       ? Math.ceil((previous.createdAt.getTime() + VERIFICATION_RESEND_COOLDOWN_SECONDS * 1000 - Date.now()) / 1000)
       : 0;
     if (wait > 0) {
@@ -768,6 +789,8 @@ export class AuthService {
       });
       throw new ServiceUnavailableException('The verification email could not be sent. Try again in a few minutes.');
     });
+    // This one replaces the email that may still be waiting since sign-up.
+    await this.waitingMail.remove('VERIFY_EMAIL', user.id);
     return { delivered: result.delivered };
   }
 

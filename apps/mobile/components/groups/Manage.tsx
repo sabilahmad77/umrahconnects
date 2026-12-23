@@ -4,16 +4,19 @@ import * as WebBrowser from 'expo-web-browser';
 import { useRouter } from 'expo-router';
 import { FileText, NotebookPen, ShieldAlert, UsersRound } from 'lucide-react-native';
 import { alertFailure, confirmAction, SectionHead, SmallButton } from '@/components/Actions';
+import { EditNotice } from '@/components/EditNotice';
 import { ChipPicker, Field, FormSheet, type ReasonPrompt, ReasonSheet } from '@/components/Forms';
 import { ErrorState, ListState } from '@/components/States';
 import { Text } from '@/components/Type';
 import { Card, StatusBadge } from '@/components/UI';
 import { useApiAction, useApiGet } from '@/hooks/use-api';
+import { useEditForm } from '@/hooks/use-edit-form';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen } from '@/lib/pure/access';
 import { dayField, showDay, showMoment, typedDay } from '@/lib/pure/dates';
 import { humanize } from '@/lib/pure/documents';
+import { countLabel } from '@/lib/pure/lists';
 import { colors, font, fontSize, spacing } from '@/lib/theme';
 
 /** The organization's tools for one trip group. Reads need crm:pilgrim:read; `canUpdate` is the server's answer. */
@@ -255,44 +258,46 @@ export function GroupRelated({ groupId }: { groupId: string }) {
   );
 }
 
-export function GroupEditSheet({ group, onClose }: { group: any; onClose: () => void }) {
+const groupDraft = (g: any) => ({
+  name: g.name ?? '', description: g.description ?? '', visibility: g.visibility ?? 'PRIVATE', status: g.status ?? 'PLANNING', capacity: String(g.capacity ?? ''),
+  briefing: g.briefingNotes ?? '', from: dayField(g.departureDate), to: dayField(g.returnDate),
+});
+const GROUP_LABELS = { visibility: 'Who can join', briefing: 'Briefing notes', from: 'Departure', to: 'Return' };
+
+export function GroupEditSheet({ group: opened, onClose }: { group: any; onClose: () => void }) {
   const save = useApiAction('get', 'groups');
-  const [name, setName] = useState(group.name ?? '');
-  const [description, setDescription] = useState(group.description ?? '');
-  const [visibility, setVisibility] = useState(group.visibility ?? 'PRIVATE');
-  const [status, setStatus] = useState(group.status ?? 'PLANNING');
-  const [capacity, setCapacity] = useState(String(group.capacity ?? ''));
-  const [briefing, setBriefing] = useState(group.briefingNotes ?? '');
-  const [from, setFrom] = useState(dayField(group.departureDate));
-  const [to, setTo] = useState(dayField(group.returnDate));
-  const [error, setError] = useState<string | null>(null);
+  const { d, setD, item: group, version, error, setError, fail, notice } = useEditForm(opened, groupDraft, `/groups/${opened.id}`);
+  const set = (key: keyof typeof d) => (value: string) => setD((x) => ({ ...x, [key]: value }));
+  const taken = Number(group.enrolledCount) || 0;
 
   const submit = () => {
-    const places = Number(capacity);
-    const departureDate = typedDay(from);
-    const returnDate = typedDay(to);
-    if (!name.trim()) return setError('Enter the group name.');
+    const places = Number(d.capacity);
+    const departureDate = typedDay(d.from);
+    const returnDate = typedDay(d.to);
+    if (!d.name.trim()) return setError('Enter the group name.');
     if (!Number.isInteger(places) || places < 1 || places > 10000) return setError('Enter the capacity as a whole number from 1 to 10000.');
     if (departureDate === null || returnDate === null) return setError('Enter dates as YYYY-MM-DD.');
     if (departureDate && returnDate && returnDate < departureDate) return setError('The return date is before the departure date.');
     setError(null);
     save.mutate(
-      { method: 'put', path: `/groups/${group.id}`, body: { name: name.trim(), description: description.trim(), visibility, status, capacity: places, briefingNotes: briefing.trim(), departureDate, returnDate } },
-      { onSuccess: onClose, onError: (e) => setError(describeApiError(e).message) },
+      { method: 'put', path: `/groups/${group.id}`, body: { name: d.name.trim(), description: d.description.trim(), visibility: d.visibility, status: d.status, capacity: places, briefingNotes: d.briefing.trim(), departureDate, returnDate, rowVersion: version } },
+      { onSuccess: onClose, onError: (e) => fail(e) },
     );
   };
 
   return (
-    <FormSheet title="Edit group" cta="Save" busy={save.isPending} error={error} onClose={onClose} onSubmit={submit}>
-      <Field label="Name" value={name} onChangeText={setName} maxLength={200} />
-      <Field label="Description" value={description} onChangeText={setDescription} multiline />
-      <ChipPicker label="Status" options={GROUP_STATUSES} value={status} onChange={setStatus} format={groupStatusLabel} />
-      <ChipPicker label="Who can join" options={VISIBILITY} value={visibility} onChange={setVisibility} format={humanize} />
-      <Text style={s.meta}>{VISIBILITY_HINT[visibility]}</Text>
-      <Field label="Capacity" value={capacity} onChangeText={setCapacity} keyboardType="number-pad" />
-      <Field label="Departure" value={from} onChangeText={setFrom} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" />
-      <Field label="Return" value={to} onChangeText={setTo} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" />
-      <Field label="Briefing notes" value={briefing} onChangeText={setBriefing} multiline />
+    <FormSheet title="Edit group" cta="Save" busy={save.isPending} error={error} onClose={onClose} onSubmit={submit}
+      notice={<EditNotice notice={notice} noun="group" labels={GROUP_LABELS} describe={{ visibility: humanize, status: groupStatusLabel }} />}>
+      <Field label="Name" value={d.name} onChangeText={set('name')} maxLength={200} />
+      <Field label="Description" value={d.description} onChangeText={set('description')} multiline />
+      <ChipPicker label="Status" options={GROUP_STATUSES} value={d.status} onChange={set('status')} format={groupStatusLabel} />
+      <ChipPicker label="Who can join" options={VISIBILITY} value={d.visibility} onChange={set('visibility')} format={humanize} />
+      <Text style={s.meta}>{VISIBILITY_HINT[d.visibility]}</Text>
+      <Field label="Capacity" value={d.capacity} onChangeText={set('capacity')} keyboardType="number-pad" />
+      {taken ? <Text style={s.meta}>{countLabel(taken, 'place')} already taken.</Text> : null}
+      <Field label="Departure" value={d.from} onChangeText={set('from')} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" />
+      <Field label="Return" value={d.to} onChangeText={set('to')} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" />
+      <Field label="Briefing notes" value={d.briefing} onChangeText={set('briefing')} multiline />
     </FormSheet>
   );
 }

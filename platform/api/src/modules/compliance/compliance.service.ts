@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, VisaStatus } from '@prisma/client';
+import { leadingTotal } from '../../common/currency';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { assertAllOwned, assertOwnedIfPresent, requireId } from '../../common/tenant-scope';
@@ -380,8 +381,9 @@ export class ComplianceService {
     // What was booked, not what was paid: no payment is linked to visa applications (F13) —
     // service fees are billed as Finance invoices.
     const [booked, recentActivity] = await Promise.all([
-      this.prisma.visaApplication.aggregate({
-        where: { tenantId, currency: 'SAR', status: { notIn: ['CANCELLED', 'REJECTED'] } },
+      this.prisma.visaApplication.groupBy({
+        by: ['currency'],
+        where: { tenantId, status: { notIn: ['CANCELLED', 'REJECTED'] } },
         _sum: { priceCents: true },
         _count: { _all: true },
       }),
@@ -404,6 +406,7 @@ export class ComplianceService {
       }),
       this.prisma.visaDocument.count({ where: { tenantId, status: 'RECEIVED' } }),
     ]);
+    const bookedValue = leadingTotal(booked.map((g) => ({ currency: g.currency, cents: g._sum.priceCents, count: g._count._all })));
     const vendor = await this.prisma.vendor.findFirst({ where: { tenantId } });
     const activeListings = vendor
       ? await this.prisma.listing.count({ where: { vendorId: vendor.id, isActive: true, type: 'visa_service' } })
@@ -412,8 +415,9 @@ export class ComplianceService {
     return {
       ...base,
       newRequests: base.byStatus.NOT_STARTED ?? 0,
-      bookedValue: { amountCents: Number(booked._sum.priceCents ?? 0), count: booked._count._all, currency: 'SAR' },
-      currency: 'SAR',
+      bookedValue: bookedValue.main,
+      otherBookedValue: bookedValue.others,
+      currency: bookedValue.main.currency,
       openServiceRequests,
       openTickets,
       documentsToReview,

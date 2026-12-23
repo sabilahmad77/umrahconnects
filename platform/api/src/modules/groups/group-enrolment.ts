@@ -1,5 +1,6 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { NEXT_VERSION } from '../../common/edit-version';
 import { lockRows } from '../../common/row-lock';
 import { findOwned } from '../../common/tenant-scope';
 
@@ -69,6 +70,6 @@ export async function moveBookingToGroup(prisma: PrismaClient, tenantId: string,
     await lockRows(tx, 'group', [booking.groupId, groupId]);
     if (!RELEASED_BOOKING_STATUSES.includes(booking.status)) await releaseGroupPlace(tx, tenantId, booking.groupId);
     if (groupId) await takeGroupPlace(tx, groupId);
-    return tx.booking.update({ where: { id: bookingId }, data: { groupId } });
+    return tx.booking.update({ where: { id: bookingId }, data: { groupId, ...NEXT_VERSION } });
   });
 }

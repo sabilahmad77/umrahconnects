@@ -136,12 +136,18 @@
   button:disabled { cursor: not-allowed; }
   input, textarea, select { min-width: 0; }
   h1, h2, h3, p { overflow-wrap: break-word; }
+  /* Long emails and references stay inside their own column. */
+  dd { overflow-wrap: anywhere; }
+  /* A row of tabs scrolls or wraps on a phone; names never shrink over each other. */
+  [role='tablist'] > [role='tab'], .overflow-x-auto > button { flex-shrink: 0; white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   }
 }
 @layer components {
   .uc-button { @apply inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50; }
+  /* Tabs in a strip that scrolls sideways keep their width; shrunk, their labels overlap on a phone. */
+  [role="tablist"].overflow-x-auto > .uc-button { @apply shrink-0; }
   .uc-button-primary { @apply bg-brand-500 text-white hover:bg-brand-600; }
   .uc-button-secondary { @apply border border-gray-300 bg-white text-brand-700 hover:bg-brand-50; }
   /* Hover tints with an overlay instead of setting background-color, so a quiet

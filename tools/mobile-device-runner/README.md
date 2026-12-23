@@ -18,6 +18,10 @@ Every argument is one step, run in order; the first miss prints the screen, save
 
 Labels are matched on the accessibility label, so test ids are not needed.
 
+iOS also has `tree` (every element with its test id, as JSON), `size`, `erase:N` and `swipe:x1,y1,x2,y2`. The repeatable
+flows in `apps/mobile/e2e` use them: `npm run e2e -- ios` needs the setup below, `npm run e2e -- android` needs only `adb`.
+Build the iOS driver again after `Driver.swift` changes.
+
 ## Setup
 
 Copy the folder to `.local/` at the repository root (keep `.local/` out of git): `android.py`, `ios.sh`,

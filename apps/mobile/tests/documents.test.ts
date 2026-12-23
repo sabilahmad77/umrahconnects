@@ -2,7 +2,7 @@ import {  test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   classifyLinkStatus, documentActions, documentFileProblem, documentMatches, DOCUMENT_MAX_BYTES, documentUploadPart, isIsoDate, isTransientFailure,
-  uploadLanded, uploadPercent, imageFileProblem
+  travelerDocumentKind, travelerUploadLanded, uploadLanded, uploadPercent, imageFileProblem
 } from '../lib/pure/documents.ts';
 
 test('accepts what the server accepts, by extension or declared type', () => {
@@ -111,4 +111,24 @@ test('listing photos: images up to 5 MB, checked before uploading', () => {
   assert.match(imageFileProblem({ name: 'a.pdf', mimeType: 'application/pdf' }) ?? '', /JPEG/);
   assert.match(imageFileProblem({ name: 'a.heic', mimeType: 'image/heic' }) ?? '', /JPEG/);
   assert.match(imageFileProblem({ name: 'a.png', size: 5 * 1024 * 1024 + 1 }) ?? '', /5 MB/);
+});
+
+test('a traveler document without the marker is an older web link', () => {
+  assert.equal(travelerDocumentKind({ linked: false, fileUrl: null }), 'file');
+  assert.equal(travelerDocumentKind({ linked: true, fileUrl: 'https://example.com/a.pdf' }), 'link');
+  assert.equal(travelerDocumentKind({ fileUrl: 'https://example.com/a.pdf' }), 'link');
+});
+
+test('a lost answer is checked against the traveler record before the upload is offered again', () => {
+  const old = { id: 'a', type: 'PASSPORT', fileName: 'old.pdf' };
+  const fresh = { id: 'b', type: 'PASSPORT', fileName: 'new.pdf' };
+  const sent = { name: 'new.pdf', type: 'PASSPORT' };
+  assert.equal(travelerUploadLanded([old], [old, fresh], sent), true);
+  assert.equal(travelerUploadLanded([old], [old], sent), false);
+  assert.equal(travelerUploadLanded([old, fresh], [old, fresh], sent), false, 'the same name was already there');
+  assert.equal(travelerUploadLanded([old], [old, { ...fresh, fileName: 'someone-else.pdf' }], sent), false);
+  assert.equal(travelerUploadLanded([old], [fresh], { ...sent, replacesId: 'a' }), true);
+  assert.equal(travelerUploadLanded([old], [old, fresh], { ...sent, replacesId: 'a' }), false, 'the old one is still there');
+  assert.equal(travelerUploadLanded([old], [], { ...sent, replacesId: 'a' }), false, 'someone removed it');
+  assert.equal(travelerUploadLanded([old], undefined, sent), false);
 });

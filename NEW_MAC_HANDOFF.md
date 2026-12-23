@@ -14,7 +14,7 @@ Clone https://github.com/sabilahmad77/umrahconnects.git, check the latest canoni
 | Repository | **https://github.com/sabilahmad77/umrahconnects** (public) |
 | Branch to use | Use the branch and exact commit identified by the latest canonical closure report in `docs/control-tower/`. At the start of the November 2026 closure loop, `finalize/ready-to-go` at `8276f8f` was the last published baseline; it is prior evidence, not an automatic production target. |
 | Do not use | Do not assume `main`, `develop`, `engineering/100-loop`, or any historical branch is current without checking the canonical closure report and remote state. `main` is production-triggering. |
-| Hosting | **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render account (no dependency, no data). |
+| Hosting | Backend = Hostinger KVM 8. |
 | Prior verification | On 2026-10-01, `engineering/100-loop` passed a fresh-clone dry run. That is historical evidence; rerun the current closure gates before using it as a release decision. |
 
 ---
@@ -30,7 +30,7 @@ a check, and you move on only when it passes.
 Xcode command-line tools), and account sign-ins (`gh auth login`). Everything else you do yourself.
 
 **Never:** push to `main` (it auto-deploys umrahconnect.io on Vercel), deploy anything, change
-DNS, touch Render, commit any `.env*` file or credential (the repository is **public**), or
+DNS, commit any `.env*` file or credential (the repository is **public**), or
 print a secret in a reply.
 
 ### Step 0 — Be in the repository
@@ -257,8 +257,7 @@ repository or a chat.
 | **Code** | GitHub; canonical branch/commit comes from the latest closure report | Historical labels include `engineering/100-loop`, `integration/web-final`, `claude/core-finalization` and `codex/web-frontend-finalization`; do not infer current readiness from a branch name. |
 | **Domain and web hosting** | Vercel, `umrahconnect.io` | Auto-deploys from `main` only. Still serves the **old** code, whose API host no longer answers. |
 | **API hosting** | Hostinger KVM 8 | Fully prepared in `infrastructure/kvm/`. **Not provisioned or deployed yet.** |
-| **Render** | Not used | **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render account (no dependency, no data). |
-| **Production database** | **None exists yet.** | It will be PostgreSQL 16 on the KVM, starting empty. Render holds no database (checked through the Render API), so there is no data to migrate. |
+| **Production database** | **None exists yet.** | It will be PostgreSQL 16 on the KVM, starting empty. There is no data to migrate. |
 | **Development data** | Local PostgreSQL | Development and QA data only, rebuilt by the seeds. Nothing irreplaceable. |
 | **Secrets** | Never in the repository | Every `.env*` file is gitignored, and local secrets are generated fresh. No Google, Stripe, R2 or SMTP credentials exist yet. |
 
@@ -376,7 +375,6 @@ docs/ui-ux/          Design system and design decisions
 | Google Identity | "Continue with Google" (OIDC + PKCE) | **No OAuth client yet**; verified against a local stub | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` |
 | SMTP provider | Verification, reset and invitation email | **No mailbox yet**; verified with the log driver and Mailpit | `MAIL_DRIVER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` |
 | rclone → R2 | Off-site backups | **Not configured** | `OFFSITE_REMOTE` |
-| Render | Nothing | **Not used.** Backend = Hostinger KVM 8. The account still exists and its exposed API key is still live | The owner deletes the account (no dependency, no data) |
 
 The production stack's other settings are in `infrastructure/kvm/.env.production.example`. Among them:
 - `APP_DB_USER` / `APP_DB_PASSWORD` for the runtime role
@@ -406,7 +404,7 @@ Going live, in order:
 4. After manual acceptance, promote the exact tested release-candidate commit to `main`; this deploys the web.
 5. Verify, then E9.
 
-Server runbook: `infrastructure/kvm/README.md`. Render: `docs/control-tower/RENDER_RETIREMENT.md` (account deletion only).
+Server runbook: `infrastructure/kvm/README.md`.
 
 ## F. Rules for every later session
 

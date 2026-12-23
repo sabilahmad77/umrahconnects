@@ -41,6 +41,14 @@ export class DocumentsController {
   }
 
   @ApiBearerAuth()
+  @Get('traveler/:docId/url')
+  @RequirePermissions('crm:pilgrim:read')
+  @ApiOperation({ summary: 'Short-lived download URL for a traveler document file' })
+  async travelerDocumentUrl(@CurrentUser() user: Principal, @Param('docId', ParseUUIDPipe) docId: string) {
+    return { success: true, data: await this.access.travelerDocumentUrl(user, docId) };
+  }
+
+  @ApiBearerAuth()
   @Post('kyc')
   @RequirePermissions('core:tenant:update')
   @AllowPendingTenant()

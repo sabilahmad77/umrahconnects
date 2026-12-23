@@ -63,6 +63,7 @@ Checked by type check, lint, 154 unit tests and release JavaScript bundles for b
 | Trips, hotel stays, rooms, fleet, packages | Browser: a trip and a stay created. Editing vehicles, drivers, routes, hotels, rooms NOT RUN | Create and edit one of each |
 | Pickers inside a form (package, traveler, vehicle) | Browser | A second sheet opens over the first and closes back to it, on iPhone and iPad especially |
 | Marketplace listings, inquiries and quotes; group planning; connections; posts and comments | Type check, lint and screens opened | Create, edit and answer one of each |
+| Traveler documents: add, open, replace, remove | Browser against the API: refused file types, a lost answer, a failed upload retried, a colleague without permission refused | Choose a PDF from Files and a photo, on iPhone while the form is open. Open it, replace it, remove it |
 | Password change, email confirmation, sign out everywhere | Type check, lint | All three, with a real mailbox |
 | No connection, server error, no data, slow answer | Browser: forced on every main screen | Airplane mode with a screen open: the strip "Could not refresh" appears and "Try again" clears it |
 | Same form sent twice after a lost answer | Browser: one traveler and one payment stored | Same, with a weak connection |

@@ -523,11 +523,32 @@ SECTIONS.bookings = async (section) => {
     await admin.open(`/pilgrims/${pilgrim.id}`);
     await admin.sees(`Needs a wheelchair ${stamp}`);
   });
-  await admin.step('add a traveler document', async () => {
+  const scan = (name, text = '%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF') => ({ name, mimeType: 'application/pdf', buffer: Buffer.from(text) });
+  await admin.step('upload a private traveler document and open it', async () => {
     await admin.tab('Documents');
-    await admin.fill({ 'File name': `scan-${stamp}.pdf`, 'Public URL': 'https://example.com/scan.pdf' });
-    await admin.answer('POST', /\/documents$/, () => admin.button('Add document').click());
+    await admin.page.getByLabel('File *').setInputFiles(scan(`scan-${stamp}.pdf`));
+    await admin.answer('POST', /\/pilgrims\/[^/]+\/documents$/, () => admin.button('Upload').click());
     await admin.sees(`scan-${stamp}.pdf`);
+    const { url } = await admin.answer('GET', /\/documents\/traveler\/[^/]+\/url$/, () => admin.button(`Open scan-${stamp}.pdf`).click());
+    const file = await admin.page.request.get(new URL(url, admin.page.url()).href);
+    if (file.status() !== 200 || !(await file.body()).toString().startsWith('%PDF')) throw new Error(`the file answered ${file.status()}`);
+  });
+  await admin.step('a file that is not a document is refused with a reason', async () => {
+    await admin.page.getByLabel('File *').setInputFiles({ name: 'page.html', mimeType: 'text/html', buffer: Buffer.from('<p>no</p>') });
+    await admin.button('Upload').click();
+    await admin.sees(/Upload a PDF or an image/);
+    await admin.page.getByLabel('File *').setInputFiles(scan('disguised.pdf', '<p>no</p>'));
+    const reply = admin.page.waitForResponse((r) => r.request().method() === 'POST' && /\/documents$/.test(r.url()));
+    await admin.button('Upload').click();
+    if ((await reply).status() !== 400) throw new Error('a disguised file was accepted');
+  });
+  await admin.step('replace and remove a traveler document', async () => {
+    await admin.answer('POST', /\/pilgrims\/[^/]+\/documents$/, () => admin.page.getByLabel(`New file for scan-${stamp}.pdf`).setInputFiles(scan(`newer-${stamp}.pdf`)));
+    await admin.sees(`newer-${stamp}.pdf`);
+    await admin.gone(`scan-${stamp}.pdf`);
+    await admin.button(`Remove newer-${stamp}.pdf`).click();
+    await admin.answer('DELETE', /\/pilgrims\/[^/]+\/documents\/[^/]+$/, () => admin.button('Remove document', admin.dialog).click());
+    await admin.sees('No documents on file');
   });
   await admin.step('create and edit a package', async () => {
     await admin.open('/packages');

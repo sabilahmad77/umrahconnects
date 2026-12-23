@@ -65,11 +65,12 @@ describe('red team: tenant isolation, vertical access and mass assignment', () =
         ['get', `/pilgrims/${pA.id}`],
         ['put', `/pilgrims/${pA.id}`, { firstName: 'Hacked' }],
         ['delete', `/pilgrims/${pA.id}`],
-        ['post', `/pilgrims/${pA.id}/documents`, { type: 'PASSPORT', fileUrl: 'https://x.test/p.pdf', fileName: 'p.pdf' }],
         ['put', `/pilgrims/${pA.id}/family-group`, { familyGroupId: null }],
         ['post', `/pilgrims/${pA.id}/bookings`, { bookingId: bookB.id }],
         ['post', `/pilgrims/${pB.id}/bookings`, { bookingId: bookA.id }],
       ]);
+      const upload = await ctx.http().post(api(`/pilgrims/${pA.id}/documents`)).set(bearer(w.opB)).field('type', 'PASSPORT').attach('file', Buffer.from('%PDF-1.7\n%%EOF'), 'p.pdf');
+      expect(upload.status).toBe(404);
       const list = await ok(w.opB, 'get', '/pilgrims?limit=100');
       expect(list.items.map((p: any) => p.id)).not.toContain(pA.id);
       const row = await ctx.prisma.pilgrim.findUniqueOrThrow({ where: { id: pA.id } });
@@ -626,15 +627,19 @@ describe('red team: tenant isolation, vertical access and mass assignment', () =
     it('conversations: a non-participant can neither read nor write', async () => {
       const conv = await ok(w.travelerA, 'post', '/social/conversations/open', { recipientUserId: w.hotelA.id });
       await ok(w.travelerA, 'post', `/social/conversations/${conv.id}/messages`, { body: 'private hello' });
+      // Another test file may have written in this conversation before.
+      const messages = () => ctx.prisma.message.findMany({ where: { conversationId: conv.id }, select: { id: true, body: true }, orderBy: { createdAt: 'asc' } });
+      const before = await messages();
       await refused(w.travelerB, [
         ['get', `/social/conversations/${conv.id}/messages`],
         ['post', `/social/conversations/${conv.id}/messages`, { body: 'intrusion' }],
       ], [403, 404]);
       const mine = JSON.stringify(await ok(w.travelerB, 'get', '/social/conversations'));
       expect(mine).not.toContain(conv.id);
-      expect(await ctx.prisma.message.count({ where: { conversationId: conv.id } })).toBe(1);
+      expect(before.at(-1)?.body).toBe('private hello');
+      expect(await messages()).toEqual(before);
       const read = await ok(w.hotelA, 'get', `/social/conversations/${conv.id}/messages`);
-      expect(read.items.map((m: any) => m.body)).toEqual(['private hello']);
+      expect(read.items.map((m: any) => m.id).sort()).toEqual(before.map((m) => m.id).sort());
     });
 
     it('connections: only the recipient responds; a block cannot be reopened or erased by either party', async () => {

@@ -5,7 +5,7 @@ hotels, transport companies, visa agencies, finance teams, pilgrims, and a
 central Super Admin.
 
 - **Live web:** https://umrahconnect.io (Vercel, auto-deploys from `main`)
-- **API hosting target:** Hostinger KVM 8 (Docker Compose + Caddy + PostgreSQL 16) — see **[infrastructure/kvm/README.md](infrastructure/kvm/README.md)**. The deployment package is prepared; a live KVM deployment is not established by this repository. Render is retired and is not part of the architecture.
+- **API hosting target:** Hostinger KVM 8 (Docker Compose + Caddy + PostgreSQL 16) — see **[infrastructure/kvm/README.md](infrastructure/kvm/README.md)**. The deployment package is prepared; a live KVM deployment is not established by this repository.
 - **Engineering control tower (security model, decisions, evidence):** **[docs/control-tower/](docs/control-tower/CONTROL_TOWER.md)**
 - **Canonical engineering and launch state:**
   **[docs/control-tower/](docs/control-tower/CONTROL_TOWER.md)**. Current closure reports and scorecards in that directory override older historical handoffs.

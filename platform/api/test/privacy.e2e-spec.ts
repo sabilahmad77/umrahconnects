@@ -178,7 +178,9 @@ describe('personal data', () => {
       const mark = `gone${uniq()}`;
       const p = await record(mark);
       const other = await ok(w.opA, 'post', '/pilgrims', { firstName: 'Stays', lastName: 'Here', mahramId: p.id });
-      await ok(w.opA, 'post', `/pilgrims/${p.id}/documents`, { type: 'PASSPORT', fileUrl: `https://files.example.test/${mark}`, fileName: mark });
+      expect((await ctx.http().post(api(`/pilgrims/${p.id}/documents`)).set(bearer(w.opA)).field('type', 'PASSPORT').attach('file', PDF, `${mark}.pdf`)).status).toBe(201);
+      // An older entry that is only a web link goes too.
+      await ctx.prisma.pilgrimDocument.create({ data: { tenantId: w.tenants.opA, pilgrimId: p.id, type: 'VISA', fileName: mark, fileUrl: `https://files.example.test/${mark}`, mimeType: 'application/pdf', fileSizeBytes: 0 } });
       await ok(w.opA, 'post', `/pilgrims/${p.id}/account-links`, {});
       const visa = await ok(w.opA, 'post', '/compliance/visas', { pilgrimId: p.id, notes: mark });
       const doc = await ok(w.opA, 'post', `/compliance/visas/${visa.id}/documents`, { name: `Passport ${mark}`, type: 'PASSPORT', notes: mark });
@@ -203,9 +205,11 @@ describe('personal data', () => {
       await ctx.prisma.visaApplication.update({ where: { id: visa.id }, data: { status: 'CANCELLED' } });
       expect((await call(w.staffA, 'delete', `/pilgrims/${p.id}/permanent`)).status).toBe(403);
       expect(await filesIn(`visa-documents/${visa.id}`)).toHaveLength(1);
-      expect(await ok(w.opA, 'delete', `/pilgrims/${p.id}/permanent`)).toMatchObject({ visaCases: 1, visaRequests: 1, filesRemoved: 1 });
+      expect(await filesIn(`traveler-documents/${p.id}`)).toHaveLength(1);
+      expect(await ok(w.opA, 'delete', `/pilgrims/${p.id}/permanent`)).toMatchObject({ visaCases: 1, visaRequests: 1, filesRemoved: 2 });
 
       expect(await filesIn(`visa-documents/${visa.id}`)).toEqual([]);
+      expect(await filesIn(`traveler-documents/${p.id}`)).toEqual([]);
       expect(await placesHolding([mark])).toEqual([]);
       const left = await ctx.prisma.pilgrim.findUniqueOrThrow({ where: { id: p.id } });
       expect(left).toMatchObject({ firstNameEn: 'Deleted', lastNameEn: 'traveler', dateOfBirth: null, nationality: null, gender: null });

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { confirmAction, SmallButton } from '@/components/Actions';
+import { EditNotice } from '@/components/EditNotice';
 import { ChipPicker, Field, FormSheet } from '@/components/Forms';
 import { useApiAction } from '@/hooks/use-api';
+import { useEditForm } from '@/hooks/use-edit-form';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
@@ -36,25 +38,30 @@ export function NewTravelerForm({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function EditTravelerForm({ traveler: p, onClose, onRemoved }: { traveler: any; onClose: () => void; onRemoved: () => void }) {
+const TRAVELER_LABELS = {
+  firstName: 'First name', lastName: 'Last name', firstNameAr: 'First name in Arabic', lastNameAr: 'Last name in Arabic',
+  passport: 'Passport number', passportExpiry: 'Passport expiry', birth: 'Date of birth',
+};
+const travelerDraft = (p: any): TravelerDraft => ({
+  firstName: p.firstNameEn ?? '', lastName: p.lastNameEn ?? '', firstNameAr: p.firstNameAr ?? '', lastNameAr: p.lastNameAr ?? '', passport: p.passportNumber ?? '',
+  passportExpiry: dayField(p.passportExpiry), birth: dayField(p.dateOfBirth), nationality: p.nationality ?? '', gender: p.gender ?? '',
+  phone: p.phone ?? '', email: p.email ?? '', address: p.address ?? '', status: p.status ?? 'LEAD', notes: p.notes ?? '',
+});
+
+export function EditTravelerForm({ traveler: opened, onClose, onRemoved }: { traveler: any; onClose: () => void; onRemoved: () => void }) {
   const canRemove = hasCapability(useAuthStore((st) => st.profile), 'crm:pilgrim:delete');
-  const [d, setD] = useState<TravelerDraft>({
-    firstName: p.firstNameEn ?? '', lastName: p.lastNameEn ?? '', firstNameAr: p.firstNameAr ?? '', lastNameAr: p.lastNameAr ?? '', passport: p.passportNumber ?? '',
-    passportExpiry: dayField(p.passportExpiry), birth: dayField(p.dateOfBirth), nationality: p.nationality ?? '', gender: p.gender ?? '',
-    phone: p.phone ?? '', email: p.email ?? '', address: p.address ?? '', status: p.status ?? 'LEAD', notes: p.notes ?? '',
-  });
-  const [error, setError] = useState<string | null>(null);
+  const { d, setD, item: p, version, error, setError, fail, notice } = useEditForm(opened, travelerDraft, `/pilgrims/${opened.id}`);
   const action = useApiAction('pilgrims', 'picker', 'get');
   const field = (key: keyof TravelerDraft) => ({ value: d[key], onChangeText: (value: string) => setD((x) => ({ ...x, [key]: value })) });
-  const fail = (e: unknown) => setError(describeApiError(e).message);
   const submit = () => {
     const result = travelerBody(d);
     if ('problem' in result) return setError(result.problem);
     setError(null);
-    action.mutate({ method: 'put', path: `/pilgrims/${p.id}`, body: result.body }, { onSuccess: onClose, onError: fail });
+    action.mutate({ method: 'put', path: `/pilgrims/${p.id}`, body: { ...result.body, rowVersion: version } }, { onSuccess: onClose, onError: (e) => fail(e) });
   };
   return (
-    <FormSheet title="Edit traveler" cta="Save" busy={action.isPending} error={error} onClose={onClose} onSubmit={submit}>
+    <FormSheet title="Edit traveler" cta="Save" busy={action.isPending} error={error}
+      notice={<EditNotice notice={notice} noun="traveler" labels={TRAVELER_LABELS} describe={{ gender: humanize, status: humanize }} />} onClose={onClose} onSubmit={submit}>
       <Field label="First name" {...field('firstName')} />
       <Field label="Last name" {...field('lastName')} />
       <Field label="First name in Arabic" {...field('firstNameAr')} />
@@ -71,7 +78,7 @@ export function EditTravelerForm({ traveler: p, onClose, onRemoved }: { traveler
       <Field label="Notes" {...field('notes')} multiline />
       {canRemove ? (
         <View style={s.remove}>
-          <SmallButton title="Remove traveler" tone="danger" disabled={action.isPending} onPress={() => confirmAction('Remove this traveler?', 'Their record leaves your list. This cannot be undone in the app.', 'Remove', () => action.mutate({ method: 'delete', path: `/pilgrims/${p.id}` }, { onSuccess: onRemoved, onError: fail }))} />
+          <SmallButton title="Remove traveler" tone="danger" disabled={action.isPending} onPress={() => confirmAction('Remove this traveler?', 'Their record leaves your list. This cannot be undone in the app.', 'Remove', () => action.mutate({ method: 'delete', path: `/pilgrims/${p.id}` }, { onSuccess: onRemoved, onError: (e) => fail(e) }))} />
         </View>
       ) : null}
     </FormSheet>

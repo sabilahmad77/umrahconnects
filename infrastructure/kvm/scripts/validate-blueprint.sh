@@ -111,6 +111,17 @@ else
   printf 'SKIP caddy validate (no Docker)\n'
 fi
 
+step "set-keys.sh (made-up answers, on a copy)"
+keys="$WORK/keys"
+mkdir -p "$keys/scripts"
+cp scripts/set-keys.sh scripts/lib.sh "$keys/scripts/"
+cp .env.production.example "$keys/.env.production"
+out="$(printf '%s\n' smtp.example.com 'not an address' me@example.com 'a$b #c"d' | "$keys/scripts/set-keys.sh" email 2>&1)"
+grep -qxF "SMTP_PASS='a\$b #c\"d'" "$keys/.env.production" && grep -qx 'SMTP_USER=me@example.com' "$keys/.env.production"
+result $? "stores right answers and refuses wrong ones"
+! grep -qF 'a$b' <<< "$out"
+result $? "does not show a secret"
+
 step "systemd units"
 if command -v systemd-analyze > /dev/null 2>&1; then
   mkdir -p "$WORK/units"

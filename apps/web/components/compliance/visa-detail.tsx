@@ -274,7 +274,7 @@ function EditTab({ v, canManage }: { v: any; canManage: boolean }) {
     <form noValidate onSubmit={(e) => { e.preventDefault(); save(); }} className="bg-white rounded-xl border border-gray-200 p-5 space-y-3 max-w-3xl">
       <h2 className="text-sm font-bold text-gray-900">Edit application</h2>
       {serverError && <Alert title={serverError} />}
-      <VisaFormFields form={form} setForm={setForm} errors={touched ? errors : {}} isEdit canManage={canManage} />
+      <VisaFormFields form={form} setForm={setForm} errors={touched ? errors : {}} isEdit canManage={canManage} currency={v.currency ?? 'SAR'} />
       <p className="text-xs text-gray-600">Submission and decision dates and the rejection reason are recorded by their actions and are not edited here. The service fee is billed with an invoice in Finance.</p>
       <div className="flex justify-end"><Button type="submit" busy={update.isPending}><Save className="h-4 w-4" /> Save application</Button></div>
     </form>

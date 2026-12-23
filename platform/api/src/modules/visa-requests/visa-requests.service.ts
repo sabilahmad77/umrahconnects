@@ -6,6 +6,8 @@ import {
   VisaRequestCategory,
   VisaRequestNoteVisibility,
 } from '@prisma/client';
+import { saudiToday } from '../../common/dates';
+import { saudiYear } from '../../common/saudi-time';
 import { PrismaService } from '../../prisma/prisma.service';
 import { statusWords } from '../../common/display';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -67,7 +69,7 @@ export class VisaRequestsService {
 
   /** VSR-<year>-<seq>, unique per tenant; retries on the unique constraint. */
   private async nextTicketNumber(tenantId: string): Promise<string> {
-    const year = new Date().getFullYear();
+    const year = saudiYear();
     const prefix = `VSR-${year}-`;
     const count = await this.prisma.visaServiceRequest.count({
       where: { tenantId, ticketNumber: { startsWith: prefix } },
@@ -200,7 +202,7 @@ export class VisaRequestsService {
       ];
     }
     if (String(query.overdue) === 'true') {
-      where.dueAt = { lt: new Date() };
+      where.dueAt = { lt: saudiToday() };
       where.status = { in: OPEN_STATUSES };
     }
 
@@ -215,11 +217,11 @@ export class VisaRequestsService {
       this.prisma.visaServiceRequest.count({ where }),
     ]);
 
-    const now = Date.now();
+    const today = saudiToday();
     return {
       items: items.map((t) => ({
         ...t,
-        isOverdue: !!t.dueAt && t.dueAt.getTime() < now && OPEN_STATUSES.includes(t.status),
+        isOverdue: !!t.dueAt && t.dueAt < today && OPEN_STATUSES.includes(t.status),
         noteCount: t._count.notes,
         eventCount: t._count.events,
       })),
@@ -238,7 +240,7 @@ export class VisaRequestsService {
       this.prisma.visaServiceRequest.groupBy({ by: ['priority'], where: { tenantId }, _count: true }),
       this.prisma.visaServiceRequest.count({ where: { tenantId } }),
       this.prisma.visaServiceRequest.count({
-        where: { tenantId, dueAt: { lt: new Date() }, status: { in: OPEN_STATUSES } },
+        where: { tenantId, dueAt: { lt: saudiToday() }, status: { in: OPEN_STATUSES } },
       }),
       this.prisma.visaServiceRequest.count({
         where: { tenantId, assigneeId: null, status: { in: OPEN_STATUSES } },
@@ -290,7 +292,7 @@ export class VisaRequestsService {
 
     return {
       ...ticket,
-      isOverdue: !!ticket.dueAt && ticket.dueAt.getTime() < Date.now() && OPEN_STATUSES.includes(ticket.status),
+      isOverdue: !!ticket.dueAt && ticket.dueAt < saudiToday() && OPEN_STATUSES.includes(ticket.status),
       notes,
       events,
       activity: VisaRequestsService.mergeActivity(notes, events),
