@@ -8,6 +8,9 @@ import { MediaRegistryService } from '../storage/media-registry.service';
 import { PaymentsService } from '../payments/payments.service';
 import { COMMUNITY_TENANT_SLUG, ORG_ADMIN_ROLE_BY_TENANT_TYPE } from '../rbac/catalog';
 import { AuthService } from './auth.service';
+import { normalizeEmail } from '../pilgrims/account-links/link-rules';
+import { withSystemScope } from '../../prisma/db-context';
+import { closeOwnRequests, handOverWork, lockRequestsOf } from './departing-member';
 import { assertNothingOpen, takeOffSale } from './organization-closure';
 import { lockOrganizationMembers, lockUserSessions } from './session-lock';
 import type { Principal } from './principal';
@@ -25,7 +28,8 @@ export const deletedEmail = (userId: string) => `deleted+${userId}@invalid`;
  * with the customer's name and contact details removed where they were copied in. Everything
  * runs in the caller's own database scope: every table written is either the user's own
  * (owner-user policy), the user's own organization (tenant policy), or exempt from RLS and
- * filtered here on the user's id. No system-scope reason is needed.
+ * filtered here on the user's id. One step crosses organizations: deleting the invitations
+ * that organizations sent to this person's verified address.
  *
  * Left unchanged on purpose (the provider organization holds them as controller):
  * operator pilgrim records (passport, date of birth), pilgrim account links, hotel bookings
@@ -62,16 +66,22 @@ export class AccountDeletionService {
     const inOrganization = user.tenant.slug !== COMMUNITY_TENANT_SLUG;
 
     const now = new Date();
-    const { soleMember, offSale } = await this.prisma.$transaction(async (tx) => {
+    const { soleMember, offSale, work, requestsClosed } = await this.prisma.$transaction(async (tx) => {
       // Decided under a lock per organization: two administrators leaving at the same moment
       // must not each count the other as the one who stays.
       if (inOrganization) {
         await lockOrganizationMembers(tx, user.tenantId);
       }
-      const alone = inOrganization && (await this.assertOrganizationCanContinue(tx, user));
+      const staying = inOrganization ? await this.assertOrganizationCanContinue(tx, user) : undefined;
+      const alone = staying?.alone ?? false;
       // Off sale first, then counted, in one transaction: a refusal puts everything back on sale.
       const taken = alone ? await takeOffSale(tx, user.tenantId, now) : { listings: 0, offers: 0 };
       if (alone) await assertNothingOpen(tx, user.tenantId);
+      await lockRequestsOf(tx, userId);
+      const handedOver = staying
+        ? await handOverWork(tx, { userId, tenantId: user.tenantId, successorId: staying.administratorId, deletedName: DELETED_NAME }, now)
+        : undefined;
+      const closed = await closeOwnRequests(tx, userId, now);
       // Under the lock every sign-in and refresh takes, so no session can be issued after this.
       await lockUserSessions(tx, userId);
       await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
@@ -124,7 +134,7 @@ export class AccountDeletionService {
         where: { fromUserId: userId },
         data: { fromName: DELETED_NAME, fromEmail: null, fromPhone: null },
       });
-      return { soleMember: alone, offSale: taken };
+      return { soleMember: alone, offSale: taken, work: handedOver, requestsClosed: closed };
     });
 
     // Stored files go after the account is closed: a storage outage must not keep it open.
@@ -135,6 +145,7 @@ export class AccountDeletionService {
     const kyc = soleMember
       ? await this.afterClose(userId, 'KYC documents', () => this.removeOrganizationKyc(user.tenantId), { removed: 0, failed: 1 })
       : { removed: 0, failed: 0 };
+    const invitationsReceived = await this.afterClose(userId, 'invitations received', () => this.removeInvitationsTo(user), -1);
     // B29: the payment provider's copy of the person's details, after the commit (it calls
     // the provider, which a rollback cannot undo). Runs in the person's own request scope.
     // Never throws; counts only.
@@ -155,7 +166,11 @@ export class AccountDeletionService {
         mediaKeptByOrganization: media.kept,
         mediaFailed: media.failed,
         listingsTakenDown: offSale.listings,
-        offersWithdrawn: offSale.offers,
+        ...work,
+        offersWithdrawn: offSale.offers + (work?.offersWithdrawn ?? 0),
+        requestsClosed,
+        invitationsReceivedRemoved: Math.max(invitationsReceived, 0),
+        invitationsReceivedFailed: invitationsReceived < 0,
         kycDocumentsRemoved: kyc.removed,
         kycDocumentsFailed: kyc.failed,
         paymentCustomersRedacted: customers.redacted,
@@ -187,7 +202,8 @@ export class AccountDeletionService {
 
   /**
    * The sole administrator of an organization that has other members must hand it over first.
-   * Returns whether the user is the organization's only member (its KYC documents then go too).
+   * Returns whether the user is the organization's only member (its KYC documents then go too),
+   * and otherwise the longest-standing administrator who stays, if there is one.
    */
   private async assertOrganizationCanContinue(
     db: Pick<Prisma.TransactionClient, 'user'>,
@@ -197,16 +213,17 @@ export class AccountDeletionService {
       tenant: { type: string };
       userRoles: { role: { name: string } }[];
     },
-  ): Promise<boolean> {
+  ): Promise<{ alone: boolean; administratorId?: string }> {
     const adminRole = ORG_ADMIN_ROLE_BY_TENANT_TYPE[user.tenant.type];
     const others = await db.user.findMany({
       where: { tenantId: user.tenantId, id: { not: user.id }, deletedAt: null, status: { not: 'INACTIVE' } },
-      select: { status: true, userRoles: { select: { expiresAt: true, role: { select: { name: true } } } } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, status: true, userRoles: { select: { expiresAt: true, role: { select: { name: true } } } } },
     });
     const isAdmin = !!adminRole && user.userRoles.some((r) => r.role.name === adminRole);
     // Someone who can act as administrator now: not locked, and the role has not expired.
     const now = new Date();
-    const anotherAdmin = others.some(
+    const anotherAdmin = others.find(
       (o) => o.status !== 'LOCKED' && o.userRoles.some((r) => r.role.name === adminRole && (!r.expiresAt || r.expiresAt > now)),
     );
     if (isAdmin && others.length > 0 && !anotherAdmin) {
@@ -215,7 +232,7 @@ export class AccountDeletionService {
         message: 'You are the only administrator of your organization. Make another member an administrator first.',
       });
     }
-    return others.length === 0;
+    return { alone: others.length === 0, administratorId: anotherAdmin?.id };
   }
 
   /** Runs one clean-up step after the account is closed. Its failure is logged and reported, never thrown. */
@@ -226,6 +243,17 @@ export class AccountDeletionService {
       this.logger.error(`Account deletion for user ${userId}: ${step} not cleaned up: ${(err as Error).message}`);
       return onFailure;
     }
+  }
+
+  /**
+   * Invitations hold the address they were sent to, in the inviting organization's rows, which
+   * this person's own scope cannot reach. Only a verified address is known to be theirs.
+   */
+  private async removeInvitationsTo(user: { email: string | null; emailVerifiedAt: Date | null }): Promise<number> {
+    const invitedEmail = user.emailVerifiedAt ? normalizeEmail(user.email) : null;
+    if (!invitedEmail) return 0;
+    return withSystemScope('organizations.invitations', async () =>
+      (await this.prisma.organizationInvitation.deleteMany({ where: { invitedEmail } })).count);
   }
 
   /** Deletes one stored file, or throws: "removed" is only counted when the file is gone. */

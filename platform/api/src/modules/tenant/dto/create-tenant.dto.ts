@@ -27,6 +27,7 @@ export class CreateTenantDto {
   @ApiPropertyOptional({ example: 'مكتور إندونيسيا' })
   @IsOptional()
   @IsString()
+  @MaxLength(255)
   nameAr?: string;
 
   @ApiProperty({ enum: TenantType })
@@ -35,11 +36,13 @@ export class CreateTenantDto {
 
   @ApiProperty({ example: 'admin@maktour.co.id' })
   @IsEmail()
+  @MaxLength(255)
   email: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(30)
   phone?: string;
 
   @ApiProperty({ example: 'ID', description: 'ISO 3166-1 alpha-2 country code' })
@@ -49,6 +52,7 @@ export class CreateTenantDto {
   @ApiPropertyOptional({ example: 'PPIU-ID-12345' })
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   licenseNumber?: string;
 
   @ApiPropertyOptional()
