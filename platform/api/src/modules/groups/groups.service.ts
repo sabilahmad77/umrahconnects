@@ -1,8 +1,10 @@
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException, ConflictException, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ContentFilterService } from '../content-filter/content-filter.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Principal } from '../auth/principal';
+import { RbacService } from '../rbac/rbac.service';
 import { findOwned, assertOwnedIfPresent, requireId } from '../../common/tenant-scope';
 import { PUBLIC_GROUP_SELECT } from './group-public.select';
 
@@ -31,6 +33,19 @@ export interface GroupAccess {
   canUpdate: boolean;
 }
 
+/** The caller as the groups service sees them: identity plus their CRM capabilities (from the database). */
+export async function groupAccessOf(rbac: RbacService, req: any): Promise<GroupAccess> {
+  const granted = await rbac.permissionsFor(req);
+  const user: Principal = req.user;
+  return {
+    userId: user.sub,
+    tenantId: user.tenantId,
+    email: user.email,
+    canRead: granted.has('crm:pilgrim:read'),
+    canUpdate: granted.has('crm:pilgrim:update'),
+  };
+}
+
 export const GROUP_VISIBILITIES = ['PRIVATE', 'UNLISTED', 'PUBLIC'] as const;
 /** Visibilities a non-member may open by link and join directly. */
 const JOINABLE = ['PUBLIC', 'UNLISTED'];
@@ -45,6 +60,7 @@ export class GroupsService {
   constructor(
     private prisma: PrismaService,
     private notifications: NotificationsService,
+    private contentFilter: ContentFilterService,
   ) {}
 
   // ─── Listing & basic CRUD ──────────────────────────────────────────────
@@ -133,7 +149,7 @@ export class GroupsService {
         where: { id: safeId, tenantId: access.tenantId },
         include: {
           incidents: { orderBy: { createdAt: 'desc' }, take: 20 },
-          _count: { select: { members: true, posts: true, notes: true, polls: true, incidents: true } },
+          _count: { select: { members: true, posts: { where: { hiddenAt: null } }, notes: true, polls: true, incidents: true } },
         },
       });
       if (group) return { ...group, viewer: { canManage: access.canUpdate, canRead: true, membership, pendingInvite: null } };
@@ -532,20 +548,42 @@ export class GroupsService {
     return new Map(users.map((u) => [u.id, u]));
   }
 
+  /**
+   * Discussion entries the caller sees: nothing a moderator removed, and nothing written by
+   * someone they blocked. The group's managers still see the latter, because they run the group.
+   */
+  private async visibleEntries(access: GroupAccess, group: { manages: boolean }) {
+    const blocked = group.manages
+      ? []
+      : await this.prisma.userBlock.findMany({ where: { blockerUserId: access.userId }, select: { blockedUserId: true } });
+    return {
+      hiddenAt: null,
+      ...(blocked.length ? { authorId: { notIn: blocked.map((b) => b.blockedUserId) } } : {}),
+    };
+  }
+
+  /** A suspended community account can read its groups but not write in them. */
+  private async assertNotSuspended(userId: string) {
+    const suspended = await this.prisma.socialAccount.count({ where: { userId, isSuspended: true } });
+    if (suspended) throw new ForbiddenException({ code: 'ACCOUNT_SUSPENDED', message: 'Your community account is suspended' });
+  }
+
   /** Newest first, pinned posts leading; paginated. */
   async listPosts(access: GroupAccess, groupId: string, query: { page?: number; limit?: number } = {}) {
     const group = await this.contentGroup(access, groupId, 'read');
     const page = Math.max(1, Number(query.page ?? 1));
     const limit = Math.min(50, Math.max(1, Number(query.limit ?? 20)));
+    const visible = await this.visibleEntries(access, group);
+    const where = { groupId: group.id, ...visible };
     const [posts, total] = await Promise.all([
       this.prisma.groupPost.findMany({
-        where: { groupId: group.id },
+        where,
         orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
-        include: { _count: { select: { comments: true } } },
+        include: { _count: { select: { comments: { where: visible } } } },
       }),
-      this.prisma.groupPost.count({ where: { groupId: group.id } }),
+      this.prisma.groupPost.count({ where }),
     ]);
     const byId = await this.authorsById(posts.map((p) => p.authorId));
     const items = posts.map((p) => {
@@ -565,6 +603,8 @@ export class GroupsService {
   async createPost(access: GroupAccess, groupId: string, dto: { body: string; mediaUrls?: string[]; isPinned?: boolean }) {
     const group = await this.contentGroup(access, groupId, 'write');
     if (!dto.body || !dto.body.trim()) throw new BadRequestException('Post body is required');
+    await this.assertNotSuspended(access.userId);
+    await this.contentFilter.assertAllowed(dto.body);
     return this.prisma.groupPost.create({
       data: {
         groupId: group.id,
@@ -579,8 +619,8 @@ export class GroupsService {
 
   /** Loads a post the caller may see (managing organization or active member of its group). */
   private async contentPost(access: GroupAccess, postId: string, need: 'read' | 'write') {
-    const post = await this.prisma.groupPost.findUnique({
-      where: { id: requireId(postId, 'Post') },
+    const post = await this.prisma.groupPost.findFirst({
+      where: { id: requireId(postId, 'Post'), hiddenAt: null },
       select: { id: true, groupId: true, authorId: true },
     });
     if (!post) throw new NotFoundException('Post not found');
@@ -617,7 +657,7 @@ export class GroupsService {
   async listComments(access: GroupAccess, postId: string) {
     const { post, group } = await this.contentPost(access, postId, 'read');
     const comments = await this.prisma.groupPostComment.findMany({
-      where: { postId: post.id },
+      where: { postId: post.id, ...(await this.visibleEntries(access, group)) },
       orderBy: { createdAt: 'asc' },
       take: 200,
     });
@@ -637,6 +677,8 @@ export class GroupsService {
   async createComment(access: GroupAccess, postId: string, body: string) {
     if (!body || !body.trim()) throw new BadRequestException('Comment body is required');
     const { post } = await this.contentPost(access, postId, 'write');
+    await this.assertNotSuspended(access.userId);
+    await this.contentFilter.assertAllowed(body);
     return this.prisma.groupPostComment.create({ data: { postId: post.id, authorId: access.userId, body: body.trim() } });
   }
 
@@ -650,6 +692,26 @@ export class GroupsService {
     if (!comment || (comment.authorId !== access.userId && !group.manages)) throw new NotFoundException('Comment not found');
     await this.prisma.groupPostComment.delete({ where: { id: comment.id } });
     return { id: comment.id, deleted: true };
+  }
+
+  /**
+   * Who wrote a group post or comment the caller wants to report. They must be able to read the
+   * group; anything else gets the 404 of an unknown id. Blocks are ignored, so a person can still
+   * report someone they have blocked.
+   */
+  async reportableAuthor(access: GroupAccess, type: 'group_post' | 'group_comment', targetId: string): Promise<string> {
+    if (type === 'group_post') return (await this.contentPost(access, targetId, 'read')).post.authorId;
+    const comment = await this.prisma.groupPostComment.findFirst({
+      where: { id: requireId(targetId, 'Comment'), hiddenAt: null },
+      select: { postId: true, authorId: true },
+    });
+    if (!comment) throw new NotFoundException('Comment not found');
+    try {
+      await this.contentPost(access, comment.postId, 'read');
+    } catch {
+      throw new NotFoundException('Comment not found');
+    }
+    return comment.authorId;
   }
 
   // ─── Polls ───────────────────────────────────────────────────────────

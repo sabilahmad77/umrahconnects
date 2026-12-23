@@ -106,7 +106,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
     expect(hrefs(operator)).toEqual([
       '/dashboard', '/pilgrims', '/bookings', '/packages', '/groups',
       '/hotels', '/transport', '/compliance', '/finance', '/reports',
-      '/marketplace', '/social', '/connections', '/requests', '/notifications',
+      '/marketplace', '/social', '/connections', '/requests', '/notifications', '/team',
     ]);
     expect(landingPathFor(operator)).toBe('/dashboard');
   });
@@ -126,7 +126,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
   it('hotel manager: hotel CRM, finance and the shared platform; reports as an extra tool', () => {
     expect(hrefs(hotel)).toEqual([
       '/hotel-dashboard', '/hotels', '/hotel-bookings', '/finance',
-      '/marketplace', '/social', '/connections', '/requests', '/reports', '/notifications',
+      '/marketplace', '/social', '/connections', '/requests', '/reports', '/notifications', '/team',
     ]);
     expect(sectionOf(hotel, 'More tools')).toEqual(['/reports']);
     expect(canOpenRoute(hotel, '/pilgrims')).toBe(false);
@@ -138,7 +138,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
     expect(hrefs(transport)).toEqual([
       '/transport-dashboard', '/transport/vehicles', '/transport/drivers', '/transport/routes',
       '/transport/assignments', '/transport/bookings', '/finance',
-      '/marketplace', '/social', '/connections', '/requests', '/reports', '/notifications',
+      '/marketplace', '/social', '/connections', '/requests', '/reports', '/notifications', '/team',
     ]);
     expect(canOpenRoute(transport, '/hotels')).toBe(false);
   });
@@ -153,7 +153,7 @@ describe('navigation per identity (only what the capabilities open)', () => {
   it('visa officer: visa CRM, applicants and operational reports; no money reports', () => {
     expect(hrefs(visa)).toEqual([
       '/visa-dashboard', '/compliance', '/pilgrims', '/visa-documents', '/visa-requests', '/finance',
-      '/reports', '/marketplace', '/social', '/connections', '/groups', '/requests', '/notifications',
+      '/reports', '/marketplace', '/social', '/connections', '/groups', '/requests', '/notifications', '/team',
     ]);
     expect(canOpenRoute(visa, '/reports')).toBe(true);
     expect(canOpenRoute(visa, '/budget-plans')).toBe(false);

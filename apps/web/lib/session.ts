@@ -35,7 +35,7 @@ export async function acceptSession(accessToken: string): Promise<StoredUser> {
  * Why the person is on the sign-in page (`/login?reason=`), set by the app when
  * it ended the session on purpose or found it ended. Unknown values show nothing.
  */
-export type SignInReason = 'session-expired' | 'password-changed' | 'signed-out-everywhere' | 'password-set' | 'session-unconfirmed' | 'account-deleted';
+export type SignInReason = 'session-expired' | 'password-changed' | 'signed-out-everywhere' | 'password-set' | 'session-unconfirmed' | 'account-deleted' | 'organization-joined';
 
 const SIGN_IN_NOTICES: Record<SignInReason, { tone: 'info'; title: string; body: string }> = {
   'session-expired': {
@@ -62,6 +62,11 @@ const SIGN_IN_NOTICES: Record<SignInReason, { tone: 'info'; title: string; body:
     tone: 'info',
     title: 'Your account was deleted',
     body: 'You were signed out on every device. Thank you for using Umrah Connect.',
+  },
+  'organization-joined': {
+    tone: 'info',
+    title: 'You joined the organization',
+    body: 'You were signed out on every device. Sign in again to open its workspace.',
   },
   'session-unconfirmed': {
     tone: 'info',
