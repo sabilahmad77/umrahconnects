@@ -148,7 +148,7 @@ export function VisaRequestDetail({ id }: { id: string }) {
           <div className="bg-white rounded-xl border border-gray-200 p-5">
             <h2 className="text-sm font-bold text-gray-900 mb-3 inline-flex items-center gap-2"><MessageSquare className="h-4 w-4 text-gray-600" /> Notes &amp; responses</h2>
             {editable ? (
-              <form noValidate onSubmit={(e) => { e.preventDefault(); if (noteBody.trim()) quiet('NOTE', async () => { await addNote.mutateAsync({ id, body: noteBody.trim(), visibility }); setNoteBody(''); }, visibility === 'INTERNAL' ? 'Internal note added' : 'Response sent'); }}>
+              <form noValidate onSubmit={(e) => { e.preventDefault(); if (noteBody.trim()) quiet('NOTE', async () => { await addNote.mutateAsync({ id, body: noteBody.trim(), visibility }); setNoteBody(''); }, visibility === 'INTERNAL' ? 'Internal note added' : t.requesterEmail ? 'Response emailed' : 'Response saved, not emailed'); }}>
                 <div className="flex gap-1.5 mb-2" role="radiogroup" aria-label="Note visibility">
                   {(['INTERNAL', 'PUBLIC'] as const).map((v) => (
                     <Button variant="quiet" type="button" role="radio" aria-checked={visibility === v} key={v} onClick={() => setVisibility(v)}
@@ -157,9 +157,9 @@ export function VisaRequestDetail({ id }: { id: string }) {
                     </Button>
                   ))}
                 </div>
-                <p className="text-xs text-gray-600 mb-2">{visibility === 'INTERNAL' ? 'Internal notes stay with the team — they are never shown to the requester.' : 'Public responses are visible to the requester and start the response clock.'}</p>
+                <p className="text-xs text-gray-600 mb-2">{visibility === 'INTERNAL' ? 'Internal notes stay with the team — they are never shown to the requester.' : t.requesterEmail ? `Public responses are emailed to ${t.requesterEmail} and start the response clock.` : 'This requester has no email address, so a public response is only saved here. Add an email address to send it.'}</p>
                 <Textarea value={noteBody} onChange={(e) => setNoteBody(e.target.value)} rows={3} aria-label="Note" maxLength={5000} placeholder={visibility === 'INTERNAL' ? 'Context for the team…' : 'Reply to the requester…'} />
-                <div className="flex justify-end mt-2"><Button type="submit" busy={busy === 'NOTE'} disabled={!noteBody.trim()}><Send className="h-3.5 w-3.5" /> {visibility === 'INTERNAL' ? 'Add note' : 'Send response'}</Button></div>
+                <div className="flex justify-end mt-2"><Button type="submit" busy={busy === 'NOTE'} disabled={!noteBody.trim()}><Send className="h-3.5 w-3.5" /> {visibility === 'INTERNAL' ? 'Add note' : t.requesterEmail ? 'Send response' : 'Save response'}</Button></div>
               </form>
             ) : closed ? <p className="text-xs text-gray-600">The ticket is closed; reopen it to add notes.</p> : null}
             <div className="mt-4 space-y-3">

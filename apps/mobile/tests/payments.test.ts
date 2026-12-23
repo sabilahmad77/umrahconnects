@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bookingHasBalance, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, draftInvoiceBody, formatMoney, lineTotalCents, mayRateSeller, outstandingCents, providerBookingMoves, sellerLabel, sellerScore, toCents, webPages,
+  bookingHasBalance, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, draftInvoiceBody, formatMoney, listingBookingPaymentLabel, lineTotalCents, mayRateSeller, outstandingCents, providerBookingMoves, sellerLabel, sellerScore, toCents, webPages,
 } from '../lib/pure/payments.ts';
 
 test('a marketplace booking is payable until it is paid or closed (createCheckout refusals)', () => {
@@ -9,6 +9,15 @@ test('a marketplace booking is payable until it is paid or closed (createCheckou
   assert.equal(canPayListingBooking({ status: 'CONFIRMED', paymentStatus: 'PARTIAL' }), true);
   assert.equal(canPayListingBooking({ status: 'CONFIRMED', paymentStatus: 'PAID' }), false);
   for (const status of ['CANCELLED', 'REFUNDED', 'COMPLETED']) assert.equal(canPayListingBooking({ status, paymentStatus: 'UNPAID' }), false, status);
+});
+
+test('held money blocks paying and cancelling; refunded money is not asked for again', () => {
+  const held = { status: 'PENDING', paymentStatus: 'UNPAID', totalAmountCents: 100, paidCents: 0, heldCents: 90 };
+  assert.deepEqual([canPayListingBooking(held), customerMayCancel(held), listingBookingPaymentLabel(held)], [false, false, 'REFUND PENDING']);
+  const refunded = { status: 'CONFIRMED', paymentStatus: 'PARTIAL', totalAmountCents: 100, paidCents: 70, refundedCents: 30 };
+  assert.deepEqual([canPayListingBooking(refunded), listingBookingPaymentLabel(refunded)], [false, 'PARTLY REFUNDED']);
+  const lost = { ...refunded, refundedCents: 0 };
+  assert.deepEqual([canPayListingBooking(lost), listingBookingPaymentLabel(lost)], [true, 'PARTIAL']);
 });
 
 test('a customer may cancel only a pending, unpaid booking', () => {

@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useFinancePayments, useUpdatePayment } from '@/hooks/use-finance';
 import { Button, LoadingState, QueryFailure, Select } from '@/components/ui/system';
-import { RefundDialog, isGatewayPayment, isHeldForRefund, refundableCents } from './refund-dialog';
+import { RefundDialog, isGatewayPayment, isHeldForRefund, PaymentDifferences, refundableCents } from './refund-dialog';
 import { formatAmount } from './money';
 import { downloadCsv } from '@/components/dashboard/csv';
 
@@ -60,6 +60,8 @@ export function FinancePaymentsView() {
         'Currency',
         'Amount',
         'Refunded',
+        'Lost in dispute',
+        'Captured',
         'Status',
         'Paid at',
       ],
@@ -71,6 +73,8 @@ export function FinancePaymentsView() {
         p.currency ?? '',
         (Number(p.amountCents) / 100).toFixed(2),
         (Number(p.refundedCents ?? 0) / 100).toFixed(2),
+        (Number(p.chargebackCents ?? 0) / 100).toFixed(2),
+        p.capturedCents == null ? '' : (Number(p.capturedCents) / 100).toFixed(2),
         p.status,
         p.paidAt ? new Date(p.paidAt).toISOString() : '',
       ]),
@@ -196,9 +200,10 @@ export function FinancePaymentsView() {
                         {formatAmount(p.amountCents, p.currency)}
                         {Number(p.refundedCents) > 0 && (
                           <span className="block text-xs text-red-700">
-                            −{formatAmount(p.refundedCents, p.currency)} refunded
+                            −{formatAmount(p.refundedCents, p.capturedCurrency ?? p.currency)} refunded
                           </span>
                         )}
+                        <PaymentDifferences payment={p} />
                       </td>
                       <td className="p-3 text-xs text-gray-600">
                         {p.paidAt ? new Date(p.paidAt).toLocaleDateString() : '—'}

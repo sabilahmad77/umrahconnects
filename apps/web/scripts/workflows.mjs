@@ -537,7 +537,7 @@ SECTIONS.bookings = async (section) => {
     await admin.sees(`Package ${stamp}`);
     await admin.button(`Edit Package ${stamp}`).click();
     await admin.fill({ 'Price Adult': 5100 }, admin.dialog);
-    await admin.answer('PUT', /\/packages\/[^/]+$/, () => admin.button('Save package', admin.dialog).click());
+    await admin.answer('PUT', /\/packages\/[^/]+$/, () => admin.button('Save changes', admin.dialog).click());
     await admin.open('/packages');
     await admin.sees(/5,100/);
   });

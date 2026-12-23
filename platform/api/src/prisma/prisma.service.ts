@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
+import { Injectable, OnApplicationShutdown, OnModuleInit, Logger } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { createRlsScopedClient } from './rls-extension';
 
@@ -9,17 +9,20 @@ import { createRlsScopedClient } from './rls-extension';
 // docs/control-tower/RLS.md and docs/adr/001-multi-tenancy-rls.md.
 
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+export class PrismaService extends PrismaClient implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger(PrismaService.name);
 
   constructor() {
     super({
+      // Error messages without the query's arguments, which are people's data.
+      errorFormat: 'minimal',
+      // Failed queries are not printed here: whoever handles the error logs it, with the request id.
       log: [
         ...(process.env.NODE_ENV === 'development' ? [{ emit: 'event' as const, level: 'query' as const }] : []),
-        { emit: 'stdout', level: 'error' },
-        { emit: 'stdout', level: 'warn' },
+        { emit: 'event', level: 'warn' },
       ],
     });
+    (this as any).$on('warn', (e: { message: string }) => this.logger.warn(e.message));
 
     // Log slow queries in development ($on exists only on the base client).
     if (process.env.NODE_ENV === 'development') {
@@ -39,7 +42,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     this.logger.log('Prisma connected');
   }
 
-  async onModuleDestroy() {
+  /** After the HTTP server has closed: requests still being answered need the database. */
+  async onApplicationShutdown() {
     await this.$disconnect();
   }
 }
