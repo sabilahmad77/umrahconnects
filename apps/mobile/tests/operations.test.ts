@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bookingEditBody, bookingMoves, centsField, centsOrZero, driverBody, hotelBody, hotelDraft, invoiceEditBody, invoiceMoves, newBookingBody, newBookingTotal,
-  newTravelerBody, packageBody, packageDraft, paymentBody, roomBody, stayBody, travelerBody, tripBody, vehicleBody, wholeNumber,
+  bookingEditBody, bookingMoves, centsField, centsOrZero, driverBody, groupPlacesLeft, groupTakesPeople, hotelBody, hotelDraft, invoiceEditBody, invoiceMoves, leftText, newBookingBody, newBookingTotal,
+  newTravelerBody, packageBody, packageDraft, packageSeatsLeft, paymentBody, roomBody, seatsTakenText, stayBody, travelerBody, tripBody, tripTimesOn, vehicleBody, wholeNumber,
 } from '../lib/pure/operations.ts';
 
 const body = (r: any) => { assert.ok('body' in r, r.problem); return r.body; };
@@ -51,6 +51,8 @@ test('a new booking refuses a deposit above the total, a free trip and missing c
   problem(newBookingBody({ ...booking, deposit: '15000.01' }));
   problem(newBookingBody({ ...booking, pkg: { ...pkg, basePriceCents: 0 } }));
   problem(newBookingBody({ ...booking, lead: null }));
+  assert.match(problem(newBookingBody({ ...booking, travelers: '3', pkg: { ...pkg, maxCapacity: 40, bookedCount: 38 } })), /Only 2 seats left/);
+  assert.match(problem(newBookingBody({ ...booking, pkg: { ...pkg, maxCapacity: 40, bookedCount: 41 } })), /is full/);
   problem(newBookingBody({ ...booking, travelers: '0' }));
   problem(newBookingBody({ ...booking, total: '1,000' }));
 });
@@ -129,4 +131,37 @@ test('hotel, room and stay rules match the server', () => {
   assert.equal(body(stayBody(stay)).hotelId, 'h1');
   problem(stayBody({ ...stay, checkOut: '2027-01-10' }));
   problem(stayBody(stay, undefined, true));
+});
+
+test('seats and places left are shown only when the server gave both numbers', () => {
+  assert.equal(packageSeatsLeft({ maxCapacity: 40, bookedCount: 12 }), 28);
+  assert.equal(packageSeatsLeft({ maxCapacity: 10, bookedCount: 12 }), 0);
+  assert.equal(packageSeatsLeft({ maxCapacity: 40 }), null);
+  assert.equal(seatsTakenText({ maxCapacity: 40, bookedCount: 12 }), '12 of 40 seats taken');
+  assert.equal(seatsTakenText({ maxCapacity: 40 }), 'up to 40 travelers');
+  assert.equal(seatsTakenText({}), null);
+  assert.equal(groupPlacesLeft({ capacity: 5, enrolledCount: 4 }), 1);
+  assert.equal(groupPlacesLeft({ capacity: 0, enrolledCount: 4 }), null);
+  assert.deepEqual([leftText(null, 'seat'), leftText(0, 'seat'), leftText(1, 'place')], [null, 'Full', '1 place left']);
+  assert.ok(groupTakesPeople({ status: 'PLANNING' }));
+  assert.ok(!groupTakesPeople({ status: 'COMPLETED' }));
+});
+
+test('a package limit cannot go below the seats already taken', () => {
+  const saved = { name: 'Ramadan', tripType: 'UMRAH', basePriceCents: 100, maxCapacity: 40, bookedCount: 12 };
+  const draft = packageDraft(saved);
+  assert.match(problem(packageBody({ ...draft, capacity: '11' }, saved)), /12 seats already taken/);
+  assert.equal(body(packageBody({ ...draft, capacity: '12' }, saved)).maxCapacity, 12);
+  // One that is already over its limit can still have its name or price edited.
+  assert.equal(body(packageBody({ ...draft, capacity: '10' }, { ...saved, maxCapacity: 10 })).maxCapacity, 10);
+});
+
+test('a chosen vehicle or driver shows its open trips that day', () => {
+  const at = (day: number, hour: number) => new Date(2027, 0, day, hour, 30).toISOString();
+  const trips = [
+    { id: 'a', status: 'SCHEDULED', scheduledAt: at(5, 14) }, { id: 'b', status: 'CONFIRMED', scheduledAt: at(5, 9) },
+    { id: 'c', status: 'CANCELLED', scheduledAt: at(5, 10) }, { id: 'd', status: 'SCHEDULED', scheduledAt: at(6, 9) },
+  ];
+  assert.deepEqual(tripTimesOn(trips, '2027-01-05'), ['09:30', '14:30']);
+  assert.deepEqual(tripTimesOn(trips, '2027-01-05', 'a'), ['09:30']);
 });

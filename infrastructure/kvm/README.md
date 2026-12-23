@@ -53,6 +53,7 @@ single API container; move the throttler storage to Redis before ever running se
 | `Caddyfile` | TLS, HSTS, 20 MB body limit, hides `/api/docs`, JSON access logs, upstream health checks |
 | `.env.production.example` | every production variable by name, including the proxy mode, `OFFSITE_REMOTE` and alerting |
 | `scripts/host-setup.sh` | root, idempotent: backup and state directories for the deploy user, env-file mode, systemd units |
+| `scripts/set-keys.sh` | asks for each outside service's keys, checks their form and stores them in `.env.production` and `rclone.conf`; makes the server's own passwords |
 | `scripts/preflight.sh` | read-only gate before every deployment |
 | `scripts/deploy.sh` | preflight → build → config check → backup → migrate (owner) → runtime login → start → health → tag, or roll back |
 | `scripts/rollback.sh` | put the API back on an earlier release that is still on the host; never touches the database |
@@ -98,6 +99,7 @@ single API container; move the throttler storage to Redis before ever running se
      `PROXY_SHARED_SECRET`: `openssl rand -hex 32`; keep `APP_DB_USER=uc_app` unless the name is taken;
      keep `AUTH_REFRESH_TOKEN_IN_BODY=false` so production refresh tokens remain in the secure httpOnly cookie;
    - R2, Stripe, SMTP, Google values from their consoles (§10); `OFFSITE_REMOTE` (§5); `ALERT_WEBHOOK_URL` (§6).
+     `scripts/set-keys.sh` asks for all of these and the passwords above, one by one, and never shows a secret.
 7. `sudo scripts/host-setup.sh` — creates `/var/backups/umrah-connect{,/daily,/weekly}` (deploy, 0700) and
    `/var/lib/umrah-connect` (deploy, 0750), sets `.env.production` to deploy/0600, installs the systemd units.
    Safe to re-run at any time.
@@ -279,11 +281,14 @@ deleted person's details at the payment provider is tried again every 15 minutes
 
 | Service | What people see | What recovers by itself |
 |---|---|---|
-| Email | Sign-up works. Password reset and invitations say email is unavailable. | Verification and reset emails are sent again for about ten minutes; after that the person asks for a new one. |
+| Email | Sign-up works. Password reset and invitations say email is unavailable. | Waiting verification emails are tried 8 times over about nine hours, waiting password resets 5 times over about eleven minutes, also after a restart. After that the person asks for a new one. |
 | File storage | An upload ends within about 20 seconds with "try again"; nothing is saved. | Everything, once storage answers. |
 | Stripe | Opening a payment ends within about 25 seconds with "try again"; no payment is recorded. Attempts in the next 30 seconds are refused at once. | Everything; Stripe repeats its webhooks for up to three days. |
 | Database | "The service is briefly unavailable", and the proxy takes the API out of rotation. | Connections, within seconds. |
 | Google | Google Sign-In returns to the sign-in page with an error; email and password still work. | Everything. |
+
+Emails given up in the last 30 days (no address or link is stored):
+`docker compose --env-file .env.production exec uc-postgres psql -U umrah umrah_connects -c "SELECT kind, requested_at, attempts, last_error FROM core.waiting_emails WHERE failed_at IS NOT NULL"`.
 
 Redis is not used. Rate limits are counted in the API's memory: they start again when it restarts, and running a second
 API container would double them.

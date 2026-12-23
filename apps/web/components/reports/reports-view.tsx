@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { BarChart, Bar, AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
 import { Users, BookOpen, DollarSign, FileCheck2, Download, Hotel, Bus } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
 import { Button, QueryFailure } from '@/components/ui/system';
+import { BarsChart, ShareChart, TrendChart } from '@/components/charts';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useAuthContext } from '@/components/providers/auth-provider';
 import { ReadOnlyNotice } from '@/components/dashboard/read-only-notice';
@@ -15,8 +15,7 @@ import {
   useTransportReport, useVisaReport,
 } from './report-queries';
 import { plural } from '@/components/social/social-utils';
-
-const COLORS = ['#0F3D37', '#C8A96B', '#2A7A6B', '#112234', '#B08D57', '#B54747', '#3b82f6', '#8b5cf6'];
+import { OtherCurrencies } from '@/components/finance/other-currencies';
 
 function Section({ title, icon: Icon, query, empty, children }: { title: string; icon?: any; query: { isLoading: boolean; error: unknown; refetch: () => void }; empty?: boolean; children: React.ReactNode }) {
   return (
@@ -119,49 +118,29 @@ export function ReportsView() {
             { label: 'Live bookings', value: o.confirmedBookings.toLocaleString(), note: 'confirmed to traveling' },
             { label: 'Open visa cases', value: o.openVisaCases.toLocaleString(), note: 'not yet decided' },
             o.financeIncluded
-              ? { label: 'Collected', value: sar(o.revenuePaidCents), note: `${sar(o.revenueOutstandingCents)} still owed on invoices` }
+              ? { label: 'Collected', value: sar(o.revenuePaidCents, o.currency), note: `${sar(o.revenueOutstandingCents, o.currency)} still owed on invoices` }
               : { label: 'Hotels · vehicles', value: `${o.hotelCount} · ${o.vehicleCount}`, note: 'in your organization' },
           ]} />
         )}
       </Section>
 
-      <Section title="Bookings per month (last 6 months)" icon={BookOpen} query={bookings} empty={trend.every((t) => t.count === 0)}>
+      <Section title="Bookings per month (last 6 months, Saudi time)" icon={BookOpen} query={bookings} empty={trend.every((t) => t.count === 0)}>
         <ChartFigure label="Bookings per month, last 6 months" data={trend.map((t) => ({ name: t.month, value: t.count }))}>
-        <ResponsiveContainer width="100%" height={220}>
-          <AreaChart data={trend} margin={{ top: 4, right: 4, bottom: 0, left: -10 }}>
-            <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#4b5563' }} axisLine={false} tickLine={false} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#4b5563' }} axisLine={false} tickLine={false} width={32} />
-            <Tooltip contentStyle={{ borderRadius: 12, border: '1px solid #e5e7eb', fontSize: 12 }} formatter={(v: any) => [v, 'Bookings']} />
-            <Area type="monotone" dataKey="count" stroke="#0F3D37" strokeWidth={2.5} fill="#0F3D37" fillOpacity={0.12} dot={false} />
-          </AreaChart>
-        </ResponsiveContainer>
+          <TrendChart data={trend.map((t) => ({ name: t.month, value: t.count }))} unit="Bookings" height={220} />
         </ChartFigure>
       </Section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Section title="Travelers by status" icon={Users} query={pilgrims} empty={pilgrimData.length === 0}>
           <ChartFigure label="Travelers by status" data={pilgrimData}>
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={pilgrimData} layout="vertical" margin={{ left: 4, right: 4 }}>
-              <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10, fill: '#4b5563' }} axisLine={false} tickLine={false} />
-              <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: '#374151' }} axisLine={false} tickLine={false} width={120} />
-              <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e5e7eb', fontSize: 12 }} />
-              <Bar dataKey="value" radius={[0, 6, 6, 0]}>{pilgrimData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Bar>
-            </BarChart>
-          </ResponsiveContainer>
+            <BarsChart data={pilgrimData} height={220} />
           </ChartFigure>
           {pilgrims.data && <p className="text-xs text-gray-600 mt-2">{pilgrims.data.byGender.MALE ?? 0} male · {pilgrims.data.byGender.FEMALE ?? 0} female</p>}
         </Section>
 
         <Section title="Visa pipeline" icon={FileCheck2} query={visa} empty={(visa.data?.total ?? 0) === 0}>
           <ChartFigure label="Visa pipeline by stage" data={visaData}>
-          <ResponsiveContainer width="100%" height={200}>
-            <PieChart>
-              <Pie rootTabIndex={-1} data={visaData} dataKey="value" nameKey="name" cx="40%" cy="50%" outerRadius={75} innerRadius={45}>{visaData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie>
-              <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} />
-              <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e5e7eb', fontSize: 12 }} formatter={(v: any) => [v, 'Applications']} />
-            </PieChart>
-          </ResponsiveContainer>
+            <ShareChart data={visaData} unit="Applications" height={200} />
           </ChartFigure>
           {visa.data && <p className="text-xs text-gray-600 mt-2">{visa.data.decided ? `${visa.data.successRate}% of ${plural(visa.data.decided, 'decided application')} approved` : 'No decisions yet'} · {plural(visa.data.total, 'application')}</p>}
         </Section>
@@ -191,15 +170,16 @@ export function ReportsView() {
       </div>
 
       {canFinance && (
-        <Section title="Invoices (SAR)" icon={DollarSign} query={finance}>
+        <Section title="Invoices" icon={DollarSign} query={finance}>
           {finance.data && (
             <Tiles items={[
-              { label: 'Collected', value: sar(finance.data.collectedCents), note: 'payments recorded on invoices' },
-              { label: 'Paid invoices', value: sar(finance.data.paid.amountCents), note: `${finance.data.paid.count} invoice(s)` },
-              { label: 'Still owed', value: sar(finance.data.outstanding.amountCents), note: `${finance.data.outstanding.count} open invoice(s)` },
-              { label: 'Drafts', value: sar(finance.data.draft.amountCents), note: `${finance.data.draft.count} not yet issued` },
+              { label: 'Collected', value: sar(finance.data.collectedCents, finance.data.currency), note: 'payments recorded on invoices' },
+              { label: 'Paid invoices', value: sar(finance.data.paid.amountCents, finance.data.currency), note: `${finance.data.paid.count} invoice(s)` },
+              { label: 'Still owed', value: sar(finance.data.outstanding.amountCents, finance.data.currency), note: `${finance.data.outstanding.count} open invoice(s)` },
+              { label: 'Drafts', value: sar(finance.data.draft.amountCents, finance.data.currency), note: `${finance.data.draft.count} not yet issued` },
             ]} />
           )}
+          <div className="mt-3"><OtherCurrencies currency={finance.data?.currency} others={finance.data?.otherCurrencies} /></div>
         </Section>
       )}
     </div>
