@@ -5,7 +5,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const queue = vi.hoisted(() => ({ data: undefined as any, isLoading: false, error: null as unknown }));
+const terms = vi.hoisted(() => ({ data: [{ id: 't1', term: 'rudeword', createdAt: '2026-12-23T00:00:00.000Z' }] as unknown[], isLoading: false, error: null as unknown }));
 vi.mock('../hooks/use-moderation', () => ({
+  useBlockedTerms: () => ({ ...terms, refetch: vi.fn() }),
+  useAddBlockedTerm: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useRemoveBlockedTerm: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useContentReports: () => ({ ...queue, refetch: vi.fn() }),
   useResolveReport: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useRestoreReport: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -49,6 +53,13 @@ describe('Content reports (platform administrators)', () => {
     expect(render(row({ status: 'actioned' }))).not.toContain('Restore');
   });
 
+  it('names group discussion reports, with the same decisions and undo', () => {
+    expect(render(row({ targetType: 'group_post' }))).toContain('Remove group post');
+    const comment = render(row({ targetType: 'group_comment', status: 'actioned', targetHidden: true }));
+    expect(comment).toContain('Reported group comment');
+    expect(comment).toContain('Restore group comment');
+  });
+
   it('tells an empty queue from a failed request, and survives content that is gone', () => {
     expect(render()).toContain('No reports are waiting for review.');
     expect(render(row({ target: null, targetUser: null, reporter: null }))).toContain('This content no longer exists.');
@@ -56,6 +67,11 @@ describe('Content reports (platform administrators)', () => {
     const failed = renderToStaticMarkup(<AdminReportsView />);
     expect(failed).toContain('Unable to load this information');
     expect(failed).not.toContain('No reports are waiting');
+  });
+
+  it('lists the blocked words with a way to add and to allow each', () => {
+    const html = render();
+    for (const text of ['Blocked words', 'Word or phrase to block', 'rudeword', 'aria-label="Allow rudeword"']) expect(html, text).toContain(text);
   });
 
   it('is gated by the capability the API requires, and the alert links to it', () => {

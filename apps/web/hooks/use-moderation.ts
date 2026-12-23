@@ -8,7 +8,7 @@ export type ReportStatus = 'open' | 'actioned' | 'dismissed';
 /** One row of `GET /social/reports` (platform administrators only). */
 export interface ContentReport {
   id: string;
-  targetType: 'post' | 'comment' | 'message' | 'user';
+  targetType: 'post' | 'comment' | 'message' | 'user' | 'group_post' | 'group_comment';
   targetId: string;
   reason: string;
   note: string | null;
@@ -50,5 +50,33 @@ export function useRestoreReport() {
     mutationFn: async ({ id, reason }: { id: string; reason: string }) =>
       (await apiClient.post(`/social/reports/${id}/restore`, { reason })).data.data,
     onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+export interface BlockedTerm { id: string; term: string; createdAt: string }
+
+const TERMS_KEY = ['admin', 'blocked-terms'];
+
+/** Words and phrases refused in posts, comments and group discussions. */
+export function useBlockedTerms() {
+  return useQuery({
+    queryKey: TERMS_KEY,
+    queryFn: async () => (await apiClient.get('/social/blocked-terms')).data.data as BlockedTerm[],
+  });
+}
+
+export function useAddBlockedTerm() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (term: string) => (await apiClient.post('/social/blocked-terms', { term })).data.data as BlockedTerm,
+    onSettled: () => qc.invalidateQueries({ queryKey: TERMS_KEY }),
+  });
+}
+
+export function useRemoveBlockedTerm() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => (await apiClient.delete(`/social/blocked-terms/${id}`)).data.data,
+    onSettled: () => qc.invalidateQueries({ queryKey: TERMS_KEY }),
   });
 }

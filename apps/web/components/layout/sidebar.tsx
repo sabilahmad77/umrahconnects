@@ -35,7 +35,7 @@ const ICONS: Record<NavKey, LucideIcon> = {
   financeDashboard: LayoutDashboard, invoices: DollarSign, payments: ClipboardList, budgetPlans: BarChart3,
   marketplace: Store, social: Rss, connections: Users, requests: BookOpen, discover: Globe,
   messages: MessageSquare, myGroups: Users2, myRequests: FileCheck2, myOffers: DollarSign, myBookings: BookOpen,
-  travelPlan: Map, profile: Shield, registerOrganization: Building2, verification: BadgeCheck, notifications: Bell,
+  travelPlan: Map, profile: Shield, registerOrganization: Building2, verification: BadgeCheck, notifications: Bell, team: Users,
 };
 
 // Single deep-green sidebar across all roles (matches design references); the

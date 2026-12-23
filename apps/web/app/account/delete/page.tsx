@@ -35,7 +35,7 @@ export default function AccountDeletionPage() {
         <h2 className="font-heading font-bold text-lg text-gray-900 mt-8">If you manage an organization</h2>
         <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">
           An organization with other members cannot be left without an administrator. If you are its only administrator, make
-          another member an administrator first, or <Link href="/contact" className="font-medium text-brand-600 underline">contact us</Link> if
+          another member an administrator on the Team page first, or <Link href="/contact" className="font-medium text-brand-600 underline">contact us</Link> if
           you cannot, then delete your account.
         </p>
         <p className="text-[14.5px] text-gray-600 mt-2 leading-relaxed">

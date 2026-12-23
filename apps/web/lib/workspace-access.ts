@@ -75,6 +75,8 @@ export const ROUTE_RULES: Readonly<Record<string, RouteRule>> = {
   // scopes both to the caller (and refuses organizations still being verified).
   '/notifications': { authenticated: true },
   '/social/groups': { authenticated: true },
+  // Opened from an invitation email; the API checks the invited address.
+  '/join-organization': { authenticated: true },
 
   // Platform administration (PLATFORM organization, platform:* capabilities only).
   '/admin-dashboard': { platform: true, all: ['platform:tenant:read'] },
@@ -119,6 +121,9 @@ export const ROUTE_RULES: Readonly<Record<string, RouteRule>> = {
   // and the page hides the sections the account may not read. Requiring the finance capability
   // here denied the page to visa officers and operator staff the API happily serves.
   '/reports': { all: ['reporting:report:read'] },
+
+  // The organization's people. Changing roles and inviting are decided by the API (canManage).
+  '/team': { all: ['core:user:read'], audience: ['organization'] },
 
   // Marketplace and community.
   '/marketplace': { all: ['marketplace:listing:read'] },
@@ -202,7 +207,7 @@ export type NavKey =
   | 'financeDashboard' | 'invoices' | 'payments' | 'budgetPlans'
   | 'marketplace' | 'social' | 'connections' | 'requests' | 'discover' | 'messages' | 'myGroups'
   | 'myRequests' | 'myOffers' | 'myBookings' | 'travelPlan' | 'profile' | 'registerOrganization' | 'verification'
-  | 'notifications';
+  | 'notifications' | 'team';
 
 export interface NavItem {
   key: NavKey;
@@ -371,7 +376,7 @@ const LAYOUTS: Record<DashboardType, NavSection[]> = {
 };
 
 /** Every account's own entries, listed last in any menu that does not already have an Account section. */
-const ACCOUNT: NavSection = { section: 'Account', items: [item('notifications', 'Notifications', '/notifications')] };
+const ACCOUNT: NavSection = { section: 'Account', items: [item('notifications', 'Notifications', '/notifications'), item('team', 'Team', '/team')] };
 
 /**
  * Organization areas an account can reach through a capability its own
