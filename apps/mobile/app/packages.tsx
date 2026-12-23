@@ -2,17 +2,18 @@ import { useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Package } from 'lucide-react-native';
 import { SmallButton } from '@/components/Actions';
+import { EditNotice } from '@/components/EditNotice';
 import { ChipPicker, Field, FormSheet } from '@/components/Forms';
 import { ListState, RequireModule, useRefresh } from '@/components/States';
 import { Text } from '@/components/Type';
 import { Card, StatusBadge } from '@/components/UI';
 import { useApiAction, useApiGet } from '@/hooks/use-api';
-import { describeApiError } from '@/lib/api';
+import { useEditForm } from '@/hooks/use-edit-form';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { humanize } from '@/lib/pure/documents';
 import { countLabel } from '@/lib/pure/lists';
-import { PACKAGE_TYPES, packageBody, packageDraft } from '@/lib/pure/operations';
+import { PACKAGE_TYPES, packageBody, packageDraft, packageSeatsLeft, seatsTakenText } from '@/lib/pure/operations';
 import { formatMoney } from '@/lib/pure/payments';
 import { colors, fontSize, page, spacing } from '@/lib/theme';
 
@@ -40,9 +41,9 @@ function PackagesScreen() {
         renderItem={({ item: p }) => (
           <Pressable disabled={!canManage} onPress={() => setForm({ item: p })} accessibilityRole={canManage ? 'button' : undefined}>
             <Card>
-              <View style={s.head}><Text style={s.title}>{p.name}</Text><StatusBadge label={humanize(p.tripType)} tone="brand" /></View>
+              <View style={s.head}><Text style={s.title}>{p.name}</Text>{packageSeatsLeft(p) === 0 ? <StatusBadge label="Full" tone="red" /> : null}<StatusBadge label={humanize(p.tripType)} tone="brand" /></View>
               <Text style={s.price}>{formatMoney(p.basePriceCents, p.currency)} each</Text>
-              <Text style={s.meta}>{[countLabel(p.durationDays, 'day'), p.maxCapacity ? `up to ${countLabel(p.maxCapacity, 'traveler')}` : null, countLabel(p._count?.bookings ?? 0, 'booking')].filter(Boolean).join(' · ')}</Text>
+              <Text style={s.meta}>{[countLabel(p.durationDays, 'day'), seatsTakenText(p), countLabel(p._count?.bookings ?? 0, 'booking')].filter(Boolean).join(' · ')}</Text>
             </Card>
           </Pressable>
         )}
@@ -55,24 +56,25 @@ function PackagesScreen() {
   );
 }
 
-function PackageForm({ item, onClose }: { item?: any; onClose: () => void }) {
-  const [d, setD] = useState(() => packageDraft(item));
-  const [error, setError] = useState<string | null>(null);
+function PackageForm({ item: opened, onClose }: { item?: any; onClose: () => void }) {
+  const { d, setD, item, version, error, setError, fail, notice } = useEditForm(opened, packageDraft, opened && `/packages/${opened.id}`);
   const save = useApiAction('get');
   const field = (key: keyof typeof d) => ({ value: d[key], onChangeText: (value: string) => setD((x) => ({ ...x, [key]: value })) });
   const submit = () => {
-    const result = packageBody(d);
+    const result = packageBody(d, item);
     if ('problem' in result) return setError(result.problem);
     setError(null);
-    save.mutate({ method: item ? 'put' : 'post', path: item ? `/packages/${item.id}` : '/packages', body: result.body }, { onSuccess: onClose, onError: (e) => setError(describeApiError(e).message) });
+    save.mutate({ method: item ? 'put' : 'post', path: item ? `/packages/${item.id}` : '/packages', body: { ...result.body, rowVersion: version } }, { onSuccess: onClose, onError: (e) => fail(e) });
   };
   return (
-    <FormSheet title={item ? 'Edit package' : 'New package'} cta="Save" busy={save.isPending} error={error} onClose={onClose} onSubmit={submit}>
+    <FormSheet title={item ? 'Edit package' : 'New package'} cta="Save" busy={save.isPending} error={error}
+      notice={<EditNotice notice={notice} noun="package" labels={{ price: 'Price per adult', days: 'Length in days', capacity: 'Most travelers' }} describe={{ type: humanize }} />} onClose={onClose} onSubmit={submit}>
       <Field label="Name" {...field('name')} placeholder="14-night Umrah" maxLength={255} />
       <ChipPicker label="Type" options={PACKAGE_TYPES} value={d.type} onChange={(type) => setD((x) => ({ ...x, type }))} format={humanize} />
       <Field label={`Price per adult in ${item?.currency ?? 'SAR'}`} {...field('price')} keyboardType="decimal-pad" />
       <Field label="Length in days (14 if empty)" {...field('days')} keyboardType="number-pad" />
       <Field label="Most travelers (40 if empty)" {...field('capacity')} keyboardType="number-pad" />
+      {item && Number(item.bookedCount) > 0 ? <Text style={s.meta}>{countLabel(Number(item.bookedCount), 'seat')} already taken by bookings.</Text> : null}
       {item ? <Text style={s.meta}>Bookings already made keep the price they were made with.</Text> : null}
     </FormSheet>
   );

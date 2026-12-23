@@ -12,6 +12,7 @@ const KEPT: Record<string, readonly string[]> = {
     'id', 'applicationId', 'type', 'status', 'version', 'mimeType', 'sizeBytes', 'expiresAt', 'verifiedAt', 'verifiedBy',
     'rejectedAt', 'changed', 'driver', 'replaced', 'decision', 'documents', 'legacyDocumentsCleared',
   ],
+  traveler_document: ['id', 'pilgrimId', 'type', 'version', 'mimeType', 'fileSizeBytes', 'expiresAt', 'driver', 'replaced', 'linked'],
 };
 
 type Row = Record<string, unknown>;

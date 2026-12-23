@@ -1,6 +1,7 @@
 import { Controller, Get, Header, Req, Res } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { saudiDate } from '../../common/saudi-time';
 import { ReportsService } from './reports.service';
 import { TenantId } from '../../common/decorators/tenant.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
@@ -75,7 +76,7 @@ export class ReportsController {
   @Header('Cache-Control', 'no-store')
   async export(@TenantId() tenantId: string, @Req() req: any, @Res({ passthrough: true }) res: Response) {
     const csv = await this.service.exportCsv(tenantId, { includeFinance: await this.canReadFinance(req) });
-    res.setHeader('Content-Disposition', `attachment; filename="umrah-connect-report-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.setHeader('Content-Disposition', `attachment; filename="umrah-connect-report-${saudiDate()}.csv"`);
     return csv;
   }
 }

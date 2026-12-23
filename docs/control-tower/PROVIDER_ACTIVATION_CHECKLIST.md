@@ -14,23 +14,15 @@ that proves it works afterwards.
 ## Order
 
 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8. Steps 1 and 2 are independent of everything else and
-can be done now. **Render is not used. Backend = Hostinger KVM 8.**
+can be done now.
 
 ---
 
-## 1. Delete the Render account (P0, do this first)
+## 1. Close the exposed Render key (P0)
 
-The GitHub token that was in public git history is already invalid (verified:
-`401 Bad credentials`). The Render API key from the same file **was still live** on 2026-10-01.
-
-- The owner deletes the Render account (no dependency, no data). That invalidates the key
-  beginning `rnd_Dsvl`. (Revoking the key under Account Settings → **API Keys** also closes
-  the exposure, but nothing on Render is needed any more.) Do **not** create a replacement key.
-- Verify from any clone (reads the key from git history; prints only a status code; expects `401`):
-  ```bash
-  RN=$(git show 8e4fdb6:.claude/settings.local.json | grep -oE 'rnd_[A-Za-z0-9_]{28}' | head -1); curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $RN" https://api.render.com/v1/owners; unset RN
-  ```
-- Never copy the old Mac's `.claude/settings.local.json` files; they contain the key.
+The old Render account is not used by anything here and holds no data. Its API key was still
+live on 2026-10-01. Deleting the account in the Render dashboard, or revoking the key there,
+closes the exposure. Do **not** create a replacement key.
 
 Detail: `CREDENTIAL_REMEDIATION.md`. Register rows: `W40.L`, and `S23` depends on it.
 
@@ -126,11 +118,6 @@ development sandbox — neither is Stripe.
 - **Hero asset** (`N-BRD-1`): supply the approved Makkah/Kaaba image at
   `apps/web/public/images/hero/makkah-approved.webp` (see `docs/ui-ux/HERO_ASSET.md`);
   the landing page renders the slot only when the file exists.
-
-## 9. Render (`N-OPS-5`) — nothing to do beyond step 1
-
-Render is not used. The owner deletes the Render account (no dependency, no data);
-that is step 1. There is no backup, cutover or waiting period. `RENDER_RETIREMENT.md`.
 
 ---
 

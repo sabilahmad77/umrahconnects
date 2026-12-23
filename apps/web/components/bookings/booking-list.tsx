@@ -20,7 +20,9 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { centsToMajor, formatAmount, parseMajorToCents } from '@/components/finance/money';
 import { plural } from '@/components/social/social-utils';
 import { downloadCsv } from '@/components/dashboard/csv';
-import { calendarDate } from '@/lib/dates';
+import { calendarDate, saudiToday } from '@/lib/dates';
+import { fetchAll } from '@/lib/fetch-all';
+import { bookingRows } from '@/lib/export-rows';
 
 // The real BookingStatus enum (prisma/schema.prisma). There is no PENDING state —
 // filtering on it returned 400 and the "Pending" tile always read 0.
@@ -38,7 +40,7 @@ const STATUS: Record<string, { label: string; color: string; dot: string }> = {
 
 const FILTERS = ['ALL', 'DRAFT', 'CONFIRMED', 'PARTIALLY_PAID', 'FULLY_PAID', 'VISA_PROCESSING', 'TRAVELING', 'COMPLETED', 'CANCELLED', 'REFUNDED'];
 
-function StatCard({ label, value, color, Icon }: { label: string; value: number; color: string; Icon?: any }) {
+function StatCard({ label, value, color, Icon }: { label: string; value: number | string; color: string; Icon?: any }) {
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4">
       <p className="text-2xl font-bold text-gray-900">{value.toLocaleString()}</p>
@@ -67,10 +69,24 @@ export function BookingList() {
   });
   const { data: stats , error: bookingStatsError, refetch: retryBookingStats} = useBookingStats();
   const createBooking = useCreateBooking();
+  const [exporting, setExporting] = useState(false);
 
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.ceil(total / 20);
+
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const all = await fetchAll('/bookings', { search: search || undefined, status: statusFilter !== 'ALL' ? statusFilter : undefined });
+      downloadCsv(`bookings-${saudiToday()}.csv`, bookingRows(all));
+      toast.success(`Exported ${plural(all.length, 'booking')}`);
+    } catch (e) {
+      toast.error(apiErrorMessage(e, 'The bookings could not be exported.'));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   if (error || bookingStatsError) return <QueryFailure error={error || bookingStatsError} onRetry={() => { refetch(); retryBookingStats(); }} />;
   return (
@@ -86,22 +102,8 @@ export function BookingList() {
             <RefreshCw className="h-4 w-4" />
           </Button>
           <Button variant="quiet" type="button"
-            onClick={() => {
-              const rows = items;
-              if (!rows.length) { toast('Nothing to export'); return; }
-              downloadCsv(`bookings-${new Date().toISOString().slice(0, 10)}.csv`, [
-                ['Booking', 'Status', 'Currency', 'Total', 'Paid', 'Created'],
-                ...rows.map((r: any) => [
-                  r.bookingRef,
-                  r.status,
-                  r.currency,
-                  (Number(r.totalAmountCents ?? 0) / 100).toFixed(2),
-                  (Number(r.paidAmountCents ?? 0) / 100).toFixed(2),
-                  r.createdAt,
-                ]),
-              ]);
-              toast.success(`Exported ${plural(rows.length, 'booking')}`);
-            }}
+            disabled={exporting || total === 0}
+            onClick={() => void exportCsv()}
             className="flex items-center gap-2 text-sm px-4 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors"
           >
             <Download className="h-4 w-4" />
@@ -120,18 +122,16 @@ export function BookingList() {
       </div>
 
       {/* Stats */}
-      {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <StatCard label="Confirmed" Icon={CheckCircle2} value={stats.byStatus?.CONFIRMED ?? 0} color="text-green-800" />
-          <StatCard label="Partially paid" Icon={Clock}   value={stats.byStatus?.PARTIALLY_PAID ?? 0} color="text-yellow-800" />
-          <StatCard label="Draft"     Icon={FileEdit}     value={stats.byStatus?.DRAFT ?? 0}     color="text-gray-600" />
-          <StatCard label="Cancelled" Icon={XCircle}      value={stats.byStatus?.CANCELLED ?? 0} color="text-red-700" />
-        </div>
-      )}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <StatCard label="Confirmed" Icon={CheckCircle2} value={stats ? stats.byStatus?.CONFIRMED ?? 0 : '–'} color="text-green-800" />
+        <StatCard label="Partially paid" Icon={Clock}   value={stats ? stats.byStatus?.PARTIALLY_PAID ?? 0 : '–'} color="text-yellow-800" />
+        <StatCard label="Draft"     Icon={FileEdit}     value={stats ? stats.byStatus?.DRAFT ?? 0 : '–'}     color="text-gray-600" />
+        <StatCard label="Cancelled" Icon={XCircle}      value={stats ? stats.byStatus?.CANCELLED ?? 0 : '–'} color="text-red-700" />
+      </div>
 
       {/* Search + Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="flex items-center gap-2 bg-white border border-gray-500 rounded-xl px-3 py-2.5 w-full sm:w-72 focus-within:border-brand-300 transition-colors">
+        <div className="flex items-center gap-2 bg-white border border-gray-500 rounded-xl px-3 py-2.5 w-full sm:w-72 sm:self-start focus-within:border-brand-300 transition-colors">
           <Search className="h-4 w-4 text-gray-600 shrink-0" />
           <Input aria-label="Search"
             value={search}

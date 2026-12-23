@@ -43,6 +43,7 @@ import { RefundDialog, isGatewayPayment, isHeldForRefund, PaymentDifferences, re
 import { amountProblem, centsToInput, formatAmount, parseMajorToCents } from './money';
 import { PrintableInvoice, formatAddress, invoiceDay, printInvoice } from './invoice-document';
 import { tablistKeys } from '@/components/ui/tablist';
+import { saudiToday } from '@/lib/dates';
 
 // Mirrors INVOICE_TRANSITIONS in the finance service. PAID and PARTIALLY_PAID are
 // derived from recorded payments and are refused as manual moves, so they are
@@ -174,7 +175,7 @@ export function InvoiceDetail({ id }: { id: string }) {
             {formatAmount(inv.totalCents, currency)} · {inv.issuedToName}
           </p>
         </div>
-        <StatusBadge status={inv.status} />
+        <StatusBadge status={inv.isOverdue ? 'OVERDUE' : inv.status} />
         <Button variant="secondary" onClick={() => printInvoice(inv.invoiceRef ?? 'Invoice')}>
           <Printer aria-hidden="true" className="h-4 w-4" /> Print or save as PDF
         </Button>
@@ -537,7 +538,7 @@ function RecordPaymentForm({
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('bank_transfer');
   const [reference, setReference] = useState('');
-  const [paidOn, setPaidOn] = useState(() => new Date().toISOString().slice(0, 10));
+  const [paidOn, setPaidOn] = useState(() => saudiToday());
   const [error, setError] = useState<string | null>(null);
   // One key per recording: a double click or a retried request is recorded once.
   const key = useRef<string>(crypto.randomUUID());
@@ -551,7 +552,7 @@ function RecordPaymentForm({
     const value = amount.trim() === '' ? centsToInput(outstandingCents) : amount;
     const problem = amountProblem(value, outstandingCents, currency);
     if (problem) return setError(problem);
-    if (paidOn > new Date().toISOString().slice(0, 10))
+    if (paidOn > saudiToday())
       return setError('The payment date cannot be in the future.');
     setError(null);
     try {
@@ -627,7 +628,7 @@ function RecordPaymentForm({
             <Input
               type="date"
               value={paidOn}
-              max={new Date().toISOString().slice(0, 10)}
+              max={saudiToday()}
               onChange={(e) => setPaidOn(e.target.value)}
               className="mt-1"
             />

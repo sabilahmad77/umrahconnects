@@ -156,3 +156,28 @@ export function documentMatches(doc: { name?: string | null; type?: string | nul
 export function travelerDocumentKind(doc: { linked?: boolean; fileUrl?: string | null }): 'file' | 'link' {
   return doc.linked === false ? 'file' : 'link';
 }
+
+/** Mirrors DocumentType in platform/api/src/modules/pilgrims/dto/add-document.dto.ts. */
+export const TRAVELER_DOCUMENT_TYPES = ['PASSPORT', 'VISA', 'VACCINATION', 'MEDICAL', 'PHOTO', 'MAHRAM_CERT', 'NISNOMORCARD', 'OTHER'] as const;
+
+export interface TravelerDocument {
+  id: string;
+  type: string;
+  fileName?: string | null;
+  fileUrl?: string | null;
+  linked?: boolean;
+  expiresAt?: string | null;
+}
+
+/**
+ * Whether an upload whose answer was lost did reach the server: `now` holds a document that was not there
+ * `before`, and either the one it replaces is gone or it carries the name and type that were sent.
+ */
+export function travelerUploadLanded(
+  before: readonly TravelerDocument[], now: readonly TravelerDocument[] | null | undefined, sent: { name: string; type: string; replacesId?: string },
+): boolean {
+  if (!now) return false;
+  const added = now.filter((doc) => doc.type === sent.type && !before.some((old) => old.id === doc.id));
+  if (sent.replacesId) return added.length > 0 && !now.some((doc) => doc.id === sent.replacesId);
+  return added.some((doc) => doc.fileName === sent.name);
+}

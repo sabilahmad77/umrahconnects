@@ -9,7 +9,7 @@
 generator client {
   provider        = "prisma-client-js"
   previewFeatures = ["multiSchema"]
-  // native = local dev; debian target = Render/Docker (node:20 bookworm, openssl 3)
+  // native = local dev; debian target = Docker (node:20 bookworm, openssl 3)
   binaryTargets   = ["native", "debian-openssl-3.0.x"]
 }
 
@@ -386,6 +386,7 @@ model User {
   userRoles      UserRole[]
   refreshTokens  RefreshToken[]
   otpCodes       OtpCode[]
+  waitingEmails  WaitingEmail[]
   identities     UserIdentity[]
   socialAccount  SocialAccount?
   pilgrimLinks   PilgrimAccountLink[] // eng100-a07
@@ -457,6 +458,27 @@ model OtpCode {
   @@index([phone])
   @@index([email])
   @@map("otp_codes")
+  @@schema("core")
+}
+
+/// An account email that has not been sent yet: who and what, never the text, address or link.
+model WaitingEmail {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind          String    @db.VarChar(40) // VERIFY_EMAIL, PASSWORD_RESET
+  requestedAt   DateTime  @default(now()) @map("requested_at") @db.Timestamptz
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz
+  /// Set while a process is sending it. If that process dies, another one takes over after this time.
+  lockedUntil   DateTime? @map("locked_until") @db.Timestamptz
+  lastError     String?   @map("last_error") @db.VarChar(200)
+  /// Given up. Kept for 30 days so that somebody can see it.
+  failedAt      DateTime? @map("failed_at") @db.Timestamptz
+
+  @@unique([userId, kind])
+  @@index([nextAttemptAt])
+  @@map("waiting_emails")
   @@schema("core")
 }
 
@@ -678,7 +700,11 @@ model PilgrimDocument {
 
   type          String    @db.VarChar(50) // passport, visa, vaccination, mahram_cert, photo
   fileName      String    @map("file_name")
-  fileUrl       String    @map("file_url") // S3 key
+  /// `private:<key>` for an uploaded file; an older row can hold a web link instead.
+  fileUrl       String    @map("file_url")
+  /// Null for an older row that is only a web link.
+  storageKey    String?   @map("storage_key")
+  driver        String?   @db.VarChar(20)
   mimeType      String    @map("mime_type")
   fileSizeBytes Int       @map("file_size_bytes")
   ocrData       Json?     @map("ocr_data") @db.JsonB

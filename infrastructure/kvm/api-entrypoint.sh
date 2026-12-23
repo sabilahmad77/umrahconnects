@@ -13,6 +13,8 @@
 #                    remaining arguments are passed through (--apply, --allow-production, --grace-hours=N …).
 #   cleanup-retention  personal data past its keeping period (retention/retention-cleanup.cli.ts); reports unless
 #                    --apply. With --audit-details run it in uc-migrate: only the owner may change audit rows.
+#   cleanup-old-data  one-time clean-up after an upgrade from an older version (legacy-data/old-data-cleanup.cli.ts);
+#                    reports unless --apply. With --audit-rows run it in uc-migrate, like the one above.
 set -eu
 cd /app/platform/api
 case "${1:-serve}" in
@@ -53,6 +55,10 @@ case "${1:-serve}" in
   cleanup-retention)
     shift
     exec node dist/src/modules/retention/retention-cleanup.cli.js "$@"
+    ;;
+  cleanup-old-data)
+    shift
+    exec node dist/src/modules/legacy-data/old-data-cleanup.cli.js "$@"
     ;;
   *)
     exec "$@"

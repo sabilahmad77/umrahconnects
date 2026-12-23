@@ -32,7 +32,7 @@ not a superuser, has no BYPASSRLS and does not own the tables.
 |---|---|---|
 | `POSTGRES_USER` (owner, superuser of this cluster) | `uc-migrate` (migrations), backups, restores, `runtime-role.sql`, operators' `exec uc-postgres psql` | `POSTGRES_PASSWORD` — reaches `uc-postgres` and the one-off `uc-migrate` only; blanked in `uc-api` |
 | `uc_app_runtime` (NOLOGIN group, created by the RLS migration) | holds the table grants | — |
-| `APP_DB_USER` (e.g. `uc_app`, LOGIN, member of `uc_app_runtime`) | `uc-api`: the running API and every one-off `run uc-api …` command (`bootstrap-admin`, `sync-rbac`, `cleanup-orphans`, `cleanup-retention`, which run in explicit system scope) | `APP_DB_PASSWORD` — the API's `DATABASE_URL` |
+| `APP_DB_USER` (e.g. `uc_app`, LOGIN, member of `uc_app_runtime`) | `uc-api`: the running API and every one-off `run uc-api …` command (`bootstrap-admin`, `sync-rbac`, `cleanup-orphans`, `cleanup-retention`, `cleanup-old-data`, which run in explicit system scope) | `APP_DB_PASSWORD` — the API's `DATABASE_URL` |
 
 `scripts/deploy.sh` creates/updates the login after every migration (`scripts/runtime-role.sh` does the same by hand),
 and `/api/v1/health/ready` answers 503 in production if the API's login is ever a superuser, BYPASSRLS, an owner of
@@ -46,13 +46,14 @@ single API container; move the throttler storage to Redis before ever running se
 | File | Purpose |
 |---|---|
 | `../../Dockerfile` | Two-stage image; runs as uid 10001 with root-owned (read-only) code; `tini`; health check; `UC_RELEASE` build arg. Never changes the schema on start. |
-| `api-entrypoint.sh` | `serve` (default) · `migrate` · `status` · `check-config` · `bootstrap-admin` · `sync-rbac` · `cleanup-orphans` · `cleanup-retention` |
+| `api-entrypoint.sh` | `serve` (default) · `migrate` · `status` · `check-config` · `bootstrap-admin` · `sync-rbac` · `cleanup-orphans` · `cleanup-retention` · `cleanup-old-data` |
 | `docker-compose.yml` | `uc-postgres` + `uc-api` (runtime login) + one-off `uc-migrate` (owner, profile `tools`); no host port at all |
 | `docker-compose.bundled-proxy.yml` | `uc-caddy` (non-root, publishes 80/443) + a one-shot volume-ownership step |
 | `docker-compose.shared-proxy.yml` | joins `uc-api` to an existing reverse proxy's network; publishes nothing |
 | `Caddyfile` | TLS, HSTS, 20 MB body limit, hides `/api/docs`, JSON access logs, upstream health checks |
 | `.env.production.example` | every production variable by name, including the proxy mode, `OFFSITE_REMOTE` and alerting |
 | `scripts/host-setup.sh` | root, idempotent: backup and state directories for the deploy user, env-file mode, systemd units |
+| `scripts/set-keys.sh` | asks for each outside service's keys, checks their form and stores them in `.env.production` and `rclone.conf`; makes the server's own passwords |
 | `scripts/preflight.sh` | read-only gate before every deployment |
 | `scripts/deploy.sh` | preflight → build → config check → backup → migrate (owner) → runtime login → start → health → tag, or roll back |
 | `scripts/rollback.sh` | put the API back on an earlier release that is still on the host; never touches the database |
@@ -62,6 +63,7 @@ single API container; move the throttler storage to Redis before ever running se
 | `scripts/healthcheck.sh` · `alert.sh` | host health check with alert transitions · notification hook |
 | `scripts/orphan-cleanup.sh` | O04 orphaned stored-object cleanup (report or apply) |
 | `scripts/retention-cleanup.sh` | personal data past its keeping period (report or apply; every period off by default) |
+| `scripts/old-data-cleanup.sh` | once, after an upgrade from an older version: cleans old pictures, documents and audit rows (report, or `--apply`) |
 | `scripts/firewall.sh` | ufw check, then (opt-in) SSH/80/443 rules |
 | `scripts/validate-blueprint.sh` | static validation (compose in both modes, ports, Caddyfile, shell, units) — also run by `infra-ci` |
 | `systemd/` | `umrah-backup` (02:30 UTC), `umrah-orphan-cleanup` (03:30 UTC), `umrah-retention-cleanup` (04:00 UTC), `umrah-restore-check` (Sunday 04:30 UTC), `umrah-healthcheck` (every minute), `umrah-alert@` |
@@ -98,6 +100,7 @@ single API container; move the throttler storage to Redis before ever running se
      `PROXY_SHARED_SECRET`: `openssl rand -hex 32`; keep `APP_DB_USER=uc_app` unless the name is taken;
      keep `AUTH_REFRESH_TOKEN_IN_BODY=false` so production refresh tokens remain in the secure httpOnly cookie;
    - R2, Stripe, SMTP, Google values from their consoles (§10); `OFFSITE_REMOTE` (§5); `ALERT_WEBHOOK_URL` (§6).
+     `scripts/set-keys.sh` asks for all of these and the passwords above, one by one, and never shows a secret.
 7. `sudo scripts/host-setup.sh` — creates `/var/backups/umrah-connect{,/daily,/weekly}` (deploy, 0700) and
    `/var/lib/umrah-connect` (deploy, 0750), sets `.env.production` to deploy/0600, installs the systemd units.
    Safe to re-run at any time.
@@ -229,6 +232,10 @@ server, before its first deployment:
 3. Record the starting point as already there:
    `API_IMAGE=umrah-connect-api:<sha12> docker compose --env-file .env.production run --rm uc-migrate ./node_modules/.bin/prisma migrate resolve --applied 20260917000000_baseline`.
 4. The same `scripts/deploy.sh <sha>` again. It takes a backup and runs every later migration.
+5. If the old server's `uploads` folder still exists, copy it into the API's volume, also when new files go to R2:
+   `tar -C <old uploads folder> -c . | docker compose --env-file .env.production run --rm --no-deps -T uc-api tar -x -C uploads --no-same-owner`.
+6. `scripts/old-data-cleanup.sh`: read the report, then `scripts/old-data-cleanup.sh --apply`, before the platform opens.
+   See "Clean-up after an upgrade from an older version" in §7.
 
 Rehearsed with the live version's own tables and sample data: every row of every table was kept.
 
@@ -279,11 +286,14 @@ deleted person's details at the payment provider is tried again every 15 minutes
 
 | Service | What people see | What recovers by itself |
 |---|---|---|
-| Email | Sign-up works. Password reset and invitations say email is unavailable. | Verification and reset emails are sent again for about ten minutes; after that the person asks for a new one. |
+| Email | Sign-up works. Password reset and invitations say email is unavailable. | Waiting verification emails are tried 8 times over about nine hours, waiting password resets 5 times over about eleven minutes, also after a restart. After that the person asks for a new one. |
 | File storage | An upload ends within about 20 seconds with "try again"; nothing is saved. | Everything, once storage answers. |
 | Stripe | Opening a payment ends within about 25 seconds with "try again"; no payment is recorded. Attempts in the next 30 seconds are refused at once. | Everything; Stripe repeats its webhooks for up to three days. |
 | Database | "The service is briefly unavailable", and the proxy takes the API out of rotation. | Connections, within seconds. |
 | Google | Google Sign-In returns to the sign-in page with an error; email and password still work. | Everything. |
+
+Emails given up in the last 30 days (no address or link is stored):
+`docker compose --env-file .env.production exec uc-postgres psql -U umrah umrah_connects -c "SELECT kind, requested_at, attempts, last_error FROM core.waiting_emails WHERE failed_at IS NOT NULL"`.
 
 Redis is not used. Rate limits are counted in the API's memory: they start again when it restarts, and running a second
 API container would double them.
@@ -301,6 +311,23 @@ be read (for example `3`, below the 30-day minimum) stops the job, and the API r
 - A run deletes at most 1,000 records and continues the next day; for a large backlog run the script again.
 - Deletion cannot be undone from the application. Backups still hold deleted data until they expire (14 daily, 8 weekly).
 - Change the public pages `/privacy` and `/account/delete` in the same release; they name no periods today.
+
+### Clean-up after an upgrade from an older version
+
+Once, with `scripts/old-data-cleanup.sh`, and only if the database or the uploads came from an older version. Without
+`--apply` it changes nothing. It can be stopped and run again at any time; a finished run finds nothing more to do.
+
+| What | What happens |
+|---|---|
+| Public pictures (avatars, posts, listings), on disk and in the public bucket | Rewritten in place without camera, place, time and comments; the picture and its address stay the same. GIFs are not changed. |
+| Visa documents in the old public folder `uploads/visa-documents` | Moved to private storage (the configured driver), and the record follows. |
+| Audit rows about visa requests, visa documents and traveler links | Reduced to what new versions write. Rows that are the only copy of a replaced document list are kept and counted. |
+| Damaged pictures, missing documents, files no record names | Listed, not changed. |
+| Travelers' documents saved as web links, old document lists on visa cases, and travelers with the old form's default values | Counted per organization, not changed: the link may be the only copy, and a default cannot be told from a real answer. Ask the organization to upload or check again. |
+
+- Take a backup first (`scripts/pg-backup.sh`). There is no undo, and backups made before keep the old audit rows.
+- With R2, purge the photo domain's cache afterwards (Cloudflare → Caching → Purge Everything): copies made before are
+  kept for up to a year. A phone or browser that already showed a picture can keep its own copy.
 
 ## 8. Operations
 

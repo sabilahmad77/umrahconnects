@@ -13,7 +13,7 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
           queries: {
             staleTime: 30 * 1000,   // 30 seconds
             gcTime: 5 * 60 * 1000,  // 5 minutes
-            // FIX-03: transient 5xx (e.g. Render free-tier cold start ~50s, upstream
+            // FIX-03: transient 5xx (e.g. an API restart or upstream
             // timeouts) should retry with backoff instead of surfacing a failed
             // detail load. Do NOT retry auth/client errors (4xx) — those are handled
             // by the apiClient refresh flow (FIX-02).

@@ -82,9 +82,7 @@ on the new Mac and let it execute the whole sequence.
 
 ## Separately, needing a human — not migration blockers
 
-1. **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render
-   account (no dependency, no data); see `docs/control-tower/RENDER_RETIREMENT.md`.
-2. **`www.umrahconnect.io` has no DNS record.** The apex works. Add a CNAME if
+1. **`www.umrahconnect.io` has no DNS record.** The apex works. Add a CNAME if
    the `www` form is wanted.
-3. **Cloud storage keys** (Cloudinary or S3) — needed only for durable uploads.
-4. **Stripe test keys** — needed only for a real gateway; the sandbox works now.
+2. **Cloud storage keys** (Cloudinary or S3) — needed only for durable uploads.
+3. **Stripe test keys** — needed only for a real gateway; the sandbox works now.

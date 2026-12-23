@@ -6,7 +6,8 @@ import { useApiGet } from '@/hooks/use-api';
 import { ErrorState, num, RequireModule, useRefresh } from '@/components/States';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
-import { colors, fmtSAR, fontSize, page, radius, spacing } from '@/lib/theme';
+import { formatMoney, otherCurrencyLines } from '@/lib/pure/payments';
+import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { Text } from '@/components/Type';
 
 export default function ReportsRoute() {
@@ -62,7 +63,7 @@ function ReportsScreen() {
           <>
             <View style={s.kpiCell}><KpiCard label="Total Pilgrims" value={num(overview.data?.totalPilgrims)} icon={<Users />} tint="blue" /></View>
             <View style={s.kpiCell}><KpiCard label="Confirmed" value={num(overview.data?.confirmedBookings)} icon={<BookOpen />} tint="green" /></View>
-            {overview.data?.financeIncluded ? <View style={s.kpiCell}><KpiCard label="Revenue collected" value={fmtSAR(overview.data?.revenuePaidCents)} icon={<DollarSign />} tint="brand" /></View> : null}
+            {overview.data?.financeIncluded ? <View style={s.kpiCell}><KpiCard label="Revenue collected" value={formatMoney(overview.data?.revenuePaidCents, overview.data?.currency)} icon={<DollarSign />} tint="brand" /></View> : null}
             <View style={s.kpiCell}>
               <KpiCard
                 label="Visa Approval"
@@ -102,12 +103,12 @@ function ReportsScreen() {
       {canFinance ? <Card>
         <View style={s.titleRow}>
           <DollarSign color={colors.brand600} size={18} />
-          <Text style={s.title}>Revenue breakdown (SAR)</Text>
+          <Text style={s.title}>Invoices</Text>
         </View>
         {section(finance, () => (
           <View style={{ gap: spacing.sm }}>
             {[
-              { label: 'Paid',        cents: finance.data?.paid?.amountCents,        color: colors.brand500 },
+              { label: 'Collected',   cents: finance.data?.collectedCents,           color: colors.brand500 },
               { label: 'Outstanding', cents: finance.data?.outstanding?.amountCents, color: colors.yellow500 },
               { label: 'Draft',       cents: finance.data?.draft?.amountCents,       color: colors.gray400 },
             ].map((b) => (
@@ -115,9 +116,10 @@ function ReportsScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={s.barLabel}>{b.label}</Text>
                 </View>
-                <Text style={[s.barValue, { color: b.color, fontWeight: '700' }]}>{fmtSAR(b.cents)}</Text>
+                <Text style={[s.barValue, { color: b.color, fontWeight: '700' }]}>{formatMoney(b.cents, finance.data?.currency)}</Text>
               </View>
             ))}
+            {otherCurrencyLines(finance.data?.otherCurrencies).map((line) => <Text key={line} style={s.barLabel}>Also {line}</Text>)}
           </View>
         ))}
       </Card> : null}
@@ -125,7 +127,7 @@ function ReportsScreen() {
       <Card>
         <View style={s.titleRow}>
           <TrendingUp color={colors.red600} size={18} />
-          <Text style={s.title}>Monthly booking trend</Text>
+          <Text style={s.title}>Monthly booking trend (Saudi time)</Text>
         </View>
         {section(bookings, () => (
           <View style={{ gap: spacing.xs }}>

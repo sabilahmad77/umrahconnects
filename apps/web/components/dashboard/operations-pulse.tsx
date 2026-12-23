@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { Users, Plane, Hotel, FileCheck2, DollarSign, Bus, RefreshCw, Wallet, AlertCircle, CheckCircle2, Users2, Calendar, Store, BarChart3, ArrowUpRight } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, QueryFailure } from '@/components/ui/system';
 import { useAuthContext } from '@/components/providers/auth-provider';
+import { TrendChart } from '@/components/charts';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { useBookings, useGroupStats, usePilgrims } from '@/hooks/use-api';
 import { useBookingReport, useOverviewReport, useVisaReport } from '@/components/reports/report-queries';
@@ -13,6 +13,7 @@ import { VISA_STATUS_META } from '@/hooks/use-visa';
 import { humanize, sar } from './workflow-ui';
 import { ReadOnlyNotice } from './read-only-notice';
 import { plural } from '@/components/social/social-utils';
+import { OtherCurrencies } from '@/components/finance/other-currencies';
 
 /*
  * The operator home. Every widget reads one API area, so each is shown only
@@ -118,16 +119,17 @@ function OverviewKpis() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="bg-gradient-to-br from-brand-500 to-brand-600 rounded-xl p-5 text-white">
             <p className="text-sm font-medium opacity-80 inline-flex items-center gap-2"><Wallet className="h-5 w-5" /> Collected on invoices</p>
-            <p className="text-3xl font-bold mt-3">{sar(o.revenuePaidCents)}</p>
+            <p className="text-3xl font-bold mt-3">{sar(o.revenuePaidCents, o.currency)}</p>
             {collection && <p className="text-xs opacity-80 mt-1">{collection}</p>}
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-5">
             <p className="text-sm font-medium text-gray-600 inline-flex items-center gap-2"><AlertCircle className="h-5 w-5 text-orange-800" /> Still owed</p>
-            <p className="text-3xl font-bold text-gray-900 mt-3">{sar(o.revenueOutstandingCents)}</p>
+            <p className="text-3xl font-bold text-gray-900 mt-3">{sar(o.revenueOutstandingCents, o.currency)}</p>
             <Link href="/finance" className="flex items-center gap-1 mt-3 text-xs text-brand-700 font-medium">View invoices <ArrowUpRight className="h-3 w-3" /></Link>
           </div>
         </div>
       )}
+      {o.financeIncluded && <OtherCurrencies currency={o.currency} others={o.otherCurrencies} />}
     </div>
   );
 }
@@ -189,23 +191,16 @@ function RecentPilgrims() {
 function BookingTrend() {
   const { data, error, refetch, isLoading } = useBookingReport();
   const trend = (data?.monthlyTrend ?? []).map((t) => ({
-    month: new Date(`${t.month}-01T00:00:00Z`).toLocaleDateString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' }), bookings: t.count,
+    name: new Date(`${t.month}-01T00:00:00Z`).toLocaleDateString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' }), value: t.count,
   }));
   return (
     <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200 p-5">
       <h2 className="font-semibold text-gray-900">Booking trend</h2>
       <p className="text-xs text-gray-600 mt-0.5 mb-4">New bookings per month, last 6 months</p>
-      {error ? <QueryFailure error={error} onRetry={() => refetch()} /> : isLoading ? <div className="h-48 bg-gray-50 rounded-xl animate-pulse" /> : trend.every((t) => t.bookings === 0) ? (
+      {error ? <QueryFailure error={error} onRetry={() => refetch()} /> : isLoading ? <div className="h-48 bg-gray-50 rounded-xl animate-pulse" /> : trend.every((t) => t.value === 0) ? (
         <div className="h-48 flex flex-col items-center justify-center text-gray-600"><AlertCircle className="h-8 w-8 mb-2 opacity-40" /><p className="text-sm">No new bookings in the last 6 months</p></div>
       ) : (
-        <ResponsiveContainer width="100%" height={192}>
-          <AreaChart data={trend} margin={{ top: 4, right: 4, bottom: 0, left: -10 }}>
-            <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#4b5563' }} axisLine={false} tickLine={false} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#4b5563' }} axisLine={false} tickLine={false} width={32} />
-            <Tooltip contentStyle={{ fontSize: 12, borderRadius: 10, border: '1px solid #e5e7eb' }} formatter={(v: any) => [v, 'Bookings']} />
-            <Area type="monotone" dataKey="bookings" stroke="#0F3D37" strokeWidth={2.5} fill="#0F3D37" fillOpacity={0.12} dot={false} />
-          </AreaChart>
-        </ResponsiveContainer>
+        <TrendChart data={trend} unit="Bookings" height={192} />
       )}
     </div>
   );

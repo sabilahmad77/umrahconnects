@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { confirmAction, SmallButton } from '@/components/Actions';
+import { EditNotice } from '@/components/EditNotice';
 import { ChipPicker, Field, FormSheet } from '@/components/Forms';
 import { useApiAction } from '@/hooks/use-api';
-import { describeApiError } from '@/lib/api';
+import { useEditForm } from '@/hooks/use-edit-form';
 import { dayField } from '@/lib/pure/dates';
 import { humanize } from '@/lib/pure/documents';
 import { centsField, driverBody, type FormResult, FLEET_STATUSES, routeBody, VEHICLE_TYPES, vehicleBody } from '@/lib/pure/operations';
@@ -17,29 +17,30 @@ const START: Record<FleetKind, (item?: any) => Record<string, string>> = {
   drivers: (d) => ({ firstName: d?.firstName ?? '', lastName: d?.lastName ?? '', phone: d?.phone ?? '', email: d?.email ?? '', license: d?.licenseNumber ?? '', expiry: dayField(d?.licenseExpiry), status: d?.status ?? '', notes: d?.notes ?? '' }),
   routes: (r) => ({ name: r?.name ?? '', origin: r?.originCity ?? '', dest: r?.destCity ?? '', distance: String(r?.distanceKm ?? ''), minutes: String(r?.durationMins ?? ''), seats: String(r?.totalSeats ?? ''), seatPrice: centsField(r?.pricePerSeatCents), status: r?.status ?? '', notes: r?.notes ?? '' }),
 };
+/** Fields whose name in the code differs from the one on the form. */
+const LABELS = { plate: 'Plate number', capacity: 'Seats', brand: 'Make', firstName: 'First name', lastName: 'Last name', license: 'License number', expiry: 'License expiry', name: 'Route name', origin: 'From city', dest: 'To city', minutes: 'Duration', seats: 'Seats for sale', seatPrice: 'Price per seat' };
 const BODY: Record<FleetKind, (draft: any, item?: any) => FormResult> = { vehicles: vehicleBody, drivers: driverBody, routes: routeBody };
 
 /** Adds or edits a vehicle, driver or route. Removing one archives it: its past trips stay. */
-export function FleetForm({ kind, item, onClose }: { kind: FleetKind; item?: any; onClose: () => void }) {
-  const [d, setD] = useState(() => START[kind](item));
-  const [error, setError] = useState<string | null>(null);
+export function FleetForm({ kind, item: opened, onClose }: { kind: FleetKind; item?: any; onClose: () => void }) {
+  const path = `/transport/${kind}${opened ? `/${opened.id}` : ''}`;
+  const { d, setD, item, version, error, setError, fail, notice } = useEditForm(opened, START[kind], opened && path);
   const action = useApiAction('transport', 'picker');
   const noun = FLEET_NOUN[kind];
-  const path = `/transport/${kind}${item ? `/${item.id}` : ''}`;
   const field = (key: string) => ({ value: d[key], onChangeText: (value: string) => setD((x) => ({ ...x, [key]: value })) });
-  const done = { onSuccess: onClose, onError: (e: unknown) => setError(describeApiError(e).message) };
+  const done = { onSuccess: onClose, onError: (e: unknown) => fail(e) };
   const submit = () => {
     const result = BODY[kind](d, item);
     if ('problem' in result) return setError(result.problem);
     setError(null);
-    action.mutate({ method: item ? 'put' : 'post', path, body: result.body }, done);
+    action.mutate({ method: item ? 'put' : 'post', path, body: { ...result.body, rowVersion: version } }, done);
   };
   // A status that follows the trips is shown as it is, but only the others can be chosen.
   const settable: string[] = [...FLEET_STATUSES[kind]];
   const statuses = item && !settable.includes(item.status) ? [item.status, ...settable] : settable;
 
   return (
-    <FormSheet title={item ? `Edit ${noun}` : `Add ${noun}`} cta="Save" busy={action.isPending} error={error} onClose={onClose} onSubmit={submit}>
+    <FormSheet title={item ? `Edit ${noun}` : `Add ${noun}`} cta="Save" busy={action.isPending} error={error} notice={<EditNotice notice={notice} noun={noun} labels={LABELS} />} onClose={onClose} onSubmit={submit}>
       {kind === 'vehicles' ? (
         <>
           <Field label="Plate number" {...field('plate')} autoCapitalize="characters" maxLength={30} />

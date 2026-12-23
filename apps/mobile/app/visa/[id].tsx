@@ -9,6 +9,7 @@ import { useVisa, useVisaAction, useVisaDocuments } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
+import { saudiToday } from '@/lib/pure/dates';
 import { humanize, isIsoDate } from '@/lib/pure/documents';
 import { formatMoney } from '@/lib/pure/payments';
 import { visaDecisionWaiting, visaNextSteps, type VisaStep } from '@/lib/pure/workflow';
@@ -164,7 +165,7 @@ function ApproveSheet({ v, onClose }: { v: any; onClose: () => void }) {
   const [expiresAt, setExpiresAt] = useState('');
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = saudiToday();
   const numberError = !visaNumber.trim() ? 'Enter the visa number issued by the regulator.' : null;
   const date_ = expiresAt.trim();
   const dateError = date_ && !isIsoDate(date_) ? 'Use the format YYYY-MM-DD.' : date_ && date_ <= today ? 'The expiry date must be in the future.' : null;

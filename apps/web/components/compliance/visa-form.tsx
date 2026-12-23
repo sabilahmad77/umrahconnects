@@ -60,7 +60,9 @@ export function visaPayload(f: VisaForm, opts: { includeRef: boolean; forUpdate:
   return body;
 }
 
-export function VisaFormFields({ form, setForm, errors, isEdit, canManage }: {
+export function VisaFormFields({ form, setForm, errors, isEdit, canManage, currency = 'SAR' }: {
+  /** The application's own currency; new ones are in SAR. */
+  currency?: string;
   form: VisaForm; setForm: (u: (f: VisaForm) => VisaForm) => void; errors: Record<string, string>; isEdit: boolean; canManage: boolean;
 }) {
   const set = (k: keyof VisaForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -84,7 +86,7 @@ export function VisaFormFields({ form, setForm, errors, isEdit, canManage }: {
         </Select>
       )}</FormField>
       <FormField label="Destination country" error={errors.destinationCountry} hint="2-letter code">{(p) => <Input {...p} maxLength={2} value={form.destinationCountry} onChange={set('destinationCountry')} />}</FormField>
-      <FormField label="Service fee (SAR)" error={errors.price}>{(p) => <Input {...p} type="number" min={0} step="0.01" value={form.price} onChange={set('price')} />}</FormField>
+      <FormField label={`Service fee (${currency})`} error={errors.price}>{(p) => <Input {...p} type="number" min={0} step="0.01" value={form.price} onChange={set('price')} />}</FormField>
       <FormField label="Assigned officer">{(p) => <Input {...p} value={form.assignedOfficer} onChange={set('assignedOfficer')} />}</FormField>
       <FormField label="Expected completion">{(p) => <Input {...p} type="date" value={form.expectedCompletionAt} onChange={set('expectedCompletionAt')} />}</FormField>
       {isEdit && <FormField label="Application number">{(p) => <Input {...p} value={form.applicationNumber} onChange={set('applicationNumber')} />}</FormField>}
