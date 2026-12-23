@@ -27,6 +27,8 @@ export interface Profile {
   tenant: { id: string; name: string; slug: string; type: string; status: string } | null;
   emailVerified?: boolean;
   hasPassword?: boolean;
+  /** Joined without being asked for the terms: the app asks before anything else. */
+  termsRequired?: boolean;
 }
 
 export const COMMUNITY_ORGANIZATION_SLUG = 'umrah-connect-travelers';
@@ -171,6 +173,7 @@ export function parseProfile(raw: unknown): Profile | null {
     tenant: t ? { id: String(t.id ?? ''), name: String(t.name ?? ''), slug: String(t.slug ?? ''), type: String(t.type ?? ''), status: String(t.status ?? '') } : null,
     emailVerified: !!p.emailVerified,
     hasPassword: !!p.hasPassword,
+    termsRequired: p.termsRequired === true,
   };
 }
 

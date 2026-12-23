@@ -46,6 +46,17 @@ describe('production configuration check', () => {
       expect(productionConfigProblems({ ...safe(), ...half })).toEqual([partial]);
   });
 
+  it('takes a terms switch-over only as a time with a zone, at most 72 hours ahead', () => {
+    const problems = (value: string) => productionConfigProblems({ ...safe(), TERMS_SWITCHOVER_UNTIL: value });
+    const inHours = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+    for (const fine of ['', ' ', inHours(4), inHours(71), inHours(-500), '2026-01-01T18:00:00+03:00']) expect(problems(fine), fine).toEqual([]);
+    expect(problems(inHours(73))).toEqual(['TERMS_SWITCHOVER_UNTIL must be at most 72 hours ahead']);
+    for (const unclear of ['true', 'tomorrow', '2027-01-15', '2027-01-15T18:00:00', '2027-13-45T18:00:00Z'])
+      expect(problems(unclear), unclear).toEqual([
+        'TERMS_SWITCHOVER_UNTIL must be a date and time with a zone, such as 2027-01-15T18:00:00+03:00',
+      ]);
+  });
+
   it('requires the region the s3 storage driver needs', () => {
     expect(productionConfigProblems({ ...safe(), STORAGE_DRIVER: 's3' })).toEqual([
       'S3_REGION is required',
