@@ -1,0 +1,14 @@
+[Unit]
+Description=Umrah Connect clean-up of personal data past its keeping period (RETENTION_* in .env.production)
+Wants=docker.service
+After=docker.service umrah-backup.service
+OnFailure=umrah-alert@%n.service
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/opt/umrah-connect/infrastructure/kvm
+ExecStart=/opt/umrah-connect/infrastructure/kvm/scripts/retention-cleanup.sh
+TimeoutStartSec=1h
+NoNewPrivileges=yes
+PrivateTmp=yes
