@@ -10,6 +10,7 @@ import {
   Hotel, Bus, FileCheck2, Package, Percent, Trash2, ChevronDown, ChevronUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { humanize } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
 import { useBudgetPlans, useCreateBudgetPlan, useUpdateBudgetPlan, useDeleteBudgetPlan } from '@/hooks/use-finance';
 import { useCapabilities } from '@/hooks/use-capabilities';
@@ -84,7 +85,7 @@ export function BudgetPlansView() {
               className={cn('text-xs px-3 py-1.5 rounded-full border font-medium transition-all',
                 statusFilter === s ? 'bg-brand-500 text-white border-brand-500' : 'border-gray-200 text-gray-600 hover:border-gray-300')}
             >
-              {s}
+              {s === 'ALL' ? 'All' : humanize(s)}
             </Button>
           ))}
         </div>

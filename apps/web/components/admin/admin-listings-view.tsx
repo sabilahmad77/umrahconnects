@@ -6,6 +6,7 @@ import { Input , Button , QueryFailure } from '@/components/ui/system';
 import { useState } from 'react';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { Store, RefreshCw, Loader2, AlertCircle, Search, Trash2, CheckCircle2 } from 'lucide-react';
+import { humanize } from '@/components/dashboard/workflow-ui';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { sellerLabel } from '@/components/marketplace/listing-rules';
@@ -65,7 +66,7 @@ export function AdminListingsView() {
               className={cn('text-xs px-3 py-1.5 rounded-full border font-medium transition-all',
                 status === s ? 'bg-brand-500 text-white border-brand-500 hover:bg-brand-600 hover:text-white' : 'border-gray-200 text-gray-600 hover:border-gray-300')}
             >
-              {s.replace(/_/g, ' ')}
+              {s === 'ALL' ? 'All' : humanize(s)}
             </Button>
           ))}
         </div>

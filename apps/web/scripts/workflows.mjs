@@ -1194,7 +1194,7 @@ SECTIONS.admin = async (section) => {
     const reason = root.dialog.locator('textarea,input').first();
     if (await reason.count()) await reason.fill('Workflow test');
     await root.answer('PUT', /\/take-down$/, () => root.dialog.getByRole('button', { name: /take down/i }).last().click());
-    await root.button('TAKEN DOWN').click();
+    await root.button('Taken down').click();
     await settle(root.page);
     await root.button(/^(Approve|Restore|Reinstate)/).click();
     await root.page.waitForTimeout(400);
