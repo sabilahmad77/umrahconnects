@@ -16,13 +16,18 @@ export interface ErrorResponse {
   };
 }
 
+/** Prisma reports a deadlock as P2034, or with the database's own code when it came from raw SQL. */
+const isDeadlock = (e: unknown) =>
+  (e instanceof Prisma.PrismaClientKnownRequestError && (e.code === 'P2034' || e.meta?.code === '40P01'))
+  || (e instanceof Prisma.PrismaClientUnknownRequestError && /deadlock detected|40P01/.test(e.message));
+
 /**
  * The database could not be reached, or had no connection or time for this query. Nothing is wrong
  * with the request, so the caller is told to try again.
  *  P1001/P1002 unreachable, P1008 timed out, P1017 connection closed, P2024 no free connection,
- *  P2028 transaction could not start or ran out of time, P2034 deadlock or write conflict.
+ *  P2028 transaction could not start or ran out of time.
  */
-const DATABASE_UNAVAILABLE = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024', 'P2028', 'P2034']);
+const DATABASE_UNAVAILABLE = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024', 'P2028']);
 /** 57P01–57P03: PostgreSQL is shutting down or starting; 53300: it has no connection left. */
 const POSTGRES_UNAVAILABLE = /\b(57P0[123]|53300)\b|terminating connection|Server has closed the connection/;
 
@@ -73,6 +78,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
       if (status >= 500 && !request.path.includes('/health')) {
         this.logger.warn(`[${requestId}] ${status} ${code} on ${request.method} ${request.path}`);
       }
+    } else if (isDeadlock(exception)) {
+      // The database stopped one of two changes that were waiting for each other; nothing of it was saved.
+      status = HttpStatus.CONFLICT;
+      code = 'CONFLICT';
+      message = 'Someone else was changing the same records at that moment. Nothing was saved; please try again.';
+      this.logger.warn(`[${requestId}] Deadlock on ${request.method} ${request.path}`);
     } else if (databaseUnavailable(exception)) {
       status = HttpStatus.SERVICE_UNAVAILABLE;
       code = 'SERVICE_UNAVAILABLE';

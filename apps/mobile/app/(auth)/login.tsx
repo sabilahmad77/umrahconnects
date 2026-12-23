@@ -53,15 +53,15 @@ export default function LoginScreen() {
     return () => { alive = false; };
   }, []);
 
-  const submit = async (tenantId?: string) => {
+  const submit = async (tenantId?: string, typedPassword = password) => {
     setError(null);
     clearNotice();
-    if (!email.trim() || !password) {
+    if (!email.trim() || !typedPassword) {
       setError('Enter your email and password.');
       return;
     }
     try {
-      await login.mutateAsync({ email: email.trim(), password, tenantId });
+      await login.mutateAsync({ email: email.trim(), password: typedPassword, tenantId });
       // The root navigator switches to the signed-in screens; the dashboard comes from GET /auth/me.
     } catch (err) {
       const info = describeApiError(err);
@@ -143,7 +143,7 @@ export default function LoginScreen() {
                 <Text style={s.label}>Email</Text>
                 <View style={s.inputWrap}>
                   <Mail color={colors.gray400} size={18} />
-                  <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
+                  <TextInput testID="login-email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
                     keyboardType="email-address" textContentType="username" autoComplete="email"
                     placeholder="you@example.com" placeholderTextColor={colors.gray400} style={s.input}
                     accessibilityLabel="Email" />
@@ -158,8 +158,10 @@ export default function LoginScreen() {
                 </View>
                 <View style={s.inputWrap}>
                   <Lock color={colors.gray400} size={18} />
-                  <TextInput value={password} onChangeText={setPassword} secureTextEntry={!showPw}
-                    textContentType="password" autoComplete="password" onSubmitEditing={() => submit()}
+                  <TextInput testID="login-password" value={password} onChangeText={setPassword} secureTextEntry={!showPw}
+                    textContentType="password" autoComplete="password" returnKeyType="go"
+                    // The field's own text: on a slow phone Return can arrive before the last letters are in state.
+                    onSubmitEditing={(e) => submit(undefined, e.nativeEvent.text)}
                     placeholder="Your password" placeholderTextColor={colors.gray400} style={s.input}
                     accessibilityLabel="Password" />
                   <Pressable accessibilityRole="button" onPress={() => setShowPw((v) => !v)} hitSlop={10} accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
@@ -168,7 +170,7 @@ export default function LoginScreen() {
                 </View>
               </View>
 
-              <PrimaryButton title="Log In" loading={login.isPending} onPress={() => submit()} style={{ marginTop: 4 }} />
+              <PrimaryButton testID="login-submit" title="Log In" loading={login.isPending} onPress={() => submit()} style={{ marginTop: 4 }} />
 
               {GOOGLE_HIDDEN ? (
                 <Text style={s.hint}>Joined with Google? Tap “Forgot password?” to set a password by email, then log in with your email and that password.</Text>

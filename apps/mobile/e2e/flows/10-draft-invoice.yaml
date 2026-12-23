@@ -1,0 +1,74 @@
+appId: com.umrahconnects.mobile
+name: Create, edit and cancel a draft invoice
+tags:
+  - money
+env:
+  CLIENT: "E2E client ${MAESTRO_RUN}"
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_FINANCE_A_EMAIL}"
+      PASSWORD: "${MAESTRO_FINANCE_A_PASSWORD}"
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-finance"
+- extendedWaitUntil:
+    visible:
+      id: add
+    timeout: 30000
+- tapOn:
+    id: add
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-client-name"
+      TEXT: "${CLIENT}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-amount"
+      TEXT: "250.50"
+- tapOn:
+    id: sheet-submit
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Draft invoice saved"
+      BUTTON: "OK"
+- runFlow:
+    file: ../steps/find-and-open.yaml
+    env:
+      NAME: "${CLIENT}"
+- extendedWaitUntil:
+    visible:
+      id: button-edit
+    timeout: 30000
+- tapOn:
+    id: button-edit
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-subtotal-in-sar"
+      TEXT: "300"
+      CLEAR: "yes"
+- runFlow: ../steps/save.yaml
+- extendedWaitUntil:
+    visible: ".*300.*"
+    timeout: 30000
+# The line follows the new subtotal.
+- assertNotVisible: ".*250.50.*"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "button-cancel-draft"
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "It leaves the list of open invoices.*"
+      BUTTON: "Cancel draft"
+- extendedWaitUntil:
+    visible:
+      id: search
+    timeout: 30000

@@ -41,7 +41,7 @@ export function ListingMoves({ listing }: { listing: any }) {
   );
 }
 
-/** Questions travelers sent about one listing. The answer is kept here; the traveler is reached by the contact details they left. */
+/** Questions travelers sent about one listing. A customer with an account is notified of the answer; anyone else is reached by the contact details they left. */
 export function Inquiries({ listingId }: { listingId: string }) {
   const list = useApiGet<any[]>(`/marketplace/listings/${listingId}/inquiries`);
   const act = useApiAction('get');
@@ -67,7 +67,7 @@ export function Inquiries({ listingId }: { listingId: string }) {
       ))}
       {answering ? (
         <ReasonSheet onClose={() => setAnswering(null)} describeError={(e) => describeApiError(e).message}
-          prompt={{ title: 'Record your answer', label: 'Answer (kept on the inquiry; call or email the customer to tell them)', cta: 'Save', minLength: 1, onSubmit: (response) => act.mutateAsync({ method: 'put', path: `/marketplace/inquiries/${answering.id}`, body: { response } }) }} />
+          prompt={{ title: 'Record your answer', label: answering.fromUserId ? 'Answer (the customer is notified in the app)' : 'Answer (kept on the inquiry; call or email the customer to tell them)', cta: 'Save', minLength: 1, onSubmit: (response) => act.mutateAsync({ method: 'put', path: `/marketplace/inquiries/${answering.id}`, body: { response } }) }} />
       ) : null}
     </View>
   );

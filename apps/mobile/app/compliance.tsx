@@ -12,6 +12,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { humanize } from '@/lib/pure/documents';
 import { TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES } from '@/lib/pure/workflow';
+import { testId } from '@/lib/pure/test-id';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 
 import { VISA_STATUS_TONE as STATUS_TONE } from './visa/[id]';
@@ -72,7 +73,7 @@ function ComplianceScreen() {
             )}
             <View style={s.segment}>
               {(['applications', 'requests'] as const).map((k) => (
-                <Pressable key={k} onPress={() => { setTab(k); setStatus(null); }} style={[s.segBtn, tab === k && s.segBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
+                <Pressable key={k} testID={testId('tab', k)} onPress={() => { setTab(k); setStatus(null); }} style={[s.segBtn, tab === k && s.segBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
                   <Text style={[s.segText, tab === k && s.segTextActive]}>{k === 'applications' ? 'Visa applications' : 'Service requests'}</Text>
                 </Pressable>
               ))}
@@ -131,7 +132,7 @@ function ComplianceScreen() {
       />
 
       {canSubmit ? (
-        <Pressable style={s.fab} onPress={() => (tab === 'applications' ? setOpen(true) : setCreatingTicket(true))} accessibilityRole="button" accessibilityLabel={tab === 'applications' ? 'New visa application' : 'New service request'}>
+        <Pressable testID="add" style={s.fab} onPress={() => (tab === 'applications' ? setOpen(true) : setCreatingTicket(true))} accessibilityRole="button" accessibilityLabel={tab === 'applications' ? 'New visa application' : 'New service request'}>
           <Plus color={colors.white} size={24} />
         </Pressable>
       ) : null}
@@ -205,9 +206,9 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
       <SheetBody>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable testID="sheet-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.modalTitle}>New visa application</Text>
-          <Pressable onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save visa application" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
+          <Pressable testID="sheet-submit" onPress={submit} disabled={createM.isPending} accessibilityRole="button" accessibilityLabel="Save visa application" accessibilityState={{ disabled: createM.isPending, busy: createM.isPending }}>
             {createM.isPending ? <ActivityIndicator color={colors.brand600} /> : <Text style={s.postBtn}>Save</Text>}
           </Pressable>
         </View>
@@ -220,7 +221,7 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
               ) : pilgrimList.map(p => {
                 const name = `${p.firstNameEn ?? p.firstName ?? ''} ${p.lastNameEn ?? p.lastName ?? ''}`.trim() || 'Unnamed';
                 return (
-                  <Pressable key={p.id} accessibilityRole="button" accessibilityState={{ selected: pilgrimId === p.id }} onPress={() => setPilgrimId(p.id)} style={[s.chip, pilgrimId === p.id && s.chipActive]}>
+                  <Pressable key={p.id} testID="visa-pilgrim" accessibilityRole="button" accessibilityState={{ selected: pilgrimId === p.id }} onPress={() => setPilgrimId(p.id)} style={[s.chip, pilgrimId === p.id && s.chipActive]}>
                     <Text style={[s.chipText, pilgrimId === p.id && s.chipTextActive]} numberOfLines={1}>{name}</Text>
                   </Pressable>
                 );
@@ -240,7 +241,7 @@ function AddVisaModal({ onClose }: { onClose: () => void }) {
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <View style={{ width: 100 }}>
               <Text style={s.fieldLabel}>Country</Text>
-              <TextInput accessibilityLabel="Country" value={country} onChangeText={setCountry} autoCapitalize="characters" style={s.input} />
+              <TextInput testID="field-country" accessibilityLabel="Country" value={country} onChangeText={setCountry} autoCapitalize="characters" style={s.input} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.fieldLabel}>System</Text>

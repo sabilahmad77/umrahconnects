@@ -1,0 +1,102 @@
+appId: com.umrahconnects.mobile
+name: Create an account, then delete it
+tags:
+  - smoke
+  - account
+env:
+  EMAIL: "e2e.${MAESTRO_RUN}@qa.umrahconnect.test"
+  PASSWORD: "Device-test-${MAESTRO_RUN}-1"
+---
+- runFlow: ../steps/open-app.yaml
+- scrollUntilVisible:
+    element: Sign up
+    timeout: 30000
+- tapOn: Sign up
+- extendedWaitUntil:
+    visible:
+      id: signup-full-name
+    timeout: 30000
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "signup-full-name"
+      TEXT: "Device Tester"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "signup-email"
+      TEXT: "${EMAIL}"
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "signup-password"
+      TEXT: "${PASSWORD}"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "accept-terms"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "signup-submit"
+- extendedWaitUntil:
+    visible:
+      id: tab-profile
+    timeout: 60000
+- runFlow:
+    file: ../steps/open-row.yaml
+    env:
+      ROW: "row-profile-settings"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "delete-account-open"
+# A wrong password deletes nothing.
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-password"
+      TEXT: "wrong-password-1"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "delete-account-confirm"
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Your Umrah Connect account and profile are deleted.*"
+      BUTTON: "Delete account"
+- extendedWaitUntil:
+    visible: ".*password.*(incorrect|not match|wrong|not correct).*|.*(incorrect|wrong).*password.*"
+    timeout: 30000
+- runFlow:
+    file: ../steps/fill.yaml
+    env:
+      ID: "field-password"
+      TEXT: "${PASSWORD}"
+      CLEAR: "yes"
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "delete-account-confirm"
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Your Umrah Connect account and profile are deleted.*"
+      BUTTON: "Delete account"
+- extendedWaitUntil:
+    visible: "Your account has been deleted.*"
+    timeout: 60000
+# The account no longer signs in.
+- tapOn:
+    id: login-email
+- inputText: ${EMAIL}
+- tapOn:
+    id: login-password
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: ".*(incorrect|invalid|match|wrong).*"
+    timeout: 30000
+- assertVisible:
+    id: login-email

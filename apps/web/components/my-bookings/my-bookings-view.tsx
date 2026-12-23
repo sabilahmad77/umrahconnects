@@ -18,6 +18,10 @@ import { formatAmount } from '@/components/finance/money';
 import { sellerLabel } from '@/components/marketplace/listing-rules';
 import { BookingCheckout, CHECKOUT_PARAM } from './booking-checkout';
 import { mayRateSeller, RateSellerDialog } from './rate-seller';
+import { hasReceipt, ReceiptView } from './receipt';
+
+/** `?receipt=<booking id>` opens that booking's receipt; the receipt email links to it. */
+const RECEIPT_PARAM = 'receipt';
 
 /** The server lets a customer cancel only a pending booking with no payment recorded or in progress. */
 export function customerMayCancel(b: { status?: string; paymentStatus?: string; heldCents?: number }): boolean {
@@ -90,7 +94,16 @@ export function MyBookingsView() {
   const [checkout, setCheckout] = useState<CheckoutTarget | null>(null);
   const [cancelling, setCancelling] = useState<any>(null);
   const [rating, setRating] = useState<any>(null);
+  const [receiptFor, setReceiptFor] = useState<string | null>(null);
   const cancel = useCancelMarketplaceBooking();
+
+  // The receipt email links here.
+  useEffect(() => setReceiptFor(new URLSearchParams(window.location.search).get(RECEIPT_PARAM)), []);
+  const closeReceipt = () => {
+    setReceiptFor(null);
+    const next = withoutPaymentParam(window.location.search, RECEIPT_PARAM);
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${next}`);
+  };
 
   // A reload or a return from a bank page carries the attempt id: reopen it from the server.
   useEffect(() => {
@@ -137,6 +150,16 @@ export function MyBookingsView() {
             onOutcome={refreshBookings}
           />
         )}
+      </Dialog>
+
+      <Dialog
+        open={!!receiptFor}
+        onOpenChange={(open) => {
+          if (!open) closeReceipt();
+        }}
+        title="Receipt"
+      >
+        {receiptFor && <ReceiptView bookingId={receiptFor} />}
       </Dialog>
 
       {rating && <RateSellerDialog booking={rating} onClose={() => setRating(null)} />}
@@ -209,6 +232,7 @@ export function MyBookingsView() {
               }
               onCancel={() => setCancelling(b)}
               onRate={() => setRating(b)}
+              onReceipt={() => setReceiptFor(b.id)}
             />
           ))}
         </ul>
@@ -217,7 +241,7 @@ export function MyBookingsView() {
   );
 }
 
-function BookingCard({ booking: b, onPay, onCancel, onRate }: { booking: any; onPay: () => void; onCancel: () => void; onRate: () => void }) {
+function BookingCard({ booking: b, onPay, onCancel, onRate, onReceipt }: { booking: any; onPay: () => void; onCancel: () => void; onRate: () => void; onReceipt: () => void }) {
   const [open, setOpen] = useState(false);
   const type = b.listing?.type ?? 'other';
   const Icon = type === 'transport_service' ? Bus : type === 'hotel_room' ? Hotel : ListChecks;
@@ -277,6 +301,11 @@ function BookingCard({ booking: b, onPay, onCancel, onRate }: { booking: any; on
         {payable && (
           <Button variant="secondary" onClick={onPay}>
             {b.paymentStatus === 'PARTIAL' ? 'Pay the balance' : 'Pay booking'}
+          </Button>
+        )}
+        {hasReceipt(b) && (
+          <Button variant="secondary" onClick={onReceipt}>
+            Receipt
           </Button>
         )}
         {mayRateSeller(b) && (

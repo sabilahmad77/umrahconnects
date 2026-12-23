@@ -1,0 +1,24 @@
+# Restarts the app, still signed in, and opens one row of the Profile tab. ROW is the id, such as row-packages
+appId: com.umrahconnects.mobile
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: tab-profile
+    timeout: 60000
+- tapOn:
+    id: tab-profile
+- scrollUntilVisible:
+    element:
+      id: ${ROW}
+    timeout: 30000
+# A row counts as visible while it is still behind the tab bar, so lift it a little.
+- swipe:
+    start: 50%, 60%
+    end: 50%, 45%
+    duration: 800
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: ${ROW}

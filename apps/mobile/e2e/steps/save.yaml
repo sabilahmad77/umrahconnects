@@ -1,0 +1,9 @@
+# Submits the open form and waits for it to close. A refusal keeps it open, which fails here.
+appId: com.umrahconnects.mobile
+---
+- tapOn:
+    id: sheet-submit
+- extendedWaitUntil:
+    notVisible:
+      id: sheet-submit
+    timeout: 30000

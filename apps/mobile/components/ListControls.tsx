@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Search } from 'lucide-react-native';
 import { humanize } from '@/lib/pure/documents';
+import { testId } from '@/lib/pure/test-id';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 import { Text, TextInput } from '@/components/Type';
 
@@ -15,12 +16,12 @@ export function useDebounced<T>(value: T, ms = 350): T {
   return settled;
 }
 
-export function SearchField({ value, onChangeText, placeholder }: { value: string; onChangeText: (v: string) => void; placeholder: string }) {
+export function SearchField({ value, onChangeText, placeholder, testID = 'search' }: { value: string; onChangeText: (v: string) => void; placeholder: string; testID?: string }) {
   return (
     <View style={s.search}>
       <Search color={colors.gray400} size={16} />
       <TextInput
-        value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={colors.gray400}
+        testID={testID} value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={colors.gray400}
         style={s.searchInput} autoCapitalize="none" autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing"
         accessibilityLabel={placeholder}
       />
@@ -36,7 +37,7 @@ export function FilterChips({ options, value, onChange, allLabel = 'All' }: { op
       {chips.map((option) => {
         const active = option === value;
         return (
-          <Pressable key={option ?? 'all'} onPress={() => onChange(option)} style={[s.chip, active && s.chipActive]} accessibilityRole="button" accessibilityState={{ selected: active }}>
+          <Pressable key={option ?? 'all'} testID={testId('filter', option ?? 'all')} onPress={() => onChange(option)} style={[s.chip, active && s.chipActive]} accessibilityRole="button" accessibilityState={{ selected: active }}>
             <Text style={[s.chipText, active && s.chipTextActive]}>{option ? humanize(option) : allLabel}</Text>
           </Pressable>
         );

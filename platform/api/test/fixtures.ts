@@ -31,7 +31,8 @@ async function tenant(prisma: PrismaClient, slug: string, type: TenantType, stat
   return prisma.tenant.upsert({
     where: { slug },
     create: { slug, name: slug, type, status, email: `${slug}@example.test`, country: 'SA' },
-    update: { status, deletedAt: null },
+    // An earlier file may have renamed it (organization-changes does).
+    update: { name: slug, status, deletedAt: null },
   });
 }
 

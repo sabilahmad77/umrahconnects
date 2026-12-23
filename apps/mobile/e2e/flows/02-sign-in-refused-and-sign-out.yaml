@@ -1,0 +1,45 @@
+appId: com.umrahconnects.mobile
+name: A wrong password is refused, and signing out ends the session
+tags:
+  - smoke
+  - sign-in
+---
+- runFlow: ../steps/open-app.yaml
+- tapOn:
+    id: login-email
+- inputText: ${MAESTRO_TRAVELER_A_EMAIL}
+- tapOn:
+    id: login-password
+- inputText: not-the-password-1
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: ".*(incorrect|invalid|match|wrong).*"
+    timeout: 30000
+- assertVisible:
+    id: login-email
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: "${MAESTRO_TRAVELER_A_EMAIL}"
+      PASSWORD: "${MAESTRO_TRAVELER_A_PASSWORD}"
+- tapOn:
+    id: tab-profile
+- runFlow:
+    file: ../steps/tap.yaml
+    env:
+      ID: "sign-out"
+- runFlow:
+    file: ../steps/answer.yaml
+    env:
+      QUESTION: "Are you sure you want to sign out.*"
+      BUTTON: "Sign out"
+- extendedWaitUntil:
+    visible:
+      id: login-email
+    timeout: 30000
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: login-email
+    timeout: 60000

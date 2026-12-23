@@ -56,7 +56,7 @@ function SocialScreen() {
         ]}
       />
       {tab === 'groups' ? <SocialGroups /> : tab === 'saved' ? <SavedPosts /> : <Feed key={tab} following={tab === 'following'} canPost={canPost} />}
-      {canPost && (tab === 'foryou' || tab === 'following') ? <Pressable style={s.fab} onPress={() => setComposer(true)} accessibilityRole="button" accessibilityLabel="New post"><Plus color={colors.white} size={24} /></Pressable> : null}
+      {canPost && (tab === 'foryou' || tab === 'following') ? <Pressable testID="add" style={s.fab} onPress={() => setComposer(true)} accessibilityRole="button" accessibilityLabel="New post"><Plus color={colors.white} size={24} /></Pressable> : null}
       {composer ? <Composer onClose={() => setComposer(false)} /> : null}
       {linked ? <Comments postId={linked} showPost onClose={() => setLinked(null)} /> : null}
     </View>
@@ -134,18 +134,18 @@ function PostList({ query, items, empty, header, footer }: {
                   <Text style={s.name} numberOfLines={1}>{authorOf(item)}</Text>
                   <Text style={s.meta} numberOfLines={1}>{[item?.author?.headline || 'Community', fmtDate(item?.createdAt), item?.editedAt ? 'edited' : null].filter(Boolean).join(' · ')}</Text>
                 </View>
-                <Pressable onPress={() => options(item)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Options for post by ${authorOf(item)}`}>
+                <Pressable testID="post-options" onPress={() => options(item)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Options for post by ${authorOf(item)}`}>
                   <MoreHorizontal color={colors.gray400} size={18} />
                 </Pressable>
               </View>
               {item?.body ? <Text style={s.body}>{item.body}</Text> : null}
               {image ? <MediaPanel tone={POST_TONES[index % POST_TONES.length]} height={200} image={image} style={{ borderRadius: radius.lg, marginTop: spacing.sm }} /> : null}
               <View style={s.actions}>
-                <Pressable style={s.action} onPress={() => react.mutate({ postId: item.id, type: 'LIKE' }, { onError: alertFailure('Could not like the post') })} hitSlop={6}
+                <Pressable testID="post-like" style={s.action} onPress={() => react.mutate({ postId: item.id, type: 'LIKE' }, { onError: alertFailure('Could not like the post') })} hitSlop={6}
                   accessibilityRole="button" accessibilityLabel={`Like, ${item?.likeCount ?? 0}`} accessibilityState={{ selected: !!item?.likedByMe }}>
                   <Heart color={colors.red500} fill={item?.likedByMe ? colors.red500 : 'none'} size={18} /><Text style={s.aText}>{item?.likeCount ?? 0}</Text>
                 </Pressable>
-                <Pressable style={s.action} onPress={() => setCommentsId(item.id)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Comments, ${item?.commentCount ?? 0}`}>
+                <Pressable testID="post-comments" style={s.action} onPress={() => setCommentsId(item.id)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Comments, ${item?.commentCount ?? 0}`}>
                   <MessageCircle color={colors.blue500} size={18} /><Text style={s.aText}>{item?.commentCount ?? 0}</Text>
                 </Pressable>
                 <Pressable style={s.action} onPress={() => react.mutate({ postId: item.id, type: 'SHARE' }, { onError: alertFailure('Could not share the post') })} hitSlop={6}
@@ -226,7 +226,7 @@ function Comments({ postId, showPost, onClose }: { postId: string; showPost?: bo
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
       <SheetBody bar>
         <View style={s.mHead}>
-          <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close"><X size={24} color={colors.gray600} /></Pressable>
+          <Pressable testID="comments-close" onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close"><X size={24} color={colors.gray600} /></Pressable>
           <Text style={s.mTitle}>{showPost ? 'Post' : 'Comments'}</Text>
           <View style={{ width: 24 }} />
         </View>
@@ -254,8 +254,8 @@ function Comments({ postId, showPost, onClose }: { postId: string; showPost?: bo
           </View>
         ) : null}
         <View style={[s.cBar, { paddingBottom: spacing.sm + barInset }]}>
-          <TextInput placeholder={replyTo ? 'Write a reply…' : 'Write a comment…'} accessibilityLabel="Comment" placeholderTextColor={colors.gray400} value={text} onChangeText={setText} style={s.cInput} maxLength={1000} />
-          <Pressable onPress={submit} disabled={write.isPending || !text.trim()} style={s.send} accessibilityRole="button" accessibilityLabel="Send">
+          <TextInput testID="comment-text" placeholder={replyTo ? 'Write a reply…' : 'Write a comment…'} accessibilityLabel="Comment" placeholderTextColor={colors.gray400} value={text} onChangeText={setText} style={s.cInput} maxLength={1000} />
+          <Pressable testID="comment-send" onPress={submit} disabled={write.isPending || !text.trim()} style={s.send} accessibilityRole="button" accessibilityLabel="Send">
             {write.isPending ? <ActivityIndicator color={colors.white} size="small" /> : <Send color={colors.white} size={18} />}
           </Pressable>
         </View>
@@ -278,7 +278,7 @@ function CommentCard({ comment, path, onOptions, onReply }: { comment: any; path
           <Text style={s.meta}>{[fmtDate(comment.createdAt), comment.editedAt ? 'edited' : null].filter(Boolean).join(' · ')}</Text>
           <Text style={[s.body, { marginTop: 2 }]}>{comment.body ?? ''}</Text>
         </View>
-        <Pressable onPress={() => onOptions(comment)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Options for comment by ${comment.author?.displayName ?? 'user'}`}>
+        <Pressable testID="comment-options" onPress={() => onOptions(comment)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Options for comment by ${comment.author?.displayName ?? 'user'}`}>
           <MoreHorizontal color={colors.gray400} size={16} />
         </Pressable>
       </View>

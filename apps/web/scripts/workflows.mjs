@@ -909,6 +909,23 @@ SECTIONS.marketplace = async (section) => {
     await buyer.open('/my-bookings');
     await buyer.sees(/Confirmed/i);
   });
+  await buyer.step('rate the seller once the booking is completed, and change the rating', async () => {
+    await seller.open(`/marketplace/${id}`);
+    await seller.tab(/^Bookings/);
+    await seller.answer('PUT', /\/marketplace\/bookings\//, async () => {
+      await seller.page.locator('#workspace-main table select').first().selectOption('COMPLETED');
+      await seller.page.waitForTimeout(400);
+      if (await seller.dialog.count()) await seller.dialog.getByRole('button').filter({ hasText: /complete|confirm|yes/i }).last().click();
+    });
+    for (const [button, score] of [['Rate the seller', 4], [/^Your rating: 4 of 5/, 5]]) {
+      await buyer.open('/my-bookings');
+      await buyer.button(button).first().click();
+      await buyer.dialog.locator(`input[name=score][value="${score}"]`).check();
+      await buyer.answer('POST', /\/ratings$/, () => buyer.button('Save rating', buyer.dialog).click());
+    }
+    await buyer.open('/my-bookings');
+    await buyer.sees(/Your rating: 5 of 5/);
+  });
   await seller.step('edit the listing', async () => {
     await seller.open(`/marketplace/${id}`);
     await seller.tab(/^Edit/);
@@ -1522,6 +1539,16 @@ SECTIONS.marketExtras = async (section) => {
     await buyer.button('Convert to booking').click();
     await buyer.answer('POST', /\/convert-to-booking$/, () => buyer.button('Create booking', buyer.dialog).click());
   });
+  await seller.step('edit the seller profile', async () => {
+    await seller.open('/marketplace?tab=mine');
+    await seller.button(/^Edit seller profile/).last().click();
+    const about = seller.dialog.locator('textarea').first();
+    await about.fill(`Edited profile ${stamp}`);
+    await seller.answer('PUT', /\/marketplace\/vendors\/[^/]+$/, () => seller.button('Save changes', seller.dialog).click());
+    await seller.open('/marketplace?tab=mine');
+    await seller.button(/^Edit seller profile/).last().click();
+    if ((await seller.dialog.locator('textarea').first().inputValue()) !== `Edited profile ${stamp}`) throw new Error('the edit was not kept');
+  });
   await Promise.all([seller, buyer, org].map((x) => x.close()));
 };
 
@@ -1691,6 +1718,45 @@ SECTIONS.accessExtras = async (section) => {
     await traveler.open('/travel-plan');
     await traveler.button('Unlink').first().click();
     await traveler.answer('DELETE', /\/travelers\/me\/links\//, () => traveler.button('Unlink', traveler.dialog).click());
+  });
+  await root.step('see and filter the bookings of every organization', async () => {
+    await root.open('/admin-bookings');
+    const table = root.page.getByLabel('Bookings of all organizations');
+    const ref = (await table.locator('tbody tr').first().locator('p').first().innerText()).trim();
+    await root.fill({ 'Search by reference or organization': ref });
+    await root.page.waitForFunction((r) => document.querySelectorAll('#workspace-main tbody tr').length === 1 && document.querySelector('#workspace-main tbody')?.textContent.includes(r), ref);
+    await root.fill({ 'Search by reference or organization': '' });
+    await root.page.getByLabel('Status', { exact: true }).selectOption('CANCELLED');
+    await root.page.waitForFunction(() => [...document.querySelectorAll('#workspace-main tbody tr')].every((r) => /cancelled/i.test(r.textContent)));
+    await root.sees('Money across all organizations');
+  });
+  await admin.step('archive a traveler, restore them, archive again and delete permanently', async () => {
+    const last = `Erase${stamp}`;
+    await admin.api('POST', '/pilgrims', { firstName: 'Workflow', lastName: last });
+    const find = async (archived) => {
+      await admin.open('/pilgrims');
+      if (archived) await admin.button('Archived').click();
+      await admin.fill({ Search: last });
+      await admin.sees(last);
+    };
+    const row = () => admin.page.locator('tbody tr').filter({ hasText: last });
+    await find(false);
+    await decideWith(admin, 'DELETE', /\/pilgrims\/[^/]+$/, /archive/i, row());
+    await find(true);
+    await admin.answer('POST', /\/pilgrims\/[^/]+\/restore$/, () => admin.button(/^Restore/, row()).click());
+    await find(false);
+    await decideWith(admin, 'DELETE', /\/pilgrims\/[^/]+$/, /archive/i, row());
+    await find(true);
+    await decideWith(admin, 'DELETE', /\/pilgrims\/[^/]+\/permanent/, /permanently$/, row());
+    await admin.page.waitForFunction((n) => !document.querySelector('#workspace-main tbody')?.textContent.includes(n), last);
+  });
+  await admin.step('export every traveler, not only the page on screen', async () => {
+    await admin.open('/pilgrims');
+    const download = admin.page.waitForEvent('download');
+    await admin.button('Export').first().click();
+    const rows = fs.readFileSync(await (await download).path(), 'utf8').trim().split('\n').length - 1;
+    const { data } = await admin.api('GET', '/pilgrims?limit=1');
+    if (rows < data.total) throw new Error(`${rows} rows for ${data.total} travelers`);
   });
   await Promise.all([root, admin, finance, traveler].map((x) => x.close()));
 };
