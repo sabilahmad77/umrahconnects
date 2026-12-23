@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { centsToMajor, formatAmount, parseMajorToCents } from '@/components/finance/money';
 import { plural } from '@/components/social/social-utils';
+import { downloadCsv } from '@/components/dashboard/csv';
 
 // The real BookingStatus enum (prisma/schema.prisma). There is no PENDING state —
 // filtering on it returned 400 and the "Pending" tile always read 0.
@@ -87,22 +88,17 @@ export function BookingList() {
             onClick={() => {
               const rows = items;
               if (!rows.length) { toast('Nothing to export'); return; }
-              const header = ['bookingRef', 'status', 'totalAmountCents', 'paidAmountCents', 'currency', 'createdAt'];
-              const csv = [
-                header.join(','),
-                ...rows.map((r: any) => header.map((k) => {
-                  const v = r[k];
-                  const s = v == null ? '' : String(v);
-                  return s.includes(',') || s.includes('"') ? `"${s.replace(/"/g, '""')}"` : s;
-                }).join(',')),
-              ].join('\n');
-              const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `bookings-${new Date().toISOString().slice(0, 10)}.csv`;
-              a.click();
-              URL.revokeObjectURL(url);
+              downloadCsv(`bookings-${new Date().toISOString().slice(0, 10)}.csv`, [
+                ['Booking', 'Status', 'Currency', 'Total', 'Paid', 'Created'],
+                ...rows.map((r: any) => [
+                  r.bookingRef,
+                  r.status,
+                  r.currency,
+                  (Number(r.totalAmountCents ?? 0) / 100).toFixed(2),
+                  (Number(r.paidAmountCents ?? 0) / 100).toFixed(2),
+                  r.createdAt,
+                ]),
+              ]);
               toast.success(`Exported ${plural(rows.length, 'booking')}`);
             }}
             className="flex items-center gap-2 text-sm px-4 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-colors"

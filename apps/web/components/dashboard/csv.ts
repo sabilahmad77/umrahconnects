@@ -9,9 +9,12 @@ export function csvCell(value: unknown): string {
   return `"${text.replace(/"/g, '""')}"`;
 }
 
+/** Excel shows Arabic names correctly only when the file starts with the UTF-8 mark. */
+export const csvText = (rows: unknown[][]): string =>
+  `\uFEFF${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}`;
+
 export function downloadCsv(filename: string, rows: unknown[][]) {
-  const csv = rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob([csvText(rows)], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

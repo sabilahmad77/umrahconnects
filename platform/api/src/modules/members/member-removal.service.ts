@@ -6,6 +6,7 @@ import type { Principal } from '../auth/principal';
 import { lockOrganizationMembers, lockUserSessions, retireOAuthCodes } from '../auth/session-lock';
 import type { RequestContext } from '../pilgrims/account-links/pilgrim-account-links.service';
 import { RbacService } from '../rbac/rbac.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { MediaRegistryService } from '../storage/media-registry.service';
 import { MembersService } from './members.service';
 
@@ -26,6 +27,7 @@ export class MemberRemovalService {
     private readonly rbac: RbacService,
     private readonly auth: AuthService,
     private readonly media: MediaRegistryService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async remove(actor: Principal, userId: string, ctx: RequestContext = {}) {
@@ -66,6 +68,11 @@ export class MemberRemovalService {
 
     const images = await this.handOverImages(actor, userId);
     await this.members.record(actor, 'DELETE', 'organization_member', userId, { event: 'MEMBER_REMOVED', ...outcome, ...images }, ctx);
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
+    await this.notifications.notifyUser(userId, {
+      actorUserId: actor.sub, type: 'SYSTEM', title: `You are no longer a member of ${tenant?.name ?? 'your organization'}`,
+      body: 'Its administrator removed you. Your own account stays open as a traveler account.', link: '/dashboard',
+    });
     return { userId, removed: true };
   }
 
@@ -108,6 +115,7 @@ export class MemberRemovalService {
       where: { id: { in: groups.filter((g) => g.role !== 'OWNER').map((g) => g.groupId) }, enrolledCount: { gt: 0 } },
       data: { enrolledCount: { decrement: 1 } },
     });
+    const groupsHandedOver = await this.handOverGroups(tx, actor, groups.filter((g) => g.role === 'OWNER').map((g) => g.groupId));
     await tx.groupInvite.updateMany({
       where: { inviteeUserId: userId, status: 'PENDING', group: { tenantId } },
       data: { status: 'REVOKED', respondedAt: new Date() },
@@ -117,7 +125,29 @@ export class MemberRemovalService {
     // The inbox quotes the organization's customers and bookings.
     await tx.notification.deleteMany({ where: { recipientId: userId } });
 
-    return { invitationsWithdrawn: invitations.count, offersHandedOver: offers.count, ticketsUnassigned: tickets.count, groupsLeft: groups.length };
+    return { invitationsWithdrawn: invitations.count, offersHandedOver: offers.count, ticketsUnassigned: tickets.count, groupsLeft: groups.length, groupsHandedOver };
+  }
+
+  /**
+   * Only an owner can name another owner, so a group whose last owner is removed goes to the
+   * administrator who removes them. The owner is not counted among the enrolled.
+   */
+  private async handOverGroups(tx: Prisma.TransactionClient, actor: Principal, groupIds: string[]) {
+    let handedOver = 0;
+    for (const groupId of groupIds) {
+      if (await tx.groupMember.count({ where: { groupId, role: 'OWNER', status: 'ACTIVE' } })) continue;
+      const current = await tx.groupMember.findUnique({ where: { groupId_userId: { groupId, userId: actor.sub } }, select: { id: true } });
+      await tx.groupMember.upsert({
+        where: { groupId_userId: { groupId, userId: actor.sub } },
+        create: { groupId, userId: actor.sub, role: 'OWNER', status: 'ACTIVE' },
+        update: { role: 'OWNER', status: 'ACTIVE' },
+      });
+      if (current) {
+        await tx.tripGroup.updateMany({ where: { id: groupId, enrolledCount: { gt: 0 } }, data: { enrolledCount: { decrement: 1 } } });
+      }
+      handedOver++;
+    }
+    return handedOver;
   }
 
   /**

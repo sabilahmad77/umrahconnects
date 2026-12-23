@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Invoice, Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { formatMoney } from '../../common/display';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ReferenceNumberService } from '../references/reference-number.service';
 import { AuditService } from '../audit/audit.service';
@@ -221,7 +222,13 @@ export class FinanceService {
       include: { payments: { orderBy: { createdAt: 'asc' } } },
     });
     if (!inv) throw new NotFoundException('Invoice not found');
-    return this.normalizeInvoice(inv);
+    // Who the invoice is from. Finance staff need it on the printed invoice and may not hold
+    // the permission to read the organization's profile.
+    const issuer = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { name: true, nameAr: true, licenseNumber: true, email: true, phone: true, website: true, country: true },
+    });
+    return { ...this.normalizeInvoice(inv), issuer };
   }
 
   /**
@@ -456,7 +463,7 @@ export class FinanceService {
    * under a row lock so two recordings cannot both fit the same balance. A
    * replayed idempotency key returns the first recording.
    */
-  async recordPayment(tenantId: string, invoiceId: string, dto: any) {
+  async recordPayment(tenantId: string, invoiceId: string, dto: any, actorUserId?: string) {
     await this.findOne(tenantId, invoiceId);
     // Gateway payments are created only by the payments module (they are refundable through the provider).
     const gateway = String(dto.gateway ?? dto.method ?? 'cash');
@@ -546,18 +553,14 @@ export class FinanceService {
       return { payment, replay: false, inv };
     }, LOCKED_TX);
 
-    if (!outcome.replay && outcome.inv?.createdBy) {
-      // Notification engine: payment-received event for the invoice creator
-      this.notifications
-        .fire({
-          tenantId,
-          recipientUserId: outcome.inv.createdBy,
-          type: 'PAYMENT_RECEIVED',
-          title: 'Payment received',
-          body: `${outcome.payment.currency} ${(Number(amountCents) / 100).toLocaleString()} received for invoice ${outcome.inv.invoiceRef ?? invoiceId.slice(0, 8)}.`,
-          link: '/finance',
-        })
-        .catch(() => undefined);
+    if (!outcome.replay && outcome.inv) {
+      await this.notifications.notifyMember(tenantId, outcome.inv.createdBy, 'finance:payment:read', {
+        actorUserId,
+        type: 'PAYMENT_RECEIVED',
+        title: 'Payment received',
+        body: `${formatMoney(outcome.payment.currency, amountCents)} received for invoice ${outcome.inv.invoiceRef}.`,
+        link: `/finance/invoices/${invoiceId}`,
+      });
     }
     return { ...this.normalizePayment(outcome.payment), idempotentReplay: outcome.replay };
   }
@@ -1012,18 +1015,14 @@ export class FinanceService {
       const invoiceId = updated.invoiceId;
       if (invoiceId) {
         const inv2 = await this.prisma.invoice.findFirst({ where: { id: invoiceId, tenantId } });
-        if (inv2?.createdBy) {
-          // Notification engine: refund event for the invoice creator
-          this.notifications
-            .fire({
-              tenantId,
-              recipientUserId: inv2.createdBy,
-              type: 'PAYMENT_RECEIVED',
-              title: 'Payment refunded',
-              body: `${updated.currency} ${(Number(refundCents) / 100).toLocaleString()} refunded on invoice ${inv2.invoiceRef ?? invoiceId.slice(0, 8)}.`,
-              link: '/finance-payments',
-            })
-            .catch(() => undefined);
+        if (inv2) {
+          await this.notifications.notifyMember(tenantId, inv2.createdBy, 'finance:payment:read', {
+            actorUserId: opts.actor?.sub,
+            type: 'PAYMENT_RECEIVED',
+            title: 'Payment refunded',
+            body: `${formatMoney(updated.currency, refundCents)} refunded on invoice ${inv2.invoiceRef}.`,
+            link: `/finance/invoices/${invoiceId}`,
+          });
         }
       }
     } catch {

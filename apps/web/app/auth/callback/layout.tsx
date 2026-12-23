@@ -1,5 +1,7 @@
-/** The page is a client component, which cannot set its own browser-tab title. */
-export const metadata = { title: 'Signing in' };
+import type { Metadata } from 'next';
+import { PRIVATE_PAGE } from '@/lib/site';
+
+export const metadata: Metadata = { title: 'Signing in', ...PRIVATE_PAGE };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return children;

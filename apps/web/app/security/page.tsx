@@ -1,21 +1,26 @@
 import { ShieldCheck, Lock, KeyRound, ScrollText, Users, Database } from 'lucide-react';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata = { title: 'Security' };
+export const metadata = pageMetadata({
+  title: 'Security',
+  description: 'How Umrah Connect protects accounts, documents and each organization’s records.',
+  path: '/security',
+});
 
 const ITEMS = [
-  { Icon: Lock, t: 'Account authentication', d: 'JWT-based sessions with short-lived access tokens and rotating refresh tokens. Passwords are hashed with bcrypt.' },
-  { Icon: Users, t: 'Role-based access control', d: 'Account roles and endpoint permissions determine supported actions. Workspace context is visible in the application.' },
-  { Icon: Database, t: 'Tenant workspaces', d: 'Workspaces organize tenant records separately. Access is controlled by the platform and account permissions.' },
-  { Icon: ScrollText, t: 'Audit logging', d: 'Governance screens provide recorded activity with actor, action and timestamp where supported.' },
-  { Icon: KeyRound, t: 'KYC verification', d: 'Governance includes a provider KYC review workflow. Review the specific provider and service information before booking.' },
-  { Icon: ShieldCheck, t: 'Application controls', d: 'Hardened HTTP headers, input validation and upload controls form part of the platform implementation.' },
+  { Icon: Lock, t: 'Account authentication', d: 'Sessions are short and renewed with single-use tokens. Passwords are stored only as bcrypt hashes, never as text.' },
+  { Icon: Users, t: 'Role-based access control', d: 'What each person can see and do depends on their role, and the server checks it on every request.' },
+  { Icon: Database, t: 'Separate organizations', d: 'Each organization’s records are kept apart from every other organization’s, down to the database.' },
+  { Icon: ScrollText, t: 'Audit logging', d: 'Important changes are recorded with who made them and when.' },
+  { Icon: KeyRound, t: 'KYC verification', d: 'Provider organizations submit business documents, and we review them before they can trade. Verified sellers carry a badge.' },
+  { Icon: ShieldCheck, t: 'Application controls', d: 'Input is checked on the server, uploads are limited by type and size, and private documents open only for people allowed to see them.' },
 ];
 
 export default function SecurityPage() {
   return (
     <PublicShell>
-      <PublicHero eyebrow="SECURITY & TRUST" title="Built for trust and protection." subtitle="Umrah Connect handles pilgrim data, payments and operator records — security and compliance are foundational, not afterthoughts." />
+      <PublicHero eyebrow="SECURITY & TRUST" title="Built for trust and protection." subtitle="Umrah Connect holds passport details, bookings and payments. This is how we protect them." />
       <section className="max-w-6xl mx-auto px-6 lg:px-8 pb-16">
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {ITEMS.map(({ Icon, t, d }) => (
@@ -27,7 +32,7 @@ export default function SecurityPage() {
           ))}
         </div>
       </section>
-      <CTASection title="Questions about security or compliance?" subtitle="Our team is happy to walk through how Umrah Connect protects your data." />
+      <CTASection title="Questions about security or compliance?" subtitle="Contact us and we will answer them." />
     </PublicShell>
   );
 }

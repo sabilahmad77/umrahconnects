@@ -1,22 +1,27 @@
-import { Plug, FileCheck2, CreditCard, MessageSquare, Plane, Database, ArrowRight } from 'lucide-react';
+import { FileCheck2, FileSpreadsheet, CreditCard, KeyRound, Printer, Database, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata = { title: 'Integrations' };
+export const metadata = pageMetadata({
+  title: 'Integrations',
+  description: 'What Umrah Connect works with today, including card payments, Google sign-in and spreadsheets, and what is not available yet.',
+  path: '/integrations',
+});
 
 const INTEGRATIONS = [
-  { Icon: FileCheck2, t: 'Visa workflows', d: 'Application and document management within the platform. Direct Nusuk and Masar connectors are on the roadmap.', status: 'Platform workflow' },
-  { Icon: CreditCard, t: 'Payments & invoicing', d: 'SAR-native invoicing, payment recording and reconciliation. Live gateway connectors on the roadmap.', status: 'Available' },
-  { Icon: MessageSquare, t: 'Messaging & notifications', d: 'In-platform messaging and notifications across bookings, finance and social events.', status: 'Available' },
-  { Icon: Plane, t: 'Flights & travel data', d: 'Itinerary and travel updates surfaced to pilgrims and operators.', status: 'Roadmap' },
-  { Icon: Database, t: 'Partner API', d: 'A public partner API for deeper integration with your own systems.', status: 'Coming soon' },
-  { Icon: Plug, t: 'Custom connectors', d: 'Bespoke integrations for enterprise operators and platform partners.', status: 'On request' },
+  { Icon: CreditCard, t: 'Card payments', d: 'Card payments run through Stripe, where they are switched on for an invoice or booking. Cash and bank transfers can be recorded by hand.', status: 'Available' },
+  { Icon: KeyRound, t: 'Google sign-in', d: 'Sign in with a Google account where it is offered on the login page, or with an email address and password.', status: 'Available' },
+  { Icon: FileSpreadsheet, t: 'Spreadsheets', d: 'Download bookings, pilgrims, payments and reports as CSV files that open in Excel, with Arabic names intact.', status: 'Available' },
+  { Icon: Printer, t: 'Invoices as PDF', d: 'Print an invoice or save it as a PDF from your browser to send to your customer.', status: 'Available' },
+  { Icon: FileCheck2, t: 'Nusuk and Masar', d: 'Umrah Connect organizes visa applications and documents. It is not connected to the official portals, so you still submit there yourself.', status: 'Not connected' },
+  { Icon: Database, t: 'Partner API', d: 'There is no public API yet. If you need one, tell us what you want to connect.', status: 'Not available' },
 ];
 
 export default function IntegrationsPage() {
   return (
     <PublicShell>
-      <PublicHero eyebrow="INTEGRATIONS" title="Connect Umrah Connect to the tools you rely on." subtitle="From visa systems and payments to messaging and a partner API, Umrah Connect is built to plug into the wider Umrah supply chain." />
+      <PublicHero eyebrow="INTEGRATIONS" title="What Umrah Connect works with." subtitle="What you can use today, and what is not connected yet." />
       <section className="max-w-6xl mx-auto px-6 lg:px-8 pb-16">
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {INTEGRATIONS.map(({ Icon, t, d, status }) => (
@@ -32,7 +37,7 @@ export default function IntegrationsPage() {
         </div>
         <div className="mt-8 text-center">
           <Link href="/partners" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 hover:gap-2.5 transition-all">
-            Become an integration partner <ArrowRight className="h-4 w-4" />
+            Tell us what you need to connect <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
       </section>
