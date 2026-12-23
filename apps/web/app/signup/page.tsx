@@ -18,6 +18,7 @@ import { useGoogleSignInStatus } from '@/hooks/use-auth';
 import { useAuthContext } from '@/components/providers/auth-provider';
 import { apiErrorCode } from '@/lib/account-deletion';
 import { landingPathFor } from '@/lib/workspace-access';
+import { safeReturnPath } from '@/lib/safe-return-path';
 import { GoogleButton, OrDivider, StubGoogleNotice } from '@/components/settings/google-button';
 
 // Role interest is sent to registration; it does not assign permissions or activate a workspace.
@@ -35,6 +36,10 @@ export default function SignupPage() {
   const { setUser } = useAuthContext();
   const google = useGoogleSignInStatus();
   const [step, setStep] = useState<1 | 2>(1);
+  // Where the person was going, such as an invitation. Read after mount: this page is statically rendered.
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  useEffect(() => setReturnTo(safeReturnPath(new URLSearchParams(window.location.search).get('returnTo'))), []);
+  const loginHref = returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : '/login';
   const [role, setRole] = useState('');
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '' });
   // Registration requires agreeing to the Terms and Privacy Policy (API: acceptTerms, 400 TERMS_REQUIRED).
@@ -111,10 +116,10 @@ export default function SignupPage() {
       const user = await acceptSession(accessToken ?? '');
       setUser(user);
       toast.success('Account created. We sent you an email to confirm your address.');
-      router.push(landingPathFor(user));
+      router.push(returnTo ?? landingPathFor(user));
     } catch {
       toast.success('Account created. Sign in to continue.');
-      router.push('/login');
+      router.push(loginHref);
     }
   };
 
@@ -158,7 +163,7 @@ export default function SignupPage() {
                 ))}
               </div>
               <p className="text-center text-[13px] text-gray-600 mt-6">
-                Already have an account? <Link href="/login" className="font-semibold text-brand-600 hover:underline">Log in</Link>
+                Already have an account? <Link href={loginHref} className="font-semibold text-brand-600 hover:underline">Log in</Link>
               </p>
             </div>
           ) : (
@@ -183,7 +188,7 @@ export default function SignupPage() {
                 {google.data?.enabled && (
                   <div className="mb-1">
                     {/* Google always creates a Traveler account, like the form below. */}
-                    <GoogleButton href={acceptTerms ? googleStartUrl(null, { acceptTerms: true }) : undefined} onClick={askForTerms} label="Sign up with Google" />
+                    <GoogleButton href={acceptTerms ? googleStartUrl(returnTo, { acceptTerms: true }) : undefined} onClick={askForTerms} label="Sign up with Google" />
                     <p className="mt-2 text-[11px] text-gray-600 text-center">To sign up with Google, first agree to the Terms and Privacy Policy below.</p>
                     {google.data.mode === 'local-stub' && <StubGoogleNotice />}
                     <OrDivider />
@@ -209,7 +214,7 @@ export default function SignupPage() {
                   <div>
                     <div className="flex items-start gap-2.5">
                       <Checkbox id="signup-terms" name="acceptTerms" checked={acceptTerms} onChange={(e) => { setAcceptTerms(e.target.checked); setTermsRefused(false); touch('terms'); }} aria-invalid={!!fieldErr('terms')} aria-describedby={fieldErr('terms') ? 'signup-terms-error' : undefined} className="mt-0.5 shrink-0" />
-                      <label htmlFor="signup-terms" className="text-sm text-gray-700">I agree to the <Link href="/terms" className="text-brand-600 underline">Terms</Link> and the <Link href="/privacy" className="text-brand-600 underline">Privacy Policy</Link>.</label>
+                      <label htmlFor="signup-terms" className="text-sm text-gray-700">I agree to the <Link href="/terms" target="_blank" rel="noopener" className="text-brand-600 underline">Terms<span className="sr-only"> (opens in a new tab)</span></Link> and the <Link href="/privacy" target="_blank" rel="noopener" className="text-brand-600 underline">Privacy Policy<span className="sr-only"> (opens in a new tab)</span></Link>.</label>
                     </div>
                     {fieldErr('terms') && <p id="signup-terms-error" className="text-sm text-red-700 mt-1">{fieldErr('terms')}</p>}
                   </div>

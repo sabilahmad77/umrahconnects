@@ -27,6 +27,8 @@ export interface Profile {
   tenant: { id: string; name: string; slug: string; type: string; status: string } | null;
   emailVerified?: boolean;
   hasPassword?: boolean;
+  /** Joined without being asked for the terms: the app asks before anything else. */
+  termsRequired?: boolean;
 }
 
 export const COMMUNITY_ORGANIZATION_SLUG = 'umrah-connect-travelers';
@@ -34,9 +36,9 @@ export const PENDING_ORGANIZATION_STATUSES = ['PENDING_KYC', 'KYC_SUBMITTED', 'K
 
 /** Mobile modules and the capability rule each needs (same rules as the web route of the same area). */
 export type ModuleKey =
-  | 'dashboard' | 'pilgrims' | 'bookings' | 'groups' | 'hotels' | 'transport' | 'compliance'
-  | 'finance' | 'payments' | 'reports' | 'financeReports' | 'marketplace' | 'myBookings' | 'myTrips' | 'requests' | 'receivedBookings'
-  | 'social' | 'messages' | 'notifications' | 'settings';
+  | 'dashboard' | 'pilgrims' | 'bookings' | 'packages' | 'groups' | 'hotels' | 'transport' | 'compliance'
+  | 'finance' | 'payments' | 'reports' | 'financeReports' | 'marketplace' | 'myBookings' | 'myTrips' | 'requests' | 'receivedBookings' | 'myListings'
+  | 'social' | 'myGroups' | 'messages' | 'notifications' | 'settings';
 
 interface Rule {
   all?: string[];
@@ -53,6 +55,7 @@ export const MODULE_RULES: Readonly<Record<ModuleKey, Rule>> = {
   pilgrims: { all: ['crm:pilgrim:read'] },
   groups: { all: ['crm:pilgrim:read'] },
   bookings: { all: ['booking:booking:read'] },
+  packages: { all: ['booking:package:read'] },
   hotels: { all: ['hotel:allotment:read'] },
   transport: { all: ['transport:vehicle:read'] },
   compliance: { all: ['visa:application:read'] },
@@ -64,8 +67,11 @@ export const MODULE_RULES: Readonly<Record<ModuleKey, Rule>> = {
   myBookings: { all: ['marketplace:listing:read'], audience: ['traveler'] },
   myTrips: { all: ['marketplace:listing:read'], audience: ['traveler'] },
   requests: { all: ['marketplace:listing:read'] },
+  myListings: { all: ['marketplace:listing:read', 'marketplace:listing:manage'] },
   receivedBookings: { all: ['marketplace:listing:read', 'marketplace:listing:manage'] },
   social: { all: ['social:post:read'] },
+  // The API decides per group: the organization that runs it, or its members.
+  myGroups: { authenticated: true },
   messages: { all: ['social:post:read'] },
 };
 
@@ -167,6 +173,7 @@ export function parseProfile(raw: unknown): Profile | null {
     tenant: t ? { id: String(t.id ?? ''), name: String(t.name ?? ''), slug: String(t.slug ?? ''), type: String(t.type ?? ''), status: String(t.status ?? '') } : null,
     emailVerified: !!p.emailVerified,
     hasPassword: !!p.hasPassword,
+    termsRequired: p.termsRequired === true,
   };
 }
 

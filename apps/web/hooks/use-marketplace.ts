@@ -275,6 +275,16 @@ export function useCancelMarketplaceBooking() {
   });
 }
 
+/** The customer rates the seller of a completed booking; rating it again replaces the score. */
+export function useRateSeller() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ vendorId, ...body }: { vendorId: string; bookingId: string; rating: number }) =>
+      (await apiClient.post(`/marketplace/vendors/${vendorId}/ratings`, body)).data.data,
+    onSuccess: () => invalidateMarketplace(qc),
+  });
+}
+
 // ── Quotes ─────────────────────────────────────────────────────────────────
 export function useRequestQuote() {
   const qc = useQueryClient();

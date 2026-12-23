@@ -124,6 +124,9 @@ export const spacing = {
   '3xl': 32,
 };
 
+/** Spread into a scrolling screen's `contentContainerStyle`: a tablet gets a readable centred column, a phone its full width. */
+export const page = { width: '100%', maxWidth: 720, alignSelf: 'center' } as const;
+
 export const fontSize = {
   xs: 11,
   sm: 13,

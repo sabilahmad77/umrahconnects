@@ -159,3 +159,19 @@ export function compactAttributes(input: Record<string, unknown>): Record<string
   }
   return out;
 }
+
+/**
+ * A seller chooses its own marketplace name; `organizationName` is the one the platform approved.
+ * Returns it for a compact line when it adds something the seller name does not already say.
+ */
+export function sellerOrganization(v?: { name?: string | null; organizationName?: string | null } | null): string | null {
+  const organization = v?.organizationName?.trim();
+  if (!organization) return null;
+  return organization.toLowerCase() === v?.name?.trim().toLowerCase() ? null : organization;
+}
+
+/** "Seller (Organization)", or just the seller where both are the same. */
+export function sellerLabel(v?: { name?: string | null; organizationName?: string | null } | null): string {
+  const organization = sellerOrganization(v);
+  return `${v?.name ?? ''}${organization ? ` (${organization})` : ''}`;
+}

@@ -399,6 +399,48 @@ describe('account deletion', () => {
       expect(row.metadata).toMatchObject({ offersHandedOver: 2, offersWithdrawn: 0 });
     });
 
+    it('a trip group keeps an owner: an administrator who stays, unless it has another one', async () => {
+      const { org, people: [leaving, staying] } = await organization(2);
+      const group = (members: { userId: string; role: string }[], enrolledCount = 0) =>
+        ctx.prisma.tripGroup.create({
+          data: { tenantId: org.id, name: 'Trip', capacity: 10, enrolledCount, members: { create: members } },
+        });
+      const lastOwner = await group([{ userId: leaving.id, role: 'OWNER' }]);
+      const successorEnrolled = await group([{ userId: leaving.id, role: 'OWNER' }, { userId: staying.id, role: 'MEMBER' }, { userId: w.travelerB.id, role: 'MEMBER' }], 2);
+      const twoOwners = await group([{ userId: leaving.id, role: 'OWNER' }, { userId: w.travelerB.id, role: 'OWNER' }]);
+      expect((await del(leaving.token)).status).toBe(204);
+
+      const now = async (id: string) => {
+        const g = await ctx.prisma.tripGroup.findUniqueOrThrow({ where: { id }, include: { members: true } });
+        return { enrolled: g.enrolledCount, owners: g.members.filter((m) => m.role === 'OWNER').map((m) => m.userId) };
+      };
+      expect(await now(lastOwner.id)).toEqual({ enrolled: 0, owners: [staying.id] });
+      expect(await now(successorEnrolled.id)).toEqual({ enrolled: 1, owners: [staying.id] });
+      expect(await now(twoOwners.id)).toEqual({ enrolled: 0, owners: [w.travelerB.id] });
+    });
+
+    it('what providers were told no longer quotes the title of a request; other notices stay as they were', async () => {
+      const t = await traveler();
+      const mine = await request(t.id, { title: 'Suite for "Dana" $1' });
+      const other = await request(w.travelerB.id, { title: 'Suite for Dana' });
+      const notice = (requestId: string, title: string, type: 'REQUEST_OFFER_ACCEPTED' | 'REQUEST_OFFER_REJECTED', wording: string) =>
+        ctx.prisma.notification.create({ data: { recipientId: w.opB.id, type, title: 'Offer', body: wording.replace('%', () => `"${title}"`), data: { requestId } } });
+      const notices = [
+        await notice(mine.id, mine.title, 'REQUEST_OFFER_ACCEPTED', 'Your offer on % was accepted.'),
+        await notice(mine.id, 'An earlier title', 'REQUEST_OFFER_REJECTED', 'Your offer on % was not selected.'),
+        await notice(mine.id, mine.title, 'REQUEST_OFFER_ACCEPTED', 'A booking was generated for %.'),
+        await notice(other.id, other.title, 'REQUEST_OFFER_ACCEPTED', 'Your offer on % was accepted.'),
+      ];
+      expect((await del(t.accessToken, { password: 'Delete-Me-2026' })).status).toBe(204);
+      const bodies = await Promise.all(notices.map(async (n) => (await ctx.prisma.notification.findUniqueOrThrow({ where: { id: n.id } })).body));
+      expect(bodies).toEqual([
+        'Your offer on "Other request" was accepted.',
+        'Your offer on "Other request" was not selected.',
+        'A booking was generated for "Other request".',
+        'Your offer on "Suite for Dana" was accepted.',
+      ]);
+    });
+
     it('without an administrator who stays, offers are withdrawn and the traveler can choose again', async () => {
       const { org, people: [leaving] } = await organization(1);
       await ctx.prisma.userRole.updateMany({ where: { userId: leaving.id }, data: { roleId: (await staffRole()).id } });
