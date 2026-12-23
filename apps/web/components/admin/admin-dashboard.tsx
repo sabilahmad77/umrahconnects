@@ -11,6 +11,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useAdminStats } from '@/hooks/use-admin';
 import { useCapabilities } from '@/hooks/use-capabilities';
+import { momentDateTime } from '@/lib/dates';
 
 const fmt = (cents: number, cur = 'SAR') => `${cur} ${((cents ?? 0) / 100).toLocaleString()}`;
 
@@ -102,7 +103,7 @@ export function AdminDashboard() {
                         <p className="font-medium text-gray-900 truncate">{a.action} · {a.resource}</p>
                         <p className="text-xs text-gray-600 truncate">{a.actorEmail ?? '—'}</p>
                       </div>
-                      <span className="text-xs text-gray-600 shrink-0">{new Date(a.occurredAt).toLocaleString()}</span>
+                      <span className="text-xs text-gray-600 shrink-0">{momentDateTime(a.occurredAt)}</span>
                     </li>
                   ))}
                 </ul>

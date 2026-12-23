@@ -149,7 +149,7 @@ async function main() {
     withDatabase(owner, 'postgres'), '-X', '-q', '-v', 'ON_ERROR_STOP=1',
     '-c', `DROP DATABASE IF EXISTS "${DATABASE}" WITH (FORCE)`, '-c', `CREATE DATABASE "${DATABASE}"`,
   ]);
-  const seedEnv = { NODE_ENV: 'development', DATABASE_URL: ownerDatabase, MIGRATE_DATABASE_URL: ownerDatabase, DEMO_PASSWORD: demoPassword };
+  const seedEnv = { NODE_ENV: 'development', DATABASE_URL: ownerDatabase, MIGRATE_DATABASE_URL: ownerDatabase, DEMO_PASSWORD: demoPassword, JWT_SECRET: secret(), JWT_REFRESH_SECRET: secret() };
   step('apply the migrations', 'npx', ['prisma', 'migrate', 'deploy'], { env: seedEnv });
   step('create the restricted login', 'psql', [ownerDatabase, '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', 'prisma/rls/runtime-role.sql'], {
     env: { UC_RUNTIME_LOGIN: runtime.username, UC_RUNTIME_PASSWORD: runtime.password },

@@ -15,6 +15,7 @@ import { useAdminTenants, useAdminExport, useAdminStats } from '@/hooks/use-admi
 import { TenantStatusActions } from './tenant-status-actions';
 import { TENANT_STATUSES, TENANT_STATUS_META } from '@/lib/statuses';
 import { plural } from '@/components/social/social-utils';
+import { momentDate } from '@/lib/dates';
 
 const FILTERS = ['ALL', ...TENANT_STATUSES] as const;
 const PAGE_SIZE = 20;
@@ -63,7 +64,7 @@ export function AdminTenantsView() {
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">All tenants</h1>
-          <p className="text-sm text-gray-600 mt-0.5">{total.toLocaleString()} tenants across the platform</p>
+          <p className="text-sm text-gray-600 mt-0.5">{plural(total, 'tenant')} across the platform</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="quiet" type="button"
@@ -157,7 +158,7 @@ export function AdminTenantsView() {
                       <td className="p-3 text-xs text-gray-600">{t.type?.replace(/_/g, ' ')}</td>
                       <td className="p-3 text-xs text-gray-600">{t.country ?? '—'}</td>
                       <td className="p-3">{t._count?.users ?? 0}</td>
-                      <td className="p-3 text-xs text-gray-600">{new Date(t.createdAt).toLocaleDateString()}</td>
+                      <td className="p-3 text-xs text-gray-600">{momentDate(t.createdAt)}</td>
                       <td className="p-3">
                         <span className={cn('inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-full font-medium', meta.color)}>
                           <span className={cn('w-1.5 h-1.5 rounded-full', meta.dot)} />{meta.label}
@@ -176,8 +177,8 @@ export function AdminTenantsView() {
             <div className="flex items-center justify-between px-5 py-3 border-t border-gray-200">
               <p className="text-xs text-gray-600">Page {page} of {totalPages} · {plural(total, 'tenant')}</p>
               <div className="flex gap-1.5">
-                <Button variant="quiet" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Prev</Button>
-                <Button variant="quiet" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50">Next</Button>
+                <Button variant="secondary" type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1}>Prev</Button>
+                <Button variant="secondary" type="button" onClick={() => setPage(page + 1)} disabled={page >= totalPages}>Next</Button>
               </div>
             </div>
           )}

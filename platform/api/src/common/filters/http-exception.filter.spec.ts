@@ -95,3 +95,13 @@ describe('HttpExceptionFilter — database unavailable', () => {
     expect(render(known('P2010', 'Raw query failed. Code: `42P01`')).status).toBe(500);
   });
 });
+
+describe('HttpExceptionFilter: a picture that is not on disk', () => {
+  it('answers 404 without the path, while other file errors stay 500', () => {
+    const missing = Object.assign(new Error("ENOENT: no such file or directory, stat '/srv/uploads/a.png'"), { status: 404, code: 'ENOENT' });
+    const { status, body } = render(missing);
+    expect([status, body.error.code]).toEqual([404, 'NOT_FOUND']);
+    expect(JSON.stringify(body)).not.toContain('/srv');
+    expect(render(Object.assign(new Error('ENOENT'), { code: 'ENOENT' })).status).toBe(500);
+  });
+});

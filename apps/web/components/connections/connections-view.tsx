@@ -18,6 +18,7 @@ import {
   useRemoveConnection,
 } from '@/hooks/use-platform';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { momentDate } from '@/lib/dates';
 
 export function ConnectionsView() {
   const { ask, dialog: confirmDialog } = useConfirm();
@@ -56,7 +57,7 @@ export function ConnectionsView() {
           <h1 className="text-2xl font-bold text-gray-900">Connections</h1>
           <p className="mt-0.5 text-sm text-gray-600">People you are connected with, and requests waiting for an answer.</p>
         </div>
-        <Link href="/discover" className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm text-white shadow-sm hover:bg-brand-600">
+        <Link href="/discover" className="uc-button uc-button-primary">
           <UserPlus aria-hidden="true" className="h-4 w-4" /> Find people
         </Link>
       </div>
@@ -129,7 +130,7 @@ export function ConnectionsView() {
                 <Avatar name={c.displayName ?? 'Member'} url={c.avatarUrl} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-gray-900">{c.displayName ?? 'Member'}</p>
-                  <p className="truncate text-xs text-gray-600">{c.email ?? (c.since ? `Connected ${new Date(c.since).toLocaleDateString()}` : 'Connected')}</p>
+                  <p className="truncate text-xs text-gray-600">{c.email ?? (c.since ? `Connected ${momentDate(c.since)}` : 'Connected')}</p>
                 </div>
                 <Button
                   variant="quiet"
@@ -187,13 +188,12 @@ export function ConnectionsView() {
                 <Avatar name={r.displayName ?? 'Member'} url={r.avatarUrl} />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-gray-900">{r.displayName ?? 'Member'}</p>
-                  <p className="text-xs text-gray-600">Sent {new Date(r.createdAt).toLocaleDateString()}</p>
+                  <p className="text-xs text-gray-600">Sent {momentDate(r.createdAt)}</p>
                 </div>
                 <Button
-                  variant="quiet"
+                  variant="secondary"
                   busy={busy === `withdraw:${r.recipientId}`}
                   onClick={() => run(`withdraw:${r.recipientId}`, () => removeM.mutateAsync(r.recipientId), 'Request withdrawn', 'The request could not be withdrawn. Try again.')}
-                  className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-600 hover:bg-white"
                 >
                   Withdraw
                 </Button>

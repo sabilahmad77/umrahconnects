@@ -33,7 +33,7 @@ export function FinanceDashboard() {
             <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
           </Button>
           {can('finance:invoice:create') && (
-            <Link href="/finance" className="flex items-center gap-2 text-sm px-4 py-2 bg-brand-500 text-white rounded-xl hover:bg-brand-600 shadow-sm">
+            <Link href="/finance" className="uc-button uc-button-primary">
               <FileText className="h-4 w-4" /> Invoices
             </Link>
           )}

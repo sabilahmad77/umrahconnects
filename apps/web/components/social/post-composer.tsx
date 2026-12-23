@@ -174,11 +174,10 @@ export function PostComposer() {
               ))}
             </div>
             <Button
-              variant="quiet"
+             
               onClick={submit}
               disabled={!canSubmit}
               busy={create.isPending}
-              className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm text-white shadow-sm transition-colors hover:bg-brand-600 disabled:opacity-50"
             >
               {!create.isPending && <Send aria-hidden="true" className="h-3.5 w-3.5" />}
               Post

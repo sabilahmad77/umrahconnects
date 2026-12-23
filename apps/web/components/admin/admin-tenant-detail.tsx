@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { useAdminTenant, useAdminAuditLogs } from '@/hooks/use-admin';
 import { TENANT_STATUS_META, USER_STATUS_META, humanizeStatus } from '@/lib/statuses';
 import { TenantStatusActions } from './tenant-status-actions';
+import { momentDate, momentDateTime } from '@/lib/dates';
 
 export function AdminTenantDetail({ id }: { id: string }) {
   const { data: t, isLoading, error, refetch } = useAdminTenant(id);
@@ -61,7 +62,7 @@ export function AdminTenantDetail({ id }: { id: string }) {
               <span className="inline-flex items-center gap-1"><Hash className="h-3 w-3" /> {t.slug}</span>
               <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> {t.email ?? '—'}</span>
               <span className="inline-flex items-center gap-1"><Globe className="h-3 w-3" /> {t.country ?? '—'}</span>
-              <span className="inline-flex items-center gap-1"><Building2 className="h-3 w-3" /> created {new Date(t.createdAt).toLocaleDateString()}</span>
+              <span className="inline-flex items-center gap-1"><Building2 className="h-3 w-3" /> created {momentDate(t.createdAt)}</span>
             </div>
           </div>
 
@@ -120,7 +121,7 @@ export function AdminTenantDetail({ id }: { id: string }) {
                         {l.afterState?.status ? ` → ${l.afterState.status}` : ''}
                       </p>
                       <p className="text-xs text-gray-600">
-                        {new Date(l.occurredAt).toLocaleString()}{l.actorEmail ? ` · ${l.actorEmail}` : ''}
+                        {momentDateTime(l.occurredAt)}{l.actorEmail ? ` · ${l.actorEmail}` : ''}
                         {l.metadata?.reason ? ` · ${l.metadata.reason}` : ''}
                       </p>
                     </div>
@@ -146,8 +147,8 @@ export function AdminTenantDetail({ id }: { id: string }) {
                       {k.verifiedAt ? 'Approved' : k.rejectionReason ? 'Sent back' : 'Awaiting review'}
                     </p>
                     <p className="text-gray-600">
-                      {k.registrySource ?? '—'} · submitted {new Date(k.createdAt).toLocaleDateString()}
-                      {k.verifiedAt ? ` · approved ${new Date(k.verifiedAt).toLocaleDateString()}` : ''}
+                      {k.registrySource ?? '—'} · submitted {momentDate(k.createdAt)}
+                      {k.verifiedAt ? ` · approved ${momentDate(k.verifiedAt)}` : ''}
                     </p>
                     {k.rejectionReason && <p className="mt-1 whitespace-pre-line text-red-600">{k.rejectionReason}</p>}
                   </li>
@@ -165,7 +166,7 @@ export function AdminTenantDetail({ id }: { id: string }) {
               <Row label="Users" value={String(t._count?.users ?? 0)} />
               <Row label="Roles" value={String(t._count?.roles ?? 0)} />
               <Row label="Tier" value={t.tier ?? '—'} />
-              <Row label="Archived" value={t.deletedAt ? new Date(t.deletedAt).toLocaleDateString() : 'No'} />
+              <Row label="Archived" value={t.deletedAt ? momentDate(t.deletedAt) : 'No'} />
             </dl>
           </div>
         </div>

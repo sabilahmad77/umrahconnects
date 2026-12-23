@@ -94,9 +94,8 @@ export function InquiryForm({
           </div>
         ))}
         {error && <p role="alert" className="text-[13px] text-red-700">{error}</p>}
-        <Button variant="quiet" type="button"
-          onClick={submit} disabled={busy}
-          className="w-full inline-flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-white font-semibold text-sm py-3 rounded-xl transition-colors disabled:opacity-60"
+        <Button type="button"
+          onClick={submit} disabled={busy} className="w-full"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} {cta}
         </Button>

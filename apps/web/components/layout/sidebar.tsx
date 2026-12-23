@@ -90,7 +90,7 @@ export function Sidebar({ mobile = false }: { mobile?: boolean }) {
         {!collapsed && (
           <div className="min-w-0">
             <p className="truncate font-heading text-sm font-bold leading-none text-white">Umrah Connect</p>
-            <p className="mt-1 truncate text-xs tracking-[0.18em] text-gold-400">CONNECTED JOURNEYS</p>
+            <p className="mt-1 truncate text-[11px] tracking-[0.06em] text-gold-400">CONNECTED JOURNEYS</p>
           </div>
         )}
       </div>

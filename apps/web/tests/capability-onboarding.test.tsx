@@ -173,7 +173,7 @@ describe('the onboarding page', () => {
   it('stops an unverified traveler with a way to confirm the email', async () => {
     const html = await renderPage(account({ ...traveler, emailVerified: false }));
     expect(html).toContain('Confirm your email address first');
-    expect(html).toContain('Send confirmation email');
+    expect(html).toContain('Send a new confirmation email');
     expect(html).not.toContain('Create organization');
   });
 

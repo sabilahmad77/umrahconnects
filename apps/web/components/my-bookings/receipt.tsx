@@ -10,6 +10,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { COMPANY } from '@/lib/company';
 import { invoiceDay, printInvoice } from '@/components/finance/invoice-document';
 import { formatAmount } from '@/components/finance/money';
+import { momentDate } from '@/lib/dates';
 
 export interface ReceiptEntry {
   kind: 'PAYMENT' | 'HELD_PAYMENT' | 'REFUND' | 'REFUND_FAILED' | 'DISPUTE_LOST';
@@ -100,7 +101,7 @@ export function ReceiptDocument({ receipt: r }: { receipt: BookingReceipt }) {
         <tbody>
           {r.entries.map((e, i) => (
             <tr key={i} className="break-inside-avoid border-b border-gray-200 align-top">
-              <td className="whitespace-nowrap py-2 pr-3">{new Date(e.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+              <td className="whitespace-nowrap py-2 pr-3">{momentDate(e.at)}</td>
               <td className="px-3 py-2">{ENTRY_LABEL[e.kind]}</td>
               <td className="whitespace-nowrap py-2 pl-3 text-right">{entryAmount(e)}</td>
             </tr>

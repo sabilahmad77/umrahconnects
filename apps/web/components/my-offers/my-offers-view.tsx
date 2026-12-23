@@ -1,6 +1,6 @@
 'use client';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Button , QueryFailure } from '@/components/ui/system';
+import { Button, EmptyState, QueryFailure } from '@/components/ui/system';
 
 import Link from 'next/link';
 import { Loader2, MessageSquare, Wallet, CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
@@ -33,10 +33,9 @@ export function MyOffersView() {
       </div>
 
       {requests.length === 0 ? (
-        <div className="py-20 text-center bg-white rounded-xl border border-gray-200">
-          <MessageSquare className="h-12 w-12 mx-auto mb-3 text-gray-200" />
-          <p className="text-sm text-gray-600">No requests yet</p>
-          <Link href="/requests" className="text-xs text-brand-500 hover:underline mt-2 inline-block">Create your first request →</Link>
+        <div className="rounded-xl border border-gray-200 bg-white">
+          <EmptyState icon={MessageSquare} title="No requests yet" description="Describe what you need, and the offers that providers send you appear here."
+            action={<Link href="/requests?new=1" className="uc-button uc-button-primary">Create a request</Link>} />
         </div>
       ) : (
         requests.map((r: any) => (
@@ -122,7 +121,7 @@ export function MyOffersView() {
                           <span className="text-xs text-gray-600">Awaiting the provider&apos;s schedule</span>
                         )}
                         {o.status === 'ACCEPTED' && !r.requirements?._conversion && r.serviceType !== 'TRANSPORT' && (
-                          <Button busy={convert.isPending} variant="quiet" type="button"
+                          <Button busy={convert.isPending} type="button"
                             onClick={async () => {
                               try {
                                 await convert.mutateAsync({ requestId: r.id, offerId: o.id });
@@ -131,7 +130,6 @@ export function MyOffersView() {
                                 toast.error(apiErrorMessage(e, 'The booking could not be created. Try again.'));
                               }
                             }}
-                            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white"
                           >
                             Convert to booking
                           </Button>
