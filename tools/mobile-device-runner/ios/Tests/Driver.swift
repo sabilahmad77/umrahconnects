@@ -122,6 +122,7 @@ final class Driver: XCTestCase {
     func miss() -> Bool { say("FAIL \(st)"); dump(); shot("fail-\(Int(Date().timeIntervalSince1970))"); return false }
     // Before the window size is read: the flows close the app first, and asking a closed app for its frame ends the test.
     if op == "launch" { app.launch(); Thread.sleep(forTimeInterval: 5); return true }
+    if op == "shot" { shot(arg); return true }
     let w = app.frame.width, h = app.frame.height
     switch op {
     case "tap": guard let n = reach(arg, contains: false, fields: false) else { return miss() }; tap(CGPoint(x: n.f.midX, y: n.f.midY))
@@ -157,13 +158,31 @@ final class Driver: XCTestCase {
       let p = arg.split(separator: ",").map { Double($0)! }, o = app.coordinate(withNormalizedOffset: .zero)
       o.withOffset(CGVector(dx: p[0], dy: p[1])).press(forDuration: 0.05, thenDragTo: o.withOffset(CGVector(dx: p[2], dy: p[3])), withVelocity: .default, thenHoldForDuration: 0.2)
     case "dump": say("--"); dump()
-    case "shot": shot(arg)
     case "open": XCUIDevice.shared.system.open(URL(string: arg)!); Thread.sleep(forTimeInterval: 3)
     case "land": XCUIDevice.shared.orientation = .landscapeLeft; Thread.sleep(forTimeInterval: 2)
     case "port": XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 2)
     default: say("unknown \(st)"); return false
     }
     return true
+  }
+  /// Whether a step or a command has started the app, so that an app that is not running has closed by itself.
+  var started = false
+  /// Only "launch" starts a closed app again, or a crash would look like a fresh start.
+  func closed() -> Bool {
+    guard started, app.state == .notRunning else { return false }
+    say("FAIL the app closed by itself. \"launch\" starts it again; crash reports are in ~/Library/Logs/DiagnosticReports"); return true
+  }
+  func run(_ steps: [String]) {
+    for (i, st) in steps.enumerated() {
+      if st != "launch" && !st.hasPrefix("shot:") {
+        if closed() { return }
+        // Not between steps: "open" may have brought another app to the front on purpose.
+        if i == 0 && app.state != .runningForeground { app.activate() }
+      }
+      let done = step(st)
+      if st == "launch" || app.state == .runningForeground { started = true }
+      if !done || closed() { return }
+    }
   }
   /// XCUITest waits up to 60 s for the app to be idle before each key; a spinner or cursor keeps a debug build busy.
   static func skipIdleWait() {
@@ -185,8 +204,7 @@ final class Driver: XCTestCase {
       guard let c = try? String(contentsOfFile: cmd, encoding: .utf8) else { Thread.sleep(forTimeInterval: 0.3); idle += 0.3; continue }
       try? FileManager.default.removeItem(atPath: cmd); idle = 0; log = ""
       if c.hasPrefix("quit") { try? "bye".write(toFile: out, atomically: true, encoding: .utf8); return }
-      if app.state != .runningForeground { app.activate() }
-      for st in c.components(separatedBy: "\n") where !st.isEmpty { if !step(st) { break } }
+      run(c.components(separatedBy: "\n").filter { !$0.isEmpty })
       try? log.write(toFile: out, atomically: true, encoding: .utf8)
     }
   }
