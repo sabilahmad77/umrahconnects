@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Bus, CalendarCheck2, Hotel, ListChecks, Wallet } from 'lucide-react';
-import { Button, Dialog, LoadingState, QueryFailure } from '@/components/ui/system';
+import { Button, EmptyState, Dialog, LoadingState, QueryFailure } from '@/components/ui/system';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
@@ -210,15 +210,9 @@ export function MyBookingsView() {
       {isLoading ? (
         <LoadingState label="Loading your bookings…" />
       ) : bookings.length === 0 ? (
-        <div className="rounded-xl border border-gray-200 bg-white py-20 text-center">
-          <CalendarCheck2 aria-hidden="true" className="mx-auto mb-3 h-12 w-12 text-gray-300" />
-          <p className="text-sm text-gray-600">No bookings yet</p>
-          <Link
-            href="/marketplace"
-            className="text-brand-600 mt-2 inline-block text-xs hover:underline"
-          >
-            Browse the marketplace →
-          </Link>
+        <div className="rounded-xl border border-gray-200 bg-white">
+          <EmptyState icon={CalendarCheck2} title="No bookings yet" description="Hotels, transport and visa services you book on the marketplace appear here."
+            action={<Link href="/marketplace" className="uc-button uc-button-primary">Browse the marketplace</Link>} />
         </div>
       ) : (
         <ul className="space-y-3">

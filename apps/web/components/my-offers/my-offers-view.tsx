@@ -1,6 +1,6 @@
 'use client';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Button , QueryFailure } from '@/components/ui/system';
+import { Button, EmptyState, QueryFailure } from '@/components/ui/system';
 
 import Link from 'next/link';
 import { Loader2, MessageSquare, Wallet, CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
@@ -32,10 +32,9 @@ export function MyOffersView() {
       </div>
 
       {requests.length === 0 ? (
-        <div className="py-20 text-center bg-white rounded-xl border border-gray-200">
-          <MessageSquare className="h-12 w-12 mx-auto mb-3 text-gray-200" />
-          <p className="text-sm text-gray-600">No requests yet</p>
-          <Link href="/requests" className="text-xs text-brand-500 hover:underline mt-2 inline-block">Create your first request →</Link>
+        <div className="rounded-xl border border-gray-200 bg-white">
+          <EmptyState icon={MessageSquare} title="No requests yet" description="Describe what you need, and the offers that providers send you appear here."
+            action={<Link href="/requests?new=1" className="uc-button uc-button-primary">Create a request</Link>} />
         </div>
       ) : (
         requests.map((r: any) => (

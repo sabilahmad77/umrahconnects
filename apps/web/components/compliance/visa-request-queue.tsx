@@ -1,6 +1,6 @@
 'use client';
 import { apiErrorMessage } from '@/lib/api-error';
-import { Input, ModalSurface, Textarea, Select , Button , QueryFailure } from '@/components/ui/system';
+import { EmptyState, Input, ModalSurface, Textarea, Select , Button , QueryFailure } from '@/components/ui/system';
 
 
 import { useState } from 'react';
@@ -154,20 +154,11 @@ export function VisaRequestQueue() {
             ))}
           </div>
         ) : items.length === 0 ? (
-          <div className="py-20 text-center px-6">
-            <Inbox className="h-12 w-12 mx-auto mb-3 text-gray-200" />
-            <p className="text-sm font-semibold text-gray-700">No service requests yet</p>
-            <p className="text-xs text-gray-600 mt-1 max-w-sm mx-auto">
-              Raise a ticket when a pilgrim or operator needs something from the visa desk — a document
-              re-scan, an urgent filing, a status chase. Assign it, set a due date, and the timeline
-              records every step.
-            </p>
-            {canCreate && (
-              <Button variant="quiet" type="button" onClick={() => setShowCreate(true)} className="text-xs text-brand-500 hover:underline mt-3 inline-block">
-                Create the first request →
-              </Button>
-            )}
-          </div>
+          status !== 'ALL' || overdueOnly || q ? (
+            <EmptyState icon={Inbox} title="No service requests match this view" description="Clear the search or choose “All”." />
+          ) : <EmptyState icon={Inbox} title="No service requests yet"
+            description="Raise a ticket when a traveler or agency needs something from the visa desk: a document scanned again, an urgent filing or a status check."
+            action={canCreate ? <Button onClick={() => setShowCreate(true)}><Plus aria-hidden="true" className="h-4 w-4" /> New request</Button> : undefined} />
         ) : (
           <>
             <div role="region" aria-label="Scrollable records" tabIndex={0} className="max-w-full overflow-x-auto"><table className="w-full">
