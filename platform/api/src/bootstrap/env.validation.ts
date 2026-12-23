@@ -60,6 +60,7 @@ export function productionConfigProblems(env: Record<string, string | undefined>
       'S3_SECRET_ACCESS_KEY',
     ].forEach(need);
     if (storage === 'r2') need('S3_ENDPOINT');
+    if (storage === 's3') need('S3_REGION');
     if (env.S3_PUBLIC_BASE_URL && !env.S3_PUBLIC_BASE_URL.startsWith('https://')) {
       problems.push('S3_PUBLIC_BASE_URL must be an https:// URL');
     }
@@ -71,10 +72,12 @@ export function productionConfigProblems(env: Record<string, string | undefined>
   }
   if (mail === 'smtp') ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM'].forEach(need);
 
+  // The redirect URI is not a credential and the settings template fills it in, so on its own it
+  // means "Google Sign-In is not set up yet", not a mistake.
   const google = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI'].filter(
     (k) => env[k],
   );
-  if (google.length && google.length < 3)
+  if ((env.GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_SECRET) && google.length < 3)
     problems.push(
       'Google Sign-In needs GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI together',
     );
