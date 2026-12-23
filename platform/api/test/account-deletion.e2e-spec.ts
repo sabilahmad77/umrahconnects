@@ -373,6 +373,126 @@ describe('account deletion', () => {
     });
   });
 
+  describe('what others would still act on', () => {
+    const bearerOf = (token: string) => ({ Authorization: `Bearer ${token}` });
+    const request = (travelerId: string, data: object = {}) =>
+      ctx.prisma.marketplaceRequest.create({
+        data: { tenantId: w.tenants.community, travelerId, serviceType: 'OTHER', title: 'Need a guide', status: 'OPEN', ...data },
+      });
+    const offerBy = async (providerId: string, req: { id: string }, status: 'PENDING' | 'ACCEPTED' = 'PENDING', title = 'Offer') => {
+      const o = await ctx.prisma.requestOffer.create({ data: { requestId: req.id, providerId, title, priceCents: BigInt(1), status } });
+      if (status === 'ACCEPTED') await ctx.prisma.marketplaceRequest.update({ where: { id: req.id }, data: { status: 'FULFILLED', acceptedOfferId: o.id } });
+      return o;
+    };
+    const offerNow = (id: string) => ctx.prisma.requestOffer.findUniqueOrThrow({ where: { id } });
+    const requestNow = (id: string) => ctx.prisma.marketplaceRequest.findUniqueOrThrow({ where: { id } });
+    const staffRole = () => ctx.prisma.role.findFirstOrThrow({ where: { tenantId: null, name: 'OPERATOR_STAFF' } });
+
+    it('offers go to an administrator who stays, who can go on with them', async () => {
+      const { people: [leaving, staying] } = await organization(2);
+      const req = await request(w.travelerB.id);
+      const offers = [await offerBy(leaving.id, req), await offerBy(leaving.id, await request(w.travelerB.id), 'ACCEPTED')];
+      expect((await del(leaving.token)).status).toBe(204);
+      for (const o of offers) expect(await offerNow(o.id)).toMatchObject({ providerId: staying.id, status: o.status });
+      expect((await ctx.http().get(api(`/marketplace/requests/${req.id}`)).set(bearerOf(staying.token))).status).toBe(200);
+      const row = await ctx.prisma.auditLog.findFirstOrThrow({ where: { resourceId: leaving.id, action: 'SOFT_DELETE' } });
+      expect(row.metadata).toMatchObject({ offersHandedOver: 2, offersWithdrawn: 0 });
+    });
+
+    it('without an administrator who stays, offers are withdrawn and the traveler can choose again', async () => {
+      const { org, people: [leaving] } = await organization(1);
+      await ctx.prisma.userRole.updateMany({ where: { userId: leaving.id }, data: { roleId: (await staffRole()).id } });
+      await ctx.prisma.user.create({ data: { tenantId: org.id, email: `staff.${uniq()}@people.test`, firstName: 'Org', lastName: 'Staff', status: 'ACTIVE' } });
+      const req = await request(w.travelerB.id);
+      const o = await offerBy(leaving.id, req, 'ACCEPTED');
+      expect((await del(leaving.token)).status).toBe(204);
+      expect((await offerNow(o.id)).status).toBe('WITHDRAWN');
+      expect(await requestNow(req.id)).toMatchObject({ status: 'OPEN', acceptedOfferId: null });
+    });
+
+    it('open visa tickets lose their assignee; finished ones keep the link without the name; a colleague\'s stay as they were', async () => {
+      const { org, people: [leaving, staying] } = await organization(2);
+      const ticket = (assigneeId: string, status: 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED') =>
+        ctx.prisma.visaServiceRequest.create({
+          data: { tenantId: org.id, ticketNumber: `T${uniq()}`.slice(0, 28), subject: 'Passport scan', status, assigneeId, assigneeName: 'Org Admin' },
+        });
+      const tickets = [await ticket(leaving.id, 'IN_PROGRESS'), await ticket(leaving.id, 'RESOLVED'), await ticket(leaving.id, 'CLOSED'), await ticket(staying.id, 'IN_PROGRESS')];
+      expect((await del(leaving.token)).status).toBe(204);
+      const after = await Promise.all(tickets.map((t) => ctx.prisma.visaServiceRequest.findUniqueOrThrow({ where: { id: t.id } })));
+      expect(after.map((t) => [t.status, t.assigneeId, t.assigneeName])).toEqual([
+        ['IN_PROGRESS', null, null],
+        ['RESOLVED', leaving.id, 'Deleted user'],
+        ['CLOSED', leaving.id, 'Deleted user'],
+        ['IN_PROGRESS', staying.id, 'Org Admin'],
+      ]);
+    });
+
+    it('invitations the person sent, and those sent to their verified address, are gone; others stay', async () => {
+      const { org, people: [leaving, staying] } = await organization(2);
+      const t = await traveler();
+      const invite = async (invitedBy: string, invitedEmail: string, tenantId = org.id) =>
+        ctx.prisma.organizationInvitation.create({
+          data: {
+            tenantId, invitedBy, invitedEmail, roleId: (await staffRole()).id, tokenHash: `${uniq()}${uniq()}${uniq()}`.padEnd(64, '0').slice(0, 64),
+            expiresAt: new Date(Date.now() + 86_400_000),
+          },
+        });
+      const sent = await invite(leaving.id, `one.${uniq()}@people.test`);
+      const other = await invite(staying.id, `two.${uniq()}@people.test`);
+      const received = [await invite(staying.id, t.email), await invite(w.opA.id, t.email, w.tenants.opA)];
+      const left = async (rows: { id: string }[]) => ctx.prisma.organizationInvitation.count({ where: { id: { in: rows.map((r) => r.id) } } });
+
+      expect((await del(leaving.token)).status).toBe(204);
+      expect([await left([sent]), await left([other]), await left(received)]).toEqual([0, 1, 2]);
+      expect((await del(t.accessToken, { password: 'Delete-Me-2026' })).status).toBe(204);
+      expect([await left(received), await left([other])]).toEqual([0, 1]);
+      const row = await ctx.prisma.auditLog.findFirstOrThrow({ where: { resourceId: t.id, action: 'SOFT_DELETE' } });
+      expect(row.metadata).toMatchObject({ invitationsReceivedRemoved: 2, invitationsReceivedFailed: false });
+    });
+
+    it('the person\'s own requests close with their offers and lose the free text; a converted one keeps its booking', async () => {
+      const t = await traveler();
+      const text = { title: 'Room for Dana', description: 'Call me', requirements: { notes: 'Ask for Dana' } };
+      const conversion = { kind: 'LISTING_BOOKING', id: 'b1' };
+      const open = await request(t.id, text);
+      const accepted = await request(t.id, text);
+      const converted = await request(t.id, { ...text, requirements: { ...text.requirements, _conversion: conversion } });
+      const bystander = await request(w.travelerB.id, text);
+      const offers = [
+        await offerBy(w.transportB.id, open, 'PENDING', 'Offer for Room for Dana'),
+        await offerBy(w.transportB.id, accepted, 'ACCEPTED'),
+        await offerBy(w.transportB.id, converted, 'ACCEPTED'),
+        await offerBy(w.transportB.id, bystander),
+      ];
+      expect((await del(t.accessToken, { password: 'Delete-Me-2026' })).status).toBe(204);
+
+      const gone = { title: 'Other request', description: null };
+      expect(await requestNow(open.id)).toMatchObject({ ...gone, status: 'CLOSED', requirements: {} });
+      expect(await requestNow(accepted.id)).toMatchObject({ ...gone, status: 'CLOSED', acceptedOfferId: null, requirements: {} });
+      expect(await requestNow(converted.id)).toMatchObject({ ...gone, status: 'FULFILLED', acceptedOfferId: offers[2].id, requirements: { _conversion: conversion } });
+      expect(await requestNow(bystander.id)).toMatchObject({ ...text, status: 'OPEN' });
+      const after = await Promise.all(offers.map((o) => offerNow(o.id)));
+      expect(after.map((o) => [o.status, o.title])).toEqual([
+        ['REJECTED', 'Offer for Other request'], ['REJECTED', 'Offer'], ['ACCEPTED', 'Offer'], ['PENDING', 'Offer'],
+      ]);
+    });
+
+    it('an offer landing while the traveler\'s account closes never reopens the request', async () => {
+      for (let i = 0; i < 8; i++) {
+        const t = await traveler();
+        const req = await request(t.id);
+        const [gone, offered] = await Promise.all([
+          del(t.accessToken, { password: 'Delete-Me-2026' }),
+          ctx.http().post(api(`/marketplace/requests/${req.id}/offers`)).set(bearer(w.transportB)).send({ title: 'Coach', priceCents: 500 }),
+        ]);
+        expect(gone.status, `round ${i}`).toBe(204);
+        expect([201, 400], `round ${i}`).toContain(offered.status);
+        expect((await requestNow(req.id)).status, `round ${i}`).toBe('CLOSED');
+        expect(await ctx.prisma.requestOffer.count({ where: { requestId: req.id, status: 'PENDING' } }), `round ${i}`).toBe(0);
+      }
+    });
+  });
+
   it('images the organization still shows stay; the person\'s own images go', async () => {
     const { org, people } = await organization(2);
     const [leaving] = people;

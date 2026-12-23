@@ -14,7 +14,7 @@ import { OPEN_ASSIGNMENT_STATUSES } from '../transport/transport-workflow';
 type Tx = Prisma.TransactionClient;
 
 /** Set by the marketplace on a request whose accepted offer became a booking. */
-const CONVERTED = '_conversion';
+export const CONVERTED = '_conversion';
 
 const OPEN_WORK = {
   /** A draft is not agreed with the customer; one that took money is PARTIALLY_PAID. */
@@ -67,10 +67,7 @@ export async function assertNothingOpen(tx: Tx, tenantId: string): Promise<void>
   });
 }
 
-/**
- * Archives every listing and withdraws the offers that could still become a booking. A request
- * whose accepted offer was not converted yet is open again, so the traveler can choose another.
- */
+/** Archives every listing and withdraws the offers that could still become a booking. */
 export async function takeOffSale(tx: Tx, tenantId: string, now: Date): Promise<{ listings: number; offers: number }> {
   const { count: listings } = await tx.listing.updateMany({
     where: { vendor: { tenantId }, OR: [{ status: { not: 'ARCHIVED' } }, { isActive: true }] },
@@ -79,8 +76,16 @@ export async function takeOffSale(tx: Tx, tenantId: string, now: Date): Promise<
 
   // Offers belong to a person; former members' offers are the organization's too.
   const members = await tx.user.findMany({ where: { tenantId }, select: { id: true } });
+  return { listings, offers: await withdrawOffers(tx, members.map((m) => m.id), now) };
+}
+
+/**
+ * Withdraws the offers of these people that could still become a booking. A request whose
+ * accepted offer was not converted yet is open again, so the traveler can choose another.
+ */
+export async function withdrawOffers(tx: Tx, providerIds: string[], now: Date): Promise<number> {
   const live: Prisma.RequestOfferWhereInput = {
-    providerId: { in: members.map((m) => m.id) },
+    providerId: { in: providerIds },
     status: { in: ['PENDING', 'ACCEPTED'] },
   };
   // Accepting and converting an offer lock its request: read the offers once those have finished.
@@ -108,5 +113,5 @@ export async function takeOffSale(tx: Tx, tenantId: string, now: Date): Promise<
       data: { status: 'OPEN', acceptedOfferId: null },
     });
   }
-  return { listings, offers: withdraw.length };
+  return withdraw.length;
 }
