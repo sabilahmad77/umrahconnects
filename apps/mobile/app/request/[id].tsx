@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Skeleton, StatusBadge } from '@/components/UI';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { Field, FormSheet, ReasonSheet, type ReasonPrompt } from '@/components/Forms';
+import { SmallButton } from '@/components/Actions';
 import { RoutePicker, VehiclePicker } from '@/components/ops/pickers';
 import { useApiAction, useCloseRequest, useRequestDetail, useRequestOfferAction, useSubmitOffer } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
@@ -13,7 +14,7 @@ import { endOfDay, momentFields, showMoment, todayLocal } from '@/lib/pure/dates
 import { humanize, isIsoDate } from '@/lib/pure/documents';
 import { scheduleBody } from '@/lib/pure/operations';
 import { budgetText, formatMoney, toCents } from '@/lib/pure/payments';
-import { requestActions } from '@/lib/pure/workflow';
+import { conversionLink, requestActions } from '@/lib/pure/workflow';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { OFFER_STATUS_TONE, REQUEST_STATUS_TONE } from '../requests';
 import { Text } from '@/components/Type';
@@ -29,6 +30,7 @@ function RequestDetail() {
   const { id: rawId } = useLocalSearchParams<{ id: string }>();
   const id = typeof rawId === 'string' ? rawId : undefined;
   const profile = useAuthStore((st) => st.profile);
+  const router = useRouter();
   const detail = useRequestDetail(id);
   const offerAction = useRequestOfferAction();
   const close = useCloseRequest();
@@ -40,6 +42,8 @@ function RequestDetail() {
   const r = detail.data;
   const offers: any[] = Array.isArray(r?.offers) ? r.offers : [];
   const can = r ? requestActions(r, { id: profile?.id, tenantId: profile?.tenantId, canManageListings: hasCapability(profile, 'marketplace:listing:manage'), canScheduleTrips: hasCapability(profile, 'transport:vehicle:read') }) : null;
+
+  const booked = can ? conversionLink(r?.requirements?._conversion, can.isOwner) : null;
 
   const run = async (key: string, fn: () => Promise<unknown>, failure: string) => {
     setBusy(key);
@@ -72,6 +76,8 @@ function RequestDetail() {
               {r.trip ? <Row label="Vehicle" value={r.trip.vehicle?.plateNumber ?? '—'} /> : null}
               {r.trip ? <Row label="Trip" value={humanize(r.trip.status)} />
                 : r.requirements?._conversion ? <Text style={s.done}>Converted on {date((r.requirements._conversion as any).at)}.</Text> : null}
+              {r.requirements?._conversion && can.isOwner && r.serviceType === 'VISA' ? <Text style={s.meta}>The agency now prepares the visa application and needs the passport details of each applicant.</Text> : null}
+              {booked ? <View style={{ alignItems: 'flex-start', marginTop: spacing.sm }}><SmallButton title={booked.label} onPress={() => router.push(booked.route as any)} /></View> : null}
               {can.close ? (
                 <View style={{ marginTop: spacing.md }}>
                   <Button title="Close this request" variant="secondary" loading={busy === 'CLOSE'} disabled={!!busy} onPress={() => Alert.alert('Close this request?', 'Providers can no longer send offers.', [

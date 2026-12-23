@@ -396,11 +396,11 @@ function QuoteRequirements({ q }: { q: any }) {
   );
 }
 
-function RespondQuoteForm({ quote, onDone }: { quote: any; onDone: () => void }) {
+export function RespondQuoteForm({ quote, onDone }: { quote: any; onDone: () => void }) {
   const respond = useRespondQuote();
-  const [price, setPrice] = useState('');
-  const [validUntil, setValidUntil] = useState('');
-  const [notes, setNotes] = useState('');
+  const [price, setPrice] = useState(quote.offeredPriceCents ? (quote.offeredPriceCents / 100).toFixed(2) : '');
+  const [validUntil, setValidUntil] = useState(quote.validUntil ? new Date(quote.validUntil).toLocaleDateString('en-CA') : '');
+  const [notes, setNotes] = useState(quote.notes ?? '');
   const [error, setError] = useState('');
   const submit = async () => {
     setError('');
@@ -434,9 +434,9 @@ export function QuotesPanel() {
   const decide = useDecideQuote();
   const [responding, setResponding] = useState<string | null>(null);
 
-  const act = async (id: string, decision: 'accept' | 'reject') => {
+  const act = async (id: string, decision: 'accept' | 'reject', offeredPriceCents?: number) => {
     try {
-      await decide.mutateAsync({ id, decision });
+      await decide.mutateAsync({ id, decision, offeredPriceCents });
       toast.success(decision === 'accept' ? 'Quote accepted' : 'Quote declined');
     } catch (e) {
       toast.error(apiErrorMessage(e, 'The quote could not be updated.'));
@@ -473,9 +473,10 @@ export function QuotesPanel() {
                   </p>
                 )}
                 {q.notes && <p className="mt-1 text-xs text-gray-600">{q.notes}</p>}
+                {q.status === 'ACCEPTED' && <p className="mt-1 text-xs text-gray-600">Accepted. No booking is made here: agree the details and payment with the other organization.</p>}
                 <div className="mt-2 flex gap-2">
                   {q.status === 'OFFERED' && !expired(q) && (
-                    <Button className="px-3 py-1.5 text-xs" disabled={decide.isPending} onClick={() => void act(q.id, 'accept')}>Accept</Button>
+                    <Button className="px-3 py-1.5 text-xs" disabled={decide.isPending} onClick={() => void act(q.id, 'accept', q.offeredPriceCents)}>Accept</Button>
                   )}
                   {(q.status === 'PENDING' || q.status === 'OFFERED') && (
                     <Button variant="secondary" className="px-3 py-1.5 text-xs" disabled={decide.isPending} onClick={() => void act(q.id, 'reject')}>

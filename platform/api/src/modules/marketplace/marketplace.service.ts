@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, TenantType } from '@prisma/client';
+import { NotificationType, Prisma, TenantType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { withSystemScope } from '../../prisma/db-context';
 import { formatMoney, statusWords } from '../../common/display';
@@ -27,7 +27,7 @@ import { CreateListingDto } from './dto/create-listing.dto';
 import { UpdateListingDto } from './dto/update-listing.dto';
 import { MyListingsQueryDto, QueryListingDto } from './dto/query-listing.dto';
 import { CreateVendorDto, UpdateVendorDto } from './dto/create-vendor.dto';
-import { CreateQuoteDto, RespondQuoteDto } from './dto/create-quote.dto';
+import { AcceptQuoteDto, CreateQuoteDto, RespondQuoteDto } from './dto/create-quote.dto';
 import {
   assertListingTransition,
   assertOwnerMayChangeStatus,
@@ -980,10 +980,17 @@ export class MarketplaceService {
     return { ...q, offeredPriceCents: q.offeredPriceCents != null ? Number(q.offeredPriceCents) : null };
   }
 
-  async requestQuote(tenantId: string, dto: CreateQuoteDto) {
+  /** Quotes belong to organizations, so those who manage its listings hear of them. */
+  private async tellOfQuote(tenantId: string | null, side: 'received' | 'requested', userId: string | undefined, quoteId: string, type: NotificationType, title: string, body: string) {
+    await this.notifications.notifyTeam(tenantId, 'marketplace:listing:manage', {
+      actorUserId: userId, type, title, body, link: `/marketplace?tab=quotes&side=${side}`, data: { quoteId },
+    });
+  }
+
+  async requestQuote(tenantId: string, dto: CreateQuoteDto, userId?: string) {
     const listing = await this.prisma.listing.findFirst({
       where: { ...PUBLIC_LISTING, id: requireId(dto.listingId, 'Listing') },
-      select: { id: true, vendorId: true, currency: true, vendor: { select: { tenantId: true } } },
+      select: { id: true, name: true, vendorId: true, currency: true, vendor: { select: { tenantId: true } } },
     });
     if (!listing || (dto.vendorId && dto.vendorId !== listing.vendorId)) {
       throw new NotFoundException('Listing not found for this vendor');
@@ -1012,6 +1019,7 @@ export class MarketplaceService {
         currency: listing.currency,
       },
     });
+    await this.tellOfQuote(listing.vendor.tenantId, 'received', userId, quote.id, 'REQUEST_OFFER', `Quote requested for "${listing.name}"`, 'An organization asks for your price.');
     return this.normalizeQuote(quote);
   }
 
@@ -1052,10 +1060,10 @@ export class MarketplaceService {
   }
 
   /** Only the quoted vendor's organization may respond, and only while the quote is open. */
-  async respondToQuote(tenantId: string, id: string, dto: RespondQuoteDto) {
+  async respondToQuote(tenantId: string, id: string, dto: RespondQuoteDto, userId?: string) {
     const safeId = requireId(id, 'Quote');
     if (!tenantId) throw new NotFoundException('Quote not found');
-    const quote = await this.prisma.quote.findFirst({ where: { id: safeId, vendor: { tenantId } } });
+    const quote = await this.prisma.quote.findFirst({ where: { id: safeId, vendor: { tenantId } }, include: { listing: { select: { name: true } } } });
     if (!quote) throw new NotFoundException('Quote not found');
     if (!['PENDING', 'OFFERED'].includes(quote.status)) {
       throw new ConflictException(`Quote is already ${quote.status.toLowerCase()}`);
@@ -1068,51 +1076,67 @@ export class MarketplaceService {
           : null;
     if (cents == null || cents <= 0n) throw new BadRequestException('Enter a price greater than zero');
     if (dto.validUntil && new Date(dto.validUntil).getTime() <= Date.now()) {
-      throw new BadRequestException('validUntil must be in the future');
+      throw new BadRequestException('The valid until date has already passed');
     }
-    const updated = await this.prisma.quote.update({
-      where: { id: safeId },
+    // Only while it is open: the requester may have accepted or declined a moment ago.
+    const priced = await this.prisma.quote.updateMany({
+      where: { id: safeId, status: { in: ['PENDING', 'OFFERED'] } },
       data: {
         status: 'OFFERED',
         offeredPriceCents: cents,
         currency: dto.currency ?? undefined,
-        validUntil: dto.validUntil ? new Date(dto.validUntil) : undefined,
+        // Part of the price: left out, the new price has no end date, not the old one's.
+        validUntil: dto.validUntil ? new Date(dto.validUntil) : null,
         notes: dto.notes,
         respondedAt: new Date(),
       },
     });
-    return this.normalizeQuote(updated);
+    if (priced.count !== 1) throw new ConflictException('This quote was answered meanwhile, so its price can no longer change');
+    await this.tellOfQuote(quote.tenantId, 'requested', userId, safeId, 'REQUEST_OFFER',
+      quote.status === 'OFFERED' ? 'The price of your quote changed' : 'You received a price', `For "${quote.listing?.name ?? 'your request'}". Open it to accept or decline.`);
+    return this.normalizeQuote(await this.prisma.quote.findUniqueOrThrow({ where: { id: safeId } }));
   }
 
   /** Only the requesting organization may accept, and only an offered, unexpired quote. */
-  async acceptQuote(tenantId: string, id: string) {
+  async acceptQuote(tenantId: string, id: string, dto: AcceptQuoteDto = {}, userId?: string) {
     const safeId = requireId(id, 'Quote');
     if (!tenantId) throw new NotFoundException('Quote not found');
-    const quote = await this.prisma.quote.findFirst({ where: { id: safeId, tenantId } });
+    const quote = await this.prisma.quote.findFirst({
+      where: { id: safeId, tenantId }, include: { vendor: { select: { tenantId: true } }, listing: { select: { name: true } } },
+    });
     if (!quote) throw new NotFoundException('Quote not found');
     if (quote.status !== 'OFFERED') throw new ConflictException('Only an offered quote can be accepted');
+    if (dto.offeredPriceCents != null && BigInt(dto.offeredPriceCents) !== quote.offeredPriceCents) {
+      throw new ConflictException('The seller changed the price. Refresh to see the new one.');
+    }
     if (quote.validUntil && quote.validUntil.getTime() < Date.now()) {
       throw new ConflictException('This quote has expired');
     }
     const res = await this.prisma.quote.updateMany({
-      where: { id: safeId, tenantId, status: 'OFFERED' },
+      // The same price as read above, and as the requester saw it: never one changed meanwhile.
+      where: { id: safeId, tenantId, status: 'OFFERED', offeredPriceCents: quote.offeredPriceCents },
       data: { status: 'ACCEPTED', acceptedAt: new Date() },
     });
-    if (res.count !== 1) throw new ConflictException('Quote is no longer open');
+    if (res.count !== 1) throw new ConflictException('The price or status changed. Refresh to see it.');
+    await this.tellOfQuote(quote.vendor.tenantId, 'received', userId, safeId, 'REQUEST_OFFER_ACCEPTED', 'Your price was accepted', `For "${quote.listing?.name ?? 'a quote'}". Agree the details with the other organization.`);
     return this.normalizeQuote(await this.prisma.quote.findUniqueOrThrow({ where: { id: safeId } }));
   }
 
   /** The requesting organization declines (or withdraws) a quote that is still open. */
-  async rejectQuote(tenantId: string, id: string) {
+  async rejectQuote(tenantId: string, id: string, userId?: string) {
     const safeId = requireId(id, 'Quote');
     if (!tenantId) throw new NotFoundException('Quote not found');
-    const quote = await this.prisma.quote.findFirst({ where: { id: safeId, tenantId } });
+    const quote = await this.prisma.quote.findFirst({
+      where: { id: safeId, tenantId }, include: { vendor: { select: { tenantId: true } }, listing: { select: { name: true } } },
+    });
     if (!quote) throw new NotFoundException('Quote not found');
     const res = await this.prisma.quote.updateMany({
       where: { id: safeId, tenantId, status: { in: ['PENDING', 'OFFERED'] } },
       data: { status: 'REJECTED', rejectedAt: new Date() },
     });
     if (res.count !== 1) throw new ConflictException(`Quote is already ${quote.status.toLowerCase()}`);
+    await this.tellOfQuote(quote.vendor.tenantId, 'received', userId, safeId, 'REQUEST_OFFER_REJECTED',
+      quote.status === 'PENDING' ? 'A quote request was withdrawn' : 'Your price was declined', `For "${quote.listing?.name ?? 'a quote'}".`);
     return this.normalizeQuote(await this.prisma.quote.findUniqueOrThrow({ where: { id: safeId } }));
   }
 }

@@ -52,9 +52,18 @@ function Field({ label, value, full }: { label: string; value: React.ReactNode; 
   );
 }
 
-function DetailsCard({ r }: { r: any }) {
+/** Where each side finds the booking made from an accepted offer; null when it has no page for them. */
+export function conversionLink(conversion: { kind?: string; resultId?: string } | null | undefined, isOwner: boolean): { label: string; href: string } | null {
+  if (conversion?.kind === 'LISTING_BOOKING') return isOwner ? { label: 'Open My bookings', href: '/my-bookings' } : { label: 'Open bookings received', href: '/marketplace?tab=bookings' };
+  if (conversion?.kind === 'VISA_APPLICATION' && !isOwner && conversion.resultId) return { label: 'Open the visa application', href: `/compliance/${conversion.resultId}` };
+  if (conversion?.kind === 'TRANSPORT_ASSIGNMENT' && !isOwner) return { label: 'Open trips', href: '/transport/assignments' };
+  return null;
+}
+
+function DetailsCard({ r, isOwner }: { r: any; isOwner: boolean }) {
   const requirements = Object.entries(r.requirements ?? {}).filter(([k]) => !k.startsWith('_'));
   const conversion = r.requirements?._conversion;
+  const booked = conversionLink(conversion, isOwner);
   return (
     <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 lg:col-span-1">
       <h2 className="text-sm font-bold text-gray-900">Request details</h2>
@@ -97,6 +106,8 @@ function DetailsCard({ r }: { r: any }) {
       {conversion && (
         <p className="rounded-lg bg-saudi-50 p-3 text-xs text-saudi-700">
           Converted into a {String(conversion.kind).replace(/_/g, ' ').toLowerCase()} on {new Date(conversion.at).toLocaleDateString()}.
+          {isOwner && conversion.kind === 'VISA_APPLICATION' && ' The agency now prepares the application and needs the passport details of each applicant.'}
+          {booked && <> <Link href={booked.href} className="font-semibold underline">{booked.label}</Link></>}
         </p>
       )}
     </div>
@@ -403,7 +414,7 @@ export function RequestDetail({ id }: { id: string }) {
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <DetailsCard r={r} />
+        <DetailsCard r={r} isOwner={isOwner} />
         <div className="space-y-3 lg:col-span-2">
           <div className="rounded-xl border border-gray-200 bg-white">
             <div className="flex items-center justify-between border-b border-gray-200 p-4">

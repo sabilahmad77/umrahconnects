@@ -5,6 +5,8 @@
  *
  * Pure (no React Native imports) so it can be unit tested with node.
  */
+import { dayField, saudiToday } from './dates.ts';
+
 export interface VisaCaps {
   canSubmit: boolean;
   canManage: boolean;
@@ -24,10 +26,11 @@ const STEP_ORDER: readonly { step: VisaStep; needs: keyof VisaCaps }[] = [
   { step: 'CANCELLED', needs: 'canSubmit' },
 ];
 
-/** The moves the server allows (`allowedTransitions`) that this account may make. */
-export function visaNextSteps(allowed: unknown, caps: VisaCaps): VisaStep[] {
+/** The moves the server allows (`allowedTransitions`) that this account may make. A visa still valid today is not offered as expired. */
+export function visaNextSteps(allowed: unknown, caps: VisaCaps, validUntil?: string | null, today = saudiToday()): VisaStep[] {
   const moves = Array.isArray(allowed) ? allowed : [];
-  return STEP_ORDER.filter(({ step, needs }) => moves.includes(step) && caps[needs]).map(({ step }) => step);
+  const valid = !!validUntil && dayField(validUntil) >= today;
+  return STEP_ORDER.filter(({ step, needs }) => moves.includes(step) && caps[needs] && !(step === 'EXPIRED' && valid)).map(({ step }) => step);
 }
 
 /** A decision the server would accept, but this account may not make. */
@@ -91,6 +94,14 @@ export function requestActions(r: MarketplaceRequestLike, viewer: { id?: string 
   };
 }
 
+/** Where the booking made from an accepted offer is found, for the side that is looking; null when it has no screen for them. */
+export function conversionLink(conversion: { kind?: string; resultId?: string } | null | undefined, isOwner: boolean): { label: string; route: string } | null {
+  if (conversion?.kind === 'LISTING_BOOKING') return isOwner ? { label: 'Open My bookings', route: '/my-bookings' } : { label: 'Open bookings received', route: '/received-bookings' };
+  if (conversion?.kind === 'VISA_APPLICATION' && !isOwner && conversion.resultId) return { label: 'Open the visa application', route: `/visa/${conversion.resultId}` };
+  if (conversion?.kind === 'TRANSPORT_ASSIGNMENT' && !isOwner) return { label: 'Open trips', route: '/trips' };
+  return null;
+}
+
 /**
  * Notification links are web paths. Returns the screen in this app that shows the same
  * thing, or null when it has none, in which case the notification simply is not a link.
@@ -112,6 +123,7 @@ export function appRouteForLink(link: unknown): string | null {
     [new RegExp(`^/requests/${id}$`), (m) => `/request/${m[1]}`],
     [new RegExp(`^/marketplace/${id}$`), (m) => `/listing/${m[1]}`],
     [new RegExp(`^/finance/invoices/${id}$`), (m) => `/invoice/${m[1]}`],
+    [/^\/marketplace$/, () => (/(?:^|&)tab=quotes(?:&|$)/.test(query) ? withId('/my-listings', 'side') : '/(tabs)/market')],
     [/^\/finance(-payments)?$/, () => '/(tabs)/finance'],
     [/^\/messages$/, () => withId('/messages', 'c')],
     [/^\/social$/, () => withId('/social', 'post')],

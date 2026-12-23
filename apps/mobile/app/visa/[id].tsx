@@ -2,15 +2,17 @@ import { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Alert, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Button, Card, SectionTitle, Skeleton, StatusBadge } from '@/components/UI';
+import { SmallButton } from '@/components/Actions';
 import { ErrorState, RequireModule, useRefresh } from '@/components/States';
 import { Field, FormSheet, ReasonSheet, type ReasonPrompt } from '@/components/Forms';
 import { VisaDocumentsPanel } from '@/components/VisaDocuments';
-import { useVisa, useVisaAction, useVisaDocuments } from '@/hooks/use-api';
+import { useApiAction, useVisa, useVisaAction, useVisaDocuments } from '@/hooks/use-api';
 import { describeApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { canOpen, hasCapability } from '@/lib/pure/access';
-import { saudiToday } from '@/lib/pure/dates';
+import { dayField, saudiToday } from '@/lib/pure/dates';
 import { humanize, isIsoDate } from '@/lib/pure/documents';
+import { applicantBody, applicantDraft } from '@/lib/pure/operations';
 import { formatMoney } from '@/lib/pure/payments';
 import { visaDecisionWaiting, visaNextSteps, type VisaStep } from '@/lib/pure/workflow';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
@@ -41,6 +43,7 @@ function VisaDetail() {
   const docs = useVisaDocuments(id);
   const { refreshing, onRefresh } = useRefresh(visa, docs);
   const v = visa.data;
+  const [editing, setEditing] = useState(false);
 
   return (
     <ScrollView
@@ -69,6 +72,9 @@ function VisaDetail() {
             <Row label="Assigned officer" value={v.assignedOfficer || '—'} />
             <Row label="Expected completion" value={date(v.expectedCompletionAt)} />
             <Row label="Service fee" value={formatMoney(v.priceCents, v.currency)} />
+            {canSubmit && !['REJECTED', 'EXPIRED', 'CANCELLED'].includes(v.status) ? (
+              <View style={{ alignItems: 'flex-start', paddingTop: spacing.sm }}><SmallButton title="Edit applicant" onPress={() => setEditing(true)} /></View>
+            ) : null}
             {v.pilgrim && canOpen(profile, 'pilgrims') ? (
               <TouchableOpacity onPress={() => router.push({ pathname: '/pilgrim/[id]', params: { id: v.pilgrim.id } } as any)} style={{ paddingTop: spacing.sm }} accessibilityRole="link">
                 <Text style={s.link}>Open traveler record</Text>
@@ -81,6 +87,7 @@ function VisaDetail() {
             {v.externalRef ? <Row label="Visa number" value={v.externalRef} /> : null}
             {v.approvedAt ? <Row label="Approved" value={date(v.approvedAt)} /> : null}
             {v.expiresAt ? <Row label="Valid until" value={date(v.expiresAt)} /> : null}
+            {v.status === 'APPROVED' && v.expiresAt && dayField(v.expiresAt) < saudiToday() ? <Text style={s.rejected}>This visa is past its last day. Mark it expired under Next steps.</Text> : null}
             {v.rejectedAt ? <Row label="Rejected" value={date(v.rejectedAt)} /> : null}
             {v.rejectionReason ? <Text style={s.rejected}>{v.rejectionReason}</Text> : null}
             {!v.approvedAt && !v.rejectedAt ? <Text style={s.meta}>No decision yet{v.submittedAt ? ` · submitted ${date(v.submittedAt)}` : ''}.</Text> : null}
@@ -89,6 +96,7 @@ function VisaDetail() {
           <NextSteps v={v} canSubmit={canSubmit} canManage={canManage} documentsState={(docs.data ?? []).map((d) => `${d.id}:${d.status}:${d.version}`).join()} />
           <VisaDocumentsPanel visaId={v.id} applicationStatus={v.status} canSubmit={canSubmit} canManage={canManage} />
           <Timeline events={Array.isArray(v.timeline) ? v.timeline : []} />
+          {editing ? <ApplicantSheet v={v} onClose={() => setEditing(false)} /> : null}
         </>
       ) : null}
     </ScrollView>
@@ -109,7 +117,7 @@ function NextSteps({ v, canSubmit, canManage, documentsState }: { v: any; canSub
   // A refusal such as "resolve this document" is out of date once the documents have changed.
   useEffect(() => { setProblem(null); }, [documentsState]);
   const caps = { canSubmit, canManage };
-  const steps = visaNextSteps(v.allowedTransitions, caps);
+  const steps = visaNextSteps(v.allowedTransitions, caps, v.expiresAt);
   const waiting = visaDecisionWaiting(v.allowedTransitions, caps);
   if (!steps.length && !waiting) return null;
 
@@ -156,6 +164,30 @@ function NextSteps({ v, canSubmit, canManage, documentsState }: { v: any; canSub
       {approving ? <ApproveSheet v={v} onClose={() => setApproving(false)} /> : null}
       {prompt ? <ReasonSheet prompt={prompt} onClose={() => setPrompt(null)} describeError={(e) => describeApiError(e).message} /> : null}
     </Card>
+  );
+}
+
+/** The applicant's own details: an application that came from the marketplace starts without them. */
+function ApplicantSheet({ v, onClose }: { v: any; onClose: () => void }) {
+  const save = useApiAction('compliance');
+  const [opened] = useState(() => applicantDraft(v));
+  const [d, setD] = useState(opened);
+  const [error, setError] = useState<string | null>(null);
+  const field = (key: keyof typeof d) => ({ value: d[key], onChangeText: (value: string) => setD((x) => ({ ...x, [key]: value })) });
+  const submit = () => {
+    const result = applicantBody(d, opened);
+    if ('problem' in result) return setError(result.problem);
+    if (!Object.keys(result.body).length) return onClose();
+    setError(null);
+    save.mutate({ method: 'put', path: `/compliance/visas/${v.id}`, body: result.body }, { onSuccess: onClose, onError: (e) => setError(describeApiError(e).message) });
+  };
+  return (
+    <FormSheet title="Edit applicant" cta="Save" busy={save.isPending} error={error} onClose={onClose} onSubmit={submit}>
+      <Field label="Applicant name, as in the passport" {...field('name')} maxLength={200} />
+      <Field label="Passport number" {...field('passport')} autoCapitalize="characters" autoCorrect={false} />
+      <Field label="Nationality (2-letter code)" {...field('nationality')} autoCapitalize="characters" maxLength={2} placeholder="PK" />
+      <Field label="Visa type" {...field('visaType')} maxLength={100} />
+    </FormSheet>
   );
 }
 

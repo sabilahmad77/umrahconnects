@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appRouteForLink, nextPageOf, requestActions, ticketActions, visaDecisionWaiting, visaNextSteps } from '../lib/pure/workflow.ts';
+import { appRouteForLink, conversionLink, nextPageOf, requestActions, ticketActions, visaDecisionWaiting, visaNextSteps } from '../lib/pure/workflow.ts';
 
 const submit = { canSubmit: true, canManage: false };
 const manage = { canSubmit: false, canManage: true };
@@ -96,6 +96,8 @@ test('notification links map to the matching screen, or to nothing', () => {
   assert.equal(appRouteForLink('/social/groups/abc'), '/group/abc');
   assert.equal(appRouteForLink('/groups/abc'), '/group/abc');
   assert.equal(appRouteForLink('/connections'), '/connections');
+  assert.equal(appRouteForLink('/marketplace?tab=quotes&side=received'), '/my-listings?side=received');
+  assert.equal(appRouteForLink('/marketplace'), '/(tabs)/market');
   for (const none_ of ['/admin-kyc', '/groups/a/b', 'https://evil.example.com/compliance/abc', '//evil.example.com', '', null, undefined, 42]) {
     assert.equal(appRouteForLink(none_), null, String(none_));
   }
@@ -129,4 +131,18 @@ test('only the provider who won a transport request schedules it, once', () => {
   assert.equal(requestActions(r, { ...viewer, id: 'u1' }).scheduleOffer(won), false);
   assert.equal(requestActions({ ...r, serviceType: 'HOTEL' }, viewer).scheduleOffer(won), false);
   assert.equal(requestActions({ ...r, requirements: { _conversion: {} } }, viewer).scheduleOffer(won), false);
+});
+
+test('a visa still valid today is not offered as expired', () => {
+  const caps = { canSubmit: true, canManage: false };
+  const has = (until: string | null) => visaNextSteps(['EXPIRED', 'CANCELLED'], caps, until, '2026-12-23').includes('EXPIRED');
+  assert.deepEqual([has('2026-12-24T00:00:00.000Z'), has('2026-12-23T00:00:00.000Z'), has('2026-12-22T00:00:00.000Z'), has(null)], [false, false, true, true]);
+});
+
+test('a converted offer leads each side to its own screen', () => {
+  assert.equal(conversionLink({ kind: 'LISTING_BOOKING' }, true)?.route, '/my-bookings');
+  assert.equal(conversionLink({ kind: 'LISTING_BOOKING' }, false)?.route, '/received-bookings');
+  assert.equal(conversionLink({ kind: 'VISA_APPLICATION', resultId: 'v1' }, false)?.route, '/visa/v1');
+  assert.equal(conversionLink({ kind: 'VISA_APPLICATION', resultId: 'v1' }, true), null);
+  assert.equal(conversionLink(undefined, true), null);
 });

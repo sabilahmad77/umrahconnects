@@ -102,3 +102,13 @@ export class RespondQuoteDto {
   @IsOptional()
   notes?: string;
 }
+
+/** The price the requester was looking at, so a price changed meanwhile is not accepted unseen. */
+export class AcceptQuoteDto {
+  @ApiPropertyOptional({ description: 'The offered price being accepted, in minor units (cents)' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  offeredPriceCents?: number;
+}

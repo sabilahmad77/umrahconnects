@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Store } from 'lucide-react-native';
 import { SmallButton, TabChips } from '@/components/Actions';
 import { FilterChips, PagedFooter, SearchField, useDebounced } from '@/components/ListControls';
@@ -24,7 +24,8 @@ export default function MyListingsRoute() {
 }
 
 function MyListings() {
-  const [tab, setTab] = useState<Tab>('listings');
+  const { side } = useLocalSearchParams<{ side?: string }>();
+  const [tab, setTab] = useState<Tab>(side === 'received' || side === 'requested' ? side : 'listings');
   const received = useApiGet('/marketplace/quotes/incoming', undefined, tab === 'received');
   const requested = useApiGet('/marketplace/quotes', undefined, tab === 'requested');
   const { refreshing, onRefresh } = useRefresh(tab === 'received' ? received : requested);
