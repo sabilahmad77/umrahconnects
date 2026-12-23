@@ -8,6 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MODERATION_CLEAR, MODERATION_TAKEN_DOWN } from '../marketplace/listing-rules';
 import { DocumentAccessService } from '../storage/document-access.service';
+import { detailsToStore, type DetailChanges } from '../tenant/organization-details';
 import { toCsv } from '../../common/csv';
 
 /** Who performed a privileged action — threaded into every audit row. */
@@ -579,7 +580,8 @@ export class AdminService {
         tenant: {
           select: {
             id: true, name: true, slug: true, type: true, status: true, email: true, phone: true,
-            country: true, licenseNumber: true, website: true, deletedAt: true,
+            country: true, licenseNumber: true, website: true, deletedAt: true, nameAr: true,
+            licenseCountry: true, licenseExpiry: true, regulatorySystem: true,
           },
         },
       },
@@ -637,11 +639,13 @@ export class AdminService {
    * Approve a submission. This is the only way an organization that is being
    * verified becomes ACTIVE. A suspended or archived organization keeps its
    * status; the approval is recorded and counts when the suspension is lifted.
+   * Approving a change to verified details stores that change, in the same step.
    */
   async approveKyc(id: string, actor?: AdminActor, notes?: string) {
     const kyc = await this.findKyc(id);
     AdminService.assertUndecided(kyc);
-    const activates = AdminService.inVerification(kyc.tenant);
+    const changes = kyc.requestedChanges as unknown as DetailChanges | null;
+    const activates = !changes && AdminService.inVerification(kyc.tenant);
     const updated = await this.prisma.$transaction(async (tx) => {
       // Guarded write: two reviewers deciding the same submission at once
       // cannot both succeed, and the loser is told rather than overwriting.
@@ -653,21 +657,26 @@ export class AdminService {
       if (activates) {
         await tx.tenant.update({ where: { id: kyc.tenantId }, data: { status: TenantStatus.ACTIVE } });
       }
+      if (changes) await tx.tenant.update({ where: { id: kyc.tenantId }, data: detailsToStore(changes) });
       return tx.tenantKyc.findUniqueOrThrow({ where: { id } });
     });
     const tenantStatus = activates ? TenantStatus.ACTIVE : kyc.tenant.status;
     await this.trail(
       actor, 'TENANT_CONFIG_CHANGE', 'tenant_kyc', id,
       { status: kyc.tenant.status }, { status: tenantStatus },
-      { decision: 'APPROVED', notes: notes?.trim() || undefined, tenantName: kyc.tenant.name }, kyc.tenantId,
+      { decision: 'APPROVED', notes: notes?.trim() || undefined, tenantName: kyc.tenant.name, changes: changes ?? undefined }, kyc.tenantId,
     );
-    await this.notifications.notifyTeam(kyc.tenantId, 'core:tenant:update', {
-      actorUserId: actor?.sub,
-      type: 'SYSTEM',
-      title: 'Your organization is verified',
-      body: activates ? `${kyc.tenant.name} is active. You can publish listings now.` : `The documents of ${kyc.tenant.name} were approved.`,
-      link: '/onboarding',
-    });
+    if (changes) {
+      await this.tellRequester(kyc, actor, 'Your organization’s new details were approved', 'They are now shown everywhere on Umrah Connect.');
+    } else {
+      await this.notifications.notifyTeam(kyc.tenantId, 'core:tenant:update', {
+        actorUserId: actor?.sub,
+        type: 'SYSTEM',
+        title: 'Your organization is verified',
+        body: activates ? `${kyc.tenant.name} is active. You can publish listings now.` : `The documents of ${kyc.tenant.name} were approved.`,
+        link: '/onboarding',
+      });
+    }
     return { ...updated, tenantStatus };
   }
 
@@ -682,7 +691,7 @@ export class AdminService {
     }
     const kyc = await this.findKyc(id);
     AdminService.assertUndecided(kyc);
-    const flags = AdminService.inVerification(kyc.tenant);
+    const flags = !kyc.requestedChanges && AdminService.inVerification(kyc.tenant);
     const updated = await this.prisma.$transaction(async (tx) => {
       const decided = await tx.tenantKyc.updateMany({
         where: { id, verifiedAt: null, rejectionReason: null },
@@ -700,14 +709,36 @@ export class AdminService {
       { status: kyc.tenant.status }, { status: tenantStatus },
       { decision: 'REJECTED', reason: text, tenantName: kyc.tenant.name }, kyc.tenantId,
     );
-    await this.notifications.notifyTeam(kyc.tenantId, 'core:tenant:update', {
-      actorUserId: actor?.sub,
-      type: 'SYSTEM',
-      title: 'Your verification documents need changes',
-      body: text,
-      link: '/onboarding',
-    });
+    if (kyc.requestedChanges) {
+      await this.tellRequester(kyc, actor, 'The change to your organization’s details was not approved', text);
+    } else {
+      await this.notifications.notifyTeam(kyc.tenantId, 'core:tenant:update', {
+        actorUserId: actor?.sub,
+        type: 'SYSTEM',
+        title: 'Your verification documents need changes',
+        body: text,
+        link: '/onboarding',
+      });
+    }
     return { ...updated, tenantStatus };
+  }
+
+  /** Tells whoever asked for a change what was decided. The decision stands if this fails. */
+  private async tellRequester(
+    kyc: { id: string; tenantId: string; requestedBy: string | null },
+    actor: AdminActor | undefined,
+    title: string,
+    body: string,
+  ) {
+    if (!kyc.requestedBy) return;
+    try {
+      await this.notifications.fire({
+        tenantId: kyc.tenantId, recipientUserId: kyc.requestedBy, actorUserId: actor?.sub,
+        type: 'SYSTEM', title, body, link: '/onboarding', data: { kycId: kyc.id },
+      });
+    } catch {
+      // The organization also sees the decision on its verification page.
+    }
   }
 
   async createKyc(tenantId: string, dto: { registrySource?: string; documents?: any[]; registryData?: any }, actor?: AdminActor) {

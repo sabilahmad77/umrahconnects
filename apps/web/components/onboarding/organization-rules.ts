@@ -171,3 +171,59 @@ export function submissionState(record: { verifiedAt?: string | null; rejectionR
   if (record.rejectionReason) return 'rejected';
   return 'pending';
 }
+
+// ─── Verified details of an approved organization ─────────────────────────────
+
+/** What the platform verified; a change to any of these is reviewed (REVIEWED_DETAILS on the server). */
+export const REVIEWED_DETAILS = [
+  { field: 'name', label: 'Organization name' },
+  { field: 'nameAr', label: 'Name in Arabic' },
+  { field: 'country', label: 'Country of registration' },
+  { field: 'licenseNumber', label: 'Licence or registration number' },
+  { field: 'licenseCountry', label: 'Licence country' },
+  { field: 'licenseExpiry', label: 'Licence expiry date' },
+  { field: 'regulatorySystem', label: 'Licensing authority' },
+] as const;
+
+export type ReviewedDetail = (typeof REVIEWED_DETAILS)[number]['field'];
+export type DetailChanges = Partial<Record<ReviewedDetail, { from: string | null; to: string | null }>>;
+export type DetailsForm = Record<ReviewedDetail, string>;
+
+/** The stored details as form values. */
+export function detailsForm(organization: Partial<Record<ReviewedDetail, string | null>>): DetailsForm {
+  return Object.fromEntries(
+    REVIEWED_DETAILS.map(({ field }) => {
+      const value = organization[field] ?? '';
+      return [field, field === 'licenseExpiry' ? value.slice(0, 10) : value];
+    }),
+  ) as DetailsForm;
+}
+
+/** Only what differs from the stored details; a cleared optional one is sent as null. */
+export function detailsPayload(stored: DetailsForm, form: DetailsForm): Partial<Record<ReviewedDetail, string | null>> {
+  return Object.fromEntries(
+    REVIEWED_DETAILS.filter(({ field }) => form[field].trim() !== stored[field].trim()).map(({ field }) => [field, form[field].trim() || null]),
+  );
+}
+
+export function detailsProblem(form: DetailsForm): string | null {
+  if (form.name.trim().length < 2) return 'Enter the organization’s name (at least 2 characters).';
+  if (!COUNTRY_CODES.includes(form.country)) return 'Choose the country the organization is registered in.';
+  return null;
+}
+
+export const countryName = (code: string): string => {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
+
+/** A reviewed detail as people read it. */
+export function detailText(field: ReviewedDetail, value?: string | null): string {
+  if (!value) return 'Not given';
+  if (field === 'country' || field === 'licenseCountry') return countryName(value);
+  if (field === 'regulatorySystem') return REGISTRY_SOURCES.find((s) => s.value === value)?.label ?? value;
+  return field === 'licenseExpiry' ? value.slice(0, 10) : value;
+}
