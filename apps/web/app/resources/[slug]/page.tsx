@@ -1,16 +1,19 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Clock, ArrowRight } from 'lucide-react';
 import { PublicShell, CTASection } from '@/components/public/public-chrome';
 import { ARTICLES, getArticle } from '@/lib/articles';
+import { PRIVATE_PAGE, pageMetadata } from '@/lib/site';
 
 export function generateStaticParams() {
   return ARTICLES.map((a) => ({ slug: a.slug }));
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }) {
-  const a = getArticle(params.slug);
-  return { title: a ? `${a.title} — Umrah Connect` : 'Resources — Umrah Connect' };
+export function generateMetadata({ params }: { params: { slug: string } }): Metadata {
+  const article = getArticle(params.slug);
+  if (!article) return { title: 'Article not found', ...PRIVATE_PAGE };
+  return pageMetadata({ title: article.title, description: article.intro, path: `/resources/${article.slug}` });
 }
 
 export default function ArticlePage({ params }: { params: { slug: string } }) {
@@ -30,7 +33,7 @@ export default function ArticlePage({ params }: { params: { slug: string } }) {
         </span>
         <h1 className="font-heading text-3xl lg:text-[40px] font-extrabold text-brand-600 leading-tight mt-4">{article.title}</h1>
         <p className="flex items-center gap-1.5 text-[12px] text-gray-600 mt-3">
-          <Clock className="h-3.5 w-3.5" /> {article.minutes} min read · Umrah Connect team
+          <Clock className="h-3.5 w-3.5" /> {article.minutes} min read{article.checked && ` · Rules checked ${article.checked}`}
         </p>
         <p className="text-[16px] text-gray-700 leading-relaxed mt-6 border-l-2 border-gold-400 pl-4">{article.intro}</p>
 
@@ -44,6 +47,18 @@ export default function ArticlePage({ params }: { params: { slug: string } }) {
             </section>
           ))}
         </div>
+        {article.sources && (
+          <section className="mt-10 border-t border-sandstone pt-6">
+            <h2 className="font-heading font-bold text-base text-gray-900">Sources</h2>
+            <ul className="mt-3 space-y-2 text-sm">
+              {article.sources.map((source) => (
+                <li key={source.url}>
+                  <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline">{source.label}</a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </article>
 
       <section className="max-w-3xl mx-auto px-6 lg:px-8 pb-12">

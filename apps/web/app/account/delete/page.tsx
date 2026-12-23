@@ -1,8 +1,13 @@
 import Link from 'next/link';
 import { PublicShell } from '@/components/public/public-chrome';
 import { COMPANY } from '@/lib/company';
+import { pageMetadata } from '@/lib/site';
 
-export const metadata = { title: 'Delete your account — Umrah Connect' };
+export const metadata = pageMetadata({
+  title: 'Delete your account',
+  description: 'How to delete your Umrah Connect account, what is removed and what is kept.',
+  path: '/account/delete',
+});
 
 /**
  * Public account deletion page (C14). Google Play asks for a web link that explains how to
