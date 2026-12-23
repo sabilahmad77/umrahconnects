@@ -66,12 +66,6 @@ export class CreateVendorDto {
   @IsOptional()
   website?: string;
 
-  @ApiPropertyOptional({ description: 'Accepted for compatibility; not stored' })
-  @IsString()
-  @MaxLength(100)
-  @IsOptional()
-  licenseNumber?: string;
-
   @ApiPropertyOptional()
   @IsString()
   @MaxLength(5000)

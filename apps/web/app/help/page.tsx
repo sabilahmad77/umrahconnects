@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { UserRound, Building2, CreditCard, FileCheck2, ShoppingBag, MessagesSquare, ArrowRight } from 'lucide-react';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
 
-export const metadata = { title: 'Help Center — Umrah Connect' };
+export const metadata = { title: 'Help Center' };
 
 const CATEGORIES = [
   { Icon: UserRound, t: 'Getting started', d: 'Create an account, pick your role and set up your workspace.' },

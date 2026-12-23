@@ -2,7 +2,7 @@ import { Plug, FileCheck2, CreditCard, MessageSquare, Plane, Database, ArrowRigh
 import Link from 'next/link';
 import { PublicShell, PublicHero, CTASection } from '@/components/public/public-chrome';
 
-export const metadata = { title: 'Integrations — Umrah Connect' };
+export const metadata = { title: 'Integrations' };
 
 const INTEGRATIONS = [
   { Icon: FileCheck2, t: 'Visa workflows', d: 'Application and document management within the platform. Direct Nusuk and Masar connectors are on the roadmap.', status: 'Platform workflow' },

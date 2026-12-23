@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsEnum, IsArray, IsInt, Min } from 'class-validator';
+import { IsOptional, IsString, IsEnum, IsArray, IsInt, Min, Max, MaxLength } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 import { PilgrimStatus } from './create-pilgrim.dto';
 
@@ -16,11 +16,13 @@ export class QueryPilgrimDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(100)
   limit?: number = 20;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   search?: string;
 
   @ApiPropertyOptional({ enum: PilgrimStatus })
