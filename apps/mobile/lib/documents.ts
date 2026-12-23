@@ -41,8 +41,8 @@ function probeLink(url: string): Promise<LinkProbe> {
   });
 }
 
-async function issueLink(docId: string, version?: number): Promise<string> {
-  const { data } = await apiClient.get(`/documents/visa/${docId}/url`, { params: version === undefined ? undefined : { version } });
+async function issueLink(path: string, version?: number): Promise<string> {
+  const { data } = await apiClient.get(path, { params: version === undefined ? undefined : { version } });
   const url = resolveServerLink(data?.data?.url, { apiUrl: API_URL, isDev: __DEV__ });
   if (!url) throw new DocumentOpenError('The server did not return a usable link for this file.');
   return url;
@@ -55,13 +55,13 @@ class DocumentOpenError extends Error {}
  * cannot. A new link is requested every time (each is audited and lasts minutes) and is
  * never stored. Returns the message to show, or null when the browser opened.
  */
-export async function openVisaDocument(docId: string, version?: number): Promise<string | null> {
+async function openStoredFile(path: string, version?: number): Promise<string | null> {
   try {
-    let url = await issueLink(docId, version);
+    let url = await issueLink(path, version);
     let state = await probeLink(url);
     // The clock can run out between issuing and opening: a fresh link settles it once.
     if (state === 'expired') {
-      url = await issueLink(docId, version);
+      url = await issueLink(path, version);
       state = await probeLink(url);
     }
     if (state === 'missing') return 'The file is no longer in storage. Upload it again to replace it.';
@@ -74,6 +74,9 @@ export async function openVisaDocument(docId: string, version?: number): Promise
     return describeApiError(e).message;
   }
 }
+
+export const openVisaDocument = (docId: string, version?: number) => openStoredFile(`/documents/visa/${docId}/url`, version);
+export const openTravelerDocument = (docId: string) => openStoredFile(`/documents/traveler/${docId}/url`);
 
 /** One photo for a public listing, from the system file picker. The server checks it again by content. */
 export async function pickImage(): Promise<PickResult> {

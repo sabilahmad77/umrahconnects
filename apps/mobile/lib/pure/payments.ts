@@ -133,8 +133,28 @@ export function formatMoney(cents: unknown, currency?: string | null): string {
   if (cents === null || cents === undefined || !Number.isFinite(value)) return '—';
   const major = value / 100;
   const text = major.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(major) ? 0 : 2, maximumFractionDigits: 2 });
-  return `${currency || 'SAR'} ${text}`;
+  return `${(currency || 'SAR').toUpperCase()} ${text}`;
 }
+
+type CurrencyTotals = { currency: string; collectedCents: number; outstandingCents: number; draftCents?: number };
+
+/**
+ * One line for each currency beside the leading one, whose amounts have the large figures.
+ * Currencies are named apart, never added together.
+ */
+export function otherCurrencyLines(others?: CurrencyTotals[] | null): string[] {
+  return (others ?? []).map((c) =>
+    [
+      c.collectedCents > 0 ? `${formatMoney(c.collectedCents, c.currency)} collected` : null,
+      c.outstandingCents > 0 ? `${formatMoney(c.outstandingCents, c.currency)} outstanding` : null,
+      Number(c.draftCents) > 0 ? `${formatMoney(c.draftCents, c.currency)} in drafts` : null,
+    ].filter(Boolean).join(', '),
+  ).filter(Boolean);
+}
+
+/** The status to show for an invoice: overdue from the day after it was due, whether or not anyone marked it. */
+export const invoiceStatus = (invoice: { status?: string | null; isOverdue?: boolean }): string =>
+  invoice.isOverdue ? 'OVERDUE' : (invoice.status ?? '');
 
 /** A positive amount in major units, as minor units; null when it is not one. */
 export function toCents(input: string): number | null {

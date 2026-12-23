@@ -14,7 +14,8 @@ export function formatAmount(cents: number | string | null | undefined, currency
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  return `${currency} ${major}`;
+  // Some old records hold the code in lower case.
+  return `${currency.toUpperCase()} ${major}`;
 }
 
 /**

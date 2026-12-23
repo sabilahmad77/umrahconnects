@@ -8,7 +8,8 @@ import { useInvoice } from '@/hooks/use-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { humanize } from '@/lib/pure/documents';
-import { canPayInvoice, formatMoney, lineTotalCents, outstandingCents, webPages } from '@/lib/pure/payments';
+import { showDay } from '@/lib/pure/dates';
+import { canPayInvoice, formatMoney, invoiceStatus, lineTotalCents, outstandingCents, webPages } from '@/lib/pure/payments';
 import { colors, fontSize, page, radius, spacing } from '@/lib/theme';
 import { INVOICE_STATUS_TONE, PAYMENT_STATUS_TONE } from '../(tabs)/finance';
 import { Text } from '@/components/Type';
@@ -51,10 +52,10 @@ function InvoiceDetail() {
                   <Text style={s.title}>{inv.invoiceRef ?? 'Invoice'}</Text>
                   <Text style={s.meta} numberOfLines={1}>{inv.issuedToName ?? '—'}</Text>
                 </View>
-                <StatusBadge label={humanize(inv.status)} tone={INVOICE_STATUS_TONE[inv.status] ?? 'gray'} />
+                <StatusBadge label={humanize(invoiceStatus(inv))} tone={INVOICE_STATUS_TONE[invoiceStatus(inv)] ?? 'gray'} />
               </View>
-              <Row label="Issued" value={date(inv.issuedAt)} />
-              <Row label="Due" value={date(inv.dueAt)} />
+              <Row label="Issued" value={showDay(inv.issuedAt) ?? '—'} />
+              <Row label="Due" value={showDay(inv.dueAt) ?? '—'} />
               <Row label="Total" value={formatMoney(inv.totalCents, inv.currency)} />
               <Row label="Paid" value={formatMoney(inv.paidCents, inv.currency)} />
               <Row label="Outstanding" value={balance === null ? '—' : formatMoney(balance, inv.currency)} />

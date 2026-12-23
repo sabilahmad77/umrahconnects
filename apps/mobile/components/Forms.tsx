@@ -32,8 +32,9 @@ export function ChipPicker({ label, options, value, onChange, format }: { label:
 }
 
 /** A full-sheet form. Stays open with the server's refusal; never closes while a request is running. */
-export function FormSheet({ title, cta, busy, error, onClose, onSubmit, children }: {
-  title: string; cta: string; busy?: boolean; error?: string | null; onClose: () => void; onSubmit: () => void; children: ReactNode;
+/** `notice`, like the error, stays above the scrolling fields. */
+export function FormSheet({ title, cta, busy, error, notice, onClose, onSubmit, children }: {
+  title: string; cta: string; busy?: boolean; error?: string | null; notice?: ReactNode; onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
   return (
     <Modal visible animationType="slide" presentationStyle="formSheet" onRequestClose={() => { if (!busy) onClose(); }}>
@@ -47,6 +48,7 @@ export function FormSheet({ title, cta, busy, error, onClose, onSubmit, children
         </View>
         {/* Outside the scroll area: a form scrolled to its last field would otherwise hide why it was refused. */}
         {error ? <View style={[page, s.errorBar]}><Text testID="sheet-error" style={s.error} accessibilityRole="alert">{error}</Text></View> : null}
+        {notice}
         <FormScroll contentContainerStyle={{ ...page, padding: spacing.lg, gap: spacing.md }}>
           {children}
         </FormScroll>

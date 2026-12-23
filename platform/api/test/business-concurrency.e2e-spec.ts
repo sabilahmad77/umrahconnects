@@ -411,11 +411,22 @@ describe('business rules at the same moment and in an awkward order', () => {
         expect([path, codes(saves)]).toEqual([path, [200, 409]]);
         const winner = saves.find((s) => s.status < 300)!.body.data;
         await refused(who, 'put', url, { [field]: 'late', rowVersion }, /Someone else changed/);
+        // An app offers to load the newer record for this refusal only, so it carries its own code.
+        expect((await call(who, 'put', url, { [field]: 'late', rowVersion })).body.error.code).toBe('CHANGED_MEANWHILE');
         // The reloaded record can be saved; so can a client that sends no version.
         const saved = await ok(who, 'put', url, { [field]: 'again', rowVersion: winner.rowVersion });
         expect([path, saved.rowVersion > winner.rowVersion]).toEqual([path, true]);
         await ok(who, 'put', url, { [field]: 'older client' });
       }
+    });
+
+    it('moving a booking to another group or package counts as a change to it', async () => {
+      const b = await newBooking();
+      const moved = await ok(w.opA, 'put', `/bookings/${b.id}/assign-group`, { groupId: (await newGroup(5)).id });
+      const sold = await ok(w.opA, 'put', `/bookings/${b.id}/assign-package`, { packageId: (await newPackage(5)).id });
+      expect([moved.rowVersion, sold.rowVersion]).toEqual([b.rowVersion + 1, b.rowVersion + 2]);
+      await refused(w.opA, 'put', `/bookings/${b.id}`, { notes: 'late', rowVersion: b.rowVersion }, /Someone else changed/);
+      await ok(w.opA, 'put', `/bookings/${b.id}`, { notes: 'after', rowVersion: sold.rowVersion });
     });
 
     it('people joining a group do not get in the way of its editor', async () => {
