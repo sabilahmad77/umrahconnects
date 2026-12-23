@@ -22,8 +22,7 @@ describe('account deletion', () => {
   /** What the redaction mock saw when it ran: the user row (to prove it ran after the commit) and the DB scope. */
   let seen: { userId: string; deletedAt: Date | null | undefined; scope?: string; scopeUserId?: string }[] = [];
   let nextRedaction: Redaction = { redacted: 1, failed: 0, skipped: 0 };
-  // B29's PaymentsService.redactCustomerRecords lives on the money branch; it is mocked here and the
-  // real wiring is checked once the branches are merged. Assigned (not spied) so it works on either branch.
+  // Mocked to watch when and how it is called; one test below runs the real one.
   const redact = vi.fn(async (userId: string): Promise<Redaction> => {
     const ctxNow = currentDbContext();
     const row = await ctx.prisma.user.findUnique({ where: { id: userId }, select: { deletedAt: true } });
@@ -129,6 +128,15 @@ describe('account deletion', () => {
     for (const row of all) expect(JSON.stringify(row)).not.toContain(t.email);
   });
 
+  it('the real payment clean-up can read the person\'s own payment customers after the account is closed', async () => {
+    const t = await traveler();
+    await ctx.prisma.paymentCustomer.create({ data: { userId: t.id, provider: 'sandbox', providerCustomerId: `cus_${uniq()}` } });
+    redact.mockImplementationOnce((userId) => PaymentsService.prototype.redactCustomerRecords.call(ctx.app.get(PaymentsService), userId));
+    expect((await del(t.accessToken, { password: 'Delete-Me-2026' })).status).toBe(204);
+    const row = await ctx.prisma.auditLog.findFirstOrThrow({ where: { resourceId: t.id, action: 'SOFT_DELETE' } });
+    expect(row.metadata).toMatchObject({ paymentCustomersRedacted: 1, paymentCustomersFailed: 0, paymentCustomersSkipped: 0, paymentCustomersScopeDenied: false });
+  });
+
   it('a redaction that fails at the provider does not undo or block the deletion; the counts are audited (B29)', async () => {
     const t = await traveler();
     nextRedaction = { redacted: 1, failed: 1, skipped: 1 };
@@ -167,7 +175,7 @@ describe('account deletion', () => {
     // Someone else's booking with the same provider: untouched, field for field.
     expect(after.theirs).toEqual(before.theirs);
     // Mine: only the copied name and contact details change; amounts, status and ownership stay.
-    const { customerName, customerEmail, customerPhone, updatedAt, ...rest } = after.mine;
+    const { customerName, customerEmail, customerPhone, updatedAt: _u0, ...rest } = after.mine;
     const { customerName: _n, customerEmail: _e, customerPhone: _p, updatedAt: _u, ...restBefore } = before.mine;
     expect(rest).toEqual(restBefore);
     expect({ customerName, customerEmail, customerPhone }).toEqual({ customerName: 'Deleted user', customerEmail: null, customerPhone: null });
@@ -335,6 +343,27 @@ describe('account deletion', () => {
       const row = await ctx.prisma.auditLog.findFirstOrThrow({ where: { resourceId: owner.id, action: 'SOFT_DELETE' } });
       expect(row.metadata).toMatchObject({ listingsTakenDown: 1, offersWithdrawn: 2 });
       expect(row.tenantId).toBe(org.id);
+    });
+
+    it('a booking or an accepted offer landing at the same moment never outlives the organization', async () => {
+      for (let i = 0; i < 12; i++) {
+        const { owner, listing } = await shop();
+        const req = await ctx.prisma.marketplaceRequest.create({
+          data: { tenantId: w.travelerB.tenantId, travelerId: w.travelerB.id, serviceType: 'OTHER', title: 'Need a guide', status: 'OPEN' },
+        });
+        const o = await ctx.prisma.requestOffer.create({ data: { requestId: req.id, providerId: owner.id, title: 'Offer', priceCents: BigInt(1) } });
+        const http = (path: string, body: object = {}) => ctx.http().post(api(path)).set(bearer(w.travelerB)).send(body);
+        const [gone, booked, accepted] = await Promise.all([
+          del(owner.token),
+          http(`/marketplace/listings/${listing.id}/bookings`, { partySize: 1 }),
+          http(`/marketplace/requests/${req.id}/offers/${o.id}/accept`),
+        ]);
+        expect([gone.status, booked.status].sort(), `round ${i}`).toEqual(gone.status === 204 ? [204, 404] : [201, 409]);
+        expect(accepted.status, `round ${i}`).not.toBe(500);
+        if (gone.status !== 204) continue;
+        expect((await ctx.prisma.requestOffer.findUniqueOrThrow({ where: { id: o.id } })).status).toBe('WITHDRAWN');
+        expect((await ctx.prisma.marketplaceRequest.findUniqueOrThrow({ where: { id: req.id } })).status).toBe('OPEN');
+      }
     });
 
     it('a member who is not alone may leave while the organization has open bookings', async () => {
