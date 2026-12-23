@@ -20,5 +20,10 @@ appId: com.umrahconnects.mobile
     duration: 800
 - waitForAnimationToEnd:
     timeout: 3000
+# The lift can push a row near the top under the status bar, so bring it back.
+- scrollUntilVisible:
+    element:
+      id: ${ROW}
+    timeout: 30000
 - tapOn:
     id: ${ROW}

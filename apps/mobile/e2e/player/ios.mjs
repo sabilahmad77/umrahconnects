@@ -57,7 +57,8 @@ export async function iosDriver(device, folder) {
   const [width, height] = (await ask('size')).match(/size (\d+) (\d+)/).slice(1).map(Number);
 
   return {
-    size: { width, height },
+    // A tap in the top strip goes to the status bar, not to the app.
+    size: { width, height, top: 62 },
     // Every step fails once the app has closed by itself.
     check: () => ask('size'),
     tree: async () => parseTree(await ask('tree')),

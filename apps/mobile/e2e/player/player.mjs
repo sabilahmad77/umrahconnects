@@ -76,11 +76,11 @@ export async function playFlow(file, driver, startEnv, log = () => {}) {
     if (!found) throw new Error(`${absent ? 'Still on the screen' : 'Not on the screen'}: ${show(selector, env)}`);
     return found;
   };
-  /** The part of the screen that a pinned header and the keyboard leave free. */
+  /** The part of the screen that the status bar, a pinned header and the keyboard leave free. */
   const freeBand = (nodes) => {
     const header = nodes.filter((n) => ['sheet-close', 'header-back'].includes(n.id) && n.box[1] >= 0 && n.box[3] < size.height / 3);
     const keyboard = nodes.filter((n) => n.keyboard).map((n) => n.box[1]);
-    return [Math.max(0, ...header.map((n) => n.box[3])), Math.min(size.height, ...keyboard)];
+    return [Math.max(size.top ?? 0, ...header.map((n) => n.box[3])), Math.min(size.height, ...keyboard)];
   };
 
   const commands = {
@@ -140,7 +140,9 @@ export async function playFlow(file, driver, startEnv, log = () => {}) {
         const [top, bottom] = freeBand(nodes);
         const [found] = select(nodes, element, env, size);
         const tall = found && found.box[3] - found.box[1] > (bottom - top) * 0.8;
-        if (found && (tall || found.box[1] < top / 2 || (found.box[1] >= top && found.box[3] <= bottom))) return;
+        const safe = size.top ?? 0;
+        const inHeader = found && top > safe && found.box[1] >= safe && found.box[1] < (safe + top) / 2;
+        if (found && (tall || inHeader || (found.box[1] >= top && found.box[3] <= bottom))) return;
         if (Date.now() >= end) throw new Error(`Not found by scrolling: ${show(element, env)}`);
         // Something already scrolled past the top has to come back down.
         const down = found ? found.box[1] >= top : direction === 'DOWN';
