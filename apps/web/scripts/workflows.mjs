@@ -1554,6 +1554,93 @@ SECTIONS.deskExtras = async (section) => {
   await Promise.all([admin, finance, hotel, root].map((x) => x.close()));
 };
 
+SECTIONS.accessExtras = async (section) => {
+  const [root, admin, finance, traveler] = await Promise.all([SUPER, ADMIN, FINANCE, TRAVELER].map((e) => Person.signIn(section, e)));
+  await root.step('archive an organization and restore it', async () => {
+    const name = 'Nusuk Visa Partners B \\(demo\\)';
+    await root.open('/admin-tenants');
+    if (await root.button(new RegExp(`^Restore ${name}`)).count()) await decideWith(root, 'PUT', /\/status$/, new RegExp(`^Restore ${name}`));
+    await root.button(new RegExp(`^Archive ${name}`)).click();
+    const typed = root.dialog.getByLabel(/^Type .* to confirm/);
+    await typed.fill((await root.dialog.innerText()).match(/Type\s+(\S+)\s+to confirm/)[1]);
+    await root.answer('DELETE', /\/admin\/tenants\/[^/]+$/, () => root.button('Archive organization', root.dialog).click());
+    await root.open('/admin-tenants');
+    if (!(await root.button(new RegExp(`^Restore ${name}`)).count())) await root.button('Archived').click();
+    await settle(root.page);
+    await decideWith(root, 'PUT', /\/status$/, new RegExp(`^Restore ${name}`));
+  });
+  await traveler.step('decline an organization invitation', async () => {
+    await admin.open('/team');
+    await admin.page.fill('#invite-email', TRAVELER);
+    await admin.page.selectOption('#invite-role', { index: 1 });
+    const start = logSize();
+    await admin.answer('POST', /\/members\/invitations$/, () => admin.button('Send invitation').click());
+    await traveler.page.goto(await mailedLink(admin.page, start, 'join-organization'));
+    await settle(traveler.page);
+    await traveler.answer('POST', /\/organization-invitations\/decline$/, () => traveler.button('Decline').click());
+    await traveler.sees('Invitation declined');
+  });
+  await finance.step('change the status of a manual payment', async () => {
+    await finance.open('/finance-payments');
+    const select = finance.page.getByLabel(/^Status of payment/).first();
+    const now = await select.inputValue();
+    const options = await select.locator('option').evaluateAll((o) => o.map((x) => x.value));
+    const answers = [];
+    for (const next of options.filter((x) => x !== now)) {
+      const reply = finance.page.waitForResponse((r) => r.request().method() === 'PUT' && /\/finance\/payments\//.test(r.url()), { timeout: 4_000 }).catch(() => null);
+      await select.selectOption(next);
+      const answer = await reply;
+      answers.push(`${now} to ${next}: ${answer?.status() ?? 'not sent'}`);
+      if (answer && answer.status() < 300) return;
+      await settle(finance.page);
+    }
+    throw new Error(`no status can be chosen (${answers.join(', ')}) ${(await finance.page.locator('[data-sonner-toast]').allInnerTexts()).join(' / ')}`);
+  });
+  await admin.step('assign a contracted room to a booking and release it', async () => {
+    const hotels = await admin.api('GET', '/hotels');
+    for (const h of hotels.data?.items ?? hotels.data ?? []) {
+      await admin.open(`/hotels/${h.id}`);
+      if (!(await admin.page.getByRole('tab', { name: 'Allotments' }).count())) continue;
+      await admin.tab('Allotments');
+      if (!(await admin.button('Assign rooms').count())) {
+        if (!(await admin.button('New allotment').count())) continue;
+        await admin.button('New allotment').click();
+        await admin.fill({ 'Check-in *': day(5), 'Check-out *': day(15), 'Rooms *': 5 }, admin.dialog);
+        await admin.answer('POST', /\/allotments$/, () => admin.button('Contract allotment', admin.dialog).click());
+      }
+      await admin.button('Assign rooms').click();
+      await settle(admin.page);
+      const booking = admin.dialog.getByLabel('Booking *');
+      const values = await booking.locator('option').evaluateAll((o) => o.filter((x) => x.value && !/\b0 traveler/.test(x.textContent)).map((x) => x.value));
+      await booking.selectOption(values[0]);
+      const box = admin.dialog.locator('input[type=checkbox]').first();
+      if (await box.count()) await box.check();
+      await admin.answer('POST', /\/assignments$/, () => admin.button('Assign room', admin.dialog).click());
+      await decideWith(admin, 'DELETE', /\/assignments\//, /^Release/);
+      return;
+    }
+    throw new Error('no hotel visible to this organization has an open allotment');
+  });
+  await traveler.step('decline a trip invitation, accept another and unlink it again', async () => {
+    for (const choice of ['decline', 'accept']) {
+      const made = await admin.api('POST', '/pilgrims', { firstName: 'Linked', lastName: `Trip${RUN}${choice}`, email: TRAVELER });
+      await admin.open(`/pilgrims/${made.data.id}`);
+      await admin.page.getByRole('tab', { name: /access/i }).click();
+      await admin.button('Invite traveler').click();
+      const start = logSize();
+      await admin.answer('POST', /\/account-links$/, () => admin.button('Send invitation', admin.dialog).click());
+      await traveler.page.goto(await mailedLink(admin.page, start, 'travel-plan/link'));
+      await settle(traveler.page);
+      const label = choice === 'accept' ? 'Accept and link my account' : /decline/i;
+      await traveler.answer('POST', new RegExp(`/travelers/me/links/${choice}$`), () => traveler.button(label).first().click());
+    }
+    await traveler.open('/travel-plan');
+    await traveler.button('Unlink').first().click();
+    await traveler.answer('DELETE', /\/travelers\/me\/links\//, () => traveler.button('Unlink', traveler.dialog).click());
+  });
+  await Promise.all([root, admin, finance, traveler].map((x) => x.close()));
+};
+
 // ─── Runner ───────────────────────────────────────────────────────────────────
 async function main() {
   if (!PASSWORD) throw new Error('CRAWL_PASSWORD is required');
