@@ -2,6 +2,7 @@ import { createHmac } from 'crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { api, createTestApp, TestContext } from './app';
 import { Actor, bearer, buildWorld, World } from './fixtures';
+import { MailService } from '../src/modules/mail/mail.service';
 import { PaymentsService } from '../src/modules/payments/payments.service';
 
 /**
@@ -236,6 +237,79 @@ describe('F1: cancellation closes open payment attempts; late captures are held 
       const rows = await ok(w.opA, 'get', `/marketplace/listings/${listing.id}/bookings`);
       expect(rows.some((r: any) => r.refundedCents === 10_000 && r.paidCents === 25_000)).toBe(true);
       expect((await ok(w.travelerA, 'get', '/marketplace/bookings/mine')).every((r: any) => r.customerUserId === w.travelerA.id)).toBe(true);
+    });
+  });
+
+  describe('receipts of marketplace bookings', () => {
+    const receiptOf = (a: Actor, id: string) => call(a, 'get', `/payments/receipts/${id}`);
+    const since = (from: number) => ctx.mails.slice(from).filter((m) => m.to === w.travelerA.email);
+
+    it('names the seller, the booking and every movement of money, and is emailed for each', async () => {
+      const b = await book();
+      expect((await receiptOf(w.travelerA, b.id)).status).toBe(404);
+      const opened = await checkout(b.id);
+      expect((await receiptOf(w.travelerA, b.id)).status).toBe(404);
+
+      let from = ctx.mails.length;
+      const ref = (await payment(opened.paymentId)).gatewayRef!;
+      await captured(ref);
+      await captured(ref);
+      expect(since(from).map((m) => m.subject)).toEqual([`Payment receipt: SAR 500.00, ${b.id.slice(0, 8).toUpperCase()}`]);
+      expect(since(from)[0].text).toContain(`/my-bookings?receipt=${b.id}`);
+      expect(since(from)[0].text).toContain('not a tax invoice');
+
+      from = ctx.mails.length;
+      await ok(w.opA, 'post', `/payments/${opened.paymentId}/refund`, { amount: 120, reason: 'internal: staff note' });
+      expect(since(from).map((m) => m.subject)).toEqual([`Refund receipt: SAR 120.00, ${b.id.slice(0, 8).toUpperCase()}`]);
+
+      const res = await receiptOf(w.travelerA, b.id);
+      expect(res.body.data).toMatchObject({
+        bookingId: b.id, reference: b.id.slice(0, 8).toUpperCase(), listingName: listing.name ?? listing.title, partySize: 2, customerName: 'Guest',
+        seller: { organizationName: 'fx-operator-a' }, currency: 'SAR', totalCents: 50_000, paidCents: 38_000, refundedCents: 12_000, heldCents: 0,
+      });
+      expect(res.body.data.entries.map((e: any) => [e.kind, e.amountCents, e.currency])).toEqual([['PAYMENT', 50_000, 'SAR'], ['REFUND', 12_000, 'SAR']]);
+      // Staff notes and provider references stay with the organization.
+      expect(JSON.stringify(res.body) + since(from)[0].text).not.toMatch(/staff note|sandbox/i);
+    });
+
+    it('belongs to the traveler who booked, and to nobody else', async () => {
+      const b = await book();
+      await captured((await payment((await checkout(b.id)).paymentId)).gatewayRef!);
+      expect((await receiptOf(w.travelerA, b.id)).status).toBe(200);
+      for (const a of [w.travelerB, w.opA, w.opB]) expect((await receiptOf(a, b.id)).status).toBe(404);
+    });
+
+    it('shows money taken after a cancellation as not used for the booking, in the amount really taken', async () => {
+      const b = await book();
+      const p = await ctx.prisma.payment.create({
+        data: {
+          tenantId: w.tenants.opA, listingBookingId: b.id, amountCents: 50_000n, currency: 'SAR', gateway: 'sandbox', capturedCents: 13_300n, capturedCurrency: 'USD',
+          idempotencyKey: `held_${uniq()}`, status: 'DISPUTED', gatewayStatus: 'AMOUNT_MISMATCH', paidAt: new Date(),
+        },
+      });
+      expect((await receiptOf(w.travelerA, b.id)).body.data).toMatchObject({ paidCents: 0, heldCents: 13_300, entries: [{ kind: 'HELD_PAYMENT', amountCents: 13_300, currency: 'USD' }] });
+      expect(p.id).toBeTruthy();
+    });
+
+    it('an email that cannot be delivered or prepared never fails the payment; an unconfirmed address gets none', async () => {
+      const mail = ctx.app.get(MailService);
+      const send = mail.send;
+      mail.send = async () => { throw new Error('smtp down'); };
+      const b = await book();
+      const opened = await checkout(b.id);
+      try {
+        expect((await captured((await payment(opened.paymentId)).gatewayRef!)).body.data.result).toBe('captured');
+      } finally {
+        mail.send = send;
+      }
+      expect((await listingBooking(b.id)).paymentStatus).toBe('PAID');
+
+      const from = ctx.mails.length;
+      const { emailVerifiedAt } = await ctx.prisma.user.findUniqueOrThrow({ where: { id: w.travelerA.id } });
+      await ctx.prisma.user.update({ where: { id: w.travelerA.id }, data: { emailVerifiedAt: null } });
+      await ok(w.opA, 'post', `/payments/${opened.paymentId}/refund`, { amount: 10, reason: 'goodwill' });
+      await ctx.prisma.user.update({ where: { id: w.travelerA.id }, data: { emailVerifiedAt } });
+      expect(since(from)).toEqual([]);
     });
   });
 

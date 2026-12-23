@@ -6,8 +6,10 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { Principal } from '../auth/principal';
 import { RbacService } from '../rbac/rbac.service';
 import { findOwned, assertOwnedIfPresent, requireId } from '../../common/tenant-scope';
-import { assertDateOrder } from '../../common/dates';
-import { moveBookingToGroup } from './group-enrolment';
+import { assertDateOrder, calendarDay } from '../../common/dates';
+import { moveBookingToGroup, takeGroupPlace } from './group-enrolment';
+import { assertVersion, NEXT_VERSION } from '../../common/edit-version';
+import { lockRows } from '../../common/row-lock';
 import { openOrganizationGroupsWhere } from './group-directory';
 import { PUBLIC_GROUP_SELECT } from './group-public.select';
 
@@ -52,8 +54,6 @@ export async function groupAccessOf(rbac: RbacService, req: any): Promise<GroupA
 export const GROUP_VISIBILITIES = ['PRIVATE', 'UNLISTED', 'PUBLIC'] as const;
 /** Visibilities a non-member may open by link and join directly. */
 const JOINABLE = ['PUBLIC', 'UNLISTED'];
-/** A finished or called-off trip takes no new members. */
-const CLOSED_GROUP_STATUSES = ['COMPLETED', 'CANCELLED'];
 
 type Tx = Prisma.TransactionClient;
 
@@ -230,8 +230,8 @@ export class GroupsService {
           visibility: (dto.visibility ?? 'PRIVATE').toUpperCase(),
           tripType: dto.tripType ?? 'UMRAH',
           season: dto.season,
-          departureDate: dto.departureDate ? new Date(dto.departureDate) : undefined,
-          returnDate: dto.returnDate ? new Date(dto.returnDate) : undefined,
+          departureDate: dto.departureDate ? calendarDay(dto.departureDate) : undefined,
+          returnDate: dto.returnDate ? calendarDay(dto.returnDate) : undefined,
           capacity: dto.maxCapacity ?? dto.capacity ?? 40,
           leadGuideId: dto.leadGuideId,
           status: (dto.status ?? 'PLANNING').toUpperCase(),
@@ -247,11 +247,9 @@ export class GroupsService {
   }
 
   async update(tenantId: string, id: string, dto: any) {
-    const current = await findOwned<{ departureDate: Date | null; returnDate: Date | null }>(
-      this.prisma.tripGroup, id, tenantId, 'Group', {}, { departureDate: true, returnDate: true },
-    );
+    await this.manageGroup(tenantId, id);
     if (dto.leadGuideId) await this.assertTenantUser(tenantId, dto.leadGuideId, 'Lead guide');
-    const data: any = {};
+    const data: any = { ...NEXT_VERSION };
     if (dto.leadGuideId !== undefined) data.leadGuideId = dto.leadGuideId;
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.description !== undefined) data.description = dto.description;
@@ -261,14 +259,23 @@ export class GroupsService {
     if (dto.tripType !== undefined) data.tripType = dto.tripType;
     if (dto.season !== undefined) data.season = dto.season;
     if (dto.capacity !== undefined || dto.maxCapacity !== undefined) data.capacity = dto.maxCapacity ?? dto.capacity;
-    if (dto.departureDate) data.departureDate = new Date(dto.departureDate);
-    if (dto.returnDate) data.returnDate = new Date(dto.returnDate);
-    assertDateOrder(data.departureDate ?? current.departureDate, data.returnDate ?? current.returnDate);
+    if (dto.departureDate) data.departureDate = calendarDay(dto.departureDate);
+    if (dto.returnDate) data.returnDate = calendarDay(dto.returnDate);
     if (dto.notes !== undefined) data.briefingNotes = dto.notes;
     if (dto.briefingNotes !== undefined) data.briefingNotes = dto.briefingNotes;
     if (dto.itinerary !== undefined) data.itinerary = dto.itinerary;
     if (dto.emergencyContact !== undefined) data.emergencyContact = dto.emergencyContact;
-    return this.prisma.tripGroup.update({ where: { id }, data });
+    return this.prisma.$transaction(async (tx) => {
+      await lockRows(tx, 'group', [id]);
+      const current = await tx.tripGroup.findFirst({ where: { id, tenantId } });
+      if (!current) throw new NotFoundException('Group not found');
+      assertVersion(current, dto.rowVersion, 'group');
+      assertDateOrder(data.departureDate ?? current.departureDate, data.returnDate ?? current.returnDate);
+      if (data.capacity !== undefined && data.capacity < current.capacity && data.capacity < current.enrolledCount) {
+        throw new ConflictException(`${current.enrolledCount} places of this group are already taken, so its capacity cannot be lower than ${current.enrolledCount}`);
+      }
+      return tx.tripGroup.update({ where: { id }, data });
+    });
   }
 
   /**
@@ -280,20 +287,22 @@ export class GroupsService {
    */
   async remove(tenantId: string, id: string) {
     await this.manageGroup(tenantId, id);
-    const [incidents, bookings, transport] = await Promise.all([
-      this.prisma.incident.count({ where: { groupId: id } }),
-      this.prisma.booking.count({ where: { groupId: id } }),
-      this.prisma.transportAssignment.count({ where: { groupId: id } }),
-    ]);
-    if (incidents || bookings || transport) {
-      const kept = [
-        incidents && `${incidents} incident report${incidents === 1 ? '' : 's'}`,
-        bookings && `${bookings} linked booking${bookings === 1 ? '' : 's'}`,
-        transport && `${transport} transport assignment${transport === 1 ? '' : 's'}`,
-      ].filter(Boolean).join(', ');
-      throw new ConflictException(`This group has ${kept}. Close it (status Completed or Cancelled) instead of deleting it.`);
-    }
     return this.prisma.$transaction(async (tx) => {
+      // Locked first: a booking being put in the group waits, then finds no group.
+      await lockRows(tx, 'group', [id]);
+      const [incidents, bookings, transport] = await Promise.all([
+        tx.incident.count({ where: { groupId: id } }),
+        tx.booking.count({ where: { groupId: id } }),
+        tx.transportAssignment.count({ where: { groupId: id } }),
+      ]);
+      if (incidents || bookings || transport) {
+        const kept = [
+          incidents && `${incidents} incident report${incidents === 1 ? '' : 's'}`,
+          bookings && `${bookings} linked booking${bookings === 1 ? '' : 's'}`,
+          transport && `${transport} transport assignment${transport === 1 ? '' : 's'}`,
+        ].filter(Boolean).join(', ');
+        throw new ConflictException(`This group has ${kept}. Close it (status Completed or Cancelled) instead of deleting it.`);
+      }
       await tx.groupMember.deleteMany({ where: { groupId: id } });
       await tx.groupInvite.deleteMany({ where: { groupId: id } });
       await tx.groupNote.deleteMany({ where: { groupId: id } });
@@ -335,19 +344,13 @@ export class GroupsService {
     if (role === 'OWNER' && !callerIsOwner) {
       throw new ForbiddenException('Only a group owner can grant the OWNER role');
     }
-    const existing = await this.prisma.groupMember.findUnique({ where: { groupId_userId: { groupId, userId } } });
-    if (existing) {
-      // An owner can only be demoted by another owner.
-      const nextRole = existing.role === 'OWNER' && !callerIsOwner ? existing.role : (role || existing.role);
-      return this.prisma.groupMember.update({
-        where: { groupId_userId: { groupId, userId } },
-        data: { status: 'ACTIVE', role: nextRole },
-      });
-    }
     return this.prisma.$transaction(async (tx) => {
-      const m = await tx.groupMember.create({ data: { groupId, userId, role: role || 'MEMBER', status: 'ACTIVE' } });
-      await tx.tripGroup.update({ where: { id: groupId }, data: { enrolledCount: { increment: 1 } } });
-      return m;
+      const key = { groupId_userId: { groupId, userId } };
+      const existing = await tx.groupMember.findUnique({ where: key });
+      if (existing?.status !== 'ACTIVE') await this.enrol(tx, groupId, userId);
+      // An owner can only be demoted by another owner.
+      const nextRole = existing?.role === 'OWNER' && !callerIsOwner ? existing.role : (role || existing?.role || 'MEMBER');
+      return tx.groupMember.update({ where: key, data: { role: nextRole } });
     });
   }
 
@@ -405,22 +408,7 @@ export class GroupsService {
       await tx.groupMember.createMany({ data: [{ groupId, userId, role: 'MEMBER', status: 'ACTIVE' }], skipDuplicates: true })
     ).count;
     if (!joined) return;
-    const seat = await tx.tripGroup.updateMany({
-      where: {
-        id: groupId,
-        status: { notIn: CLOSED_GROUP_STATUSES },
-        OR: [{ capacity: { lte: 0 } }, { enrolledCount: { lt: this.prisma.tripGroup.fields.capacity } }],
-      },
-      data: { enrolledCount: { increment: 1 } },
-    });
-    if (seat.count) return;
-    const group = await tx.tripGroup.findUnique({ where: { id: groupId }, select: { status: true } });
-    if (!group) throw new NotFoundException('Group not found');
-    throw new ConflictException(
-      CLOSED_GROUP_STATUSES.includes(group.status)
-        ? 'This trip is over or cancelled, so nobody can join it.'
-        : 'This group is full. Contact the organizer.',
-    );
+    await takeGroupPlace(tx, groupId);
   }
 
   async selfLeave(groupId: string, userId: string) {

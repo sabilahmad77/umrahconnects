@@ -49,6 +49,8 @@ import {
 import { formatAmount } from '@/components/finance/money';
 import { tablistKeys } from '@/components/ui/tablist';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { useEditVersion } from '@/hooks/use-edit-version';
+import { calendarDate } from '@/lib/dates';
 
 type TabKey = 'overview' | 'pilgrims' | 'assignments' | 'payment' | 'notes';
 
@@ -235,7 +237,7 @@ function CancelDialog({ b, onClose, onDone }: { b: any; onClose: () => void; onD
 }
 
 function Overview({ b, outstanding }: { b: any; outstanding: number }) {
-  const date = (v?: string) => (v ? new Date(v).toLocaleDateString() : '—');
+  const date = (v?: string) => (v ? calendarDate(v) : '—');
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 lg:col-span-2">
@@ -732,6 +734,7 @@ function PaymentTab({
 
 function NotesTab({ b, canUpdate, refetch }: { b: any; canUpdate: boolean; refetch: () => void }) {
   const update = useUpdateBooking();
+  const version = useEditVersion(b);
   const [notes, setNotes] = useState(b.notes ?? '');
   const [departureDate, setDepartureDate] = useState(b.departureDate?.slice(0, 10) ?? '');
   const [returnDate, setReturnDate] = useState(b.returnDate?.slice(0, 10) ?? '');
@@ -744,15 +747,18 @@ function NotesTab({ b, canUpdate, refetch }: { b: any; canUpdate: boolean; refet
       return setError('The return date cannot be before the departure date.');
     setError(null);
     try {
-      await update.mutateAsync({
+      const saved = await update.mutateAsync({
         id: b.id,
+        rowVersion: version.opened,
         notes,
         departureDate: departureDate || undefined,
         returnDate: returnDate || undefined,
       });
+      version.saved(saved);
       toast.success('Saved');
       refetch();
     } catch (err) {
+      version.refused(err);
       setError(apiErrorMessage(err, 'The changes could not be saved.'));
     }
   };

@@ -16,6 +16,7 @@ import { useOpenConversation, useRequestConnection } from '@/hooks/use-platform'
 import { PostCard } from '@/components/social/post-card';
 import { initialsOf, plural } from '@/components/social/social-utils';
 import { useSafetyActions } from '@/components/social/safety-actions';
+import { calendarDate } from '@/lib/dates';
 
 type TabKey = 'people' | 'groups' | 'trending';
 
@@ -257,8 +258,8 @@ function Groups({ search }: { search: string }) {
           {g.description && <p dir="auto" className="mt-2 line-clamp-2 text-xs text-gray-600">{g.description}</p>}
           {(g.departureDate || g.returnDate) && (
             <p className="mt-2 text-xs text-gray-600">
-              {g.departureDate ? new Date(g.departureDate).toLocaleDateString() : 'Date to be confirmed'} →{' '}
-              {g.returnDate ? new Date(g.returnDate).toLocaleDateString() : 'Date to be confirmed'}
+              {g.departureDate ? calendarDate(g.departureDate) : 'Date to be confirmed'} →{' '}
+              {g.returnDate ? calendarDate(g.returnDate) : 'Date to be confirmed'}
             </p>
           )}
         </Link>

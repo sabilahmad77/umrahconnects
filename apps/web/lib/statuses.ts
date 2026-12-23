@@ -29,7 +29,7 @@ export const INVOICE_STATUS_META: Record<string, { label: string; color: string;
   SENT:           { label: 'Sent',     color: 'bg-indigo-100 text-indigo-700',  dot: 'bg-indigo-500' },
   PARTIALLY_PAID: { label: 'Partial',  color: 'bg-yellow-100 text-yellow-700',  dot: 'bg-yellow-500' },
   PAID:           { label: 'Paid',     color: 'bg-green-100 text-green-700',     dot: 'bg-green-500' },
-  OVERDUE:        { label: 'Overdue',  color: 'bg-red-100 text-red-600',         dot: 'bg-red-500' },
+  OVERDUE:        { label: 'Overdue',  color: 'bg-red-100 text-red-700',         dot: 'bg-red-500' },
   CANCELLED:      { label: 'Cancelled',color: 'bg-gray-100 text-gray-600',       dot: 'bg-gray-300' },
   VOID:           { label: 'Void',     color: 'bg-gray-100 text-gray-600',       dot: 'bg-gray-300' },
 };
@@ -57,7 +57,7 @@ export const VISA_REQUEST_STATUS_META: Record<string, { label: string; color: st
   OPEN:                { label: 'Open',        color: 'bg-blue-100 text-blue-700',      dot: 'bg-blue-500' },
   IN_PROGRESS:         { label: 'In Progress', color: 'bg-indigo-100 text-indigo-700',  dot: 'bg-indigo-500' },
   WAITING_ON_CUSTOMER: { label: 'Waiting',     color: 'bg-yellow-100 text-yellow-700',  dot: 'bg-yellow-500' },
-  ESCALATED:           { label: 'Escalated',   color: 'bg-red-100 text-red-600',        dot: 'bg-red-500' },
+  ESCALATED:           { label: 'Escalated',   color: 'bg-red-100 text-red-700',        dot: 'bg-red-500' },
   RESOLVED:            { label: 'Resolved',    color: 'bg-green-100 text-green-700',    dot: 'bg-green-500' },
   CLOSED:              { label: 'Closed',      color: 'bg-gray-100 text-gray-600',      dot: 'bg-gray-400' },
 };
@@ -69,7 +69,7 @@ export const VISA_REQUEST_PRIORITY_META: Record<string, { label: string; color: 
   LOW:    { label: 'Low',    color: 'bg-gray-100 text-gray-600' },
   NORMAL: { label: 'Normal', color: 'bg-blue-50 text-blue-700' },
   HIGH:   { label: 'High',   color: 'bg-orange-100 text-orange-700' },
-  URGENT: { label: 'Urgent', color: 'bg-red-100 text-red-600' },
+  URGENT: { label: 'Urgent', color: 'bg-red-100 text-red-700' },
 };
 
 export const VISA_REQUEST_CATEGORIES = [
@@ -97,7 +97,7 @@ export const TENANT_STATUS_META: Record<string, { label: string; color: string; 
   KYC_APPROVED:  { label: 'KYC Approved',  color: 'bg-teal-100 text-teal-700',      dot: 'bg-teal-500' },
   KYC_REJECTED:  { label: 'KYC Rejected',  color: 'bg-orange-100 text-orange-700',  dot: 'bg-orange-500' },
   ACTIVE:        { label: 'Active',        color: 'bg-green-100 text-green-700',    dot: 'bg-green-500' },
-  SUSPENDED:     { label: 'Suspended',     color: 'bg-red-100 text-red-600',        dot: 'bg-red-500' },
+  SUSPENDED:     { label: 'Suspended',     color: 'bg-red-100 text-red-700',        dot: 'bg-red-500' },
   CHURNED:       { label: 'Archived',      color: 'bg-gray-100 text-gray-600',      dot: 'bg-gray-400' },
 };
 
@@ -107,7 +107,7 @@ export type UserStatus = typeof USER_STATUSES[number];
 export const USER_STATUS_META: Record<string, { label: string; color: string; dot: string }> = {
   ACTIVE:               { label: 'Active',   color: 'bg-green-100 text-green-700',   dot: 'bg-green-500' },
   INACTIVE:             { label: 'Inactive', color: 'bg-gray-100 text-gray-600',     dot: 'bg-gray-400' },
-  LOCKED:               { label: 'Locked',   color: 'bg-red-100 text-red-600',       dot: 'bg-red-500' },
+  LOCKED:               { label: 'Locked',   color: 'bg-red-100 text-red-700',       dot: 'bg-red-500' },
   PENDING_VERIFICATION: { label: 'Pending',  color: 'bg-yellow-100 text-yellow-700', dot: 'bg-yellow-500' },
 };
 
@@ -125,7 +125,7 @@ export const VISA_DOCUMENT_STATUS_META: Record<string, { label: string; color: s
   MISSING:  { label: 'Missing',  color: 'bg-gray-100 text-gray-600',      dot: 'bg-gray-400' },
   RECEIVED: { label: 'Received', color: 'bg-blue-100 text-blue-700',      dot: 'bg-blue-500' },
   VERIFIED: { label: 'Verified', color: 'bg-green-100 text-green-700',    dot: 'bg-green-500' },
-  REJECTED: { label: 'Rejected', color: 'bg-red-100 text-red-600',        dot: 'bg-red-500' },
+  REJECTED: { label: 'Rejected', color: 'bg-red-100 text-red-700',        dot: 'bg-red-500' },
   EXPIRED:  { label: 'Expired',  color: 'bg-orange-100 text-orange-700',  dot: 'bg-orange-500' },
 };
 

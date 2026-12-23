@@ -20,6 +20,7 @@ import { useCapabilities } from '@/hooks/use-capabilities';
 import { centsToMajor, formatAmount, parseMajorToCents } from '@/components/finance/money';
 import { plural } from '@/components/social/social-utils';
 import { downloadCsv } from '@/components/dashboard/csv';
+import { calendarDate } from '@/lib/dates';
 
 // The real BookingStatus enum (prisma/schema.prisma). There is no PENDING state —
 // filtering on it returned 400 and the "Pending" tile always read 0.
@@ -297,8 +298,8 @@ function BookingDetailModal({ booking, onClose }: { booking: any; onClose: () =>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Status</p><p className="text-gray-800 mt-0.5">{booking.status?.replace(/_/g, ' ') ?? '—'}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Total</p><p className="text-brand-700 font-bold mt-0.5">{fmt(booking.totalAmountCents)}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Paid</p><p className="text-gray-800 mt-0.5">{fmt(booking.paidAmountCents)}</p></div>
-          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Departure</p><p className="text-gray-800 mt-0.5">{booking.departureDate ? new Date(booking.departureDate).toLocaleDateString() : '—'}</p></div>
-          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Return</p><p className="text-gray-800 mt-0.5">{booking.returnDate ? new Date(booking.returnDate).toLocaleDateString() : '—'}</p></div>
+          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Departure</p><p className="text-gray-800 mt-0.5">{booking.departureDate ? calendarDate(booking.departureDate) : '—'}</p></div>
+          <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Return</p><p className="text-gray-800 mt-0.5">{booking.returnDate ? calendarDate(booking.returnDate) : '—'}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Created</p><p className="text-gray-800 mt-0.5">{booking.createdAt ? new Date(booking.createdAt).toLocaleDateString() : '—'}</p></div>
           <div><p className="text-xs font-bold uppercase tracking-wide text-gray-600">Pilgrims</p><p className="text-gray-800 mt-0.5">{booking.pilgrims?.length ?? 0} assigned</p></div>
           {booking.notes && (
