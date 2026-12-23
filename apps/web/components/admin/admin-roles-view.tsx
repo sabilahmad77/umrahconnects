@@ -63,7 +63,7 @@ export function AdminRolesView() {
                     <p className="text-xs text-gray-600">{r.description ?? '—'}</p>
                     <div className="flex gap-3 mt-1 text-xs text-gray-600">
                       <span className="inline-flex items-center gap-1"><KeyRound className="h-3 w-3" /> {r._count?.permissions ?? 0} perms</span>
-                      <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" /> {r._count?.userRoles ?? 0} users</span>
+                      <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" /> {plural(r._count?.userRoles ?? 0, 'user')}</span>
                       {r.tenant && <span className="text-gray-600">· {r.tenant.name}</span>}
                     </div>
                   </Button>

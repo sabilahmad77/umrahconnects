@@ -205,7 +205,7 @@ export class FinanceService {
         where,
         skip,
         take: +limit,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           payments: {
             select: { id: true, amountCents: true, status: true, gateway: true, paidAt: true },
@@ -1128,7 +1128,7 @@ export class FinanceService {
         where,
         skip,
         take: +limit,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       }),
       this.prisma.budgetPlan.count({ where }),
     ]);

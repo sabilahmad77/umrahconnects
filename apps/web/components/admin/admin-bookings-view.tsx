@@ -9,12 +9,13 @@ import { plural } from '@/components/social/social-utils';
 import { useAdminBookings, useAdminFinance, useAdminTenants } from '@/hooks/use-admin';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import { BOOKING_STATUSES, humanizeStatus } from '@/lib/statuses';
+import { calendarDate } from '@/lib/dates';
 
 const PAGE_SIZE = 20;
 const TONE: Record<string, 'neutral' | 'success' | 'warning' | 'danger'> = {
   DRAFT: 'neutral', PARTIALLY_PAID: 'warning', CANCELLED: 'danger', REFUNDED: 'danger',
 };
-const day = (value?: string | null) => (value ? new Date(value).toLocaleDateString('en-GB', { timeZone: 'UTC' }) : '—');
+const day = (value?: string | null) => (value ? calendarDate(value) : '—');
 
 /** Money across the platform, one card per currency: different currencies are never added together. */
 export function PlatformMoney() {

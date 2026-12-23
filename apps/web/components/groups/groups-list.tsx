@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, Clock, EyeOff, Globe, Loader2, Lock, Plus, RefreshCw, Search, Users2, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { Alert, Button, Input, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
+import { Alert, Button, EmptyState, Input, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
 import { apiErrorMessage } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
@@ -84,9 +84,8 @@ export function GroupsList() {
           </Button>
           {can('crm:pilgrim:update') && (
             <Button
-              variant="quiet"
+             
               onClick={() => setShowCreate(true)}
-              className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm text-white shadow-sm transition-colors hover:bg-brand-600"
             >
               <Plus aria-hidden="true" className="h-4 w-4" /> New group
             </Button>
@@ -152,9 +151,17 @@ export function GroupsList() {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-xl border border-gray-200 bg-white py-20 text-center">
-          <Users2 aria-hidden="true" className="mx-auto mb-3 h-12 w-12 text-gray-200" />
-          <p className="text-sm text-gray-600">{query || statusFilter !== 'ALL' ? 'No groups match these filters' : 'No groups yet'}</p>
+        <div className="rounded-xl border border-gray-200 bg-white">
+          {query || statusFilter !== 'ALL' ? (
+            <EmptyState icon={Users2} title="No groups match these filters" description="Clear the search or choose “All groups”." />
+          ) : (
+            <EmptyState
+              icon={Users2}
+              title="No groups yet"
+              description="A group is one departure: its travelers, itinerary, transport and incidents in one place."
+              action={can('crm:pilgrim:update') ? <Button onClick={() => setShowCreate(true)}><Plus aria-hidden="true" className="h-4 w-4" /> New group</Button> : undefined}
+            />
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

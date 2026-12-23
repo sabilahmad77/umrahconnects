@@ -13,6 +13,7 @@ import { OrganizationForm } from './organization-form';
 import { KycPanel, SubmissionItem, useKycHistory } from './kyc-panel';
 import { OrganizationDetails } from './organization-details';
 import { submissionState } from './organization-rules';
+import { momentDateTime } from '@/lib/dates';
 
 /**
  * /onboarding. What it shows depends on the account, never on a role name:
@@ -132,11 +133,12 @@ function VerificationGate() {
       <h2 className="text-lg font-semibold">Confirm your email address first</h2>
       <p className="mt-2 text-sm text-gray-600">
         An organization is registered by a person with a confirmed email address, so Umrah Connect can reach whoever
-        is responsible for it. Confirm {user?.email ? <strong>{user.email}</strong> : 'your email address'} to continue.
+        is responsible for it. Open the link we sent to {user?.email ? <strong>{user.email}</strong> : 'your email address'} when
+        you signed up, or ask for a new one.
       </p>
       <div className="mt-5 flex flex-wrap gap-3">
         <Button busy={busy === 'send'} disabled={!!busy} onClick={send}>
-          Send confirmation email
+          Send a new confirmation email
         </Button>
         <Button variant="secondary" busy={busy === 'check'} disabled={!!busy} onClick={check}>
           I have confirmed it
@@ -169,7 +171,7 @@ function VerifiedOrganization({ homeHref }: { homeHref: string }) {
         <h2 className="text-lg font-semibold">{user?.tenantName} is verified</h2>
         <p className="mt-2 text-sm text-gray-600">
           {approved?.verifiedAt
-            ? `Umrah Connect approved its verification on ${new Date(approved.verifiedAt).toLocaleString()}.`
+            ? `Umrah Connect approved its verification on ${momentDateTime(approved.verifiedAt)}.`
             : 'The organization is active on Umrah Connect.'}
         </p>
         {history.error && (

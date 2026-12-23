@@ -2,11 +2,13 @@
 
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { LoadingState, QueryFailure, Select } from '@/components/ui/system';
+import { EmptyState, LoadingState, QueryFailure, Select } from '@/components/ui/system';
 import { apiErrorMessage } from '@/lib/api-error';
 import { bookingTransitions } from '@/lib/booking-transitions';
 import { useUpdateMarketplaceBooking, useVendorBookings } from '@/hooks/use-marketplace';
 import { formatMoney } from './listing-rules';
+import { calendarDate } from '@/lib/dates';
+import { plural } from '@/components/social/social-utils';
 
 /** Every marketplace booking of the organization, those that began as an accepted offer included. */
 export function BookingsReceived({ canManage }: { canManage: boolean }) {
@@ -22,7 +24,7 @@ export function MarketplaceBookingsNote({ enabled }: { enabled: boolean }) {
   if (!data.length) return null;
   return (
     <p className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700">
-      {data.length} booking{data.length === 1 ? '' : 's'} came through the marketplace.{' '}
+      {plural(data.length, 'booking')} came through the marketplace.{' '}
       <Link href="/marketplace?tab=bookings" className="font-semibold text-brand-700 underline">Open marketplace bookings</Link>
     </p>
   );
@@ -40,7 +42,7 @@ export function BookingsTable({
   withListing?: boolean;
 }) {
   const update = useUpdateMarketplaceBooking();
-  if (!bookings.length) return <p className="rounded-xl border border-gray-200 bg-white py-10 text-center text-sm text-gray-600">No bookings yet.</p>;
+  if (!bookings.length) return <div className="rounded-xl border border-gray-200 bg-white"><EmptyState title="No bookings yet" description="Bookings travelers make on your published listings appear here." /></div>;
   return (
     <div role="region" aria-label={label} tabIndex={0} className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
       <table className="w-full text-sm">
@@ -70,8 +72,8 @@ export function BookingsTable({
                   </td>
                 )}
                 <td className="p-3 text-xs text-gray-600">
-                  {b.startDate ? new Date(b.startDate).toLocaleDateString() : '—'}
-                  {b.endDate ? ` → ${new Date(b.endDate).toLocaleDateString()}` : ''}
+                  {b.startDate ? calendarDate(b.startDate) : '—'}
+                  {b.endDate ? ` → ${calendarDate(b.endDate)}` : ''}
                 </td>
                 <td className="p-3">{b.partySize}</td>
                 <td className="whitespace-nowrap p-3 font-medium">{formatMoney(b.totalAmountCents, b.currency)}</td>

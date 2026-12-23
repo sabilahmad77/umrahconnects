@@ -100,7 +100,7 @@ export class TransportService {
     ];
     const [items, total] = await Promise.all([
       this.prisma.vehicle.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           drivers: { include: { driver: { select: { id: true, firstName: true, lastName: true, phone: true } } }, take: 3 },
           _count: { select: { assignments: { where: { status: OPEN } }, routes: true } },
@@ -272,7 +272,7 @@ export class TransportService {
     const skip = (+page - 1) * +limit;
     const [items, total] = await Promise.all([
       this.prisma.driver.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           vehicles: { include: { vehicle: { select: { id: true, plateNumber: true, type: true } } } },
           _count: { select: { assignments: { where: { status: OPEN } }, routes: true } },
@@ -387,7 +387,7 @@ export class TransportService {
     const skip = (+page - 1) * +limit;
     const [items, total] = await Promise.all([
       this.prisma.transportRoute.findMany({
-        where, skip, take: +limit, orderBy: { createdAt: 'desc' },
+        where, skip, take: +limit, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           vehicle: { select: { id: true, plateNumber: true, type: true, capacity: true } },
           driver: { select: { id: true, firstName: true, lastName: true } },

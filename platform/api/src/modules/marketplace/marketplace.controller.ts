@@ -23,7 +23,7 @@ import { CreateListingDto } from './dto/create-listing.dto';
 import { UpdateListingDto } from './dto/update-listing.dto';
 import { MyListingsQueryDto, QueryListingDto } from './dto/query-listing.dto';
 import { CreateVendorDto, UpdateVendorDto } from './dto/create-vendor.dto';
-import { CreateQuoteDto, RespondQuoteDto } from './dto/create-quote.dto';
+import { AcceptQuoteDto, CreateQuoteDto, RespondQuoteDto } from './dto/create-quote.dto';
 import {
   CreateListingBookingDto,
   CreateListingInquiryDto,
@@ -296,8 +296,13 @@ export class MarketplaceController {
   @Put('quotes/:id/accept')
   @RequirePermissions('marketplace:listing:manage')
   @ApiOperation({ summary: 'Requester accepts an offered quote' })
-  async acceptQuote(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string) {
-    return { success: true, data: await this.marketplaceService.acceptQuote(tenantId, id, user.sub) };
+  async acceptQuote(
+    @TenantId() tenantId: string,
+    @CurrentUser() user: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AcceptQuoteDto,
+  ) {
+    return { success: true, data: await this.marketplaceService.acceptQuote(tenantId, id, dto, user.sub) };
   }
 
   @Put('quotes/:id/reject')

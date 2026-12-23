@@ -53,7 +53,7 @@ import { formatAmount } from '@/components/finance/money';
 import { tablistKeys } from '@/components/ui/tablist';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useEditVersion } from '@/hooks/use-edit-version';
-import { calendarDate } from '@/lib/dates';
+import { calendarDate, momentDateTime } from '@/lib/dates';
 
 type TabKey = 'overview' | 'pilgrims' | 'assignments' | 'payment' | 'notes';
 
@@ -268,7 +268,7 @@ function Overview({ b, outstanding }: { b: any; outstanding: number }) {
           />
           <Field
             label="Created"
-            value={b.createdAt ? new Date(b.createdAt).toLocaleString() : '—'}
+            value={b.createdAt ? momentDateTime(b.createdAt) : '—'}
           />
           {b.status === 'CANCELLED' && (
             <Field label="Cancellation reason" value={b.cancellationReason ?? '—'} />

@@ -12,7 +12,7 @@ import { Button, LoadingState, QueryFailure, Select } from '@/components/ui/syst
 import { RefundDialog, isGatewayPayment, isHeldForRefund, keptCents, PaymentDifferences, refundableCents } from './refund-dialog';
 import { formatAmount } from './money';
 import { downloadCsv } from '@/components/dashboard/csv';
-import { saudiToday } from '@/lib/dates';
+import { momentDate, saudiToday } from '@/lib/dates';
 import { fetchAll } from '@/lib/fetch-all';
 import { paymentRows } from '@/lib/export-rows';
 import { plural } from '@/components/social/social-utils';
@@ -190,7 +190,7 @@ export function FinancePaymentsView() {
                         <PaymentDifferences payment={p} />
                       </td>
                       <td className="p-3 text-xs text-gray-600">
-                        {p.paidAt ? new Date(p.paidAt).toLocaleDateString() : '—'}
+                        {p.paidAt ? momentDate(p.paidAt) : '—'}
                       </td>
                       <td className="p-3">
                         {gateway || settledOrRefunded || !canProcess ? (

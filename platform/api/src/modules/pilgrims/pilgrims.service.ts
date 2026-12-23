@@ -67,7 +67,7 @@ export class PilgrimsService {
         where,
         skip,
         take: limit,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           familyGroup: true,
         },

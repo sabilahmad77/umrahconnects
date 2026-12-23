@@ -22,18 +22,11 @@ import { INVOICE_STATUS_META as INV_STATUS, INVOICE_STATUSES } from '@/lib/statu
 import { useFinanceInvoices, useFinanceStats } from '@/hooks/use-api';
 import { useCreateInvoice } from '@/hooks/use-finance';
 import { useCapabilities } from '@/hooks/use-capabilities';
-import {
-  Button,
-  Input,
-  ModalSurface,
-  QueryFailure,
-  Select,
-  Textarea,
-} from '@/components/ui/system';
+import { Button, EmptyState, Input, ModalSurface, QueryFailure, Select, Textarea } from '@/components/ui/system';
 import { formatAmount, parseMajorToCents } from './money';
 import { plural } from '@/components/social/social-utils';
+import { calendarDate, momentDate, saudiToday } from '@/lib/dates';
 import { OtherCurrencies } from '@/components/finance/other-currencies';
-import { saudiToday } from '@/lib/dates';
 import { shortDate } from '@/components/dashboard/workflow-ui';
 
 // FIX-04: every backend invoice state is reachable in the filter bar.
@@ -205,14 +198,17 @@ export function FinanceView() {
                 <tbody className="divide-y divide-gray-50">
                   {items.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-20 text-center">
-                        <DollarSign
-                          aria-hidden="true"
-                          className="mx-auto mb-3 h-10 w-10 text-gray-300"
-                        />
-                        <p className="text-sm text-gray-600">
-                          {search ? 'No invoices match your search' : 'No invoices found'}
-                        </p>
+                      <td colSpan={6}>
+                        {search || statusFilter !== 'ALL' ? (
+                          <EmptyState icon={DollarSign} title="No invoices match your search or filter" description="Clear the search or choose “All invoices”." />
+                        ) : (
+                          <EmptyState
+                            icon={DollarSign}
+                            title="No invoices yet"
+                            description="Bill a customer with an invoice, then record what they pay on it."
+                            action={canCreate ? <Button onClick={() => setCreateOpen(true)}><Plus aria-hidden="true" className="h-4 w-4" /> New invoice</Button> : undefined}
+                          />
+                        )}
                       </td>
                     </tr>
                   ) : (
@@ -251,7 +247,7 @@ export function FinanceView() {
                                 </p>
                                 <p className="text-xs text-gray-600">
                                   {inv.createdAt
-                                    ? new Date(inv.createdAt).toLocaleDateString()
+                                    ? momentDate(inv.createdAt)
                                     : '—'}
                                   {inv.type === 'VENDOR' && ' · Supplier invoice'}
                                   {inv.type === 'CREDIT_NOTE' && ' · Credit note'}

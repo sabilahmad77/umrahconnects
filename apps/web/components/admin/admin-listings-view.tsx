@@ -6,10 +6,12 @@ import { Input , Button , QueryFailure } from '@/components/ui/system';
 import { useState } from 'react';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { Store, RefreshCw, Loader2, AlertCircle, Search, Trash2, CheckCircle2 } from 'lucide-react';
+import { humanize } from '@/components/dashboard/workflow-ui';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { sellerLabel } from '@/components/marketplace/listing-rules';
 import { useAdminListings, useApproveListing, useAdminRemoveListing } from '@/hooks/use-admin';
+import { momentDate } from '@/lib/dates';
 
 const STATUSES = ['ALL', 'DRAFT', 'PUBLISHED', 'PAUSED', 'ARCHIVED', 'TAKEN_DOWN'];
 const takenDown = (l: any) => l.moderationStatus === 'TAKEN_DOWN';
@@ -64,7 +66,7 @@ export function AdminListingsView() {
               className={cn('text-xs px-3 py-1.5 rounded-full border font-medium transition-all',
                 status === s ? 'bg-brand-500 text-white border-brand-500 hover:bg-brand-600 hover:text-white' : 'border-gray-200 text-gray-600 hover:border-gray-300')}
             >
-              {s.replace(/_/g, ' ')}
+              {s === 'ALL' ? 'All' : humanize(s)}
             </Button>
           ))}
         </div>
@@ -100,7 +102,7 @@ export function AdminListingsView() {
                         accounts do not have; the moderation facts are shown here instead. */}
                     <p className="font-medium text-gray-900">{l.name}</p>
                     {l.description && <p className="mt-0.5 max-w-md text-xs text-gray-600 line-clamp-2">{l.description}</p>}
-                    <p className="text-xs text-gray-600">Created {new Date(l.createdAt).toLocaleDateString()}</p>
+                    <p className="text-xs text-gray-600">Created {momentDate(l.createdAt)}</p>
                   </td>
                   <td className="p-3 text-xs text-gray-600">{l.type?.replace(/_/g, ' ')}</td>
                   <td className="p-3 text-xs text-gray-600">{l.vendor ? sellerLabel(l.vendor) : '—'} <span className="text-xs text-gray-600">{l.vendor?.status}</span></td>

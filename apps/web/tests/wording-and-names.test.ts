@@ -88,3 +88,8 @@ describe('links and names', () => {
     expect(text('app/signup/page.tsx')).not.toContain('aria-label={label}');
   });
 });
+
+it('a country name typed into a 2-letter field is refused, not cut to another country', () => {
+  // "Pakistan" cut to two letters is Panama, and "Indonesia" is India.
+  expect(files.filter(({ text }) => /maxLength=\{[23]\}/.test(text)).map(({ file }) => file)).toEqual([]);
+});

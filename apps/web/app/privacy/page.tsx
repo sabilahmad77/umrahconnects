@@ -46,6 +46,7 @@ const SECTIONS: Section[] = [
     list: [
       'Your organization: staff of the operator that holds a traveler record see it according to their role.',
       'Providers in your trip: booking details needed to deliver a service are shared with the hotel, transport company or visa agency involved.',
+      'Contact details after you accept an offer: when you accept a provider’s offer on a request you posted, that provider sees your name, phone number and email address, and you see the provider’s business phone and email. The screen says so before you accept. Other providers do not see them. This stops when the booking made from the offer is cancelled, when either account is deleted, or when one of you blocks the other.',
       'Travelers: a traveler who accepts an invitation from their operator sees their own booking, group and visa status, never passport, medical, payment or internal details.',
       'Our moderators: when someone reports a post, comment, message or profile, moderators see the report and what was reported, and can remove it. You can also block accounts. Posts, comments and profile texts are checked automatically against a list of offensive words.',
       'Community content: posts are visible to the audience chosen when posting (everyone, verified accounts, or a chosen group of roles or followers). Direct messages are visible to the people in the conversation. If one of them reports a message, our moderators see it.',

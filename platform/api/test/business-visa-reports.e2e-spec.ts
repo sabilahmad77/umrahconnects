@@ -132,6 +132,11 @@ describe('business workflows: visa cases, service tickets and reports', () => {
       const events = (row.timeline as any[]).map((e) => e.event);
       expect(events).toEqual(['CREATED', 'STATUS_SUBMITTED', 'STATUS_APPROVED']);
 
+      // Expired is final, so not while the visa is still valid (its last day included).
+      const day = (offset: number) => new Date(Date.now() + 3 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+      await expectStatus(w.visaA, 'put', `/compliance/visas/${v.id}`, { expiresAt: day(0) }, 200);
+      expect(await errorOf(w.visaA, 'put', `/compliance/visas/${v.id}`, { status: 'EXPIRED' }, 409)).toMatch(/has not expired yet/);
+      await expectStatus(w.visaA, 'put', `/compliance/visas/${v.id}`, { expiresAt: day(-1) }, 200);
       await expectStatus(w.visaA, 'put', `/compliance/visas/${v.id}`, { status: 'EXPIRED' }, 200);
       await expectStatus(w.visaA, 'put', `/compliance/visas/${v.id}`, { applicantName: 'Changed' }, 409);
       await expectStatus(w.visaA, 'put', `/compliance/visas/${v.id}`, { notes: 'Archived with the regulator' }, 200);

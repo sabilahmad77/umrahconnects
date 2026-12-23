@@ -179,7 +179,7 @@ export function ProfileView() {
             <Input aria-label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input" placeholder="+966 5xx xxx xxx" />
           </Field>
           <Field label="Nationality (ISO-2)">
-            <Input aria-label="Nationality" value={form.nationality} maxLength={2} onChange={(e) => setForm({ ...form, nationality: e.target.value.toUpperCase() })} className="input" placeholder="SA" />
+            <Input aria-label="Nationality" value={form.nationality} onChange={(e) => setForm({ ...form, nationality: e.target.value.toUpperCase() })} className="input" placeholder="SA" />
           </Field>
           <Field label="City">
             <Input aria-label="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="input" />
@@ -249,10 +249,9 @@ export function ProfileView() {
       </div>
 
       <div className="flex justify-end">
-        <Button variant="quiet" type="button"
+        <Button type="button"
           onClick={save}
           disabled={update.isPending}
-          className="flex items-center gap-2 px-5 py-2.5 text-sm bg-brand-500 hover:bg-brand-600 text-white rounded-xl shadow-sm disabled:opacity-50"
         >
           {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save profile
         </Button>

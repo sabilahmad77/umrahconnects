@@ -43,7 +43,7 @@ export class InquiriesService {
     if (status) where.status = status;
     const skip = (page - 1) * limit;
     const [items, total, counts] = await Promise.all([
-      this.prisma.publicInquiry.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take: limit }),
+      this.prisma.publicInquiry.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip, take: limit }),
       this.prisma.publicInquiry.count({ where }),
       this.prisma.publicInquiry.groupBy({ by: ['type'], _count: { _all: true } }),
     ]);

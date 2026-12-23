@@ -18,6 +18,7 @@ import {
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error';
 import { invoiceWriteProblem } from '@/lib/money-errors';
+import { humanize } from '@/components/dashboard/workflow-ui';
 import { cn } from '@/lib/utils';
 import { useCapabilities } from '@/hooks/use-capabilities';
 import {
@@ -43,7 +44,7 @@ import { RefundDialog, isGatewayPayment, isHeldForRefund, PaymentDifferences, re
 import { amountProblem, centsToInput, formatAmount, parseMajorToCents } from './money';
 import { PrintableInvoice, formatAddress, invoiceDay, printInvoice } from './invoice-document';
 import { tablistKeys } from '@/components/ui/tablist';
-import { saudiToday } from '@/lib/dates';
+import { momentDateTime, saudiToday } from '@/lib/dates';
 
 // Mirrors INVOICE_TRANSITIONS in the finance service. PAID and PARTIALLY_PAID are
 // derived from recorded payments and are refused as manual moves, so they are
@@ -255,7 +256,7 @@ function StatusBadge({ status }: { status: string }) {
       data-testid="invoice-status"
       className={cn('rounded-full px-2 py-1 text-xs font-medium', color)}
     >
-      {(status ?? '—').replace(/_/g, ' ')}
+      {humanize(status)}
     </span>
   );
 }
@@ -283,8 +284,8 @@ function Overview({ inv }: { inv: any }) {
         </h2>
         <dl className="grid grid-cols-2 gap-3 text-sm">
           <Field label="Invoice #" value={inv.invoiceRef ?? '—'} />
-          <Field label="Status" value={(inv.status ?? '—').replace(/_/g, ' ')} />
-          <Field label="Type" value={inv.type ?? '—'} />
+          <Field label="Status" value={humanize(inv.status)} />
+          <Field label="Type" value={humanize(inv.type)} />
           <Field label="Currency" value={currency} />
           <Field label="Issue date" value={invoiceDay(inv.issuedAt)} />
           <Field label="Due date" value={invoiceDay(inv.dueAt)} />
@@ -449,7 +450,7 @@ function PaymentsTab({ inv, refetch }: { inv: any; refetch: () => void }) {
                   return (
                     <tr key={p.id} className="hover:bg-gray-50/60">
                       <td className="px-5 py-3.5 text-sm text-gray-700">
-                        {at ? new Date(at).toLocaleString() : '—'}
+                        {at ? momentDateTime(at) : '—'}
                       </td>
                       <td className="px-5 py-3.5 text-sm capitalize text-gray-700">
                         {String(p.gateway ?? '—').replace(/_/g, ' ')}
