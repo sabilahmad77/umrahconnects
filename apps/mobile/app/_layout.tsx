@@ -18,6 +18,7 @@ import { apiConfig } from '@/lib/config';
 import { colors, font, fontSize, spacing } from '@/lib/theme';
 import { statusBarStyle } from '@/lib/pure/status-bar';
 import { StaleNotice } from '@/components/StaleNotice';
+import { AcceptTerms } from '@/components/AcceptTerms';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Text } from '@/components/Type';
 
@@ -74,12 +75,21 @@ function ConfigErrorScreen({ reason }: { reason: string }) {
 function RootNavigator() {
   const status = useAuthStore((st) => st.status);
   const hydrate = useAuthStore((st) => st.hydrate);
+  const termsRequired = useAuthStore((st) => !!st.profile?.termsRequired);
   const path = usePathname();
 
   useEffect(() => { void hydrate(); }, [hydrate]);
 
   if (status === 'loading') return <Splash />;
   const signedIn = status === 'signedIn';
+  if (signedIn && termsRequired) {
+    return (
+      <>
+        <StatusBar style="dark" />
+        <AcceptTerms />
+      </>
+    );
+  }
 
   return (
     <>
