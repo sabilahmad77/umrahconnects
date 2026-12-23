@@ -19,8 +19,14 @@ export const EditVersion = () =>
 /** Part of the data of every edit. */
 export const NEXT_VERSION = { rowVersion: { increment: 1 } } as const;
 
+/** Tells an app this refusal apart from the other 409s, so it can offer to load the newer record. */
+export const CHANGED_MEANWHILE = 'CHANGED_MEANWHILE';
+
 export const changedMeanwhile = (what: string) =>
-  new ConflictException(`Someone else changed this ${what} while you were editing it. Reload it to see their changes, then save yours again.`);
+  new ConflictException({
+    code: CHANGED_MEANWHILE,
+    message: `Someone else changed this ${what} while you were editing it. Reload it to see their changes, then save yours again.`,
+  });
 
 /** `where` part of an edit: matches only the version the form was opened with, when it says. */
 export const atVersion = (version?: number) => (version == null ? {} : { rowVersion: version });

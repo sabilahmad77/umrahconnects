@@ -1,7 +1,7 @@
 import { RecordPicker } from '@/components/RecordPicker';
 import { countLabel } from '@/lib/pure/lists';
 import { humanize } from '@/lib/pure/documents';
-import { driverUsable, routeBookable, seatsLeft, VEHICLE_TYPES, vehicleUsable } from '@/lib/pure/operations';
+import { driverUsable, groupPlacesLeft, groupTakesPeople, leftText, routeBookable, seatsLeft, VEHICLE_TYPES, vehicleUsable } from '@/lib/pure/operations';
 
 interface PickProps { value: any | null; onChange: (item: any | null) => void; disabled?: boolean; label?: string }
 
@@ -22,7 +22,7 @@ export const RoutePicker = (p: PickProps) => (
   <RecordPicker {...p} label={p.label ?? 'Route'} path="/transport/routes" searchable usable={routeBookable} noneLabel="Private transfer (no route)" empty="No routes open for booking"
     describe={(r) => {
       const left = seatsLeft(r);
-      return { title: r.name ?? 'Route', detail: [[r.originCity, r.destCity].filter(Boolean).join(' to '), left === null ? null : `${countLabel(left, 'seat')} left`].filter(Boolean).join(' · ') };
+      return { title: r.name ?? 'Route', detail: [[r.originCity, r.destCity].filter(Boolean).join(' to '), leftText(left, 'seat')].filter(Boolean).join(' · ') };
     }} />
 );
 
@@ -32,8 +32,8 @@ export const TravelerPicker = (p: PickProps & { exclude?: string[] }) => (
 );
 
 export const GroupPicker = (p: PickProps) => (
-  <RecordPicker {...p} label={p.label ?? 'Group'} path="/groups" searchable noneLabel="No group" empty="No groups yet"
-    describe={(g) => ({ title: g.name ?? 'Group', detail: g.status ? humanize(g.status) : undefined })} />
+  <RecordPicker {...p} label={p.label ?? 'Group'} path="/groups" searchable usable={groupTakesPeople} noneLabel="No group" empty="No groups open for people"
+    describe={(g) => ({ title: g.name ?? 'Group', detail: [g.status ? humanize(g.status) : null, leftText(groupPlacesLeft(g), 'place')].filter(Boolean).join(' · ') || undefined })} />
 );
 
 export const HotelPicker = (p: PickProps) => (

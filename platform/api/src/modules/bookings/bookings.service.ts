@@ -301,7 +301,7 @@ export class BookingsService {
       assertBookingOpen(current.status);
       if (current.packageId === packageId) return current;
       await claimPackageSeats(tx, tenantId, packageId, bookingSeats(current.travelerCount, current.pilgrims.length));
-      return tx.booking.update({ where: { id }, data: { packageId } });
+      return tx.booking.update({ where: { id }, data: { packageId, ...NEXT_VERSION } });
     });
     return this.normalizeBigInt(booking);
   }
