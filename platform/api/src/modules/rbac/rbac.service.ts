@@ -155,7 +155,7 @@ export class RbacService {
 
   /**
    * Grant a role to a user of the caller's own organization. Only assignable
-   * roles are accepted, and a caller can never grant a capability they do not hold.
+   * roles are accepted, and a caller can never grant or revoke a capability they do not hold.
    */
   async assignRoleInTenant(actor: Actor, userId: string, roleId: string, expiresAt?: Date) {
     const target = await this.prisma.user.findFirst({ where: { id: userId, tenantId: actor.tenantId, deletedAt: null } });
@@ -182,6 +182,7 @@ export class RbacService {
     if (!assignable.some((r) => r.id === roleId)) {
       throw new ForbiddenException('This role cannot be managed in your organization');
     }
+    await this.assertCallerCovers(actor, roleId);
     const res = await this.prisma.userRole.deleteMany({ where: { userId, roleId } });
     if (!res.count) throw new NotFoundException('This user does not have that role');
     return { revoked: roleId };
@@ -226,7 +227,8 @@ export class RbacService {
     });
   }
 
-  private async assertCallerCovers(actor: Actor, roleId: string) {
+  /** Refuses unless the caller holds every capability of the role. */
+  async assertCallerCovers(actor: Actor, roleId: string) {
     const rolePerms = await this.prisma.rolePermission.findMany({
       where: { roleId },
       select: { permission: { select: { namespace: true, resource: true, action: true } } },

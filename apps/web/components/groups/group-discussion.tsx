@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, MessageSquare, Pin, Send, Trash2 } from 'lucide-react';
+import { Flag, Loader2, MessageSquare, Pin, Send, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Input, QueryFailure, Textarea } from '@/components/ui/system';
 import { apiErrorMessage } from '@/lib/api-error';
@@ -15,13 +15,16 @@ import {
 } from '@/hooks/use-groups';
 import { dedupeById, formatTimeAgo, initialsOf, plural } from '@/components/social/social-utils';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { useSafetyActions, type ReportTarget } from '@/components/social/safety-actions';
 
 /**
  * A trip group's discussion, shared by the organization's management view and
- * the members' view. Who may delete what comes from the server (`canDelete`).
+ * the members' view. Who may delete what comes from the server (`canDelete`); anyone
+ * who can read a post or comment may report it, except their own (`isMine`).
  */
 export function GroupDiscussion({ groupId, canPost, canPin }: { groupId: string; canPost: boolean; canPin: boolean }) {
   const { ask, dialog: confirmDialog } = useConfirm();
+  const { openReport, dialogs: safetyDialogs } = useSafetyActions();
   const posts = useGroupPosts(groupId);
   const createPost = useCreateGroupPost();
   const deletePost = useDeleteGroupPost();
@@ -55,6 +58,7 @@ export function GroupDiscussion({ groupId, canPost, canPin }: { groupId: string;
   return (
     <>
     {confirmDialog}
+    {safetyDialogs}
     <div className="space-y-4">
       {canPost && (
         <div className="rounded-xl border border-gray-200 bg-white p-4">
@@ -120,6 +124,17 @@ export function GroupDiscussion({ groupId, canPost, canPin }: { groupId: string;
                     <p className="text-xs text-gray-600">{formatTimeAgo(p.createdAt)}</p>
                   </div>
                 </div>
+                <div className="flex shrink-0 items-center">
+                {p.isMine === false && (
+                  <button
+                    type="button"
+                    aria-label={`Report post by ${p.authorName ?? 'Member'}`}
+                    onClick={() => openReport({ targetType: 'group_post', targetId: p.id, name: p.authorName ?? undefined })}
+                    className="rounded p-1.5 text-gray-600 hover:bg-gray-100"
+                  >
+                    <Flag aria-hidden="true" className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 {p.canDelete && (
                   <Button
                     variant="quiet"
@@ -131,9 +146,10 @@ export function GroupDiscussion({ groupId, canPost, canPin }: { groupId: string;
                     <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
                   </Button>
                 )}
+                </div>
               </div>
               <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-800">{p.body}</p>
-              <GroupComments groupId={groupId} postId={p.id} count={p.commentCount ?? 0} canPost={canPost} />
+              <GroupComments groupId={groupId} postId={p.id} count={p.commentCount ?? 0} canPost={canPost} onReport={openReport} />
             </li>
           ))}
         </ul>
@@ -153,7 +169,7 @@ export function GroupDiscussion({ groupId, canPost, canPin }: { groupId: string;
   );
 }
 
-function GroupComments({ groupId, postId, count, canPost }: { groupId: string; postId: string; count: number; canPost: boolean }) {
+function GroupComments({ groupId, postId, count, canPost, onReport }: { groupId: string; postId: string; count: number; canPost: boolean; onReport: (target: ReportTarget) => void }) {
   const { ask, dialog: confirmDialog } = useConfirm();
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState('');
@@ -203,11 +219,18 @@ function GroupComments({ groupId, postId, count, canPost }: { groupId: string; p
                     </p>
                     <p className="whitespace-pre-wrap break-words">{c.body}</p>
                   </div>
+                  <div className="flex shrink-0 items-center">
+                  {c.isMine === false && (
+                    <button type="button" aria-label={`Report comment by ${c.authorName ?? 'Member'}`} onClick={() => onReport({ targetType: 'group_comment', targetId: c.id, name: c.authorName ?? undefined })} className="rounded p-1 text-gray-600 hover:bg-gray-100">
+                      <Flag aria-hidden="true" className="h-3 w-3" />
+                    </button>
+                  )}
                   {c.canDelete && (
                     <button type="button" aria-label="Delete comment" onClick={() => destroy(c.id)} disabled={remove.isPending} className="shrink-0 rounded p-1 text-red-700 hover:bg-red-50 disabled:opacity-50">
                       <Trash2 aria-hidden="true" className="h-3 w-3" />
                     </button>
                   )}
+                  </div>
                 </li>
               ))}
             </ul>

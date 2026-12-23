@@ -308,6 +308,7 @@ model Tenant {
   // Relations
   users          User[]
   roles          Role[]
+  invitations    OrganizationInvitation[]
   kycRecords     TenantKyc[]
   pluginInstalls TenantPlugin[]
 
@@ -480,9 +481,32 @@ model Role {
 
   userRoles   UserRole[]
   permissions RolePermission[]
+  invitations OrganizationInvitation[]
 
   @@unique([tenantId, name])
   @@map("roles")
+  @@schema("core")
+}
+
+/// An invitation to join an organization's team with one role. The row exists only while it
+/// waits for an answer; accepting, declining or withdrawing deletes it (audit log keeps it).
+model OrganizationInvitation {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  roleId       String   @map("role_id") @db.Uuid
+  role         Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  /// Lower-cased. Accepting requires an account whose verified email is exactly this address.
+  invitedEmail String   @map("invited_email") @db.VarChar(255)
+  /// SHA-256 (hex) of the token in the emailed link; the raw token is never stored.
+  tokenHash    String   @unique @map("token_hash") @db.VarChar(64)
+  invitedBy    String   @map("invited_by") @db.Uuid
+  lastSentAt   DateTime @default(now()) @map("last_sent_at") @db.Timestamptz
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([tenantId, invitedEmail])
+  @@map("organization_invitations")
   @@schema("core")
 }
 
