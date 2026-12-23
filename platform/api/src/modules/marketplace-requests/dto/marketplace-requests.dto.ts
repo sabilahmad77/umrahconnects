@@ -1,5 +1,6 @@
 import { RawJson } from '../../../common/decorators/raw-json.decorator';
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsInt,
@@ -90,6 +91,12 @@ export class CreateOfferDto {
   @ApiPropertyOptional({ description: "Must be one of the caller organization's vendors" })
   @Transform(blankToUndefined) @IsOptional() @IsUUID()
   vendorId?: string;
+}
+
+export class AcceptOfferDto {
+  @ApiPropertyOptional({ description: 'The requester was told that their name, phone and email go to this provider' })
+  @IsOptional() @IsBoolean()
+  shareContact?: boolean;
 }
 
 export class ConvertOfferDto {

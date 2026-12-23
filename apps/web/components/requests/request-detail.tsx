@@ -23,6 +23,7 @@ import {
   useRejectOffer,
 } from '@/hooks/use-marketplace-requests';
 import { formatMoney, toCents } from '@/components/marketplace/listing-rules';
+import { AcceptNotice, ContactCard, OfferNotice, sharesContact } from './offer-contact';
 import { OfferSeller, REQUEST_STATUS_META, SERVICE_TYPE_META } from './requests-view';
 
 const OFFER_STATUS_META: Record<string, { label: string; color: string }> = {
@@ -239,7 +240,7 @@ function OfferCard({ request, offer, viewerId, isOwner, accepting }: { request: 
 
   const decide = async (decision: 'accept' | 'reject') => {
     try {
-      if (decision === 'accept') await accept.mutateAsync({ requestId: request.id, offerId: offer.id });
+      if (decision === 'accept') await accept.mutateAsync({ requestId: request.id, offerId: offer.id, shareContact: sharesContact(request) });
       else await reject.mutateAsync({ requestId: request.id, offerId: offer.id });
       toast.success(decision === 'accept' ? 'Offer accepted' : 'Offer declined');
     } catch (e) {
@@ -265,6 +266,8 @@ function OfferCard({ request, offer, viewerId, isOwner, accepting }: { request: 
       </div>
 
       {isOwner && offer.status === 'PENDING' && accepting && (
+        <>
+        <AcceptNotice request={request} offer={offer} />
         <div className="flex gap-2 pt-1">
           <Button className="px-3 py-1.5 text-xs" disabled={accept.isPending || reject.isPending} busy={accept.isPending} onClick={() => void decide('accept')}>
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Accept
@@ -273,6 +276,7 @@ function OfferCard({ request, offer, viewerId, isOwner, accepting }: { request: 
             <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> Decline
           </Button>
         </div>
+        </>
       )}
       {offer.status === 'ACCEPTED' && !converted && isOwner && !transport && (
         <Button className="px-3 py-1.5 text-xs" onClick={() => setModal('convert')}>
@@ -352,6 +356,7 @@ function CreateOfferModal({ request, onClose }: { request: any; onClose: () => v
             <Input className="mt-1" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
           </label>
         </div>
+        <OfferNotice request={request} />
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose} disabled={create.isPending}>Cancel</Button>
@@ -416,6 +421,7 @@ export function RequestDetail({ id }: { id: string }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <DetailsCard r={r} isOwner={isOwner} />
         <div className="space-y-3 lg:col-span-2">
+          <ContactCard contact={r.contact} isOwner={isOwner} />
           <div className="rounded-xl border border-gray-200 bg-white">
             <div className="flex items-center justify-between border-b border-gray-200 p-4">
               <h2 className="inline-flex items-center gap-2 text-sm font-bold text-gray-900">

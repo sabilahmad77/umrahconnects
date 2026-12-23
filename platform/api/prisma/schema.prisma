@@ -2608,20 +2608,21 @@ model MarketplaceRequest {
 }
 
 model RequestOffer {
-  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  requestId   String             @map("request_id") @db.Uuid
-  request     MarketplaceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  providerId  String             @map("provider_id") @db.Uuid // user.id of provider
-  vendorId    String?            @map("vendor_id") @db.Uuid // optional link to marketplace.Vendor
-  title       String             @db.VarChar(200)
-  description String?
-  priceCents  BigInt             @map("price_cents")
-  currency    String             @default("SAR") @db.VarChar(8)
-  validUntil  DateTime?          @map("valid_until") @db.Timestamptz
-  status      OfferStatus        @default(PENDING)
-  respondedAt DateTime?          @map("responded_at") @db.Timestamptz
-  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+  id              String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestId       String             @map("request_id") @db.Uuid
+  request         MarketplaceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  providerId      String             @map("provider_id") @db.Uuid // user.id of provider
+  vendorId        String?            @map("vendor_id") @db.Uuid // optional link to marketplace.Vendor
+  title           String             @db.VarChar(200)
+  description     String?
+  priceCents      BigInt             @map("price_cents")
+  currency        String             @default("SAR") @db.VarChar(8)
+  validUntil      DateTime?          @map("valid_until") @db.Timestamptz
+  status          OfferStatus        @default(PENDING)
+  respondedAt     DateTime?          @map("responded_at") @db.Timestamptz
+  contactSharedAt DateTime?          @map("contact_shared_at") @db.Timestamptz // accepted after being told that contact details are shared
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([requestId, status])
   @@index([providerId, status])

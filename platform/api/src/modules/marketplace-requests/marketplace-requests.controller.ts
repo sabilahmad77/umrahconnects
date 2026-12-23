@@ -5,6 +5,7 @@ import { RequirePermissions } from '../../common/decorators/require-permissions.
 import type { Principal } from '../auth/principal';
 import { MarketplaceRequestsService } from './marketplace-requests.service';
 import {
+  AcceptOfferDto,
   ConvertOfferDto,
   CreateMarketplaceRequestDto,
   CreateOfferDto,
@@ -120,8 +121,9 @@ export class MarketplaceRequestsController {
     @CurrentUser() user: Principal,
     @Param('id', ParseUUIDPipe) id: string,
     @Param('offerId', ParseUUIDPipe) offerId: string,
+    @Body() dto: AcceptOfferDto,
   ) {
-    return { success: true, data: await this.svc.acceptOffer(user.sub, id, offerId) };
+    return { success: true, data: await this.svc.acceptOffer(user.sub, id, offerId, dto) };
   }
 
   @Post(':id/offers/:offerId/reject')

@@ -1,4 +1,5 @@
 import { switchoverProblem } from '../modules/auth/terms-switchover';
+import { contactSharingProblem } from '../modules/marketplace-requests/contact-sharing';
 import { readRetentionSettings } from '../modules/retention/retention-settings';
 
 /**
@@ -38,6 +39,8 @@ export function productionConfigProblems(env: Record<string, string | undefined>
 
   const switchover = switchoverProblem(env.TERMS_SWITCHOVER_UNTIL);
   if (switchover) problems.push(switchover);
+  const contactSharing = contactSharingProblem((name) => env[name]);
+  if (contactSharing) problems.push(contactSharing);
   problems.push(...readRetentionSettings((name) => env[name]).problems);
 
   const payment = (env.PAYMENT_PROVIDER ?? 'none').toLowerCase();
