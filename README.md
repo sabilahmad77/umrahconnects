@@ -5,7 +5,7 @@ hotels, transport companies, visa agencies, finance teams, pilgrims, and a
 central Super Admin.
 
 - **Live web:** https://umrahconnect.io (Vercel, auto-deploys from `main`)
-- **API hosting target:** Hostinger KVM 8 (Docker Compose + Caddy + PostgreSQL 16) — see **[infrastructure/kvm/README.md](infrastructure/kvm/README.md)**. The deployment package is prepared; a live KVM deployment is not established by this repository.
+- **API hosting target:** Hostinger KVM 2 (Docker Compose + Caddy + PostgreSQL 16) — see **[infrastructure/kvm/README.md](infrastructure/kvm/README.md)**. The deployment package is prepared; a live KVM deployment is not established by this repository.
 - **Engineering control tower (security model, decisions, evidence):** **[docs/control-tower/](docs/control-tower/CONTROL_TOWER.md)**
 - **Canonical engineering and launch state:**
   **[docs/control-tower/](docs/control-tower/CONTROL_TOWER.md)**. Current closure reports and scorecards in that directory override older historical handoffs.
@@ -22,7 +22,7 @@ central Super Admin.
 |---|---|
 | `apps/web` | Next.js 16 App Router frontend (TanStack Query, Tailwind) |
 | `platform/api` | NestJS 10 API (Prisma 5 + Prisma Migrate, PostgreSQL 13-schema multiSchema, capability RBAC) |
-| `infrastructure/kvm` | Production stack for Hostinger KVM 8 (Docker Compose, Caddy, PostgreSQL 16, backups) |
+| `infrastructure/kvm` | Production stack for Hostinger KVM 2 (Docker Compose, Caddy, PostgreSQL 16, backups) |
 | `apps/mobile` | Expo app (not yet at parity) |
 | `audit/` | Playwright/Python verification + seed-proof scripts with evidence |
 | `IMPLEMENTATION_LOG.md`, `STATUS.md` | Living evidence log of every verified fix |
@@ -54,7 +54,7 @@ pnpm --filter @umrah-connects/api exec vitest run --config vitest.e2e.config.ts 
 
 ## Deploying
 
-Pushing to `main` deploys the web app (Vercel). The API is deployed to Hostinger KVM 8 from reviewed commits with
+Pushing to `main` deploys the web app (Vercel). The API is deployed to Hostinger KVM 2 from reviewed commits with
 `infrastructure/kvm/scripts/deploy.sh` (backup → migrate → start → health check). Run the quality gate and
 both production builds first:
 
