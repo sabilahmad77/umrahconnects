@@ -9,6 +9,8 @@
  *
  *   CRAWL_PASSWORD=<demo password> node scripts/workflows.mjs [community moderation groups bookings …]
  *
+ * `pnpm --filter @umrah-connects/web test:browser workflows` prepares all of that and runs it (browser-tests.mjs).
+ *
  * Environment: CRAWL_BASE_URL (default http://localhost:3100), CRAWL_PASSWORD, WORKFLOW_OUT (JSON report and
  * failure screenshots), CHROME_PATH / PLAYWRIGHT_CORE_PATH as in route-crawl.mjs. Exit code 1 on any failure.
  */
@@ -16,6 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { API_LOG, logSize, mailedLink as linkMailedTo } from './lib/browser.mjs';
 
 const BASE = (process.env.CRAWL_BASE_URL ?? 'http://localhost:3100').replace(/\/$/, '');
 const PASSWORD = process.env.CRAWL_PASSWORD ?? '';
@@ -181,19 +184,12 @@ class Person {
   }
 }
 
-const API_LOG = process.env.API_LOG ?? '';
-const logSize = () => {
-  if (!API_LOG) throw new Error('set API_LOG to the API log so emailed links can be read');
-  return fs.statSync(API_LOG).size;
-};
-/** The link of the kind asked for in mail logged since `start`. */
-async function mailedLink(page, start, kind) {
-  for (let i = 0; i < 40; i += 1) {
-    const link = fs.readFileSync(API_LOG).subarray(start).toString('utf8').match(new RegExp(`https?://[^\\s"'<]*${kind}[^\\s"'<]*`))?.[0];
-    if (link) return link;
-    await page.waitForTimeout(250);
-  }
-  throw new Error(`no ${kind} link in the API log`);
+/** The link of the kind asked for in the mail sent to `to` since `start`. */
+async function mailedLink(start, to, kind) {
+  if (!API_LOG) throw new Error('set API_LOG to the mail file so emailed links can be read');
+  const link = await linkMailedTo(start, to, new RegExp(kind));
+  if (!link) throw new Error(`no ${kind} mail arrived`);
+  return link;
 }
 /** Create a traveler account through the sign-up form and confirm its email address. */
 async function signUp(visitor, email, password, firstName, lastName) {
@@ -207,7 +203,7 @@ async function signUp(visitor, email, password, firstName, lastName) {
   for (const field of await page.locator('form input[type=password]').all()) await field.fill(password);
   for (const box of await page.locator('form input[type=checkbox]').all()) await box.check();
   await visitor.answer('POST', /\/auth\/register$/, () => page.locator('form button[type=submit]').first().click());
-  await page.goto(await mailedLink(page, start, 'verify-email'));
+  await visitor.open(await mailedLink(start, email, 'verify-email'));
   await settle(page);
   const confirm = page.getByRole('button', { name: /confirm|verify/i });
   if (await confirm.count()) await confirm.first().click();
@@ -324,6 +320,7 @@ SECTIONS.community = async (section) => {
 SECTIONS.people = async (section) => {
   const [staff, visa] = await Promise.all([Person.signIn(section, STAFF), Person.signIn(section, VISA_AGENCY)]);
   const row = (who, name) => who.page.locator('li,article,div').filter({ has: who.page.getByRole('button', { name: `Options for ${name}` }) }).last();
+  await staff.open('/social'); // people can be found once they have opened a community page
   await visa.step('follow a person', async () => {
     await visa.open('/discover');
     const button = visa.page.getByRole('button', { name: /^(Follow|Following|Unfollow)$/ }).first();
@@ -582,7 +579,8 @@ SECTIONS.bookings = async (section) => {
   });
   await admin.step('assign the booking to a trip group', async () => {
     await admin.tab('Assignments');
-    await admin.page.locator('select[aria-label="Group"]').or(admin.page.getByRole('combobox', { name: 'Group' })).first().selectOption({ index: 1 });
+    const groups = admin.page.getByRole('combobox', { name: 'Group' }).first();
+    await groups.selectOption(await groups.locator('option').filter({ hasText: '(PLANNING)' }).first().getAttribute('value')); // a trip still open to join
     await admin.answer('PUT', /\/assign-group$/, () => admin.button('Save').click());
   });
   await admin.step('save booking notes and dates', async () => {
@@ -1297,7 +1295,7 @@ SECTIONS.onboarding = async (section) => {
     await owner.page.selectOption('#invite-role', { index: 1 });
     const start = logSize();
     await owner.answer('POST', /\/members\/invitations$/, () => owner.button('Send invitation').click());
-    return mailedLink(owner.page, start, 'join-organization');
+    return mailedLink(start, address, 'join-organization');
   };
   await owner.step('invite someone and withdraw the invitation', async () => {
     const address = `withdrawn+${stamp}@example.com`;
@@ -1309,7 +1307,7 @@ SECTIONS.onboarding = async (section) => {
   if (link) {
     const joining = await Person.signIn(section, colleague, password);
     await joining.step('the colleague opens the invitation and joins', async () => {
-      await joining.page.goto(link);
+      await joining.open(link);
       await settle(joining.page);
       await joining.answer('POST', /\/organization-invitations\/accept$/, () => joining.button(new RegExp(`^Join ${org}`)).click());
     });
@@ -1672,7 +1670,7 @@ SECTIONS.accessExtras = async (section) => {
     await admin.page.selectOption('#invite-role', { index: 1 });
     const start = logSize();
     await admin.answer('POST', /\/members\/invitations$/, () => admin.button('Send invitation').click());
-    await traveler.page.goto(await mailedLink(admin.page, start, 'join-organization'));
+    await traveler.open(await mailedLink(start, TRAVELER, 'join-organization'));
     await settle(traveler.page);
     await traveler.answer('POST', /\/organization-invitations\/decline$/, () => traveler.button('Decline').click());
     await traveler.sees('Invitation declined');
@@ -1734,7 +1732,7 @@ SECTIONS.accessExtras = async (section) => {
       await admin.button('Invite traveler').click();
       const start = logSize();
       await admin.answer('POST', /\/account-links$/, () => admin.button('Send invitation', admin.dialog).click());
-      await traveler.page.goto(await mailedLink(admin.page, start, 'travel-plan/link'));
+      await traveler.open(await mailedLink(start, TRAVELER, 'travel-plan/link'));
       await settle(traveler.page);
       const label = choice === 'accept' ? 'Accept and link my account' : /decline/i;
       await traveler.answer('POST', new RegExp(`/travelers/me/links/${choice}$`), () => traveler.button(label).first().click());
@@ -1748,7 +1746,11 @@ SECTIONS.accessExtras = async (section) => {
     const table = root.page.getByLabel('Bookings of all organizations');
     const ref = (await table.locator('tbody tr').first().locator('p').first().innerText()).trim();
     await root.fill({ 'Search by reference or organization': ref });
-    await root.page.waitForFunction((r) => document.querySelectorAll('#workspace-main tbody tr').length === 1 && document.querySelector('#workspace-main tbody')?.textContent.includes(r), ref);
+    // References are numbered per organization, so more than one booking can carry the same one.
+    await root.page.waitForFunction((r) => {
+      const rows = [...document.querySelectorAll('#workspace-main tbody tr')];
+      return rows.length > 0 && rows.every((row) => row.textContent.includes(r));
+    }, ref);
     await root.fill({ 'Search by reference or organization': '' });
     await root.page.getByLabel('Status', { exact: true }).selectOption('CANCELLED');
     await root.page.waitForFunction(() => [...document.querySelectorAll('#workspace-main tbody tr')].every((r) => /cancelled/i.test(r.textContent)));

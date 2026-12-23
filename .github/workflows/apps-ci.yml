@@ -41,6 +41,51 @@ jobs:
           API_PROXY_ORIGIN: https://api.umrahconnect.io
         run: pnpm --filter @umrah-connects/web build
 
+  # The main journeys in a real browser, against the API, the website and PostgreSQL started from nothing, with
+  # local stand-ins for Stripe, Google and email (apps/web/scripts/browser-tests.mjs).
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [journeys, workflows, handoffs]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: umrah
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: umrah_connects_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U umrah -d umrah_connects_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      PRISMA_HIDE_UPDATE_MESSAGE: "1"
+      BROWSER_TEST_DATABASE_URL: postgresql://umrah:ci-only-password@localhost:5432/umrah_connects_test
+      BROWSER_TEST_OUT: ${{ github.workspace }}/browser-tests
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+        with:
+          version: 9.12.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @umrah-connects/web... --filter @umrah-connects/api...
+      # Only drives the Chrome that is already on the runner, so it stays out of the project's own packages.
+      - run: npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund playwright-core@1.63.0
+      - name: Browser journeys
+        run: |
+          export PLAYWRIGHT_CORE_PATH="$RUNNER_TEMP/playwright/node_modules/playwright-core"
+          pnpm --filter @umrah-connects/web test:browser ${{ matrix.suite }}
+
   mobile:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -89,10 +89,10 @@ function PreferencesForm({ saved }: { saved: UserPreferences }) {
       </div>
 
       <fieldset className="space-y-3">
-        <legend className="text-base font-semibold">In-app notifications</legend>
+        <legend className="text-base font-semibold">Notifications</legend>
         {saved.enforcement.inApp ? (
           <>
-            <p className="text-sm text-gray-600">Choose which notifications appear in your notification list. Account and security notices are always shown.</p>
+            <p className="text-sm text-gray-600">Choose which notifications you get. Important ones, such as a confirmed booking, are also sent to your confirmed email address; switching a type off stops both. Account and security notices, and receipts for payments, are always sent.</p>
             <div className="divide-y divide-gray-200 rounded-lg border border-gray-200">
               {NOTIFICATION_CATEGORIES.map((category) => (
                 <div key={category} className="p-4 text-sm">
@@ -108,7 +108,7 @@ function PreferencesForm({ saved }: { saved: UserPreferences }) {
           </>
         ) : (
           <p className="text-sm text-gray-600">
-            Choosing notification types is not available on this deployment yet, so every in-app notification is delivered. Notifications are not sent by email.
+            Choosing notification types is not available on this deployment yet, so every notification is delivered.
           </p>
         )}
       </fieldset>

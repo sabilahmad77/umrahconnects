@@ -9,10 +9,12 @@
  *
  *   CRAWL_PASSWORD=<demo password> node scripts/journeys.mjs [session payments csp documents email roles forms keyboard golden]
  *
+ * `pnpm --filter @umrah-connects/web test:browser journeys` starts a local stack and runs it (browser-tests.mjs).
+ *
  * Environment:
  *   CRAWL_BASE_URL   web origin (default http://localhost:3100)
  *   CRAWL_PASSWORD   password of the seeded demo accounts
- *   API_LOG          the API's log file, to confirm what the log mail driver sent
+ *   API_LOG          the file the mail stand-in writes (platform/api/test/support/smtp-stub.mjs), to read what was sent
  *   STORAGE_DIR      the API's local storage root, for the missing-object check (default: skipped)
  *   JOURNEY_OUT      directory for the JSON report and screenshots
  *   CHROME_PATH / PLAYWRIGHT_CORE_PATH   as in route-crawl.mjs
@@ -21,17 +23,13 @@
  * local stand-ins cannot produce it. Everything else is the real API. Exit code 1 on any failure.
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import {
+  BASE, PASSWORD, API_LOG, cspViolations, setSection, check, note, guarded, shot, newSession, calls, settle, signIn,
+  api, open, axeState, DIALOG, dialogState, path_, text, hasText, logSize, logSince, mailsTo, runSections,
+} from './lib/browser.mjs';
 
-const BASE = (process.env.CRAWL_BASE_URL ?? 'http://localhost:3100').replace(/\/$/, '');
-const PASSWORD = process.env.CRAWL_PASSWORD ?? '';
-const API_LOG = process.env.API_LOG ?? '';
 const STORAGE_DIR = process.env.STORAGE_DIR ?? '';
-const OUT = process.env.JOURNEY_OUT ?? path.join(os.tmpdir(), 'uc-journeys');
-const SECTIONS = process.argv.slice(2);
-const RUN = (name) => !SECTIONS.length || SECTIONS.includes(name);
 
 const ADMIN = 'admin@alharamain.sa';
 const FINANCE = 'finance@alharamain.sa';
@@ -42,185 +40,6 @@ const VISA = 'visa.officer@alharamain.sa';
 const VISA_AGENCY = 'visa@fastvisa.dev';
 const TRAVELER = 'traveler@umrahconnect.dev';
 const SUPER = 'superadmin@umrahconnect.dev';
-
-// ─── Harness ──────────────────────────────────────────────────────────────────
-function loadPlaywright() {
-  const require = createRequire(import.meta.url);
-  const candidates = [process.env.PLAYWRIGHT_CORE_PATH, 'playwright-core'].filter(Boolean);
-  const npx = path.join(os.homedir(), '.npm/_npx');
-  if (fs.existsSync(npx)) for (const e of fs.readdirSync(npx)) candidates.push(path.join(npx, e, 'node_modules/playwright-core'));
-  for (const c of candidates) {
-    try {
-      return require(c);
-    } catch {
-      /* next */
-    }
-  }
-  throw new Error('playwright-core not found');
-}
-
-const results = [];
-const cspViolations = [];
-let section = '';
-function check(name, ok, evidence = '', kind = 'real') {
-  results.push({ section, name, ok: !!ok, kind, evidence: String(evidence).slice(0, 600) });
-  console.log(`${ok ? 'PASS' : 'FAIL'} [${section}]${kind === 'real' ? '' : ` (${kind})`} ${name}${evidence ? ` — ${String(evidence).slice(0, 300)}` : ''}`);
-}
-function note(name, evidence = '') {
-  results.push({ section, name, ok: null, kind: 'note', evidence: String(evidence).slice(0, 600) });
-  console.log(`NOTE [${section}] ${name}${evidence ? ` — ${String(evidence).slice(0, 400)}` : ''}`);
-}
-async function guarded(name, fn) {
-  try {
-    await fn();
-  } catch (e) {
-    check(`${name}: journey aborted`, false, String(e?.message ?? e).split('\n')[0]);
-  }
-}
-async function shot(page, name) {
-  fs.mkdirSync(OUT, { recursive: true });
-  await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: false }).catch(() => {});
-}
-
-const apiInFlight = new WeakMap();
-
-/** A browser context whose every page records the API traffic and the bearer token in use. */
-async function newSession(browser, opts = {}) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...opts });
-  const session = { context, bearer: null, traffic: [] };
-  apiInFlight.set(context, 0);
-  const isApi = (r) => r.url().includes('/proxy-api/');
-  context.on('request', (r) => { if (isApi(r)) apiInFlight.set(context, apiInFlight.get(context) + 1); });
-  const finished = (r) => { if (isApi(r)) apiInFlight.set(context, apiInFlight.get(context) - 1); };
-  context.on('requestfinished', finished);
-  context.on('requestfailed', finished);
-  context.on('request', (r) => {
-    const auth = r.headers().authorization;
-    if (auth && r.url().includes('/proxy-api/')) session.bearer = auth;
-  });
-  context.on('console', (m) => {
-    if (/Content[- ]Security[- ]Policy/i.test(m.text())) cspViolations.push(`[${section}] ${m.text().slice(0, 300)}`);
-  });
-  context.on('response', (r) => {
-    const u = r.url();
-    if (u.includes('/proxy-api/')) session.traffic.push({ method: r.request().method(), url: u.slice(u.indexOf('/proxy-api') + 10), status: r.status(), at: Date.now() });
-  });
-  return session;
-}
-const calls = (session, method, re) => session.traffic.filter((t) => t.method === method && re.test(t.url));
-
-async function settle(page, ms = 12_000) {
-  await page.waitForLoadState('networkidle', { timeout: ms }).catch(() => {});
-  // Playwright's networkidle fires once per document, so after a click it says nothing about the
-  // request that click sent. Wait for the API traffic itself to go quiet.
-  const context = page.context();
-  const quietBy = Date.now() + 20_000;
-  let quietSince = 0;
-  while (Date.now() < quietBy) {
-    if (apiInFlight.get(context) > 0) quietSince = 0;
-    else if (!quietSince) quietSince = Date.now();
-    else if (Date.now() - quietSince >= 500) break;
-    await page.waitForTimeout(50);
-  }
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    const busy = await page.evaluate(() => /Checking your session…|Opening sign in…|Opening your workspace…/.test(document.body?.innerText ?? '')).catch(() => false);
-    if (!busy) break;
-    await page.waitForTimeout(250);
-  }
-  await page.waitForTimeout(200);
-}
-
-async function signIn(page, email, password = PASSWORD, retries = 6) {
-  await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded', timeout: 90_000 });
-  await page.locator('form button[type="submit"]:not([disabled])').first().waitFor({ timeout: 60_000 });
-  await page.fill('#signin-email', email);
-  await page.fill('#signin-password', password);
-  await page.locator('form button[type="submit"]').first().click();
-  const deadline = Date.now() + 120_000;
-  let chose = false;
-  while (Date.now() < deadline) {
-    if (!new URL(page.url()).pathname.startsWith('/login')) break;
-    if (!chose && (await page.locator('#signin-workspace').count())) {
-      const value = await page.locator('#signin-workspace option:not([value=""])').first().getAttribute('value');
-      await page.selectOption('#signin-workspace', value);
-      await page.locator('form button[type="submit"]').first().click();
-      chose = true;
-    }
-    const alert = await page.locator('[role="alert"]').first().textContent({ timeout: 100 }).catch(() => null);
-    if (alert && /too many/i.test(alert) && retries > 0) {
-      note(`sign-in of ${email} rate limited; waiting a minute`, alert);
-      await page.waitForTimeout(60_000);
-      return signIn(page, email, password, retries - 1);
-    }
-    if (alert && /fail|incorrect|invalid|locked/i.test(alert)) throw new Error(`sign-in of ${email} refused: ${alert.trim()}`);
-    await page.waitForTimeout(300);
-  }
-  if (new URL(page.url()).pathname.startsWith('/login')) throw new Error(`sign-in of ${email} did not leave /login`);
-  await settle(page);
-  return new URL(page.url()).pathname;
-}
-
-/** Calls the API as the session in the page, returning { status, body }. */
-async function api(page, session, method, url, body) {
-  return page.evaluate(
-    async ({ method: m, url: u, body: b, authorization }) => {
-      const r = await fetch(`/proxy-api${u}`, {
-        method: m,
-        credentials: 'include',
-        headers: { ...(authorization ? { Authorization: authorization } : {}), ...(b ? { 'Content-Type': 'application/json' } : {}) },
-        body: b ? JSON.stringify(b) : undefined,
-      });
-      return { status: r.status, body: await r.json().catch(() => null) };
-    },
-    { method, url, body, authorization: session.bearer },
-  );
-}
-const open = async (page, url) => {
-  await page.goto(BASE + url, { waitUntil: 'domcontentloaded', timeout: 90_000 });
-  await settle(page);
-};
-
-/** axe on what is on screen now: states and dialogs a route crawl never reaches. */
-let axeSource = null;
-function loadAxe() {
-  if (axeSource) return axeSource;
-  const store = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../node_modules/.pnpm');
-  const entry = fs.readdirSync(store).find((e) => e.startsWith('axe-core@'));
-  axeSource = fs.readFileSync(path.join(store, entry, 'node_modules/axe-core/axe.min.js'), 'utf8');
-  return axeSource;
-}
-async function axeState(page, label, scope) {
-  await page.evaluate(loadAxe());
-  const violations = await page.evaluate(async (root) => {
-    const result = await window.axe.run(root ?? document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }, resultTypes: ['violations'] });
-    return result.violations.map((v) => `${v.id}×${v.nodes.length} (${v.nodes[0]?.target?.join(' ')?.slice(0, 80)})`);
-  }, scope ?? null);
-  check(`axe: ${label}`, !violations.length, violations.join('; '));
-}
-const DIALOG = '[role="dialog"], [role="alertdialog"]';
-/** A dialog that is open now: focus inside, named, and clean under axe. */
-async function dialogState(page, label) {
-  const state = await page.evaluate((selector) => {
-    const d = document.querySelector(selector);
-    if (!d) return { open: false };
-    const labelledby = d.getAttribute('aria-labelledby');
-    return { open: true, focusInside: d.contains(document.activeElement), named: !!(d.getAttribute('aria-label') || (labelledby && document.getElementById(labelledby)?.textContent?.trim())) };
-  }, DIALOG);
-  check(`dialog: ${label} takes focus and has a name`, state.open && state.focusInside && state.named, JSON.stringify(state));
-  await axeState(page, `${label} dialog`, DIALOG);
-}
-
-const path_ = (page) => new URL(page.url()).pathname;
-const text = (page) => page.evaluate(() => document.body.innerText);
-const hasText = async (page, re, timeout = 15_000) => {
-  try {
-    await page.getByText(re).first().waitFor({ state: 'visible', timeout });
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 // ─── Session ──────────────────────────────────────────────────────────────────
 const storedTokens = (page) =>
@@ -233,7 +52,7 @@ const storedTokens = (page) =>
 const signedInOn = async (page, want) => path_(page) === want && !/Sign in to Umrah Connect/.test(await text(page));
 
 async function sessionJourney(browser) {
-  section = 'session';
+  setSection('session');
   await guarded('reload', async () => {
     const s = await newSession(browser);
     const page = await s.context.newPage();
@@ -412,7 +231,7 @@ async function paymentsTab(page) {
 const invoiceState = async (page, session, id) => (await api(page, session, 'GET', `/finance/invoices/${id}`)).body?.data;
 
 async function paymentsJourney(browser) {
-  section = 'payments';
+  setSection('payments');
   const s = await newSession(browser);
   const page = await s.context.newPage();
   await signIn(page, FINANCE);
@@ -758,7 +577,7 @@ async function paymentsJourney(browser) {
 
 // ─── CSP against the real Stripe.js ────────────────────────────────────────────
 async function cspJourney(browser) {
-  section = 'csp';
+  setSection('csp');
   const s = await newSession(browser);
   const page = await s.context.newPage();
   await signIn(page, FINANCE);
@@ -795,7 +614,7 @@ async function cspJourney(browser) {
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 72 72]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
 
 async function documentsJourney(browser) {
-  section = 'documents';
+  setSection('documents');
   const s = await newSession(browser);
   const page = await s.context.newPage();
   await signIn(page, VISA);
@@ -960,20 +779,8 @@ async function documentsJourney(browser) {
 }
 
 // ─── Email-triggering flows ───────────────────────────────────────────────────
-const logSize = () => (API_LOG && fs.existsSync(API_LOG) ? fs.statSync(API_LOG).size : 0);
-function logSince(offset) {
-  if (!API_LOG || !fs.existsSync(API_LOG)) return '';
-  const fd = fs.openSync(API_LOG, 'r');
-  const size = fs.statSync(API_LOG).size;
-  const buf = Buffer.alloc(Math.max(0, size - offset));
-  fs.readSync(fd, buf, 0, buf.length, offset);
-  fs.closeSync(fd);
-  return buf.toString('utf8');
-}
-const mailsTo = (log, to) => (log.match(new RegExp(`\\[dev-mail\\] to=${to.replace(/[.+]/g, '\\$&')}[^\\n]*`, 'g')) ?? []);
-
 async function emailJourney(browser) {
-  section = 'email';
+  setSection('email');
   const stamp = Date.now();
   const email = `journey+${stamp}@example.com`;
   const firstPassword = `Journey-${stamp}-Aa1!`;
@@ -1216,7 +1023,7 @@ async function emailJourney(browser) {
 // in the logged mail to an accepted, then revoked, account link. The visa document
 // chain (upload, open, delete) is the `documents` section.
 async function goldenJourney(browser) {
-  section = 'golden';
+  setSection('golden');
   const s = await newSession(browser);
   const page = await s.context.newPage();
   const landed = await signIn(page, ADMIN);
@@ -1530,7 +1337,7 @@ async function crudFor(role, page, s) {
 }
 
 async function rolesJourney(browser) {
-  section = 'roles';
+  setSection('roles');
   const only = process.env.JOURNEY_ROLES?.split(',');
   for (const r of ROLES) {
     if (only && !only.includes(r.role)) continue;
@@ -1585,7 +1392,7 @@ async function rolesJourney(browser) {
 
 // ─── Forms ────────────────────────────────────────────────────────────────────
 async function formsJourney(browser) {
-  section = 'forms';
+  setSection('forms');
   const s = await newSession(browser);
   const page = await s.context.newPage();
   await signIn(page, ADMIN);
@@ -1668,7 +1475,7 @@ async function formsJourney(browser) {
 
 // ─── Keyboard and focus, by real key presses ──────────────────────────────────
 async function keyboardJourney(browser) {
-  section = 'keyboard';
+  setSection('keyboard');
   const s = await newSession(browser);
   const page = await s.context.newPage();
   await signIn(page, ADMIN);
@@ -1778,39 +1585,14 @@ async function keyboardJourney(browser) {
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
-async function main() {
-  if (!PASSWORD) {
-    console.error('CRAWL_PASSWORD is required.');
-    process.exit(2);
-  }
-  const { chromium } = loadPlaywright();
-  const executablePath = process.env.CHROME_PATH || (fs.existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined);
-  const browser = await chromium.launch({ headless: true, executablePath });
-  try {
-    if (RUN('session')) await sessionJourney(browser);
-    if (RUN('payments')) await paymentsJourney(browser);
-    if (RUN('csp')) await cspJourney(browser);
-    if (RUN('documents')) await documentsJourney(browser);
-    if (RUN('email')) await emailJourney(browser);
-    if (RUN('roles')) await rolesJourney(browser);
-    if (RUN('forms')) await formsJourney(browser);
-    if (RUN('keyboard')) await keyboardJourney(browser);
-    if (RUN('golden')) await goldenJourney(browser);
-  } finally {
-    await browser.close();
-  }
-  section = 'csp';
-  check('no CSP violation in any journey', !cspViolations.length, cspViolations.slice(0, 5).join(' || '));
-  fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, 'journeys.json'), JSON.stringify(results, null, 2));
-  const scored = results.filter((r) => r.ok !== null);
-  const failed = scored.filter((r) => !r.ok);
-  console.log(`\n${scored.length - failed.length}/${scored.length} checks passed (${scored.filter((r) => r.kind === 'simulated').length} simulated). Report: ${path.join(OUT, 'journeys.json')}`);
-  for (const f of failed) console.log(`  FAIL [${f.section}] ${f.name} — ${f.evidence}`);
-  process.exit(failed.length ? 1 : 0);
-}
-
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
+await runSections('journeys', {
+  session: sessionJourney,
+  payments: paymentsJourney,
+  csp: cspJourney,
+  documents: documentsJourney,
+  email: emailJourney,
+  roles: rolesJourney,
+  forms: formsJourney,
+  keyboard: keyboardJourney,
+  golden: goldenJourney,
 });

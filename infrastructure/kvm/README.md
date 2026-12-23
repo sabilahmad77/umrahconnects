@@ -1,10 +1,11 @@
-# Hostinger KVM 8 — API + PostgreSQL deployment
+# API + PostgreSQL on a Hostinger KVM server
 
-Status: **prepared, not deployed.** Nothing here has run against a real server. The whole stack (image, both proxy
-modes, TLS through Caddy, migrations, backups, restore drills, health checks) was rehearsed locally in disposable
-containers: `docs/control-tower/evidence/eng100/a09/`; the database-role split (the API as the RLS runtime login, migrations
-as the owner, restores on a new host) in `docs/control-tower/evidence/eng100/fx2/`. **Render is not used. Backend = Hostinger KVM 8.** The owner deletes the Render account (no dependency, no data;
-`docs/control-tower/RENDER_RETIREMENT.md`).
+Status: **prepared, not deployed.** Nothing here has run against a real server. The stack was rehearsed in disposable
+containers, with a throwaway second product beside it and the memory and processors of the target server
+(`scripts/rehearse.sh`, and the evidence under `docs/control-tower/evidence/eng100/`).
+
+The target is the owner's **Hostinger KVM 2** (2 processors, 8 GB memory, 100 GB disk), which already runs another
+product: use proxy mode *host* and read "Sharing the host" first.
 
 ## Architecture
 
@@ -14,8 +15,9 @@ Browser ── https://umrahconnect.io ──► Vercel (Next.js web)
                                         ▼
                          https://api.umrahconnect.io  (DNS A record → KVM public IP)
                                         │
-            ┌───────────────── KVM 8 (Ubuntu 24.04 LTS) — may host other projects ─────────────────┐
-            │ :80/:443  uc-caddy (bundled mode)  — or the host's shared reverse proxy (shared mode) │
+            ┌────────────────── KVM (Ubuntu 24.04 LTS) — may host other projects ──────────────────┐
+            │ :80/:443  the host's nginx → 127.0.0.1:4180 uc-caddy (host mode)                      │
+            │           or uc-caddy itself (bundled) · or a proxy in another container (shared)      │
             │   └─► uc-api  (Node 22, NestJS, uid 10001, read-only root FS)   network uc-edge       │
             │         └─► uc-postgres 16  network uc-backend (internal: no internet, no host port)  │
             │ timers: nightly pg_dump → /var/backups/umrah-connect → R2 (rclone) · health every min  │
@@ -49,6 +51,8 @@ single API container; move the throttler storage to Redis before ever running se
 | `api-entrypoint.sh` | `serve` (default) · `migrate` · `status` · `check-config` · `bootstrap-admin` · `sync-rbac` · `cleanup-orphans` · `cleanup-retention` · `cleanup-old-data` |
 | `docker-compose.yml` | `uc-postgres` + `uc-api` (runtime login) + one-off `uc-migrate` (owner, profile `tools`); no host port at all |
 | `docker-compose.bundled-proxy.yml` | `uc-caddy` (non-root, publishes 80/443) + a one-shot volume-ownership step |
+| `docker-compose.host-proxy.yml` | `uc-caddy` on `127.0.0.1` only, behind an nginx that is installed on the host |
+| `nginx/umrah-connect-api.conf` | the site for that nginx: how to add and remove it is in its first lines |
 | `docker-compose.shared-proxy.yml` | joins `uc-api` to an existing reverse proxy's network; publishes nothing |
 | `Caddyfile` | TLS, HSTS, 20 MB body limit, hides `/api/docs`, JSON access logs, upstream health checks |
 | `.env.production.example` | every production variable by name, including the proxy mode, `OFFSITE_REMOTE` and alerting |
@@ -65,7 +69,7 @@ single API container; move the throttler storage to Redis before ever running se
 | `scripts/retention-cleanup.sh` | personal data past its keeping period (report or apply; every period off by default) |
 | `scripts/old-data-cleanup.sh` | once, after an upgrade from an older version: cleans old pictures, documents and audit rows (report, or `--apply`) |
 | `scripts/firewall.sh` | ufw check, then (opt-in) SSH/80/443 rules |
-| `scripts/validate-blueprint.sh` | static validation (compose in both modes, ports, Caddyfile, shell, units) — also run by `infra-ci` |
+| `scripts/validate-blueprint.sh` | static validation (compose in every mode, ports, Caddyfile, shell, units) — also run by `infra-ci` |
 | `systemd/` | `umrah-backup` (02:30 UTC), `umrah-orphan-cleanup` (03:30 UTC), `umrah-retention-cleanup` (04:00 UTC), `umrah-restore-check` (Sunday 04:30 UTC), `umrah-healthcheck` (every minute), `umrah-alert@` |
 
 ## Sharing the host with other projects
@@ -74,21 +78,49 @@ single API container; move the throttler storage to Redis before ever running se
   `umrah-connect_pgdata|uploads|caddy_data|caddy_config`, networks `umrah-connect_uc-backend|uc-edge`. Services are
   called `uc-postgres`, `uc-api`, `uc-caddy` because a service name is also a DNS name on every network it joins;
   the upstream every proxy uses is the alias `umrah-connect-api`.
-- **Ports.** PostgreSQL and the API are never published. Only the bundled proxy publishes 80/443 (`preflight.sh`
-  enforces this). For database access use `docker compose --env-file .env.production exec uc-postgres psql -U umrah umrah_connects`.
+- **Ports.** PostgreSQL and the API are never published. Only the bundled proxy publishes 80/443, and in host
+  mode one port on `127.0.0.1` (`HOST_PROXY_PORT`, 4180); `preflight.sh` enforces this. For database access use `docker compose --env-file .env.production exec uc-postgres psql -U umrah umrah_connects`.
 - **Proxy mode** (`COMPOSE_FILE` in `.env.production`):
   - *bundled* — the host has no other web server: this stack's Caddy owns :80/:443 and obtains certificates.
-  - *shared* — another reverse proxy already owns :80/:443 for several projects: set
+  - *host* — an nginx installed on the host serves another product: set
+    `COMPOSE_FILE=docker-compose.yml:docker-compose.host-proxy.yml` and add `nginx/umrah-connect-api.conf` to that nginx
+    (its first lines say how). The other product's files are not changed, and nginx is reloaded, never restarted.
+  - *shared* — a reverse proxy that runs in a container already owns :80/:443 for several projects: set
     `COMPOSE_FILE=docker-compose.yml:docker-compose.shared-proxy.yml` and `SHARED_PROXY_NETWORK=<its Docker network>`,
     then add the site block of `Caddyfile` (unchanged: it targets `umrah-connect-api:4000`) to that proxy. A non-Caddy
     proxy needs the equivalent: TLS for `API_DOMAIN`, `X-Forwarded-For`/`X-Forwarded-Proto`, a 20 MB body limit,
     60 s timeouts, HSTS, `/api/docs*` → 404.
-- **Resources.** PostgreSQL memory settings default to a 32 GB host (`PG_SHARED_BUFFERS=4GB`,
-  `PG_EFFECTIVE_CACHE_SIZE=16GB`); lower them to this project's share when other projects need memory.
+- **Resources.** PostgreSQL's memory settings default to a 32 GB host. On a small or shared server use the values under
+  "small shared server" in `.env.production.example`: they also cap the memory and processors of each container
+  (`PG_MEM_LIMIT`, `PG_CPUS`, `API_MEM_LIMIT`, `API_CPUS`), so a fault here cannot take the other product's memory.
+  Together the containers can use at most about 2.6 GB; a deployment adds up to about 1 GB for two minutes while it
+  builds, and `preflight.sh` refuses to start one with less than 2 GB available.
+- **Disk.** One release takes about 0.6 GB and five are kept. The build cache grows without limit: look with
+  `docker system df`. `docker builder prune` clears it for every project on the host, so agree on it first.
+- **Login.** Give this project its own user. It separates files, timers and settings; it is not a security wall, because
+  every member of the `docker` group can control the whole host. Real separation needs a separate server.
+- **Backups.** This stack backs up its own database only. The other product's backups are not touched or replaced.
+- **Leave alone.** Never restart, upgrade or reconfigure Docker, nginx or the system for this project's sake: all of these
+  reach the other product.
+- **When to move to an own server.** Any of: available memory stays under 1.5 GB in daily use; the processors are over
+  70% busy for an hour; the disk passes 75%; around 40 people use the platform at the same moment every day; or the
+  other product slows down during a deployment. The move is a restore on a new host (§5, "Disaster recovery").
+
 - **Firewall.** `scripts/firewall.sh` only reports until run with `FIREWALL_APPLY=1`, and never changes the defaults of an
-  already active ufw. Docker-published ports bypass ufw, which is why this stack publishes nothing but 80/443.
+  already active ufw. Docker-published ports bypass ufw, which is why this stack publishes nothing but 80/443. On a
+  shared host only read the report; do not apply.
 
 ## 1. Server preparation (once)
+
+**On a server that already runs another product**, first write down what is there (users, containers, networks, ports,
+nginx sites, timers, free memory and disk) and make sure a snapshot or backup from the last day exists. Then:
+
+- The user is `umrah`, not `deploy`; steps 2 to 4 are skipped, except for a missing `git` or `rclone`. No reboot, no
+  system upgrade, no firewall change.
+- If 4180 is taken, set another `HOST_PROXY_PORT`, also in the nginx site. If the network ranges of Docker clash, stop.
+- Run step 7 as `sudo DEPLOY_USER=umrah scripts/host-setup.sh`.
+- Add the nginx site only after the first deployment is healthy, then `certbot --nginx -d api.umrahconnect.io`.
+- Afterwards compare the other product with the first list: same containers, same start times, same answers.
 
 1. Ubuntu 24.04 LTS. A `deploy` user with SSH key login; `PasswordAuthentication no`, `PermitRootLogin no`.
 2. `apt install -y unattended-upgrades fail2ban git rclone` and enable unattended security upgrades.
@@ -133,10 +165,9 @@ configuration, `GOOGLE_OIDC_STUB_URL`, any `onrender.com` URL, or a database on 
 
 ## 3. Legacy data — none (fresh install)
 
-Render is not used and holds no database and no data (checked 2026-10-01 through the Render API), so there is nothing
-to export, restore or reconcile. The first deployment (§2) starts from an empty database, and `scripts/deploy.sh`
-applies every committed migration from the baseline as the owner (`uc-migrate`), then creates the API's runtime login.
-The former Render-dump import procedure remains in git history (`git show 165b1be:infrastructure/kvm/README.md`).
+There is no earlier production database, so there is nothing to export, restore or reconcile. The first deployment (§2)
+starts from an empty database, and `scripts/deploy.sh` applies every committed migration from the baseline as the owner
+(`uc-migrate`), then creates the API's runtime login. If a database of an older version turns up, see §5.
 
 ## 4. Routine deployment
 
@@ -367,5 +398,5 @@ Once, with `scripts/old-data-cleanup.sh`, and only if the database or the upload
 | Cloudflare R2 | Private bucket for documents (`S3_BUCKET`, no public access); public bucket with a custom domain for media (`S3_PUBLIC_BUCKET`, `S3_PUBLIC_BASE_URL`); an API token scoped to those two buckets. A **separate** bucket and token for database backups (§5). |
 | Stripe | Webhook `https://api.umrahconnect.io/api/v1/payments/webhook/stripe` with `payment_intent.succeeded`, `payment_intent.processing`, `payment_intent.payment_failed`, `payment_intent.canceled`, `charge.refunded`, `charge.refund.updated`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.closed`; test keys first |
 | Google Cloud | OAuth client (Web), redirect URI `https://umrahconnect.io/proxy-api/auth/google/callback` (and `http://localhost:3000/proxy-api/auth/google/callback` for development) |
-| SMTP (Hostinger mail) | `SMTP_HOST=smtp.hostinger.com`, `SMTP_PORT=465`, `SMTP_SECURE=true`, a mailbox for `MAIL_FROM`; SPF, DKIM, DMARC on `umrahconnect.io` |
+| Resend (email) | `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=465`, `SMTP_SECURE=true`, `SMTP_USER=resend`, `SMTP_PASS=` an API key with sending access only; `MAIL_FROM` on the domain verified in Resend. Its MX and SPF records sit on the name `send`, its DKIM on `resend._domainkey`; add a DMARC record. `scripts/set-keys.sh email` asks for all of it |
 | Monitoring | §6 |

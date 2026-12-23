@@ -2,8 +2,8 @@
 # Static validation of the KVM blueprint. Needs no server and no secret; never reads a real .env.production.
 # Used by .github/workflows/infra-ci.yml and for local evidence.
 #   1. shell syntax of every script (+ shellcheck when installed)
-#   2. docker compose config for both proxy modes, with a generated throwaway env file
-#   3. the published-port policy of both modes (bundled: only uc-caddy 80/443; shared: nothing) and the database
+#   2. docker compose config for the three proxy modes, with a generated throwaway env file
+#   3. the published-port policy of each mode (bundled: only uc-caddy 80/443; host: only 127.0.0.1; shared: nothing) and the database
 #      role split of both modes (R05: uc-api = runtime login without the owner password; uc-migrate = owner, tools)
 #   4. caddy validate of the Caddyfile (caddy:2.8 container) when Docker is available
 #   5. systemd-analyze verify of the units when systemd is available
@@ -37,7 +37,7 @@ else
   printf 'SKIP shellcheck (not installed)\n'
 fi
 
-step "compose configuration (both proxy modes)"
+step "compose configuration (the three proxy modes)"
 cp -R "$KVM" "$WORK/kvm"
 rm -f "$WORK/kvm/.env.production"
 sed -e 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=ciowner0123456789abcdef0123456789/' \
@@ -45,11 +45,11 @@ sed -e 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=ciowner0123456789abcdef01234567
   -e 's/^ACME_EMAIL=$/ACME_EMAIL=ops@example.com/' \
   -e 's/^JWT_SECRET=$/JWT_SECRET=ci0123456789abcdef0123456789abcdef0123456789/' \
   "$KVM/.env.production.example" > "$WORK/kvm/.env.production"
-published() { # prints "service:target …" for every published port
+published() { # prints "service:target …" for every published port, with "@address" when it is bound to one
   docker compose --env-file .env.production config --format json | python3 -c '
 import json, sys
 services = json.load(sys.stdin).get("services", {})
-print(" ".join(sorted("%s:%s" % (n, p.get("target")) for n, s in services.items() for p in s.get("ports") or [])))'
+print(" ".join(sorted("%s:%s%s" % (n, p.get("target"), "@" + p["host_ip"] if p.get("host_ip") else "") for n, s in services.items() for p in s.get("ports") or [])))'
 }
 # R05: prints "ok" or the problems with the database-role split of the resolved model.
 roles() {
@@ -87,6 +87,13 @@ result "$rc" "bundled mode publishes only uc-caddy 80/443 [${ports}]"
 split="$(cd "$WORK/kvm" && roles 2>&1)"
 if [ "$split" = ok ]; then rc=0; else rc=1; fi
 result "$rc" "bundled mode: uc-api runs as APP_DB_USER without the owner password; uc-migrate is the owner (tools) [${split}]"
+sed -i.bak -e 's/^COMPOSE_FILE=.*/COMPOSE_FILE=docker-compose.yml:docker-compose.host-proxy.yml/' "$WORK/kvm/.env.production"
+ports="$(cd "$WORK/kvm" && published 2>/dev/null)"
+if [ "$ports" = "uc-caddy:8080@127.0.0.1" ]; then rc=0; else rc=1; fi
+result "$rc" "host mode publishes one port, to the host itself only [${ports}]"
+split="$(cd "$WORK/kvm" && roles 2>&1)"
+if [ "$split" = ok ]; then rc=0; else rc=1; fi
+result "$rc" "host mode: uc-api runs as APP_DB_USER without the owner password; uc-migrate is the owner (tools) [${split}]"
 sed -i.bak -e 's/^COMPOSE_FILE=.*/COMPOSE_FILE=docker-compose.yml:docker-compose.shared-proxy.yml/' "$WORK/kvm/.env.production"
 (cd "$WORK/kvm" && ! docker compose --env-file .env.production config -q > /dev/null 2>&1)
 result $? "shared mode without SHARED_PROXY_NETWORK is refused"
@@ -107,6 +114,10 @@ if command -v docker > /dev/null 2>&1 && docker info > /dev/null 2>&1; then
     -e API_DOMAIN=api.example.com -e ACME_EMAIL=ops@example.com \
     -v "$KVM/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.8 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
   result $? "caddy validate (caddy:2.8)"
+  docker run --rm --name "${VALIDATE_NAME_PREFIX:-uc}-caddy-validate-$$" --network none \
+    -e API_DOMAIN=:8080 -e ACME_EMAIL=unused@localhost \
+    -v "$KVM/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.8 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+  result $? "caddy validate, behind the host's web server"
 else
   printf 'SKIP caddy validate (no Docker)\n'
 fi
@@ -121,6 +132,9 @@ grep -qxF "SMTP_PASS='a\$b #c\"d'" "$keys/.env.production" && grep -qx 'SMTP_USE
 result $? "stores right answers and refuses wrong ones"
 ! grep -qF 'a$b' <<< "$out"
 result $? "does not show a secret"
+printf '%s\n' smtp.resend.com not-a-key re_Example_0123456789 | "$keys/scripts/set-keys.sh" email > /dev/null 2>&1
+grep -qx SMTP_USER=resend "$keys/.env.production" && grep -qx SMTP_PASS=re_Example_0123456789 "$keys/.env.production"
+result $? "Resend: fixed user name, and only a Resend key is accepted"
 
 step "systemd units"
 if command -v systemd-analyze > /dev/null 2>&1; then

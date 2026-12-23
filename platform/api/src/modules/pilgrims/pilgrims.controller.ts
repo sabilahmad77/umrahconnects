@@ -174,10 +174,11 @@ export class PilgrimsController {
   @ApiOperation({ summary: 'Attach this pilgrim to an existing booking' })
   async assignToBooking(
     @TenantId() tenantId: string,
+    @CurrentUser() user: Principal,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: AssignPilgrimToBookingDto,
   ) {
-    const data = await this.pilgrimsService.assignToBooking(tenantId, id, body.bookingId);
+    const data = await this.pilgrimsService.assignToBooking(tenantId, id, body.bookingId, user.sub);
     return { success: true, data };
   }
 }

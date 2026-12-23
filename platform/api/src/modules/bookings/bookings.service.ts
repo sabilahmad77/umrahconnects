@@ -18,7 +18,7 @@ import { assertAllOwned, findOwned, requireId } from '../../common/tenant-scope'
 import { assertDateOrder, calendarDay, saudiToday } from '../../common/dates';
 import { assertVersion, NEXT_VERSION } from '../../common/edit-version';
 import { lockRows } from '../../common/row-lock';
-import { addBookingTraveler, changeBooking } from './booking-changes';
+import { addBookingTraveler, announceListing, changeBooking } from './booking-changes';
 import { bookingSeats, claimPackageSeats, seatsTaken } from './package-seats';
 import { assertBookingOpen, moveBookingToGroup, releaseGroupPlace } from '../groups/group-enrolment';
 import { ReferenceNumberService } from '../references/reference-number.service';
@@ -225,7 +225,8 @@ export class BookingsService {
     return this.create(tenantId, createdBy, dto);
   }
 
-  async updateBooking(tenantId: string, id: string, dto: any) {
+  async updateBooking(tenantId: string, id: string, dto: any, actorUserId?: string) {
+    let datesMoved = false;
     const booking = await changeBooking(this.prisma, tenantId, id, async (tx, current) => {
       assertVersion(current, dto.rowVersion, 'booking');
       const data: any = { ...NEXT_VERSION };
@@ -245,8 +246,16 @@ export class BookingsService {
         if (current.packageId && dto.travelerCount > seats) await claimPackageSeats(tx, tenantId, current.packageId, dto.travelerCount - seats);
         data.travelerCount = dto.travelerCount;
       }
+      datesMoved = (['departureDate', 'returnDate'] as const).some((key) => data[key] && data[key].getTime() !== current[key]?.getTime());
       return tx.booking.update({ where: { id }, data });
     });
+    if (datesMoved) {
+      await this.notifications.notifyMember(tenantId, booking.createdBy, 'booking:booking:update', {
+        actorUserId, type: 'BOOKING_STATUS', title: 'Booking dates changed',
+        body: `The travel dates of booking ${booking.bookingRef} changed.`, link: `/bookings/${id}`,
+      });
+      await this.notifications.notifyTripChange(booking, actorUserId, 'The travel dates changed. Open your travel plan to see them.');
+    }
     return this.normalizeBigInt(booking);
   }
 
@@ -296,23 +305,27 @@ export class BookingsService {
     await this.notifications.notifyLinkedTravelers(booking.tenantId, pilgrims.map((p) => p.pilgrimId), {
       actorUserId, type: 'BOOKING_STATUS', title: `Your trip booking is ${words}`,
       body: 'Open your travel plan to see the details.', link: '/travel-plan',
+      email: booking.status === 'CONFIRMED' ? 'booking-confirmed' : booking.status === 'CANCELLED' ? 'booking-cancelled' : undefined,
     });
   }
 
   // ── Assignment actions ─────────────────────────────────────────────────
-  async assignGroup(tenantId: string, id: string, groupId: string | null) {
-    return this.normalizeBigInt(await moveBookingToGroup(this.prisma, tenantId, id, groupId));
+  async assignGroup(tenantId: string, id: string, groupId: string | null, actorUserId?: string) {
+    return this.normalizeBigInt(await moveBookingToGroup(this.prisma, this.notifications, tenantId, id, groupId, actorUserId));
   }
 
-  async assignPackage(tenantId: string, id: string, packageId: string) {
+  async assignPackage(tenantId: string, id: string, packageId: string, actorUserId?: string) {
+    let changed = false;
     await findOwned(this.prisma.booking, id, tenantId, 'Booking', {}, { id: true });
     await findOwned(this.prisma.package, packageId, tenantId, 'Package', { deletedAt: null }, { id: true });
     const booking = await changeBooking(this.prisma, tenantId, id, async (tx, current) => {
       assertBookingOpen(current.status);
       if (current.packageId === packageId) return current;
       await claimPackageSeats(tx, tenantId, packageId, bookingSeats(current.travelerCount, current.pilgrims.length));
+      changed = true;
       return tx.booking.update({ where: { id }, data: { packageId, ...NEXT_VERSION } });
     });
+    if (changed) await this.notifications.notifyTripChange(booking, actorUserId, 'The package changed. Open your travel plan to see it.');
     return this.normalizeBigInt(booking);
   }
 
@@ -321,7 +334,7 @@ export class BookingsService {
    * payments recorded on the booking's invoice (finance:payment:process), never
    * by typing a number here. A status in the body follows the lifecycle rules.
    */
-  async setPayment(tenantId: string, id: string, dto: { paidAmount?: number; paidAmountCents?: number; status?: string }) {
+  async setPayment(tenantId: string, id: string, dto: { paidAmount?: number; paidAmountCents?: number; status?: string }, actor?: PayActor) {
     const booking = await this.findOne(tenantId, id);
     if (dto.paidAmount != null || dto.paidAmountCents != null) {
       throw new BadRequestException(
@@ -329,7 +342,7 @@ export class BookingsService {
       );
     }
     if (dto.status === undefined || dto.status === null) return booking;
-    return this.updateStatus(tenantId, id, normalizeBookingStatus(dto.status));
+    return this.updateStatus(tenantId, id, normalizeBookingStatus(dto.status), actor);
   }
 
   /**
@@ -501,18 +514,20 @@ export class BookingsService {
   /**
    * Attach a pilgrim to a booking (creates a BookingPilgrim).
    */
-  addPilgrim(tenantId: string, bookingId: string, pilgrimId: string) {
-    return addBookingTraveler(this.prisma, tenantId, bookingId, pilgrimId);
+  addPilgrim(tenantId: string, bookingId: string, pilgrimId: string, actorUserId?: string) {
+    return addBookingTraveler(this.prisma, this.notifications, tenantId, bookingId, pilgrimId, actorUserId);
   }
 
-  async removePilgrim(tenantId: string, bookingId: string, pilgrimId: string) {
+  async removePilgrim(tenantId: string, bookingId: string, pilgrimId: string, actorUserId?: string) {
     requireId(pilgrimId, 'Pilgrim');
-    return changeBooking(this.prisma, tenantId, bookingId, async (tx, current) => {
+    const status = await changeBooking(this.prisma, tenantId, bookingId, async (tx, current) => {
       assertBookingOpen(current.status);
       const removed = await tx.bookingPilgrim.deleteMany({ where: { bookingId, pilgrimId } });
       if (!removed.count) throw new NotFoundException('Pilgrim is not attached to this booking');
-      return { success: true };
+      return current.status;
     });
+    if (status !== 'DRAFT') await announceListing(this.notifications, tenantId, pilgrimId, false, actorUserId);
+    return { success: true };
   }
 
   // ── Packages ──────────────────────────────────────────────────────────────────

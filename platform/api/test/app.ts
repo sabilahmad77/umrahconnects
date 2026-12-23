@@ -55,8 +55,8 @@ export async function createTestApp(
   // Emails sent after the answer are in the inbox by the time a test looks.
   const waiting = app.get(WaitingMailService);
   const add = waiting.add.bind(waiting);
-  waiting.add = async (kind, userId) => {
-    await add(kind, userId);
+  waiting.add = async (kind, userId, reference) => {
+    await add(kind, userId, reference);
     await waiting.drain();
   };
 
