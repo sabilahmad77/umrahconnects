@@ -329,6 +329,11 @@ model TenantKyc {
   rejectionReason  String?          @map("rejection_reason")
   documents        Json             @default("[]") @db.JsonB
 
+  /// Set when an approved organization asks to change its verified details:
+  /// { field: { from, to } }. At most one is undecided per organization (partial unique index).
+  requestedChanges Json?   @map("requested_changes") @db.JsonB
+  requestedBy      String? @map("requested_by") @db.Uuid
+
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -584,9 +589,10 @@ model Pilgrim {
   lastNameEn  String   @map("last_name_en") @db.VarChar(100)
   firstNameAr String?  @map("first_name_ar") @db.VarChar(100)
   lastNameAr  String?  @map("last_name_ar") @db.VarChar(100)
-  gender      Gender
-  dateOfBirth DateTime @map("date_of_birth") @db.Date
-  nationality String   @db.Char(2)
+  // Empty until somebody gives them: never a made-up value.
+  gender      Gender?
+  dateOfBirth DateTime? @map("date_of_birth") @db.Date
+  nationality String?   @db.Char(2)
 
   // Contact
   email             String? @db.VarChar(255)
@@ -594,7 +600,7 @@ model Pilgrim {
   whatsapp          String? @db.VarChar(30)
   address           String?
   city              String? @db.VarChar(100)
-  country           String  @db.Char(2)
+  country           String? @db.Char(2)
   preferredLanguage String  @default("ar") @map("preferred_language") @db.VarChar(10)
 
   // Passport / ID
@@ -1602,6 +1608,8 @@ model Payment {
   failureReason  String?   @map("failure_reason")
   refundedCents  BigInt    @default(0) @map("refunded_cents")
   refundedAt     DateTime? @map("refunded_at") @db.Timestamptz
+  /// Taken back by lost disputes. Net received = amount - refunded - chargeback.
+  chargebackCents BigInt   @default(0) @map("chargeback_cents")
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -2100,6 +2108,7 @@ model SocialAccount {
   user           User              @relation(fields: [userId], references: [id])
   type           SocialAccountType
   displayName    String            @map("display_name") @db.VarChar(100)
+  headline       String?           @db.VarChar(200) // one line under the name
   bio            String?
   avatarUrl      String?           @map("avatar_url")
   isVerified     Boolean           @default(false) @map("is_verified")
@@ -2618,6 +2627,10 @@ model PaymentCustomer {
   providerCustomerId String   @map("provider_customer_id") @db.VarChar(200)
   livemode           Boolean  @default(false)
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
+  /// Set once a deleted person's details are gone at the provider; until then it is retried.
+  redactedAt         DateTime? @map("redacted_at") @db.Timestamptz
+  redactionAttempts  Int       @default(0) @map("redaction_attempts")
+  redactionNextAt    DateTime? @map("redaction_next_at") @db.Timestamptz
 
   @@unique([userId, provider, livemode])
   @@map("payment_customers")

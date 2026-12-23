@@ -11,6 +11,8 @@ export interface SocialAuthor {
   /** The author's user id: blocks are keyed by it. */
   userId?: string;
   displayName: string;
+  /** Null when the author's profile is not open to everyone. */
+  headline?: string | null;
   avatarUrl?: string | null;
   isVerified?: boolean;
 }
@@ -111,7 +113,7 @@ export function useSocialAccount() {
 export function useUpdateSocialAccount() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (dto: { displayName?: string; bio?: string; avatarUrl?: string; coverUrl?: string }) =>
+    mutationFn: async (dto: { displayName?: string; headline?: string; bio?: string; avatarUrl?: string; coverUrl?: string }) =>
       (await apiClient.put('/social/accounts/me', dto)).data.data,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['social', 'account'] }),
   });
@@ -323,6 +325,7 @@ export interface DiscoverPerson {
   userId: string;
   type: string;
   displayName: string;
+  headline?: string | null;
   bio?: string | null;
   avatarUrl?: string | null;
   city?: string | null;

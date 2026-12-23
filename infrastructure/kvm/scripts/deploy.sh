@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy a reviewed commit of main:
 #   preflight → build → configuration check → backup → migrate (owner) → runtime login (R05) → start →
-#   health check → tag :current (or roll the API container back to :previous).
+#   health check → tag :current (or put the API container back on :current, the release that was running).
 #   scripts/deploy.sh <git-sha>
 # Migrations run once, as their own step, after the backup — never on container start. They are additive,
 # so the previous image keeps working against the migrated schema (README: Rollback). They run in the one-off
@@ -28,6 +28,20 @@ fi
 SHA="$UC_DEPLOY_CHECKED_OUT"
 [ "$(git -C "$REPO" rev-parse HEAD)" = "$SHA" ] || die "checkout is not at $SHA"
 
+# :current names the running release until a new one is healthy. The timers and later commands run scripts from
+# this checkout, so a deploy that stops at any point must leave it on the running release, not on the failed one.
+RUNNING_SHA="$(image_revision umrah-connect-api:current)"
+restore_checkout() {
+  local rc=$?
+  [ "$rc" = 0 ] && return
+  if git -C "$REPO" rev-parse --verify --quiet "${RUNNING_SHA:-none}^{commit}" > /dev/null; then
+    git -C "$REPO" checkout --quiet --detach "$RUNNING_SHA" && warn "checkout reset to the running release $RUNNING_SHA"
+  else
+    warn "no earlier release is known; the checkout stays at $SHA"
+  fi
+}
+trap restore_checkout EXIT
+
 ./scripts/preflight.sh
 
 TAG="umrah-connect-api:$(printf '%s' "$SHA" | cut -c1-12)"
@@ -38,9 +52,7 @@ API_IMAGE="$TAG" compose run --rm --no-deps uc-api check-config
 log "database"
 compose up -d --wait --wait-timeout 120 uc-postgres
 DB="$(env_get POSTGRES_DB)"
-DB_USER="$(env_get POSTGRES_USER)"
-TABLES="$(compose exec -T uc-postgres psql -X -At -U "${DB_USER:-umrah}" -d "${DB:-umrah_connects}" \
-  -c "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")" ||
+TABLES="$(application_tables)" ||
   die "cannot query database ${DB:-umrah_connects}; nothing was changed"
 if [ "$TABLES" = "0" ]; then
   log "database ${DB:-umrah_connects} is empty (first deployment): nothing to back up yet"
@@ -56,17 +68,22 @@ else
 fi
 
 log "migrating (uc-migrate, as the database owner)"
-API_IMAGE="$TAG" compose run --rm uc-migrate
+API_IMAGE="$TAG" compose run --rm uc-migrate ||
+  die "a migration failed; the running API was not touched. Later deploys stay blocked until it is resolved (README: Rollback, \"A migration failed\")"
 log "runtime database login"
 apply_runtime_role "$REPO" ||
   die "the runtime database login could not be set up; the running API was not touched (the migrations are applied — README: Rollback)"
+ensure_invoice_index ||
+  die "the database cannot yet guarantee one live customer invoice per booking; the running API was not touched (README: Rollback, \"More than one live customer invoice\")"
 
-if docker image inspect umrah-connect-api:current >/dev/null 2>&1; then
-  docker tag umrah-connect-api:current umrah-connect-api:previous
-fi
 log "starting $TAG"
 if API_IMAGE="$TAG" compose up -d --wait --wait-timeout 180 &&
   compose exec -T uc-api curl -fsS -m 5 http://127.0.0.1:4000/api/v1/health/ready > /dev/null; then
+  # Deploying the running commit again (a changed setting, a rotated password) keeps :previous as it is:
+  # otherwise both tags would name one release and there would be nothing left to roll back to.
+  if [ -n "$RUNNING_SHA" ] && [ "$RUNNING_SHA" != "$SHA" ]; then
+    docker tag umrah-connect-api:current umrah-connect-api:previous
+  fi
   docker tag "$TAG" umrah-connect-api:current
   # Keep the five newest release images plus :current and :previous (rmi of a tag only untags a shared image).
   docker images umrah-connect-api --format '{{.Tag}}' | grep -E '^[0-9a-f]{12}$' | tail -n +6 |
@@ -76,20 +93,11 @@ if API_IMAGE="$TAG" compose up -d --wait --wait-timeout 180 &&
 fi
 
 warn "health check failed for $TAG"
-if docker image inspect umrah-connect-api:previous >/dev/null 2>&1; then
-  # :current was never moved, so it still names the previous release as well.
-  if API_IMAGE=umrah-connect-api:previous compose up -d --no-deps --wait --wait-timeout 180 uc-api; then
-    warn "rolled the API container back to the previous release; it is healthy"
+if docker image inspect umrah-connect-api:current >/dev/null 2>&1; then
+  if API_IMAGE=umrah-connect-api:current compose up -d --no-deps --wait --wait-timeout 180 uc-api; then
+    warn "put the API container back on the release that was running; it is healthy"
   else
-    warn "rolled back to the previous release, but it is NOT healthy either — investigate now"
-  fi
-  # Timers and later commands run scripts from this checkout: put it back on the running release.
-  PREV_SHA="$(docker image inspect umrah-connect-api:previous --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null || true)"
-  if git -C "$REPO" rev-parse --verify --quiet "${PREV_SHA:-none}^{commit}" > /dev/null; then
-    git -C "$REPO" checkout --quiet --detach "$PREV_SHA"
-    warn "checkout reset to the running release $PREV_SHA"
-  else
-    warn "the previous image has no known revision; the checkout stays at $SHA"
+    warn "put the API container back on the release that was running, but it is NOT healthy either — investigate now"
   fi
 fi
 die "deploy of $SHA failed. Migrations are not reversed automatically — see README: Rollback"

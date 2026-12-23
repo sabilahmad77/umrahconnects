@@ -2,6 +2,8 @@ import { ConflictException, ForbiddenException, HttpException, HttpStatus, Injec
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { formatInZone } from '../auth/auth-emails';
+import { EMAIL_FOOTER, bilingual } from '../mail/email-content';
 import { MailService } from '../mail/mail.service';
 import type { Principal } from '../auth/principal';
 import { ORG_ADMIN_ROLE_BY_TENANT_TYPE, RoleCode, SYSTEM_ROLES } from '../rbac/catalog';
@@ -23,6 +25,15 @@ const MAX_WAITING_INVITATIONS = 50;
 
 /** What people read instead of a role code; custom roles already have a name of their own. */
 export const roleLabel = (name: string) => SYSTEM_ROLES[name as RoleCode]?.displayName ?? name;
+
+const ROLE_LABELS_AR: Partial<Record<string, string>> = {
+  OPERATOR_ADMIN: 'مدير المؤسسة',
+  OPERATOR_STAFF: 'موظف',
+  HOTEL_MANAGER: 'مدير الفنادق',
+  TRANSPORT_MANAGER: 'مدير النقل',
+  VISA_OFFICER: 'مسؤول التأشيرات',
+  FINANCE_MANAGER: 'مدير المالية',
+} satisfies Partial<Record<RoleCode, string>>;
 
 /**
  * An organization's team: who is in it, inviting people by email, and giving or taking roles.
@@ -194,7 +205,7 @@ export class MembersService {
     });
     try {
       const url = `${(this.config.get<string>('WEB_URL') ?? 'http://localhost:3000').replace(/\/+$/, '')}/join-organization?token=${encodeURIComponent(token)}`;
-      const result = await this.mail.send({ to: invitedEmail, ...invitationMail(invitation.tenant.name, roleLabel(invitation.role.name), url, invitation.expiresAt) });
+      const result = await this.mail.send({ to: invitedEmail, ...invitationMail(invitation.tenant.name, invitation.role.name, url, invitation.expiresAt) });
       if (!result.delivered) throw new Error(`mail driver ${result.driver} did not deliver`);
     } catch (error) {
       this.logger.warn(`Organization invitation ${invitation.id} not sent: ${(error as Error).message}`);
@@ -222,15 +233,31 @@ export class MembersService {
   }
 }
 
-export function invitationMail(organization: string, role: string, link: string, expiresAt: Date) {
-  return {
-    subject: `${organization} invited you to join its team on Umrah Connect`,
-    text:
-      `Assalamu alaikum,\n\n` +
-      `${organization} has invited you to join its team on Umrah Connect as ${role}.\n\n` +
-      `Open this link and sign in with the Umrah Connect account that uses this email address, or create one first. ` +
-      `The address must be verified on your account. The link works once and expires on ${expiresAt.toISOString().slice(0, 10)}:\n` +
-      `${link}\n\n` +
-      `If you were not expecting this invitation, ignore this email. Nothing changes unless you accept.\n`,
-  };
+/** The invited person may have no account, so their language is not known: both are sent. */
+export function invitationMail(organization: string, roleName: string, link: string, expiresAt: Date) {
+  const role = roleLabel(roleName);
+  return bilingual(
+    {
+      subject: `${organization} invited you to join its team on Umrah Connect`,
+      text:
+        `Assalamu alaikum,\n\n` +
+        `${organization} has invited you to join its team on Umrah Connect as ${role}.\n\n` +
+        `Open this link and sign in with the Umrah Connect account that uses this email address, or create one first. ` +
+        `The address must be verified on your account. The link works once and expires on ${formatInZone(expiresAt, 'en', null)}:\n` +
+        `${link}\n\n` +
+        `If you were not expecting this invitation, ignore this email. Nothing changes unless you accept.\n` +
+        EMAIL_FOOTER.en,
+    },
+    {
+      subject: `دعوة للانضمام إلى فريق ${organization}`,
+      text:
+        `السلام عليكم،\n\n` +
+        `دعتك ${organization} للانضمام إلى فريقها على Umrah Connect بدور: ${ROLE_LABELS_AR[roleName] ?? role}.\n\n` +
+        `افتح هذا الرابط وسجّل الدخول بحساب Umrah Connect المرتبط بعنوان البريد هذا، أو أنشئ حسابًا أولًا. ` +
+        `يجب أن يكون العنوان مؤكدًا في حسابك. يُستخدم الرابط مرة واحدة وينتهي في ${formatInZone(expiresAt, 'ar', null)}:\n` +
+        `${link}\n\n` +
+        `إذا لم تكن تتوقع هذه الدعوة، فتجاهل هذه الرسالة. لن يتغير شيء ما لم تقبلها.\n` +
+        EMAIL_FOOTER.ar,
+    },
+  );
 }

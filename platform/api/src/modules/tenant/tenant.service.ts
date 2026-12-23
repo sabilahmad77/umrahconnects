@@ -1,15 +1,23 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException, Logger } from '@nestjs/common';
-import { TenantStatus } from '@prisma/client';
+import { Prisma, TenantStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateTenantDto } from './dto/create-tenant.dto';
-import { UpdateTenantDto } from './dto/update-tenant.dto';
+import { OrganizationChangeDto, UpdateTenantDto } from './dto/update-tenant.dto';
+import { changedDetails, detailsToStore, pickDetails } from './organization-details';
 import type { Principal } from '../auth/principal';
 import { DocumentAccessService } from '../storage/document-access.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { StorageService } from '../storage/storage.service';
 
 /** Organization states in which the organization may (re)submit its verification. */
 const KYC_SUBMITTABLE: TenantStatus[] = [TenantStatus.PENDING_KYC, TenantStatus.KYC_REJECTED];
+
+/** What an organization sees of its own verification records. */
+const KYC_OWN_FIELDS = {
+  id: true, registrySource: true, verifiedAt: true, rejectionReason: true,
+  createdAt: true, updatedAt: true, documents: true, requestedChanges: true,
+} satisfies Prisma.TenantKycSelect;
 
 /**
  * Content types of stored KYC files, keyed by the extension StorageService
@@ -44,6 +52,7 @@ export class TenantService {
     private prisma: PrismaService,
     private audit: AuditService,
     private storage: StorageService,
+    private notifications: NotificationsService,
   ) {}
 
   async create(dto: CreateTenantDto, actor?: Principal) {
@@ -109,12 +118,91 @@ export class TenantService {
     return tenant;
   }
 
-  async update(id: string, dto: UpdateTenantDto) {
-    await this.findById(id);
-    return this.prisma.tenant.update({
-      where: { id },
-      data: { ...dto, licenseExpiry: dto.licenseExpiry ? new Date(dto.licenseExpiry) : undefined },
+  /**
+   * Contact details change at once. The details a reviewer verified (see REVIEWED_DETAILS) are
+   * edited here only before the documents are submitted: afterwards the reviewer would decide on
+   * something else than what is stored, and an approved organization asks for a change instead.
+   */
+  async update(actor: Principal, dto: UpdateTenantDto) {
+    const tenant = await this.findById(actor.tenantId);
+    const { email, phone, website } = dto;
+    const changes = changedDetails(tenant, pickDetails(dto));
+    const reviewed = Object.keys(changes).length > 0;
+    if (reviewed && !KYC_SUBMITTABLE.includes(tenant.status)) {
+      throw new ConflictException(
+        tenant.status === TenantStatus.ACTIVE
+          ? 'These details were verified. Ask for a change with supporting documents; it takes effect once approved'
+          : 'These details are being reviewed and cannot change until there is a decision',
+      );
+    }
+    if (email === null) throw new BadRequestException('email is required');
+    const data = { ...detailsToStore(changes), email, phone, website };
+    const { count } = await this.prisma.tenant.updateMany({
+      where: { id: tenant.id, ...(reviewed ? { status: { in: KYC_SUBMITTABLE } } : {}) },
+      data,
     });
+    if (!count) throw new ConflictException('These details are being reviewed and cannot change until there is a decision');
+    await this.audit.log({
+      tenantId: tenant.id, actorId: actor.sub, actorEmail: actor.email ?? undefined, action: 'TENANT_CONFIG_CHANGE',
+      namespace: 'core', resource: 'tenant', resourceId: tenant.id,
+      metadata: { fields: Object.entries(data).filter(([, value]) => value !== undefined).map(([field]) => field) },
+    });
+    return this.findById(tenant.id);
+  }
+
+  /**
+   * An approved organization asks to change its verified details. The organization itself is not
+   * touched: it stays active under the approved details, and approving the record applies the
+   * change (AdminService.approveKyc).
+   */
+  async requestChange(actor: Principal, dto: OrganizationChangeDto) {
+    const tenant = await this.findById(actor.tenantId);
+    if (tenant.status !== TenantStatus.ACTIVE) {
+      throw new ConflictException('Only an approved organization asks for a change; edit the details directly instead');
+    }
+    if (tenant.type === 'PLATFORM') throw new BadRequestException('The platform organization has no verified details');
+    const changes = changedDetails(tenant, pickDetails(dto));
+    const fields = Object.keys(changes);
+    if (!fields.length) throw new BadRequestException('Nothing differs from the approved details');
+    const documents = this.normalizeKycDocuments(tenant.id, dto.documents);
+    const record = await this.prisma.tenantKyc
+      .create({
+        data: {
+          tenantId: tenant.id,
+          registrySource: (changes.regulatorySystem?.to as any) ?? tenant.regulatorySystem ?? 'MANUAL',
+          documents: documents as any,
+          requestedChanges: changes as unknown as Prisma.InputJsonValue,
+          requestedBy: actor.sub,
+        },
+      })
+      .catch((error: { code?: string }) => {
+        // The partial unique index decides between two requests sent at once.
+        if (error?.code === 'P2002') {
+          throw new ConflictException('A change is already waiting for review. Withdraw it to send a different one');
+        }
+        throw error;
+      });
+    await this.audit.log({
+      tenantId: tenant.id, actorId: actor.sub, actorEmail: actor.email ?? undefined, action: 'TENANT_CONFIG_CHANGE',
+      namespace: 'core', resource: 'tenant_kyc', resourceId: record.id,
+      metadata: { changeRequested: true, fields, documents: documents.length },
+    });
+    return this.kycRecord(record.id, tenant.id);
+  }
+
+  /** Takes back a change nobody has decided yet, so that a corrected one can be sent. */
+  async withdrawChange(actor: Principal, id: string) {
+    const { count } = await this.prisma.tenantKyc.deleteMany({
+      where: {
+        id, tenantId: actor.tenantId, requestedChanges: { not: Prisma.DbNull }, verifiedAt: null, rejectionReason: null,
+      },
+    });
+    if (!count) throw new NotFoundException('There is no undecided change to withdraw');
+    await this.audit.log({
+      tenantId: actor.tenantId, actorId: actor.sub, actorEmail: actor.email ?? undefined, action: 'TENANT_CONFIG_CHANGE',
+      namespace: 'core', resource: 'tenant_kyc', resourceId: id, metadata: { changeWithdrawn: true },
+    });
+    return { id, withdrawn: true };
   }
 
   /**
@@ -161,6 +249,10 @@ export class TenantService {
       beforeState: { status: tenant.status }, afterState: { status: TenantStatus.KYC_SUBMITTED },
       metadata: { submitted: true, resubmission: tenant.status === TenantStatus.KYC_REJECTED, documents: documents.length },
     });
+    await this.notifications.notifyPlatformAdmins('kyc-review', {
+      actorUserId: actor.sub, title: 'An organization is waiting for verification',
+      body: 'Open the verification queue to review its documents.', link: '/admin-kyc',
+    });
     return record;
   }
 
@@ -202,11 +294,12 @@ export class TenantService {
     return this.prisma.tenantKyc.findMany({
       where: { tenantId },
       orderBy: { createdAt: 'desc' },
-      select: {
-        id: true, registrySource: true, verifiedAt: true, rejectionReason: true,
-        createdAt: true, updatedAt: true, documents: true,
-      },
+      select: KYC_OWN_FIELDS,
     });
+  }
+
+  private kycRecord(id: string, tenantId: string) {
+    return this.prisma.tenantKyc.findFirstOrThrow({ where: { id, tenantId }, select: KYC_OWN_FIELDS });
   }
 
   getSubAgents(tenantId: string) {

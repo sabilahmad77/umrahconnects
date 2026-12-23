@@ -252,4 +252,29 @@ describe('groups: invitations, member discussion, polls, join/leave and manageme
     expect(await ctx.prisma.groupDocument.count({ where: { groupId: gone.id } })).toBe(0);
     expect(await ctx.prisma.groupPost.count({ where: { groupId: gone.id } })).toBe(0);
   });
+
+  it('a booking holds one place in its group until it is moved, taken out or cancelled', async () => {
+    const enrolled = async (id: string) => (await ctx.prisma.tripGroup.findUniqueOrThrow({ where: { id } })).enrolledCount;
+    const [first, second] = [await newGroup(), await newGroup()];
+    const [a, b] = [await enrolled(first.id), await enrolled(second.id)];
+    const pkg = await ok(w.opA, 'post', '/packages', { name: `Places ${uniq()}`, type: 'UMRAH', priceAdult: 10 });
+    const booking = await ok(w.opA, 'post', '/bookings', { packageId: pkg.id });
+    const assign = (groupId: string | null) => ok(w.opA, 'put', `/bookings/${booking.id}/assign-group`, { groupId });
+
+    await Promise.all([assign(first.id), assign(first.id)]);
+    expect([await enrolled(first.id), await enrolled(second.id)]).toEqual([a + 1, b]);
+    await assign(second.id);
+    expect([await enrolled(first.id), await enrolled(second.id)]).toEqual([a, b + 1]);
+    await assign(null);
+    expect(await enrolled(second.id)).toBe(b);
+
+    await assign(first.id);
+    await ok(w.opA, 'post', `/bookings/${booking.id}/cancel`, { reason: 'Changed plans' });
+    expect(await enrolled(first.id)).toBe(a);
+    // Neither a repeated cancellation nor clearing the link afterwards gives the place back twice.
+    await ctx.prisma.tripGroup.update({ where: { id: first.id }, data: { enrolledCount: a + 1 } });
+    await call(w.opA, 'post', `/bookings/${booking.id}/cancel`, { reason: 'Again' });
+    await assign(null);
+    expect(await enrolled(first.id)).toBe(a + 1);
+  });
 });

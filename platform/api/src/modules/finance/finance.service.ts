@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Invoice, Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { formatMoney } from '../../common/display';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ReferenceNumberService } from '../references/reference-number.service';
 import { AuditService } from '../audit/audit.service';
@@ -13,10 +14,13 @@ import {
   assertNoOpenDispute,
   bookingCreditedByInvoice,
   liveCustomerInvoiceWhere,
+  NET_SUM,
+  netCents,
   inPaymentLocks,
   lockBookingMoney,
   moveBookingMoneyOntoInvoice,
 } from '../bookings/booking-money';
+import { LineItemDto } from './dto/finance.dto';
 
 /** Gateways driven by the payments module — refunds/edits must go through it. */
 const PROVIDER_GATEWAYS = new Set(['sandbox', 'stripe']);
@@ -160,6 +164,7 @@ export class FinanceService {
       ...rest,
       amountCents: Number(p.amountCents ?? 0),
       ...(p.refundedCents !== undefined ? { refundedCents: Number(p.refundedCents ?? 0) } : {}),
+      ...(p.chargebackCents !== undefined ? { chargebackCents: Number(p.chargebackCents ?? 0) } : {}),
       ...(p.invoice?.totalCents !== undefined
         ? { invoice: { ...p.invoice, totalCents: Number(p.invoice.totalCents) } }
         : {}),
@@ -217,7 +222,13 @@ export class FinanceService {
       include: { payments: { orderBy: { createdAt: 'asc' } } },
     });
     if (!inv) throw new NotFoundException('Invoice not found');
-    return this.normalizeInvoice(inv);
+    // Who the invoice is from. Finance staff need it on the printed invoice and may not hold
+    // the permission to read the organization's profile.
+    const issuer = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { name: true, nameAr: true, licenseNumber: true, email: true, phone: true, website: true, country: true },
+    });
+    return { ...this.normalizeInvoice(inv), issuer };
   }
 
   /**
@@ -254,6 +265,18 @@ export class FinanceService {
     return { ...(base ?? {}), email: dto.counterpartyEmail } as Prisma.InputJsonValue;
   }
 
+  /** What the lines add up to, before tax: quantity times unit price, or the line's own total. */
+  private static linesCents(lines?: LineItemDto[] | null): bigint {
+    return (lines ?? []).reduce((sum, line) => {
+      const unit = line.unitPriceCents ?? (line.unitPrice == null ? null : line.unitPrice * 100);
+      const cents =
+        unit == null
+          ? (line.totalCents ?? (line.total ?? 0) * 100)
+          : unit * (line.qty ?? line.quantity ?? 1);
+      return sum + BigInt(Math.round(cents));
+    }, BigInt(0));
+  }
+
   async createInvoice(tenantId: string, dto: any, createdBy?: string) {
     await this.assertInvoiceParties(tenantId, dto);
     if (dto.bookingId && (dto.type ?? 'CUSTOMER') === 'CUSTOMER') {
@@ -267,9 +290,11 @@ export class FinanceService {
     const invoiceRef = await this.references.next(tenantId, 'INV', async (ref) =>
       (await this.prisma.invoice.count({ where: { tenantId, invoiceRef: ref } })) > 0,
     );
-    const subtotalCents = BigInt(
-      Math.round((dto.subtotal ?? dto.subtotalCents ?? 0) * (dto.subtotal ? 100 : 1)),
-    );
+    // The mobile form sends only its lines, so the subtotal is their sum when none is given.
+    const subtotalCents =
+      dto.subtotal == null && dto.subtotalCents == null
+        ? FinanceService.linesCents(dto.lineItems)
+        : BigInt(Math.round((dto.subtotal ?? dto.subtotalCents ?? 0) * (dto.subtotal ? 100 : 1)));
     const taxCents = BigInt(Math.round((dto.tax ?? dto.taxCents ?? 0) * (dto.tax ? 100 : 1)));
     const discountCents = BigInt(Math.round(Number(dto.discountCents ?? 0)));
     if (subtotalCents < BigInt(0) || taxCents < BigInt(0) || discountCents < BigInt(0)) {
@@ -438,7 +463,7 @@ export class FinanceService {
    * under a row lock so two recordings cannot both fit the same balance. A
    * replayed idempotency key returns the first recording.
    */
-  async recordPayment(tenantId: string, invoiceId: string, dto: any) {
+  async recordPayment(tenantId: string, invoiceId: string, dto: any, actorUserId?: string) {
     await this.findOne(tenantId, invoiceId);
     // Gateway payments are created only by the payments module (they are refundable through the provider).
     const gateway = String(dto.gateway ?? dto.method ?? 'cash');
@@ -528,18 +553,14 @@ export class FinanceService {
       return { payment, replay: false, inv };
     }, LOCKED_TX);
 
-    if (!outcome.replay && outcome.inv?.createdBy) {
-      // Notification engine: payment-received event for the invoice creator
-      this.notifications
-        .fire({
-          tenantId,
-          recipientUserId: outcome.inv.createdBy,
-          type: 'PAYMENT_RECEIVED',
-          title: 'Payment received',
-          body: `${outcome.payment.currency} ${(Number(amountCents) / 100).toLocaleString()} received for invoice ${outcome.inv.invoiceRef ?? invoiceId.slice(0, 8)}.`,
-          link: '/finance',
-        })
-        .catch(() => undefined);
+    if (!outcome.replay && outcome.inv) {
+      await this.notifications.notifyMember(tenantId, outcome.inv.createdBy, 'finance:payment:read', {
+        actorUserId,
+        type: 'PAYMENT_RECEIVED',
+        title: 'Payment received',
+        body: `${formatMoney(outcome.payment.currency, amountCents)} received for invoice ${outcome.inv.invoiceRef}.`,
+        link: `/finance/invoices/${invoiceId}`,
+      });
     }
     return { ...this.normalizePayment(outcome.payment), idempotentReplay: outcome.replay };
   }
@@ -994,18 +1015,14 @@ export class FinanceService {
       const invoiceId = updated.invoiceId;
       if (invoiceId) {
         const inv2 = await this.prisma.invoice.findFirst({ where: { id: invoiceId, tenantId } });
-        if (inv2?.createdBy) {
-          // Notification engine: refund event for the invoice creator
-          this.notifications
-            .fire({
-              tenantId,
-              recipientUserId: inv2.createdBy,
-              type: 'PAYMENT_RECEIVED',
-              title: 'Payment refunded',
-              body: `${updated.currency} ${(Number(refundCents) / 100).toLocaleString()} refunded on invoice ${inv2.invoiceRef ?? invoiceId.slice(0, 8)}.`,
-              link: '/finance-payments',
-            })
-            .catch(() => undefined);
+        if (inv2) {
+          await this.notifications.notifyMember(tenantId, inv2.createdBy, 'finance:payment:read', {
+            actorUserId: opts.actor?.sub,
+            type: 'PAYMENT_RECEIVED',
+            title: 'Payment refunded',
+            body: `${formatMoney(updated.currency, refundCents)} refunded on invoice ${inv2.invoiceRef}.`,
+            link: `/finance/invoices/${invoiceId}`,
+          });
         }
       }
     } catch {
@@ -1051,7 +1068,7 @@ export class FinanceService {
           listingBookingId: { not: null },
           status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED'] as any },
         },
-        _sum: { amountCents: true, refundedCents: true },
+        _sum: NET_SUM,
         _count: { _all: true },
       }),
     ]);
@@ -1070,8 +1087,7 @@ export class FinanceService {
       budgetPlans: { total: plans.length, active: activeBudgetPlans },
       commissionEarnedCents: commissionEarned,
       marketplace: {
-        amountCents:
-          Number(marketplace._sum.amountCents ?? 0) - Number(marketplace._sum.refundedCents ?? 0),
+        amountCents: Number(netCents(marketplace._sum)),
         count: marketplace._count._all,
       },
       recentTransactions: recentPayments.map((p: any) => ({

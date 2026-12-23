@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from 'crypto';
 import type { PilgrimLinkStatus } from '@prisma/client';
+import { formatInZone } from '../../auth/auth-emails';
+import { EMAIL_FOOTER, bilingual } from '../../mail/email-content';
 
 /**
  * Rules shared by the organization side (invite / resend / revoke) and the
@@ -64,19 +66,36 @@ export interface InvitationMailInput {
  * judge it, but not the traveler record: if the address on file is wrong, a
  * stranger learns nothing about whose trip it is.
  */
+/** The traveler may have no account yet, so their language is not known: both are sent. */
 export function buildInvitationMail({ organizationName, link, expiresAt }: InvitationMailInput) {
-  const until = expiresAt.toISOString().slice(0, 10);
-  return {
-    subject: `${organizationName} invited you to follow your trip on Umrah Connect`,
-    text:
-      `Assalamu alaikum,\n\n` +
-      `${organizationName} manages your trip on Umrah Connect and has invited you to link your ` +
-      `traveler account, so you can follow your booking, group and visa status yourself.\n\n` +
-      `Open this link and sign in with the Umrah Connect account that uses this email address. ` +
-      `The address must be verified on your account. The link works once and expires on ${until}:\n` +
-      `${link}\n\n` +
-      `If you accept, ${organizationName} will see your account name and this email address. ` +
-      `You can unlink at any time from "My travel plan".\n\n` +
-      `If you were not expecting this invitation, ignore this email. Nothing is linked unless you accept.\n`,
-  };
+  return bilingual(
+    {
+      subject: `${organizationName} invited you to follow your trip on Umrah Connect`,
+      text:
+        `Assalamu alaikum,\n\n` +
+        `${organizationName} manages your trip on Umrah Connect and has invited you to link your ` +
+        `traveler account, so you can follow your booking, group and visa status yourself.\n\n` +
+        `Open this link and sign in with the Umrah Connect account that uses this email address, or create one first. ` +
+        `The address must be verified on your account. The link works once and expires on ${formatInZone(expiresAt, 'en', null)}:\n` +
+        `${link}\n\n` +
+        `If you accept, ${organizationName} will see your account name and this email address. ` +
+        `You can unlink at any time from "My travel plan".\n\n` +
+        `If you were not expecting this invitation, ignore this email. Nothing is linked unless you accept.\n` +
+        EMAIL_FOOTER.en,
+    },
+    {
+      subject: `دعوة من ${organizationName} لمتابعة رحلتك`,
+      text:
+        `السلام عليكم،\n\n` +
+        `تدير ${organizationName} رحلتك على Umrah Connect، وتدعوك إلى ربط حسابك كمسافر ` +
+        `لتتابع بنفسك حالة الحجز والمجموعة والتأشيرة.\n\n` +
+        `افتح هذا الرابط وسجّل الدخول بحساب Umrah Connect المرتبط بعنوان البريد هذا، أو أنشئ حسابًا أولًا. ` +
+        `يجب أن يكون العنوان مؤكدًا في حسابك. يُستخدم الرابط مرة واحدة وينتهي في ${formatInZone(expiresAt, 'ar', null)}:\n` +
+        `${link}\n\n` +
+        `إذا قبلت الدعوة، فسترى ${organizationName} اسم حسابك وعنوان البريد هذا. ` +
+        `يمكنك إلغاء الربط في أي وقت من صفحة "My travel plan".\n\n` +
+        `إذا لم تكن تتوقع هذه الدعوة، فتجاهل هذه الرسالة. لن يُربط شيء ما لم تقبلها.\n` +
+        EMAIL_FOOTER.ar,
+    },
+  );
 }

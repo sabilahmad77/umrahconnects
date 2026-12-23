@@ -156,8 +156,9 @@ export class SocialController {
     return { success: true, data: await this.service.getOrCreateAccount(tenantId, user.sub) };
   }
 
+  /** Whoever can open their own profile can edit it, posting rights or not. */
   @Put('accounts/me')
-  @RequirePermissions('social:post:create')
+  @RequirePermissions('social:post:read')
   async updateMyAccount(@TenantId() tenantId: string, @CurrentUser() user: Principal, @Body() dto: UpdateSocialAccountDto) {
     return { success: true, data: await this.service.updateAccount(tenantId, user.sub, dto) };
   }

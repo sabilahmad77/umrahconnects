@@ -22,6 +22,7 @@ export function ProfileView() {
 
   const [form, setForm] = useState<any>({
     displayName: '',
+    headline: '',
     bio: '',
     avatarUrl: '',
     coverUrl: '',
@@ -39,6 +40,7 @@ export function ProfileView() {
     if (profile) {
       setForm({
         displayName: profile.displayName ?? '',
+        headline: profile.headline ?? '',
         bio: profile.bio ?? '',
         avatarUrl: profile.avatarUrl ?? '',
         coverUrl: profile.coverUrl ?? '',
@@ -169,6 +171,9 @@ export function ProfileView() {
             <Input aria-label="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="input" />
           </Field>
         </div>
+        <Field label="Headline">
+          <Input aria-label="Headline" value={form.headline} maxLength={200} onChange={(e) => setForm({ ...form, headline: e.target.value })} className="input" placeholder="e.g. Umrah operator, Makkah" />
+        </Field>
         <Field label="Bio">
           <Textarea aria-label="Bio" value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} rows={3} className="input resize-none" placeholder="A few words about yourself…" />
         </Field>
