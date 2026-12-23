@@ -69,7 +69,7 @@ function GroupsScreen() {
           const enrolled = typeof item.enrolledCount === 'number' ? item.enrolledCount : null;
           const pct = item.capacity && enrolled != null ? Math.min(100, Math.round((enrolled / item.capacity) * 100)) : 0;
           return (
-            <Pressable onPress={() => router.push({ pathname: '/group/[id]', params: { id: item.id } })} accessibilityRole="button" accessibilityLabel={`Open ${item.name}`}>
+            <Pressable onPress={() => router.push({ pathname: '/group/[id]', params: { id: item.id } })} accessibilityRole="button">
             <Card>
               <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' }}>
                 <View style={s.iconBox}><UsersRound color={colors.brand600} size={22} /></View>

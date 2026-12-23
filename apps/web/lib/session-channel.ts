@@ -6,7 +6,8 @@
  * BroadcastChannel is same-origin and never reaches the tab that posted.
  */
 export type SessionMessage =
-  | { type: 'signed-out' }
+  /** `expired`: it ended by itself, nobody chose to sign out. */
+  | { type: 'signed-out'; expired?: boolean }
   | { type: 'signed-in'; sub: string }
   | { type: 'token'; token: string };
 

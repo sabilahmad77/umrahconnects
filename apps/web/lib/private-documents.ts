@@ -76,3 +76,17 @@ export function openKycDocument(kycId: string, index: number, onError?: (message
 export function hasStoredFile(url?: string | null): boolean {
   return typeof url === 'string' && url.length > 0;
 }
+
+/**
+ * After an upload without an answer: whether the server has the file after all. `before` is what
+ * the record held when the upload began, `now` what it holds, or nothing when that is unknown.
+ */
+export function travelerUploadLanded(
+  before: readonly LandedDocument[], now: readonly LandedDocument[] | undefined, sent: { name: string; type: string; replacesId?: string },
+): boolean {
+  if (!now) return false;
+  const added = now.filter((doc) => doc.type === sent.type && !before.some((old) => old.id === doc.id));
+  if (sent.replacesId) return added.length > 0 && !now.some((doc) => doc.id === sent.replacesId);
+  return added.some((doc) => doc.fileName === sent.name);
+}
+type LandedDocument = { id: string; type: string; fileName?: string | null };

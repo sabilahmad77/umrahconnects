@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { apiClient, expiredSessionUrl, isTransientFailure, refreshAccessToken, refreshFailureWasTransient, withSessionLock } from '@/lib/api';
 import { onSessionMessage } from '@/lib/session-channel';
 import { clearSessionData } from '@/lib/session-data';
+import { signInAgain } from '@/lib/sign-in-again';
 
 interface AuthContextValue {
   user: StoredUser | null;
@@ -97,7 +98,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => onSessionMessage((message) => {
     const mine = decodeJwt(getToken() ?? '')?.sub;
     if (message.type === 'signed-out') {
-      clearAuth({ announce: false });
+      // It ended by itself while something was typed here: ask to sign in again over the page.
+      if (message.expired && signInAgain()) return;
+      clearAuth({ announce: false, expired: message.expired });
       setUserState(null);
       if (!isPublicPath(window.location.pathname)) window.location.href = expiredSessionUrl(window.location);
     } else if (message.type === 'token') {
@@ -146,7 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const bounceToLogin = () => {
       if (cancelled) return;
       const hadSession = !!(token || storedUser);
-      if (hadSession) clearAuth();
+      if (hadSession) clearAuth({ expired: true });
       setUserState(null);
       setIsLoaded(true);
       if (!isPublic && !redirected.current) {

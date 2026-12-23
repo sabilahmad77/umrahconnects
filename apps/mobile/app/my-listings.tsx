@@ -92,7 +92,7 @@ function Listings() {
         }
         renderItem={({ item: l }) => (
           <Card style={{ gap: 4 }}>
-            <Pressable onPress={() => open(l.id)} accessibilityRole="button" accessibilityLabel={`Open ${l.name}`}>
+            <Pressable onPress={() => open(l.id)} accessibilityRole="button">
               <View style={s.head}><Text style={[s.name, { color: colors.brand600 }]}>{l.name}</Text><ListingStatus listing={l} /></View>
               <Text style={s.meta}>{[listingPrice(l), l.vendor?.name].filter(Boolean).join(' · ')}</Text>
               <Text style={s.meta}>{[countLabel(l._count?.inquiries, 'inquiry', 'inquiries'), countLabel(l._count?.quotes, 'quote'), countLabel(l._count?.bookings, 'booking')].join(' · ')}</Text>

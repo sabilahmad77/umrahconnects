@@ -53,9 +53,8 @@ export function useInvoiceTransition() {
 }
 
 /**
- * Record a manual payment (cash, bank transfer, card terminal…). Amount in
- * major units; the idempotency key makes a repeated submit return the first
- * recording instead of a second payment.
+ * Record a manual payment (cash, bank transfer, card terminal…). The API client adds the
+ * key that makes a repeated submit return the first recording instead of a second payment.
  */
 export function useRecordPayment() {
   const qc = useQueryClient();
@@ -70,7 +69,8 @@ export function useRecordPayment() {
       method: string;
       referenceNumber?: string;
       paidAt?: string;
-      idempotencyKey: string;
+      /** What the page shows as paid: the server refuses the payment once that has changed. */
+      expectedPaidCents: number;
     }) => {
       const { data } = await apiClient.post(`/finance/invoices/${id}/payments`, body);
       return data.data;

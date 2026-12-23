@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { FileText, Upload, CheckCircle2, XCircle, Trash2, History, Download, CalendarClock, Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { apiErrorMessage } from '@/lib/api-error';
+import { apiErrorMessage, writeOutcomeUnknown } from '@/lib/api-error';
 import { Button, Input, LoadingState, QueryFailure, Select } from '@/components/ui/system';
 import { ConfirmDialog, type ConfirmSpec } from '@/components/ui/confirm-dialog';
 import { useCapabilities } from '@/hooks/use-capabilities';
@@ -72,7 +72,15 @@ export function VisaDocumentPanel({ visaId, locked = false }: { visaId: string; 
     try {
       await run(
         doc.id,
-        () => upload.mutateAsync({ visaId, docId: doc.id, file, onProgress: (percent) => setProgress({ id: doc.id, percent }) }),
+        async () => {
+          try {
+            await upload.mutateAsync({ visaId, docId: doc.id, file, onProgress: (percent) => setProgress({ id: doc.id, percent }) });
+          } catch (e) {
+            // The connection can drop after the server stored the file: look before it is sent again.
+            const now = writeOutcomeUnknown(e) ? (await refetch()).data?.find((d: any) => d.id === doc.id) : undefined;
+            if (!(Number(now?.version) > Number(doc.version ?? 0))) throw e;
+          }
+        },
         `Uploaded ${file.name} as version ${doc.version + 1}`,
       );
     } finally {

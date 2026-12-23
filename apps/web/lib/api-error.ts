@@ -1,4 +1,7 @@
 export const SERVER_UNREACHABLE = 'The server could not be reached. Check your internet connection and try again.';
+/** No answer to a write that carries a remembered key (lib/idempotency-key.ts), so a repeat cannot save it twice. */
+export const MAYBE_SAVED = 'No answer from the server, so this may or may not be saved. Check your connection and send it again as it is: it will not be saved twice.';
+export const REPEAT_IS_SAFE = 'Try again shortly: it will not be saved twice.';
 export const SERVER_TOO_SLOW = 'The server took too long to answer. Check whether your change was saved before you try again.';
 
 /**
@@ -38,6 +41,7 @@ export function apiErrorMessage(error: unknown, fallback = 'That action could no
   const failure = error as any;
   const body = failure?.response?.data;
   if (failure?.isAxiosError && !failure.response) {
+    if (failure.repeatIsSafe) return MAYBE_SAVED;
     // axios says "Network Error" or "timeout of 15000ms exceeded" here.
     if (failure.code === 'ECONNABORTED' || failure.code === 'ETIMEDOUT') return SERVER_TOO_SLOW;
     if (failure.code === 'ERR_NETWORK') return SERVER_UNREACHABLE;
@@ -46,7 +50,10 @@ export function apiErrorMessage(error: unknown, fallback = 'That action could no
   const answered = body?.error?.message ?? body?.message;
   // Without a readable answer axios's own text is "Request failed with status code 502",
   // and the API's text for an unexpected failure is "Internal server error": neither helps anyone.
-  if (failure?.response && (!answered || body?.error?.code === 'INTERNAL_ERROR')) return fallback;
+  if (failure?.response && (!answered || body?.error?.code === 'INTERNAL_ERROR')) {
+    // A proxy can answer 502 for a save that did go through: say what to do rather than that it failed.
+    return failure.repeatIsSafe && failure.response.status >= 500 ? `The server did not confirm this. ${REPEAT_IS_SAFE}` : fallback;
+  }
   const raw = answered ?? failure?.message;
 
   if (Array.isArray(raw)) {

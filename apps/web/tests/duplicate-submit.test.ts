@@ -109,6 +109,7 @@ describe('the Idempotency-Key the server settles (N-FORM-1)', () => {
     vi.useFakeTimers();
     const first = idempotencyKeyFor('post', '/social/posts', { content: 'Alhamdulillah' });
     expect(idempotencyKeyFor('post', '/social/posts', { content: 'Alhamdulillah' })).toBe(first);
+    settleAttempt('/social/posts', first);
     vi.advanceTimersByTime(31_000);
     expect(idempotencyKeyFor('post', '/social/posts', { content: 'Alhamdulillah' })).not.toBe(first);
   });
