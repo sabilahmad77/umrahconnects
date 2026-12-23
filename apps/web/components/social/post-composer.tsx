@@ -5,15 +5,12 @@ import { Image as ImageIcon, Loader2, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Select, Textarea } from '@/components/ui/system';
 import { apiErrorMessage } from '@/lib/api-error';
+import { PHOTO_TYPES, photoProblem } from '@/lib/photo-upload';
 import { cn } from '@/lib/utils';
 import { useAuthContext } from '@/components/providers/auth-provider';
 import { useCreatePost, useUploadImage } from '@/hooks/use-social';
 import { RolePicker } from './post-card';
 import { AUDIENCES, extractHashtags, initialsOf, MAX_POST_LENGTH, MAX_POST_PHOTOS, POST_TYPES, type PostVisibility } from './social-utils';
-
-/** What POST /uploads accepts for public media (sniffed server-side): JPEG, PNG, WebP, GIF up to 5 MB. */
-const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
 export function PostComposer() {
   const { user } = useAuthContext();
@@ -37,12 +34,9 @@ export function PostComposer() {
     const picked = Array.from(files).slice(0, Math.max(0, room));
     if (files.length > room) toast.info(`A post can carry up to ${MAX_POST_PHOTOS} photos.`);
     for (const file of picked) {
-      if (!PHOTO_TYPES.includes(file.type)) {
-        toast.error(`${file.name}: only JPEG, PNG, WebP or GIF images can be attached.`);
-        continue;
-      }
-      if (file.size > PHOTO_MAX_BYTES) {
-        toast.error(`${file.name} is larger than 5 MB.`);
+      const problem = photoProblem(file);
+      if (problem) {
+        toast.error(problem);
         continue;
       }
       setUploading((n) => n + 1);
@@ -145,7 +139,7 @@ export function PostComposer() {
               id="post-audience"
               value={visibility}
               onChange={(e) => setVisibility(e.target.value as PostVisibility)}
-              className="min-h-0 w-auto py-1.5 text-xs"
+              className="w-auto text-xs"
             >
               {AUDIENCES.map((a) => (
                 <option key={a.value} value={a.value}>

@@ -3,6 +3,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { CalendarCheck2 } from 'lucide-react-native';
 import { alertFailure, confirmAction, DetailRow, SmallButton } from '@/components/Actions';
+import { EditNotice } from '@/components/EditNotice';
 import { ChipPicker, Field, FormSheet } from '@/components/Forms';
 import { FilterChips, SearchField } from '@/components/ListControls';
 import { HotelPicker } from '@/components/ops/pickers';
@@ -11,7 +12,7 @@ import { ErrorState, ListState, RequireModule, useRefresh } from '@/components/S
 import { Text } from '@/components/Type';
 import { Card, StatusBadge } from '@/components/UI';
 import { useApiAction, useApiGet } from '@/hooks/use-api';
-import { describeApiError } from '@/lib/api';
+import { useEditForm } from '@/hooks/use-edit-form';
 import { useAuthStore } from '@/lib/auth-store';
 import { hasCapability } from '@/lib/pure/access';
 import { dayField, dayRange, typedDay } from '@/lib/pure/dates';
@@ -95,14 +96,17 @@ function StayCard({ stay, canManage, onEdit }: { stay: any; canManage: boolean; 
   );
 }
 
-function StayForm({ stay, needsRoom, hotelId, onClose }: { stay?: any; needsRoom?: boolean; hotelId?: string; onClose: () => void }) {
-  const given = useApiGet<any>(`/hotels/${hotelId}`, undefined, !stay && !!hotelId);
-  const [d, setD] = useState<StayDraft>({
-    hotel: null, guestName: stay?.guestName ?? '', guestEmail: stay?.guestEmail ?? '', guestPhone: stay?.guestPhone ?? '', guestNationality: stay?.guestNationality ?? '',
-    checkIn: dayField(stay?.checkIn), checkOut: dayField(stay?.checkOut), guests: String(stay?.guests ?? 1), room: stay?.room ?? null,
-    amount: centsField(stay?.totalAmountCents), status: 'PENDING', notes: stay?.notes ?? '',
-  });
-  const [error, setError] = useState<string | null>(needsRoom ? 'Assign a room before checking the guest in.' : null);
+const stayDraft = (stay?: any): StayDraft => ({
+  hotel: null, guestName: stay?.guestName ?? '', guestEmail: stay?.guestEmail ?? '', guestPhone: stay?.guestPhone ?? '', guestNationality: stay?.guestNationality ?? '',
+  checkIn: dayField(stay?.checkIn), checkOut: dayField(stay?.checkOut), guests: String(stay?.guests ?? 1), room: stay?.room ?? null,
+  amount: centsField(stay?.totalAmountCents), status: 'PENDING', notes: stay?.notes ?? '',
+});
+const STAY_LABELS = { guestName: 'Guest name', guestEmail: 'Email', guestPhone: 'Phone', guestNationality: 'Nationality', checkIn: 'Check-in', checkOut: 'Check-out' };
+
+function StayForm({ stay: opened, needsRoom, hotelId, onClose }: { stay?: any; needsRoom?: boolean; hotelId?: string; onClose: () => void }) {
+  const given = useApiGet<any>(`/hotels/${hotelId}`, undefined, !opened && !!hotelId);
+  const { d, setD, item: stay, version, error, setError, fail, notice } = useEditForm(opened, stayDraft, opened && `/hotels/bookings/${opened.id}`);
+  const problem = error ?? (needsRoom && !d.room && !notice.conflict ? 'Assign a room before checking the guest in.' : null);
   const save = useApiAction('get', 'hotels');
   const set = <K extends keyof StayDraft>(key: K) => (value: StayDraft[K]) => setD((x) => ({ ...x, [key]: value }));
   // Opened from one hotel's page: that hotel is the starting choice.
@@ -121,11 +125,12 @@ function StayForm({ stay, needsRoom, hotelId, onClose }: { stay?: any; needsRoom
     const result = stayBody({ ...d, hotel, room }, stay, needsRoom);
     if ('problem' in result) return setError(result.problem);
     setError(null);
-    save.mutate(stay ? { method: 'put', path: `/hotels/bookings/${stay.id}`, body: result.body } : { path: '/hotels/bookings', body: result.body },
-      { onSuccess: onClose, onError: (e) => setError(describeApiError(e).message) });
+    save.mutate(stay ? { method: 'put', path: `/hotels/bookings/${stay.id}`, body: { ...result.body, rowVersion: version } } : { path: '/hotels/bookings', body: result.body },
+      { onSuccess: onClose, onError: (e) => fail(e) });
   };
   return (
-    <FormSheet title={stay ? 'Edit hotel booking' : 'New hotel booking'} cta="Save" busy={save.isPending} error={error} onClose={onClose} onSubmit={submit}>
+    <FormSheet title={stay ? 'Edit hotel booking' : 'New hotel booking'} cta="Save" busy={save.isPending} error={problem}
+      notice={<EditNotice notice={notice} noun="booking" labels={STAY_LABELS} />} onClose={onClose} onSubmit={submit}>
       {stay ? <Text style={s.hint}>{stay.hotel?.name ?? 'Hotel'}, {humanize(stay.status).toLowerCase()}</Text> : <HotelPicker value={hotel} onChange={(h) => setD((x) => ({ ...x, hotel: h, room: null }))} />}
       <Field label="Guest name" value={d.guestName} onChangeText={set('guestName')} maxLength={200} />
       <Field label="Phone" value={d.guestPhone} onChangeText={set('guestPhone')} keyboardType="phone-pad" maxLength={40} />

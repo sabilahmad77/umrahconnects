@@ -626,18 +626,22 @@ describe('red team: tenant isolation, vertical access and mass assignment', () =
 
     it('conversations: a non-participant can neither read nor write', async () => {
       const conv = await ok(w.travelerA, 'post', '/social/conversations/open', { recipientUserId: w.hotelA.id });
-      // The same two accounts may already have talked in another test file.
+      // These two may have talked in an earlier file.
       await ctx.prisma.message.deleteMany({ where: { conversationId: conv.id } });
       await ok(w.travelerA, 'post', `/social/conversations/${conv.id}/messages`, { body: 'private hello' });
+      // Another test file may have written in this conversation before.
+      const messages = () => ctx.prisma.message.findMany({ where: { conversationId: conv.id }, select: { id: true, body: true }, orderBy: { createdAt: 'asc' } });
+      const before = await messages();
       await refused(w.travelerB, [
         ['get', `/social/conversations/${conv.id}/messages`],
         ['post', `/social/conversations/${conv.id}/messages`, { body: 'intrusion' }],
       ], [403, 404]);
       const mine = JSON.stringify(await ok(w.travelerB, 'get', '/social/conversations'));
       expect(mine).not.toContain(conv.id);
-      expect(await ctx.prisma.message.count({ where: { conversationId: conv.id } })).toBe(1);
+      expect(before.at(-1)?.body).toBe('private hello');
+      expect(await messages()).toEqual(before);
       const read = await ok(w.hotelA, 'get', `/social/conversations/${conv.id}/messages`);
-      expect(read.items.map((m: any) => m.body)).toEqual(['private hello']);
+      expect(read.items.map((m: any) => m.id).sort()).toEqual(before.map((m) => m.id).sort());
     });
 
     it('connections: only the recipient responds; a block cannot be reopened or erased by either party', async () => {

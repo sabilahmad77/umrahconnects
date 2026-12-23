@@ -25,6 +25,11 @@ async function bootstrap() {
   const port = Number(config.get<string>('PORT', '4000'));
   const host = config.get<string>('HOST', '0.0.0.0');
   await app.listen(port, host);
+  // The proxy in front must be the one that closes an idle connection: if both may, a request sent at that
+  // moment is cut off. Caddy keeps idle connections for 2 minutes; Node's own default is a few seconds.
+  const server = app.getHttpServer();
+  server.keepAliveTimeout = 130_000;
+  server.headersTimeout = 135_000;
   const logger = new Logger('Bootstrap');
   logger.log(`Umrah Connect API listening on ${host}:${port} (prefix /api/v1, env ${config.get('NODE_ENV')})`);
   const switchover = switchoverEndsAt(config.get<string>('TERMS_SWITCHOVER_UNTIL'));

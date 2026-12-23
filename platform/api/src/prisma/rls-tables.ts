@@ -115,6 +115,7 @@ export const RLS_UNPROTECTED_TABLES: Readonly<Record<string, string>> = {
   'core.refresh_tokens': 'Session substrate: looked up by token hash before a principal exists (refresh/logout); never listed.',
   'core.user_identities': 'Session substrate: external identities resolved during Google sign-in before a principal exists.',
   'core.otp_codes': 'Session substrate: one-time codes verified before a principal exists.',
+  'core.waiting_emails': 'Account emails not sent yet: a user id and the kind of email, no address, text or link. Written before a principal exists (sign-up, password reset) and read only by the sender.',
   'core.roles': 'Access-control catalogue: system roles (tenant_id NULL) are shared by every organization and read by the permission guard on every request.',
   'core.permissions': 'Access-control catalogue shared by every organization.',
   'core.role_permissions': 'Access-control catalogue shared by every organization.',

@@ -86,6 +86,32 @@ final class Driver: XCTestCase {
     }
     return nil
   }
+  /// The names apps/mobile/e2e/player/ios.mjs reads. Everything else is "other".
+  func typeName(_ t: XCUIElement.ElementType) -> String {
+    switch t {
+    case .textField: return "textField"
+    case .secureTextField: return "secureTextField"
+    case .textView: return "textView"
+    case .keyboard: return "keyboard"
+    default: return "other"
+    }
+  }
+  /// Every element as one JSON object per line, back to front, each parent before its children, with its test id.
+  /// Alerts that iOS itself shows belong to another process, so they come last.
+  func tree() {
+    func walk(_ s: XCUIElementSnapshot, _ depth: Int) {
+      let f = s.frame
+      if f.origin.x.isFinite, f.origin.y.isFinite, f.width.isFinite, f.height.isFinite {
+        let n: [String: Any] = ["id": s.identifier, "label": s.label, "value": (s.value as? String) ?? "", "type": typeName(s.elementType),
+          "x": Double(f.minX), "y": Double(f.minY), "w": Double(f.width), "h": Double(f.height), "depth": depth]
+        if let d = try? JSONSerialization.data(withJSONObject: n), let line = String(data: d, encoding: .utf8) { say(line) }
+      }
+      if s.elementType != .keyboard { for c in s.children { walk(c, depth + 1) } }
+    }
+    if let root = try? app.snapshot() { walk(root, 0) }
+    let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+    if alert.exists, let root = try? alert.snapshot() { walk(root, 0) }
+  }
   func step(_ st: String) -> Bool {
     let i = st.firstIndex(of: ":"); let op = i.map { String(st[..<$0]) } ?? st; let arg = i.map { String(st[st.index(after: $0)...]) } ?? ""
     func miss() -> Bool { say("FAIL \(st)"); dump(); shot("fail-\(Int(Date().timeIntervalSince1970))"); return false }
@@ -116,6 +142,13 @@ final class Driver: XCTestCase {
     case "wait": Thread.sleep(forTimeInterval: Double(arg) ?? 1)
     case "see": if find(arg, contains: true) == nil { return miss() }; say("ok  see \(arg)")
     case "no": say(find(arg, contains: true, tries: 1) == nil ? "ok  absent \(arg)" : "FAIL present \(arg)")
+    case "tree": tree()
+    case "size": say("size \(Int(w)) \(Int(h))")
+    case "erase": app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: Int(arg) ?? 1))
+    case "swipe":
+      // Held at the end, so the list stops where the finger does.
+      let p = arg.split(separator: ",").map { Double($0)! }, o = app.coordinate(withNormalizedOffset: .zero)
+      o.withOffset(CGVector(dx: p[0], dy: p[1])).press(forDuration: 0.05, thenDragTo: o.withOffset(CGVector(dx: p[2], dy: p[3])), withVelocity: .default, thenHoldForDuration: 0.2)
     case "dump": say("--"); dump()
     case "shot": shot(arg)
     case "open": XCUIDevice.shared.system.open(URL(string: arg)!); Thread.sleep(forTimeInterval: 3)
