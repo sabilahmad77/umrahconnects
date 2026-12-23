@@ -932,6 +932,16 @@ export function useCancelMyListingBooking() {
   });
 }
 
+/** Rates the seller of a completed booking; rating it again replaces the score. */
+export function useRateSeller() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ vendorId, bookingId, rating }: { vendorId: string; bookingId: string; rating: number }) =>
+      (await apiClient.post(`/marketplace/vendors/${vendorId}/ratings`, { bookingId, rating })).data?.data,
+    onSettled: () => { qc.invalidateQueries({ queryKey: ['marketplace'] }); },
+  });
+}
+
 /** Bookings on this organization's own listings. */
 export function useReceivedBookings() {
   return useQuery<any[]>({

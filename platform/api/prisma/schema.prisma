@@ -2022,6 +2022,8 @@ model ListingBooking {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
+  rating VendorRating?
+
   @@index([listingId, status])
   @@index([customerUserId])
   @@map("listing_bookings")
@@ -2055,15 +2057,18 @@ model Quote {
 }
 
 model VendorRating {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  vendorId   String   @map("vendor_id") @db.Uuid
-  vendor     Vendor   @relation(fields: [vendorId], references: [id])
-  tenantId   String   @map("tenant_id") @db.Uuid // rating operator
-  bookingRef String?  @map("booking_ref")
+  id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vendorId   String          @map("vendor_id") @db.Uuid
+  vendor     Vendor          @relation(fields: [vendorId], references: [id])
+  tenantId   String          @map("tenant_id") @db.Uuid // rating operator
+  bookingRef String?         @map("booking_ref")
+  // The completed booking this rating is for. Only ratings that name one count towards the score.
+  bookingId  String?         @unique @map("booking_id") @db.Uuid
+  booking    ListingBooking? @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   score      Int // 1-5
   review     String?
-  isVerified Boolean  @default(false) @map("is_verified") // only operators with completed bookings
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  isVerified Boolean         @default(false) @map("is_verified") // names a completed booking
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz
 
   @@unique([vendorId, tenantId, bookingRef])
   @@map("vendor_ratings")

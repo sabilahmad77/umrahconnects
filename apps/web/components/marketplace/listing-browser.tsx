@@ -7,7 +7,7 @@ import { Button, Input, QueryFailure, Select } from '@/components/ui/system';
 import { useListingSearch } from '@/hooks/use-marketplace';
 import { cn } from '@/lib/utils';
 import { ListingMedia } from './listing-visual';
-import { categoryLabel, LISTING_CATEGORIES, LISTING_SORTS, listingPriceLabel, toCents } from './listing-rules';
+import { categoryLabel, LISTING_CATEGORIES, LISTING_SORTS, listingPriceLabel, sellerLabel, toCents } from './listing-rules';
 
 const PAGE_SIZE = 12;
 
@@ -36,7 +36,7 @@ export function ListingCard({ listing: l, href }: { listing: any; href: string }
             {l.vendor?.name && (
               <>
                 <Store className="h-3.5 w-3.5 shrink-0 text-brand-600" aria-hidden="true" />
-                <span className="truncate">{l.vendor.name}</span>
+                <span className="truncate" title={sellerLabel(l.vendor)}>{sellerLabel(l.vendor)}</span>
                 {l.vendor.verified && <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-label="Verified seller" />}
               </>
             )}

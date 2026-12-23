@@ -22,6 +22,37 @@ export function customerMayCancel(b: ListingBookingLike): boolean {
   return b.status === 'PENDING' && b.paymentStatus === 'UNPAID';
 }
 
+/** The server takes a rating only for the customer's own completed booking. */
+export function mayRateSeller(b: ListingBookingLike & { listing?: { vendorId?: string } | null }): boolean {
+  return b.status === 'COMPLETED' && !!b.listing?.vendorId;
+}
+
+/** A price the API books directly; every other pricing model needs a quote. */
+export function isDirectlyBookable(l: { priceCents?: number | string | null; pricingModel?: string | null }): boolean {
+  return Number(l.priceCents ?? 0) > 0 && ['PER_PERSON', 'PER_GROUP'].includes(String(l.pricingModel ?? '').toUpperCase());
+}
+
+export interface SellerLike {
+  name?: string | null;
+  /** The name the platform approved; the seller chooses `name` itself. */
+  organizationName?: string | null;
+  rating?: number | string | null;
+  ratingCount?: number | null;
+}
+
+/** "Seller (Organization)", or just the seller where both are the same. */
+export function sellerLabel(v?: SellerLike | null): string {
+  const name = v?.name?.trim() ?? '';
+  const organization = v?.organizationName?.trim() ?? '';
+  return organization && organization.toLowerCase() !== name.toLowerCase() ? `${name} (${organization})` : name;
+}
+
+/** The seller's average, or null while nobody has rated a completed booking. */
+export function sellerScore(v?: SellerLike | null): number | null {
+  const score = Number(v?.rating);
+  return Number(v?.ratingCount) > 0 && Number.isFinite(score) && score > 0 ? score : null;
+}
+
 /**
  * A provider's moves on a booking of its own listing (BOOKING_TRANSITIONS in the marketplace
  * service). PAID and REFUNDED are never offered: they follow the payments module.

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bookingHasBalance, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, formatMoney, outstandingCents, providerBookingMoves, toCents, webPages,
+  bookingHasBalance, bookingPayUrl, canPayInvoice, canPayListingBooking, customerMayCancel, formatMoney, isDirectlyBookable, mayRateSeller, outstandingCents, providerBookingMoves, sellerLabel, sellerScore, toCents, webPages,
 } from '../lib/pure/payments.ts';
 
 test('a marketplace booking is payable until it is paid or closed (createCheckout refusals)', () => {
@@ -75,4 +75,25 @@ test('a provider moves its own bookings; payment states are never offered', () =
   assert.deepEqual(providerBookingMoves('CONFIRMED'), ['COMPLETED', 'CANCELLED']);
   assert.deepEqual(providerBookingMoves('PAID'), ['COMPLETED']);
   for (const closed of ['COMPLETED', 'CANCELLED', 'REFUNDED', undefined]) assert.deepEqual(providerBookingMoves(closed), [], String(closed));
+});
+
+test('a seller can be rated only for a completed booking', () => {
+  const listing = { vendorId: 'v1' };
+  assert.equal(mayRateSeller({ status: 'COMPLETED', listing }), true);
+  for (const status of ['PENDING', 'CONFIRMED', 'PAID', 'CANCELLED', 'REFUNDED']) assert.equal(mayRateSeller({ status, listing }), false, status);
+});
+
+test('only prices the API books directly offer a booking request', () => {
+  for (const pricingModel of ['PER_PERSON', 'PER_GROUP']) assert.equal(isDirectlyBookable({ priceCents: 100, pricingModel }), true, pricingModel);
+  for (const pricingModel of ['PER_NIGHT', 'PER_TRIP', 'FLAT', undefined]) assert.equal(isDirectlyBookable({ priceCents: 100, pricingModel }), false);
+  assert.equal(isDirectlyBookable({ priceCents: 0, pricingModel: 'PER_PERSON' }), false);
+});
+
+test('a seller is shown with its approved organization, and with a score only once rated', () => {
+  assert.equal(sellerLabel({ name: 'Zamzam Suites', organizationName: 'Al Noor Hotels' }), 'Zamzam Suites (Al Noor Hotels)');
+  assert.equal(sellerLabel({ name: 'Al Noor Hotels', organizationName: 'al noor hotels ' }), 'Al Noor Hotels');
+  assert.equal(sellerLabel({ name: 'Zamzam Suites', organizationName: null }), 'Zamzam Suites');
+  assert.equal(sellerScore({ rating: '4.33', ratingCount: 3 }), 4.33);
+  assert.equal(sellerScore({ rating: '0', ratingCount: 0 }), null);
+  assert.equal(sellerScore({ rating: null, ratingCount: 0 }), null);
 });

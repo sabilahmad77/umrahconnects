@@ -7,7 +7,7 @@ import { LoadingState, QueryFailure, UnavailablePage } from '@/components/ui/sys
 import { PublicFooter, PublicHeader } from '@/components/public/public-chrome';
 import { useMarketplaceListing } from '@/hooks/use-marketplace';
 import { Details, Gallery, PriceCard, SellerCard } from '@/components/marketplace/listing-detail';
-import { categoryLabel, listingPriceLabel } from '@/components/marketplace/listing-rules';
+import { categoryLabel, listingPriceLabel, sellerLabel } from '@/components/marketplace/listing-rules';
 
 /** Public (guest) view of a published listing; booking and inquiries need an account. */
 export default function MarketplacePreviewListingPage({ params }: { params: Promise<{ id: string }> }) {
@@ -37,7 +37,7 @@ export default function MarketplacePreviewListingPage({ params }: { params: Prom
               <h1 className="font-heading text-3xl font-bold text-brand-600">{listing.name}</h1>
               <p className="mt-1 text-sm text-gray-600">
                 {categoryLabel(listing.type)}
-                {listing.vendor?.name ? ` · by ${listing.vendor.name}` : ''}
+                {listing.vendor?.name ? ` · by ${sellerLabel(listing.vendor)}` : ''}
                 {listing.city ? ` · ${listing.city}` : ''} · {listingPriceLabel(listing)}
               </p>
             </div>
