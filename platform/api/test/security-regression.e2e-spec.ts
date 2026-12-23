@@ -194,7 +194,7 @@ describe('A08 security regressions (sweeps over the route inventory)', () => {
       expect(found).toEqual([]);
       // The sweep really exercised the routes that return people and organizations.
       expect(scanned).toBeGreaterThan(300);
-    });
+    }, 180_000); // every route × identity × id: grows with the API
 
     it('/auth/me and /users/me/preferences describe the caller without credentials, for every identity', async () => {
       for (const a of [w.superAdmin, w.opA, w.hotelA, w.travelerA, probeOperator, probeTraveler]) {

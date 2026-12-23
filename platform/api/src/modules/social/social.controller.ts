@@ -145,8 +145,14 @@ export class SocialController {
 
   @Get('saved-posts')
   @RequirePermissions('social:post:read')
-  async listSavedPosts(@TenantId() tenantId: string, @CurrentUser() user: Principal) {
-    return { success: true, data: await this.service.listSavedPosts(tenantId, user.sub, user.roles) };
+  async listSavedPosts(
+    @TenantId() tenantId: string,
+    @CurrentUser() user: Principal,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+  ) {
+    const { items, meta } = await this.service.listSavedPosts(tenantId, user.sub, user.roles, { page, limit });
+    return { success: true, data: items, meta };
   }
 
   // ─── Accounts, follows ─────────────────────────────────────────────────

@@ -20,6 +20,10 @@ const SENDER_SELECT = { id: true, userId: true, displayName: true, avatarUrl: tr
 const HIDDEN_MODERATION = ['REJECTED', 'SHADOW_BANNED', 'HELD_FOR_REVIEW'] as const;
 const HIDDEN_COMMENT_MODERATION = ['REJECTED', 'SHADOW_BANNED'] as const;
 
+/** How long one trending ranking is reused, and how many posts it holds (hidden and blocked ones are skipped per viewer). */
+const TRENDING_TTL_MS = 60_000;
+const TRENDING_CANDIDATES = 500;
+
 /** Accounts auto-created before names were derived from the user profile carry this placeholder. */
 const LEGACY_PLACEHOLDER_NAME = 'User';
 
@@ -132,7 +136,9 @@ export class SocialService {
       select: { firstName: true, lastName: true, email: true, tenant: { select: { type: true, slug: true } } },
     });
     const fullName = [user?.firstName, user?.lastName].map((p) => (p ?? '').trim()).filter(Boolean).join(' ');
-    const displayName = (fullName || user?.email?.split('@')[0] || '').slice(0, 100);
+    const suggested = (fullName || user?.email?.split('@')[0] || '').slice(0, 100);
+    // Names from Google or typed by an organization's staff never passed the sign-up check.
+    const displayName = (await this.isNameAllowed(suggested)) ? suggested : 'Member';
     const type: SocialAccountType =
       user?.tenant?.slug === COMMUNITY_TENANT_SLUG
         ? 'PILGRIM'
@@ -147,6 +153,16 @@ export class SocialService {
     // skipDuplicates: when two first requests race, the loser simply reads the winner's row.
     await this.prisma.socialAccount.createMany({ data: [{ userId, type, displayName: displayName || 'Member' }], skipDuplicates: true });
     return this.prisma.socialAccount.findFirstOrThrow({ where: { userId } });
+  }
+
+  private async isNameAllowed(name: string) {
+    try {
+      await this.contentFilter.assertAllowed(name);
+      return true;
+    } catch (e) {
+      if (e instanceof BadRequestException) return false;
+      throw e;
+    }
   }
 
   // ── Visibility ──────────────────────────────────────────────────────────────
@@ -194,17 +210,17 @@ export class SocialService {
 
   /** Prisma filter for posts `viewer` may see (followed = accounts the viewer follows). */
   private visiblePostsWhere(viewer: Viewer, followed: string[], opts: { publicOnly?: boolean } = {}): Prisma.PostWhereInput {
-    const notHidden: Prisma.PostWhereInput = {
-      moderationStatus: { notIn: [...HIDDEN_MODERATION] },
-      author: { isSuspended: false },
-    };
-    const or: Prisma.PostWhereInput[] = [{ visibility: 'PUBLIC', ...notHidden }];
+    const audiences: Prisma.PostWhereInput[] = [{ visibility: 'PUBLIC' }];
     if (!opts.publicOnly) {
-      if (viewer.accountId) or.push({ authorId: viewer.accountId });
-      if (followed.length) or.push({ visibility: 'FOLLOWER_SET', authorId: { in: followed }, ...notHidden });
-      if (viewer.isVerified) or.push({ visibility: 'VERIFIED_ONLY', ...notHidden });
-      if (viewer.roles.length) or.push({ visibility: 'ROLE_SET', targetRoles: { hasSome: viewer.roles }, ...notHidden });
+      if (followed.length) audiences.push({ visibility: 'FOLLOWER_SET', authorId: { in: followed } });
+      if (viewer.isVerified) audiences.push({ visibility: 'VERIFIED_ONLY' });
+      if (viewer.roles.length) audiences.push({ visibility: 'ROLE_SET', targetRoles: { hasSome: viewer.roles } });
     }
+    // One "not hidden" condition around every audience, so the author is looked up once per post.
+    const or: Prisma.PostWhereInput[] = [
+      { moderationStatus: { notIn: [...HIDDEN_MODERATION] }, author: { isSuspended: false }, OR: audiences },
+    ];
+    if (!opts.publicOnly && viewer.accountId) or.push({ authorId: viewer.accountId });
     return {
       deletedAt: null,
       OR: or,
@@ -249,11 +265,10 @@ export class SocialService {
 
   // ── Presentation ────────────────────────────────────────────────────────────
 
-  /** What a post read includes: the author, live comment/save counts and the viewer's own state. */
+  /** What a post read includes: the author and the viewer's own state. Counts are added by `presentPosts`. */
   private postInclude(viewer: Viewer) {
     return {
       author: { select: PUBLIC_AUTHOR_SELECT },
-      _count: { select: { comments: { where: this.visibleCommentsWhere(viewer) }, savedBy: true } },
       ...(viewer.accountId
         ? {
             reactions: { where: { accountId: viewer.accountId }, select: { type: true } },
@@ -264,17 +279,28 @@ export class SocialService {
   }
 
   /**
-   * Shapes posts for clients. Like/share counts come from one grouped query over
-   * the page; moderation internals are never exposed, and the author alone sees
+   * Shapes posts for clients. Like, share, comment and save counts come from grouped
+   * queries over this page only (a relation `_count` would total every post first); moderation internals are never exposed, and the author alone sees
    * the moderation status and role audience of their own post.
    */
   private async presentPosts(posts: any[], viewer: Viewer) {
     if (!posts.length) return [];
-    const grouped = await this.prisma.reaction.groupBy({
-      by: ['postId', 'type'],
-      where: { postId: { in: posts.map((p) => p.id) }, type: { in: ['LIKE', 'SHARE'] } },
-      _count: { _all: true },
-    });
+    const ids = posts.map((p) => p.id);
+    const [grouped, comments, saves] = await Promise.all([
+      this.prisma.reaction.groupBy({
+        by: ['postId', 'type'],
+        where: { postId: { in: ids }, type: { in: ['LIKE', 'SHARE'] } },
+        _count: { _all: true },
+      }),
+      this.prisma.comment.groupBy({
+        by: ['postId'],
+        where: { AND: [{ postId: { in: ids } }, this.visibleCommentsWhere(viewer)] },
+        _count: { _all: true },
+      }),
+      this.prisma.savedPost.groupBy({ by: ['postId'], where: { postId: { in: ids } }, _count: { _all: true } }),
+    ]);
+    const commentCount = new Map(comments.map((g) => [g.postId, g._count._all]));
+    const saveCount = new Map(saves.map((g) => [g.postId, g._count._all]));
     const reactionCount = (postId: string, type: string) =>
       grouped.find((g) => g.postId === postId && g.type === type)?._count._all ?? 0;
 
@@ -299,8 +325,8 @@ export class SocialService {
         editedAt: p.editedAt ?? null,
         likeCount: reactionCount(p.id, 'LIKE'),
         shareCount: reactionCount(p.id, 'SHARE'),
-        commentCount: p._count?.comments ?? 0,
-        saveCount: p._count?.savedBy ?? 0,
+        commentCount: commentCount.get(p.id) ?? 0,
+        saveCount: saveCount.get(p.id) ?? 0,
         likedByMe: own.some((r) => r.type === 'LIKE'),
         savedByMe: (p.savedBy?.length ?? 0) > 0,
         isMine,
@@ -780,14 +806,15 @@ export class SocialService {
 
   async getMyAccount(tenantId: string, userId: string) {
     await this.getOrCreateSocialAccount(userId, tenantId);
-    const account = await this.prisma.socialAccount.findFirst({
-      where: { userId },
-      include: { _count: { select: { posts: { where: { deletedAt: null } }, followerList: true, followingList: true } } },
-    });
+    const account = await this.prisma.socialAccount.findFirst({ where: { userId } });
     if (!account) return null;
     // Live counts (never the denormalised columns) under the names the UI reads.
-    const { _count, ...rest } = account;
-    return { ...rest, _count: { posts: _count.posts, followers: _count.followerList, following: _count.followingList } };
+    const [posts, followers, following] = await Promise.all([
+      this.prisma.post.count({ where: { authorId: account.id, deletedAt: null } }),
+      this.prisma.follow.count({ where: { followedId: account.id } }),
+      this.prisma.follow.count({ where: { followerId: account.id } }),
+    ]);
+    return { ...account, _count: { posts, followers, following } };
   }
 
   // Alias for controller
@@ -797,6 +824,10 @@ export class SocialService {
 
   async updateMyAccount(tenantId: string, userId: string, dto: any) {
     const account = await this.getOrCreateSocialAccount(userId, tenantId);
+    // Only what this edit changes: a word blocked later does not lock the rest of the profile.
+    const changed = (key: 'displayName' | 'bio' | 'city') => (dto[key] && dto[key] !== account[key] ? [dto[key]] : []);
+    const newInterests = (dto.travelInterests ?? []).filter((t: string) => !account.travelInterests.includes(t));
+    await this.contentFilter.assertAllowed(...changed('displayName'), ...changed('bio'), ...changed('city'), dto.headline ?? '', ...newInterests);
     const data: any = {};
     if (dto.displayName !== undefined) data.displayName = dto.displayName;
     if (dto.bio !== undefined) data.bio = dto.bio;
@@ -845,22 +876,33 @@ export class SocialService {
     return { saved, saveCount: await this.prisma.savedPost.count({ where: { postId } }) };
   }
 
-  async listSavedPosts(tenantId: string, userId: string, roles: string[] = []) {
+  /** Newest save first, one page at a time. */
+  async listSavedPosts(tenantId: string, userId: string, roles: string[] = [], query: Page = {}) {
+    const page = Math.max(1, Math.trunc(Number(query.page)) || 1);
+    const limit = Math.min(100, Math.max(1, Math.trunc(Number(query.limit)) || 50));
     const account = await this.getOrCreateSocialAccount(userId, tenantId);
     const viewer: Viewer = {
       userId, accountId: account.id, isVerified: !!account.isVerified, roles: roles ?? [],
       blockedAccountIds: await this.blockedAccountIdsOf(userId),
     };
     const followed = await this.followedAuthorIds(viewer);
-    const items = await this.prisma.savedPost.findMany({
-      // hide saved posts that were since deleted, moderated away or restricted
-      where: { accountId: account.id, post: this.visiblePostsWhere(viewer, followed) },
-      orderBy: { savedAt: 'desc' },
-      take: 200,
-      include: { post: { include: this.postInclude(viewer) } },
-    });
+    // hide saved posts that were since deleted, moderated away or restricted
+    const where: Prisma.SavedPostWhereInput = { accountId: account.id, post: this.visiblePostsWhere(viewer, followed) };
+    const [items, total] = await Promise.all([
+      this.prisma.savedPost.findMany({
+        where,
+        orderBy: [{ savedAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        include: { post: { include: this.postInclude(viewer) } },
+      }),
+      this.prisma.savedPost.count({ where }),
+    ]);
     const posts = await this.presentPosts(items.map((s) => s.post), viewer);
-    return posts.map((p, i) => ({ ...p, savedAt: items[i].savedAt }));
+    return {
+      items: posts.map((p, i) => ({ ...p, savedAt: items[i].savedAt })),
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    };
   }
 
   // ── Discover ─────────────────────────────────────────────────────────
@@ -934,17 +976,48 @@ export class SocialService {
     });
   }
 
-  /** Public posts with the most live engagement (reactions, then comments). */
+  private trending?: { expiresAt: number; ids: Promise<string[]> };
+
+  /**
+   * Ids of the most engaged public posts, ranked once a minute for everyone. Totalling every
+   * reaction and comment per visit is too slow on a large feed, and ordering by relation counts
+   * through the ORM does not finish on one.
+   */
+  private trendingRanking(): Promise<string[]> {
+    if (this.trending && this.trending.expiresAt > Date.now()) return this.trending.ids;
+    const ids = this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT p.id
+        FROM social.posts p
+        JOIN social.social_accounts a ON a.id = p.author_id AND NOT a.is_suspended
+        LEFT JOIN (SELECT post_id, count(*) AS n FROM social.reactions WHERE post_id IS NOT NULL GROUP BY post_id) r ON r.post_id = p.id
+        LEFT JOIN (SELECT post_id, count(*) AS n FROM social.comments GROUP BY post_id) c ON c.post_id = p.id
+       WHERE p.deleted_at IS NULL
+         AND p.visibility = 'PUBLIC'
+         AND p.moderation_status::text <> ALL (${[...HIDDEN_MODERATION]})
+       ORDER BY coalesce(r.n, 0) DESC, coalesce(c.n, 0) DESC, p.created_at DESC, p.id
+       LIMIT ${TRENDING_CANDIDATES}`.then((rows) => rows.map((row) => row.id));
+    const entry = { expiresAt: Date.now() + TRENDING_TTL_MS, ids };
+    this.trending = entry;
+    // A failed ranking is not kept: the next visit tries again.
+    ids.catch(() => { if (this.trending === entry) this.trending = undefined; });
+    return ids;
+  }
+
+  /** Public posts with the most engagement (reactions, then comments). */
   async trendingPosts(limit = 10, userId?: string, roles: string[] = []) {
     const take = Math.min(50, Math.max(1, Number(limit) || 10));
     const viewer = await this.getViewer(userId ?? '', roles);
-    const posts = await this.prisma.post.findMany({
-      where: this.visiblePostsWhere(viewer, [], { publicOnly: true }),
-      orderBy: [{ reactions: { _count: 'desc' } }, { comments: { _count: 'desc' } }, { createdAt: 'desc' }],
-      take,
-      include: this.postInclude(viewer),
+    const ranked = await this.trendingRanking();
+    // The ranking is shared and may be a minute old; what this viewer may see is checked now.
+    const visible = await this.prisma.post.findMany({
+      where: { AND: [{ id: { in: ranked } }, this.visiblePostsWhere(viewer, [], { publicOnly: true })] },
+      select: { id: true },
     });
-    return this.presentPosts(posts, viewer);
+    const allowed = new Set(visible.map((p) => p.id));
+    const order = ranked.filter((id) => allowed.has(id)).slice(0, take);
+    const posts = await this.prisma.post.findMany({ where: { id: { in: order } }, include: this.postInclude(viewer) });
+    const byId = new Map(posts.map((p) => [p.id, p]));
+    return this.presentPosts(order.flatMap((id) => byId.get(id) ?? []), viewer);
   }
 
   // ── Messaging ───────────────────────────────────────────────────────────
@@ -1004,27 +1077,35 @@ export class SocialService {
           select: { id: true, displayName: true, avatarUrl: true, userId: true },
         })
       : [];
-    const items = await Promise.all(
-      mine.map(async (c) => {
-        const ps = (c.participants as string[]).filter((id) => id !== account.id);
-        const latest = await this.prisma.message.findFirst({
-          where: { conversationId: c.id, deletedAt: null, ...(blocked.length ? { senderId: { notIn: blocked } } : {}) },
-          orderBy: { createdAt: 'desc' },
-          select: { id: true, body: true, createdAt: true, senderId: true },
-        });
-        const members = others.filter((o) => ps.includes(o.id));
-        return {
-          id: c.id,
-          type: c.type,
-          name: c.name,
-          lastMessageAt: c.lastMessageAt,
-          createdAt: c.createdAt,
-          other: members[0] ?? null,
-          others: members,
-          latest: latest ? { ...latest, isMine: latest.senderId === account.id } : null,
-        };
-      }),
-    );
+    // The newest visible message of every listed conversation, in one query.
+    const newest = mine.length
+      ? await this.prisma.$queryRaw<{ conversationId: string; id: string; body: string; createdAt: Date; senderId: string }[]>`
+          SELECT c.id AS "conversationId", m.id, m.body, m.created_at AS "createdAt", m.sender_id AS "senderId"
+            FROM unnest(${mine.map((c) => c.id)}::uuid[]) AS c(id)
+           CROSS JOIN LATERAL (
+             SELECT id, body, created_at, sender_id
+               FROM social.messages
+              WHERE conversation_id = c.id AND deleted_at IS NULL AND NOT (sender_id = ANY(${blocked}::uuid[]))
+              ORDER BY created_at DESC
+              LIMIT 1
+           ) m`
+      : [];
+    const latestByConversation = new Map(newest.map(({ conversationId, ...m }) => [conversationId, m]));
+    const items = mine.map((c) => {
+      const ps = (c.participants as string[]).filter((id) => id !== account.id);
+      const latest = latestByConversation.get(c.id);
+      const members = others.filter((o) => ps.includes(o.id));
+      return {
+        id: c.id,
+        type: c.type,
+        name: c.name,
+        lastMessageAt: c.lastMessageAt,
+        createdAt: c.createdAt,
+        other: members[0] ?? null,
+        others: members,
+        latest: latest ? { ...latest, isMine: latest.senderId === account.id } : null,
+      };
+    });
     return { items, total: items.length };
   }
 

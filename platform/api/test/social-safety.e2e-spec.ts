@@ -569,6 +569,26 @@ describe('social safety: reports, blocks, moderation queue and feed search', () 
       expect(await ctx.prisma.groupPostComment.count({ where: { postId: first.id } })).toBe(0);
     });
 
+    it('refuses a blocked word in a profile, a poll and a new account name, and stores nothing', async () => {
+      const profile = await ok(w.travelerA, 'put', '/social/accounts/me', { bio: 'Third Umrah this year', city: 'Doha' });
+      const group = await ok(w.opA, 'post', '/groups', { name: `Polls ${uniq()}`, visibility: 'PRIVATE' });
+      for (const text of insults) {
+        for (const field of ['displayName', 'headline', 'bio', 'city']) await refusedText(w.travelerA, 'put', '/social/accounts/me', { [field]: text });
+        await refusedText(w.travelerA, 'put', '/social/accounts/me', { travelInterests: ['UMRAH', text] });
+        await refusedText(w.opA, 'post', `/groups/${group.id}/polls`, { question: text, options: ['6am', '7am'] });
+        await refusedText(w.opA, 'post', `/groups/${group.id}/polls`, { question: 'When?', options: ['6am', text] });
+      }
+      expect(await ok(w.travelerA, 'get', '/social/accounts/me')).toMatchObject({ displayName: profile.displayName, bio: 'Third Umrah this year', city: 'Doha' });
+      expect(await ctx.prisma.groupPoll.count({ where: { groupId: group.id } })).toBe(0);
+
+      const email = `name-${uniq()}@people.test`;
+      const signUp = { email, password: 'Long-Enough-2026', firstName: 'Bitch', lastName: 'Name', acceptTerms: true };
+      const res = await ctx.http().post(api('/auth/register')).send(signUp);
+      expect(res.status, JSON.stringify(res.body)).toBe(400);
+      expect(res.body.error.code).toBe('CONTENT_NOT_ALLOWED');
+      expect(await ctx.prisma.user.count({ where: { email } })).toBe(0);
+    });
+
     it('platform administrators maintain the list; a change applies at once and is audited', async () => {
       const word = `zz${uniq()}`;
       const old = await post(w.travelerA, { content: `before ${word}` });
@@ -724,6 +744,19 @@ describe('social safety: reports, blocks, moderation queue and feed search', () 
       const res = await call(op, 'post', '/social/conversations/open', { recipientUserId: hotel.id });
       expect([res.status, res.body.error?.code]).toEqual([403, 'BLOCKED']);
       await ok(hotel, 'delete', `/social/blocks/${op.id}`);
+    });
+
+    it('a group invitation from someone you blocked does not reach you, and the sender is not told', async () => {
+      const group = await ok(w.opA, 'post', '/groups', { name: `Invites ${uniq()}`, visibility: 'PRIVATE' });
+      await ok(w.travelerB, 'post', '/social/blocks', { userId: w.opA.id });
+      const text = `please join ${uniq()}`;
+      const invite = await ok(w.opA, 'post', `/groups/${group.id}/invites`, { inviteeEmail: w.travelerB.email, message: text });
+      expect(invite).toMatchObject({ status: 'PENDING', notified: 1 });
+      expect(await ctx.prisma.notification.count({ where: { recipientId: w.travelerB.id, body: text } })).toBe(0);
+      const mine = async () => ((await ok(w.travelerB, 'get', '/groups/invites/mine')) as any[]).map((i) => i.id);
+      expect(await mine()).not.toContain(invite.id);
+      await unblockAll(w.travelerB);
+      expect(await mine()).toContain(invite.id);
     });
   });
 });

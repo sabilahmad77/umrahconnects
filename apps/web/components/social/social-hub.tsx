@@ -128,6 +128,28 @@ function EmptyFeed({ title, description }: { title: string; description: string 
   );
 }
 
+function LoadMorePosts({ list, end }: { list: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown }; end?: string }) {
+  if (!list.hasNextPage) return end ? <p className="py-2 text-center text-xs text-gray-600">{end}</p> : null;
+  return (
+    <Button
+      variant="quiet"
+      onClick={() => list.fetchNextPage()}
+      disabled={list.isFetchingNextPage}
+      className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 py-3 text-sm text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-700"
+    >
+      {list.isFetchingNextPage ? (
+        <>
+          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> Loading…
+        </>
+      ) : (
+        <>
+          <RefreshCw aria-hidden="true" className="h-4 w-4" /> Load more posts
+        </>
+      )}
+    </Button>
+  );
+}
+
 function Feed({ followingOnly, tag }: { followingOnly: boolean; tag?: string }) {
   const feed = useSocialFeed({ followingOnly, tag });
   const posts = dedupeById(feed.data?.pages.flatMap((p) => p.items) ?? []);
@@ -148,26 +170,7 @@ function Feed({ followingOnly, tag }: { followingOnly: boolean; tag?: string }) 
       {posts.map((post) => (
         <PostCard key={post.id} post={post} />
       ))}
-      {feed.hasNextPage ? (
-        <Button
-          variant="quiet"
-          onClick={() => feed.fetchNextPage()}
-          disabled={feed.isFetchingNextPage}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 py-3 text-sm text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-700"
-        >
-          {feed.isFetchingNextPage ? (
-            <>
-              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> Loading…
-            </>
-          ) : (
-            <>
-              <RefreshCw aria-hidden="true" className="h-4 w-4" /> Load more posts
-            </>
-          )}
-        </Button>
-      ) : (
-        <p className="py-2 text-center text-xs text-gray-600">You’re all caught up.</p>
-      )}
+      <LoadMorePosts list={feed} end="You’re all caught up." />
     </>
   );
 }
@@ -176,12 +179,14 @@ function SavedList() {
   const saved = useSavedPosts();
   if (saved.isLoading) return <FeedSkeleton />;
   if (saved.error) return <QueryFailure error={saved.error} onRetry={() => saved.refetch()} />;
-  if (!saved.data?.length) return <EmptyFeed title="No saved posts" description="Use the bookmark on a post to keep it here." />;
+  const posts = dedupeById(saved.data?.pages.flatMap((p) => p.items) ?? []);
+  if (!posts.length) return <EmptyFeed title="No saved posts" description="Use the bookmark on a post to keep it here." />;
   return (
     <>
-      {saved.data.map((post) => (
+      {posts.map((post) => (
         <PostCard key={post.id} post={post} />
       ))}
+      <LoadMorePosts list={saved} />
     </>
   );
 }
