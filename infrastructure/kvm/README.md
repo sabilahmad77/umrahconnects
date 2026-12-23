@@ -254,7 +254,7 @@ so it complements the provider monitor rather than replacing it.
 |---|---|
 | Vercel (web) | `API_PROXY_ORIGIN=https://api.umrahconnect.io`; forward `X-UC-Proxy-Secret` (= `PROXY_SHARED_SECRET`) and the client IP header on `/proxy-api/*` (XT-R05). No variable may reference `onrender.com`. |
 | Cloudflare R2 | Private bucket for documents (`S3_BUCKET`, no public access); public bucket with a custom domain for media (`S3_PUBLIC_BUCKET`, `S3_PUBLIC_BASE_URL`); an API token scoped to those two buckets. A **separate** bucket and token for database backups (§5). |
-| Stripe | Webhook `https://api.umrahconnect.io/api/v1/payments/webhook/stripe` with `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `charge.refunded`, `charge.dispute.created`; test keys first |
+| Stripe | Webhook `https://api.umrahconnect.io/api/v1/payments/webhook/stripe` with `payment_intent.succeeded`, `payment_intent.processing`, `payment_intent.payment_failed`, `payment_intent.canceled`, `charge.refunded`, `charge.refund.updated`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.closed`; test keys first |
 | Google Cloud | OAuth client (Web), redirect URI `https://umrahconnect.io/proxy-api/auth/google/callback` (and `http://localhost:3000/proxy-api/auth/google/callback` for development) |
 | SMTP (Hostinger mail) | `SMTP_HOST=smtp.hostinger.com`, `SMTP_PORT=465`, `SMTP_SECURE=true`, a mailbox for `MAIL_FROM`; SPF, DKIM, DMARC on `umrahconnect.io` |
 | Monitoring | §6 |
