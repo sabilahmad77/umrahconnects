@@ -52,6 +52,7 @@ test('reads an Android screen dump', () => {
   const nodes = parseDump('<hierarchy><node resource-id="android:id/button1" text="It&apos;s &amp; OK" class="android.widget.Button" bounds="[0,10][20,30]"><node resource-id="field-notes" text="a" class="android.widget.EditText" bounds="[1,2][3,4]" /></node><node text="" content-desc="Close" bounds="[0,0][5,5]" /></hierarchy>');
   assert.deepEqual(nodes.map((n: any) => [n.id, n.text, n.field, n.depth]), [['button1', "It's & OK", false, 0], ['field-notes', 'a', true, 1], ['', 'Close', false, 0]]);
   assert.deepEqual(nodes[0].box, [0, 10, 20, 30]);
+  assert.equal(parseDump(`<node text='Show "Price on request".' bounds="[0,0][5,5]" />`)[0].text, 'Show "Price on request".');
   assert.equal(inputText("it's a $test"), "'it'\\''s%sa%s$test'");
 });
 

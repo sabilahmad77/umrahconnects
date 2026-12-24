@@ -18,7 +18,8 @@ export function parseDump(xml) {
   let depth = 0;
   for (const [tag] of xml.matchAll(/<node\b[^>]*>|<\/node>/g)) {
     if (tag === '</node>') { depth -= 1; continue; }
-    const a = Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name, unescapeXml(value)]));
+    // A text that contains double quotes is written between single quotes.
+    const a = Object.fromEntries([...tag.matchAll(/([\w-]+)=(?:"([^"]*)"|'([^']*)')/g)].map(([, name, value, quoted]) => [name, unescapeXml(value ?? quoted)]));
     nodes.push({
       id: (a['resource-id'] ?? '').replace(/^.*:id\//, ''),
       text: a['content-desc'] || a.text || '',
