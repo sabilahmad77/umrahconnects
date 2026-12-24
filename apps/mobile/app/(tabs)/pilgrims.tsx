@@ -84,7 +84,7 @@ function PilgrimsScreen() {
                   <UserCircle2 color={colors.brand600} size={26} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.pilgrimName} numberOfLines={1}>{name}</Text>
+                  <Text style={s.pilgrimName} numberOfLines={2}>{name}</Text>
                   <Text style={s.pilgrimMeta} numberOfLines={1}>
                     {item.passportNumber ?? item.phone ?? '—'} · {item.nationality ?? '—'}
                   </Text>

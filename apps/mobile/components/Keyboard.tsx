@@ -1,9 +1,8 @@
-import { type ReactNode, useContext, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Keyboard, KeyboardAvoidingView, Platform, ScrollView, type ScrollViewProps, StyleSheet, useWindowDimensions, View,
 } from 'react-native';
 import { usePathname } from 'expo-router';
-import { HeaderHeightContext } from '@react-navigation/elements';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SignInAgain } from '@/components/SignInAgain';
 import { statusBarStyle } from '@/lib/pure/status-bar';
@@ -22,11 +21,20 @@ export function FormScroll(props: ScrollViewProps) {
   return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" {...props} />;
 }
 
-/** A whole screen holding a form. Knows the height of the stack header above it. */
+/**
+ * A whole screen holding a form. On Android it measures how far below the top of the window it starts:
+ * the header height that the navigation library reports there is in pixels, not in layout points.
+ * (`measureInWindow` would leave out the status bar, which the app draws behind.)
+ */
 export function FormScreen({ children }: { children: ReactNode }) {
-  const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  const screen = useRef<View>(null);
+  const [top, setTop] = useState(0);
   if (Platform.OS !== 'android') return <View style={s.fill}>{children}</View>;
-  return <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} style={s.fill}>{children}</KeyboardAvoidingView>;
+  return (
+    <View ref={screen} onLayout={() => screen.current?.measure((_x, _y, _width, _height, _pageX, pageY) => setTop(pageY))} style={s.fill}>
+      <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={top} style={s.fill}>{children}</KeyboardAvoidingView>
+    </View>
+  );
 }
 
 /** A full-height screen with an input bar at the bottom, such as a conversation. Must start at the top of the window. */

@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error: the player is plain JavaScript, so that it runs without a build step
-import { androidDriver, inputText, parseDump } from '../e2e/player/android.mjs';
+import { androidDriver, inputText, parseDump, parseKeyboard } from '../e2e/player/android.mjs';
 // @ts-expect-error: as above
 import { parseYaml } from '../e2e/player/flow-file.mjs';
 // @ts-expect-error: as above
@@ -52,7 +52,14 @@ test('reads an Android screen dump', () => {
   const nodes = parseDump('<hierarchy><node resource-id="android:id/button1" text="It&apos;s &amp; OK" class="android.widget.Button" bounds="[0,10][20,30]"><node resource-id="field-notes" text="a" class="android.widget.EditText" bounds="[1,2][3,4]" /></node><node text="" content-desc="Close" bounds="[0,0][5,5]" /></hierarchy>');
   assert.deepEqual(nodes.map((n: any) => [n.id, n.text, n.field, n.depth]), [['button1', "It's & OK", false, 0], ['field-notes', 'a', true, 1], ['', 'Close', false, 0]]);
   assert.deepEqual(nodes[0].box, [0, 10, 20, 30]);
+  assert.equal(parseDump(`<node text='Show "Price on request".' bounds="[0,0][5,5]" />`)[0].text, 'Show "Price on request".');
   assert.equal(inputText("it's a $test"), "'it'\\''s%sa%s$test'");
+});
+
+test('knows where the Android keyboard is, and that a hidden one is nowhere', () => {
+  const dump = (shown: boolean) => `touchable region=SkRegion((0,1517,1080,2400))\n  Surface: shown=${shown}      mDrawState=HAS_DRAWN`;
+  assert.deepEqual(parseKeyboard(dump(true)).map((n: any) => [n.keyboard, n.box]), [[true, [0, 1517, 1080, 2400]]]);
+  assert.deepEqual([parseKeyboard(dump(false)), parseKeyboard('')], [[], []]);
 });
 
 test('reads an iPhone screen', () => {
