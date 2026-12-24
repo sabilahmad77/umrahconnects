@@ -33,6 +33,12 @@ export function parseDump(xml) {
   return nodes;
 }
 
+/** Where the keyboard is, from `dumpsys window InputMethod`. It is not in the screen dump, and a swipe over it types. */
+export function parseKeyboard(text) {
+  const area = /Surface: shown=true/.test(text) && text.match(/touchable region=SkRegion\(\((\d+),(\d+),(\d+),(\d+)\)/);
+  return area ? [{ id: '', text: '', value: '', box: area.slice(1).map(Number), field: false, depth: 0, keyboard: true }] : [];
+}
+
 /** Quotes text for `adb shell input text`, which reads %s as a space and passes the rest through a shell. */
 export const inputText = (text) => `'${text.replace(/'/g, "'\\''").replace(/ /g, '%s')}'`;
 
@@ -67,7 +73,7 @@ export async function androidDriver(device) {
       for (let i = 0; i < 6; i += 1) {
         const xml = await shell(`rm -f ${DUMP}; uiautomator dump ${DUMP} >/dev/null 2>&1; cat ${DUMP} 2>/dev/null || true`).catch(() => '');
         await check();
-        if (xml.includes('<node')) return parseDump(xml);
+        if (xml.includes('<node')) return [...parseDump(xml), ...parseKeyboard(await shell('dumpsys window InputMethod').catch(() => ''))];
         await pause(700);
       }
       return [];
