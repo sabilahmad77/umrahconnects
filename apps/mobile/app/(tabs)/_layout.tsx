@@ -50,6 +50,8 @@ export default function TabsLayout() {
           paddingTop: 10,
         },
         tabBarLabelStyle: { fontSize: 11, fontFamily: 'Inter_600SemiBold' },
+        // The bar has a fixed height. On iPhone this is already the default.
+        tabBarAllowFontScaling: false,
       }}
     >
       <Tabs.Screen
